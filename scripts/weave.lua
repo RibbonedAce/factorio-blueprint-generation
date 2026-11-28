@@ -1,6 +1,6 @@
 -- scripts/weave.lua
 -- The pattern of the woven input belts of a column of 3 x 3 machines that eat from two or three belts, in place of
--- long-handed inserters (which a blueprint keeps until its force has what the weave is made of: `generator.can_weave`):
+-- long-handed inserters (which a blueprint keeps until its force has what the weave is made of: `stage_checks.can_weave` in scripts/generator/):
 -- every inserter is a plain (or fast) one that takes from the tile beside it, and the belts take turns in the column of
 -- those tiles. Pure, like scripts/layout.lua, which turns the pattern into entities.
 --

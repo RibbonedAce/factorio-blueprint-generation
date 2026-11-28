@@ -1,6 +1,6 @@
 -- spec/support/picture.lua
 -- Draws entities as text, one character per tile, so that a spec can compare what the layout built with the
--- diagram that explains it (the diagrams in the comments of the specs and of scripts/rows.lua are drawn the same way).
+-- diagram that explains it (the diagrams in the comments of the specs and of scripts/layout/rows.lua are drawn the same way).
 --
 --   ^ > v <   a belt, the way it runs
 --   S         a splitter, on both of its tiles (the way it faces shows in the shape: side by side or one above the other)

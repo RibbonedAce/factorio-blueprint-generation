@@ -20,9 +20,11 @@ How the code and the tests are written, so that a new piece looks like the old o
 - **Types.** A type of a value passed between modules is declared in `types.lua` and listed in `TYPES.md`.
 - **Functions.** About 25 lines and complexity 8 (see `instructions.md`). The two builders of the window in `gui.lua` are over the limits: a long run of widgets with no branching, and no spec to show that a change there is safe.
 - **Files.** The first line of a file is `-- scripts/<name>.lua`.
+- **Modules.** About 600 lines at most, comments included; `types.lua` and `config.lua` are exempt. A longer module is split by what its parts do, into a folder next to a file that keeps its name and its public functions (`planner.lua` and `planner/`).
 
 ## Rules for the tests (spec/)
 
+- **Files.** A spec stands under `spec/` at the path of the module it tests (`spec/generator/kinds/belts_spec.lua` for `scripts/generator/kinds/belts.lua`). A module with many tests has several specs, each named `<module>_<part>_spec.lua`.
 - Helpers that two or more specs need are in `spec/support/builders.lua`: `entities_named`, `count_named`, `numbered`, `belt_rows`, `belt_directions`, `merged`, `closest_pair`, `with_replaced`. A helper that makes a fake game hands on every option it is given (`builders.merged(base, options)`), so no option is quietly dropped.
 - Entity numbers: `assert.has_consecutive_numbers(entities)`.
 - A loop never holds an assertion: it makes named tests, or the cases that fail are put in a list of problems that is compared with `{}`.
@@ -57,7 +59,7 @@ Each change to `scripts/` was checked by hashing every blueprint of every produc
 - The validator, the belt tracer and the picture of `spec/support/` have their own tile keys and convert positions themselves: they are an independent check of the layout and do not use `scripts/grid.lua`.
 - The validator's catalog says `supply_radius` and `wire_reach` where `scripts/` says `supply_distance` and `wire_distance` (and the game `supply_area_distance` and `max_wire_distance`): the catalog is the validator's own description of an entity, and `builders.lua` translates.
 - `inputs.footprint` takes any entity that is not a splitter, a pump or a machine for one tile: belts, inserters, poles, pipes, lamps and panels.
-- About a fifth of the `it`s hold two or more assertions about one behaviour (mostly `planner_spec.lua` and `layout_spec.lua`), which the test style allows.
+- About a fifth of the `it`s hold two or more assertions about one behaviour (mostly in the specs of the planner and the layout), which the test style allows.
 - The line length, and the tracked files that are CRLF in the working tree (git stores LF).
 - The plan documents name functions that no longer exist (`place_stack`, `composite_block`); they are history, and two of them say so at the top.
 

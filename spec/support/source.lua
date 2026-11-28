@@ -1,5 +1,5 @@
 -- spec/support/source.lua
--- Reads the Lua files of scripts/ as text, for the specs that check how the code is written (spec/conventions_spec.lua).
+-- Reads the Lua files of scripts/ and its folders as text, for the specs that check how the code is written (spec/conventions_spec.lua).
 -- Test tooling only; the game never loads it.
 
 ---@diagnostic disable-next-line: unresolved-require  -- busted's own library (luafilesystem), installed with LuaRocks, not in this repo
@@ -78,6 +78,14 @@ function source.lines_matching(text, pattern)
   return found
 end
 
+-- How many lines the text takes. A line break at its end ends the last line and starts no new one.
+---@param text string
+---@return integer
+function source.line_count(text)
+  local _, breaks = text:gsub("\n", "")
+  return text:match("[^\n]$") and breaks + 1 or breaks
+end
+
 -- The cyclomatic complexity of a piece of code with its comments and strings blanked out: 1 and one for each `if`, `elseif`,
 -- `for`, `while`, `and` and `or` (the rule of .agents/instructions.md).
 ---@param blanked_code string
@@ -113,15 +121,27 @@ function source.functions_of(text)
   return found
 end
 
--- The files of scripts/, sorted by name, as {name = "grid.lua", text = "..."} (line breaks as "\n").
+-- Adds the Lua files in a folder and the folders in it to `names`, each as its path from scripts/ ("planner/stage_tree.lua").
+---@param folder string
+---@param prefix string  the path from scripts/ to `folder`, with a "/" after it, or nothing
+---@param names string[]
+local function add_files(folder, prefix, names)
+  for entry in lfs.dir(folder) do
+    local path = folder .. "/" .. entry
+    if entry ~= "." and entry ~= ".." and lfs.attributes(path, "mode") == "directory" then
+      add_files(path, prefix .. entry .. "/", names)
+    elseif entry:match("%.lua$") then
+      names[#names + 1] = prefix .. entry
+    end
+  end
+end
+
+-- The files of scripts/ and its folders, sorted by name, as {name = "grid.lua", text = "..."} (line breaks as "\n"); the name of a file in a
+-- folder is its path from scripts/.
 ---@return {name: string, text: string}[]
 function source.scripts()
   local names = {}
-  for name in lfs.dir("scripts") do
-    if name:match("%.lua$") then
-      names[#names + 1] = name
-    end
-  end
+  add_files("scripts", "", names)
   table.sort(names)
   local files = {}
   for _, name in ipairs(names) do

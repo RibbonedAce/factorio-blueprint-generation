@@ -31,7 +31,7 @@ Three products need a second iron belt at their maximum (assembling machine 45, 
 
 Words: PURE belt (one material, both lanes); MIXED trunk (a long belt along the band: ore on one lane, fuel on the other); MIXER (the trunk's first tile, fed from both sides); BUS (a pure belt with 2 or more feeders: a vertical belt with a splitter above every feeder but the last); DIRECT feeder (a pure belt with one feeder: it comes in at the feeder's row); TAP (a splitter that sends a trunk's descent to a leaf); LEAF (a chain fed raw items, or a raw column such as the wood).
 
-Circuits from iron plates and cables with one machine in each column, 33 x 11 (the electronic circuit at 30 a minute is 33 x 13 here and 26 x 9 in the original design). `S` splitter, `(` `)` underground belt in and out, `v ^ > <` belts, `}` `+` inserter and pole, `i` `c` furnaces, `O` cable assemblers, `E` circuit assemblers (the same picture is at the top of `scripts/inputs.lua`, drawn by the real code and checked by `spec/rows_spec.lua`):
+Circuits from iron plates and cables with one machine in each column, 33 x 11 (the electronic circuit at 30 a minute is 33 x 13 here and 26 x 9 in the original design). `S` splitter, `(` `)` underground belt in and out, `v ^ > <` belts, `}` `+` inserter and pole, `i` `c` furnaces, `O` cable assemblers, `E` circuit assemblers (the same picture is at the top of `scripts/inputs.lua`, drawn by the real code and checked by `spec/layout/rows/pure_belts_spec.lua`):
 
 ```
       012345678901234567890123456789012

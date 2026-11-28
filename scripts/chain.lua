@@ -11,7 +11,7 @@
 -- ingredients is fed by that many blocks, one on each lane of its input belts (two lanes
 -- a belt, and a second belt for the third and fourth, reached by long-handed inserters or
 -- woven with the first, and a third woven belt for the fifth and sixth: see
--- scripts/rows.lua and scripts/weave.lua). A step
+-- scripts/layout/rows.lua and scripts/weave.lua). A step
 -- with made ingredients and one raw ingredient is fed by the blocks that make the first
 -- and by a belt of the second, which takes a lane too (`ChainStage.raw_item`). The
 -- following are refused:

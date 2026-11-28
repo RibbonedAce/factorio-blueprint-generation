@@ -110,7 +110,7 @@ local function instance(environment, design)
   for name in pairs(package.loaded) do
     if name:match("^scripts%.") then package.loaded[name] = nil end
   end
-  local generator, planner, rows, grid = require("scripts.generator"), require("scripts.planner"), require("scripts.rows"), require("scripts.grid")
+  local generator, planner, rows, grid = require("scripts.generator"), require("scripts.planner"), require("scripts.layout.rows"), require("scripts.grid")
   local inst = {info = {}, inputs = {}}
   local request
   local plan_tree, build, build_pure = planner.plan_tree, rows.build, rows.build_pure

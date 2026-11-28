@@ -1,0 +1,197 @@
+-- scripts/generator/stage_checks.lua
+-- Why a step of a recipe on belts cannot be built, and how many belts and inserters a step can take: its fuel, its items and its fluid against what
+-- the buildings and the force allow. Part of the generator (scripts/generator.lua).
+
+local constants = require("scripts.constants")
+local chain = require("scripts.chain")
+local layout = require("scripts.layout")
+local input_side = require("scripts.input_side")
+local messages = require("scripts.messages")
+local game_data = require("scripts.generator.game_data")
+
+local stage_checks = {}
+
+-- How many ingredients one input belt carries: two, one on each lane. A step with more takes them from more belts: two
+-- reached by long-handed inserters, or two or three woven.
+local LANES_PER_BELT = constants.LANES_PER_BELT
+
+-- How many belts a step whose machines take a fluid takes from, at most: the two woven belts that have room beside the pipe of its
+-- machines (see scripts/layout.lua), so four items.
+local FLUID_BELTS = 2
+local MOST_FLUID_ITEMS = FLUID_BELTS * LANES_PER_BELT
+
+-- Whether the fuel the config sets for a machine suits it: an electric
+-- machine takes none, and a burner machine needs one it can burn.
+---@param fuel string|nil
+---@param energy_source bpgen.EnergySource
+---@param burnable table<string, true>  the items the machine can burn
+---@return boolean
+local function suits_machine(fuel, energy_source, burnable)
+  if energy_source.kind == "electric" then
+    return fuel == nil
+  end
+  return fuel ~= nil and burnable[fuel] == true
+end
+
+-- The reason a step that is fed by other steps cannot burn fuel, as a message for the player, or nil. Its fuel rides the
+-- lane the product of the step before it leaves free, so it can eat only that one product; and only the design that
+-- brings in one belt of each material brings the fuel.
+---@param stage bpgen.StageData
+---@param has_inputs boolean  whether that design is available
+---@return LocalisedString|nil
+local function fuel_problem(stage, has_inputs)
+  if #stage.suppliers == 0 or not stage.fuel then
+    return nil
+  end
+  if #stage.suppliers ~= 1 or #stage.recipe.ingredients ~= 1 or chain.input_count(stage.suppliers[1]) > 1 then
+    return messages.chain_fuel(stage.item)
+  end
+  if not has_inputs then
+    return messages.fuel_needs_inputs(stage.item)
+  end
+  return nil
+end
+
+-- Whether the blueprint can weave input belts for a step that takes from more than one belt (see scripts/weave.lua): it is
+-- of the design that brings in one belt of each material, whose splitters and underground belts the weave is made of, the
+-- underground belt spans the longest hop of the weave, and the pole of the blueprint reaches the inserters beside two belts.
+-- Without that a step takes its second belt with long-handed inserters, which every game has from the start.
+---@param job bpgen.Job
+---@return boolean
+function stage_checks.can_weave(job)
+  return job.input_options ~= nil and job.input_options.underground_reach >= layout.WEAVE_REACH
+    and layout.most_woven_belts(layout.pole_reach(job.names.pole_supply_distance)) >= 2
+end
+
+-- How many input belts a step of the blueprint takes from, at most: woven belts where the blueprint can weave them, as many
+-- as its pole serves (see `layout.most_woven_belts`: three need the medium pole), else two, the second reached by long-handed
+-- inserters over the first.
+---@param job bpgen.Job
+---@return integer
+function stage_checks.most_input_belts(job)
+  if stage_checks.can_weave(job) then
+    return layout.most_woven_belts(layout.pole_reach(job.names.pole_supply_distance))
+  end
+  return layout.LONG_HANDED_BELTS
+end
+
+-- The reason a step with more ingredients than `belts` belts carry (two each, one on each lane) cannot be built, as a message
+-- for the player, or nil: it needs three woven belts, which the blueprint has to be able to weave.
+---@param stage bpgen.StageData
+---@param belts integer  the most belts the blueprint takes from (see `most_input_belts`)
+---@return LocalisedString|nil
+local function belts_problem(stage, belts)
+  if #stage.suppliers == 0 or #stage.recipe.ingredients <= belts * LANES_PER_BELT then
+    return nil
+  end
+  return messages.belts_need_weave(stage.item)
+end
+
+-- The rows of the connections of what a machine takes, as it faces west (see `input_side.connection_rows`), or nil for a machine that takes
+-- no fluid or has them where the layout draws no pipes.
+---@param stage bpgen.StageData
+---@return integer[]|nil
+function stage_checks.fluid_connections_of(stage)
+  local size = stage.machine_size
+  if not (stage.fluid_input and size) then
+    return nil
+  end
+  return input_side.connection_rows(game_data.fluid_boxes_of(stage), size)
+end
+
+-- How many input belts a step that takes a fluid has, at most, and how many inserters its machines get on them: the rows its pipe
+-- connections leave, from one belt, or, with the weave, one on each of two belts (a machine with one free row has one belt). Nil for a
+-- machine the pipes are not drawn for.
+---@param stage bpgen.StageData
+---@param weaves boolean  whether the blueprint weaves belts (see `can_weave`)
+---@return integer|nil slots
+---@return integer|nil most_woven
+---@return integer|nil most_belts
+function stage_checks.fluid_slots(stage, weaves)
+  local connections = stage_checks.fluid_connections_of(stage)
+  local slots = connections and layout.max_fluid_inserters(stage.machine_size --[[@as integer]], connections)
+  if not slots then
+    return nil
+  end
+  local two_belts = weaves and slots >= FLUID_BELTS
+  return slots, two_belts and slots or nil, two_belts and FLUID_BELTS or 1
+end
+
+-- Whether the machine and the recipe of a step that takes a fluid are what the layout draws pipes for: one fluid, a machine with a fluid
+-- input of the size it draws them for, whose connections it can place, and no more items than its belts carry (four on two woven belts, two
+-- on one: a machine whose connections leave one free row has one belt).
+---@param stage bpgen.StageData
+---@return boolean
+local function is_built_with_fluid(stage)
+  local slots, _, most_belts = stage_checks.fluid_slots(stage, true)
+  return #stage.recipe.fluids == 1 and slots ~= nil and #stage.recipe.ingredients <= (most_belts --[[@as integer]]) * LANES_PER_BELT
+end
+
+-- The reason the belts and the pipes of a step that takes a fluid cannot be built, as a message for the player, or nil: more
+-- than two items need woven belts, which the blueprint has to be able to weave, and the pipes need the game's pipes and pump.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return LocalisedString|nil
+local function fluid_buildings_problem(job, stage)
+  if #stage.recipe.ingredients > LANES_PER_BELT and not stage_checks.can_weave(job) then
+    return messages.fluid_needs_weave(stage.item)
+  end
+  if not game_data.all_exist({job.names.pipe, job.names.pipe_to_ground, job.names.pump}) then
+    return messages.missing_prototype()
+  end
+  return nil
+end
+
+-- The reason a step that takes a fluid cannot be built, as a message for the player, or nil. The pipes come to a column of their own (a
+-- step that takes a fluid and something from another step starts a final column, with room for the pipes beside its belt; the column of a
+-- step fed raw items only is the first of a chain, whose pipes have no pump to come from); the step needs a machine, and a recipe, that
+-- the pipes are drawn for (see `is_built_with_fluid`).
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return LocalisedString|nil
+local function fluid_problem(job, stage)
+  if #stage.recipe.fluids == 0 then
+    return nil
+  end
+  if chain.input_count(stage) < 1 then
+    return messages.fluid_single_input(stage.item)
+  end
+  if not is_built_with_fluid(stage) then
+    return messages.fluid_unsupported(stage.item)
+  end
+  return fluid_buildings_problem(job, stage)
+end
+
+-- The reason the recipe of a step cannot be built with what the blueprint has, as a message for the player, or nil: the fuel it
+-- burns, the fluid it takes and the belts that carry its ingredients.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return LocalisedString|nil
+local function recipe_problem(job, stage)
+  return fuel_problem(stage, job.input_options ~= nil) or fluid_problem(job, stage) or belts_problem(stage, stage_checks.most_input_belts(job))
+end
+
+-- The reason this step's machine cannot be built with, as a message for the player, or nil.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return LocalisedString|nil
+function stage_checks.stage_problem(job, stage)
+  local size = stage.machine_size
+  if not size or not layout.supports_machine_size(size) then
+    return messages.unsupported_machine()
+  end
+  local energy_source = stage.energy_source
+  if not energy_source then
+    return messages.unsupported_energy()
+  end
+  local problem = recipe_problem(job, stage)
+  if problem then
+    return problem
+  end
+  if not suits_machine(stage.fuel, energy_source, stage.fuels) then
+    return messages.fuel_mismatch(prototypes.entity[stage.machine].localised_name)
+  end
+  return nil
+end
+
+return stage_checks

@@ -1,7 +1,7 @@
 -- scripts/corner_entries.lua
 -- Brings the start of everything the player connects to the top left corner, where the belts they bring in start: each pipe or belt
 -- goes up from the tile it starts at, above the blueprint, and west along a row of its own to the west edge, where its end is open
--- to the west and the player joins it (as the water inlet of the concrete columns does, see scripts/rows.lua). Pure, like
+-- to the west and the player joins it (as the water inlet of the concrete columns does, see scripts/layout/rows.lua). Pure, like
 -- scripts/fluid_row.lua.
 --
 -- The rows are ROWS_APART rows apart, so that no two touch (two fluids would mix, and the panels need room), the one that starts
@@ -58,7 +58,7 @@ local ROWS_APART = 3
 ---@field y integer
 ---@field name string  prototype name of the pipe or the belt
 ---@field belt? boolean  a belt: the tiles run east along the row and south down the column, where a pipe has no direction
----@field fluid? string  of a pipe: the fluid it brings, which the blocks of a blueprint made of several (see scripts/rows.lua) use to bring a fluid in once, however many take it
+---@field fluid? string  of a pipe: the fluid it brings, which the blocks of a blueprint made of several (see scripts/layout/rows.lua) use to bring a fluid in once, however many take it
 ---@field feed? bpgen.Feed  of a belt of raw items that the band of scripts/shared_band.lua brings down: what it takes a minute; the band draws the belt as far as its first tile, so `corner_entries` is not asked for it
 ---@field joins? string  of a pipe: the key of the start of another pipe, of the same fluid, whose entry this one joins (see the head of this file)
 

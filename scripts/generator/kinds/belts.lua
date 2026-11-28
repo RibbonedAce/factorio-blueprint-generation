@@ -1,0 +1,432 @@
+-- scripts/generator/kinds/belts.lua
+-- The kind of a recipe on belts, one column of machines for each step: the plan of its tree (the chains plan their steps on belts here too) and the
+-- layout of its blueprint. Part of the generator (scripts/generator.lua).
+
+local planner = require("scripts.planner")
+local layout = require("scripts.layout")
+local rows = require("scripts.layout.rows")
+local accounting = require("scripts.generator.accounting")
+local finishing = require("scripts.generator.finishing")
+local messages = require("scripts.messages")
+local job_reader = require("scripts.generator.job_reader")
+local recipe_tree = require("scripts.generator.recipe_tree")
+local dispatch = require("scripts.generator.dispatch")
+local stage_checks = require("scripts.generator.stage_checks")
+
+local belts_kind = {}
+
+local in_order = accounting.in_order
+
+-- The reason a step of a recipe on belts cannot be built, as a message for the player, or nil: its own machines, the part that makes it in plants, or the part that
+-- makes the fluid it takes.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return LocalisedString|nil
+local function stage_part_problem(job, stage)
+  if stage.plants then
+    return dispatch.problem(stage.plants.job)
+  end
+  return stage_checks.stage_problem(job, stage) or (stage.fluid_supplier and dispatch.problem(stage.fluid_supplier.job)) or nil
+end
+
+-- One step of the tree with the plan the planner made for it: the two always travel
+-- together, with the steps that make its ingredients planned in the same way.
+---@class bpgen.PlannedStage
+---@field stage bpgen.StageData
+---@field plan bpgen.Plan
+---@field suppliers bpgen.PlannedStage[]  in the order of `stage.suppliers`
+---@field demand? bpgen.Demand[]  what the step takes itself of raw items, fuel and fluids a minute, once `raw_amounts` has run
+---@field fluid_block? bpgen.PlannedBlock  of the root, when machines make the fluid it takes: the part that makes it, planned for what the machines of the root take of it
+---@field block? bpgen.PlannedBlock  of a step made in plants, the part planned for the share of the rate the recipe asks of it
+
+-- Whether the planner may build a step wide (see `bpgen.StageRequest.wide`): the blueprint is of the design with one belt of
+-- each material (which has the underground belts the woven input belts need), the step burns fuel and has no raw item next
+-- to a made one, and the pole of the blueprint reaches the inserters of the input side of its machine from the output side.
+-- The planner decides the rest: a step fed raw items, or by one that it builds wide (steel plate from iron plate).
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@param machine_size integer
+---@return boolean
+local function may_be_wide(job, stage, machine_size)
+  return job.input_options ~= nil and stage.raw_item == nil
+    and stage.fuel ~= nil and layout.pole_reach(job.names.pole_supply_distance) > machine_size
+end
+
+-- How many inserters the input side of a step's machines gets, with one belt and with woven ones, and how many belts the step
+-- takes from, at most. The pipe of a machine that takes a fluid leaves the top and the bottom row of its input side: from one belt,
+-- or one inserter on each of two woven belts (none without the weave).
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@param machine_size integer
+---@return integer max_input
+---@return integer|nil max_woven_input
+---@return integer most_belts
+local function input_slots(job, stage, machine_size)
+  local weaves = stage_checks.can_weave(job)
+  if #stage.recipe.fluids > 0 then
+    local slots, most_woven, belts = stage_checks.fluid_slots(stage, weaves)
+    return assert(slots, "generator: no room for inserters beside the pipes of a machine of size " .. machine_size), most_woven, assert(belts)
+  end
+  return layout.max_input_inserters(machine_size), weaves and layout.max_woven_inserters(machine_size) or nil, stage_checks.most_input_belts(job)
+end
+
+-- How many items a minute one inserter moves, with the belts of the blueprint (see `planner.inserter_items_per_minute`).
+---@param job bpgen.Job
+---@param inserter bpgen.InserterData
+---@return number
+local function items_per_minute(job, inserter)
+  return planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
+end
+
+-- What the planner is told about one step: the inserters that feed and empty each
+-- of its machines, as many as the layout leaves room for.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return bpgen.StageRequest
+local function stage_request(job, stage)
+  local machine_size = recipe_tree.machine_size_of(stage)
+  local max_input, max_woven_input, belts = input_slots(job, stage, machine_size)
+  return {
+    product = stage.item,
+    recipe = stage.recipe,
+    machine_speed = stage.machine_speed,
+    fuel = stage.fuel,
+    inserters = {
+      items_per_minute = items_per_minute(job, job.inserter),
+      long_items_per_minute = items_per_minute(job, job.long_inserter),
+      fast_items_per_minute = job.fast_inserter and items_per_minute(job, job.fast_inserter) or nil,
+      max_input = max_input,
+      max_woven_input = max_woven_input,
+      most_belts = belts,
+      max_output = layout.max_output_inserters(machine_size),
+      machine_size = machine_size,
+    },
+    wide = may_be_wide(job, stage, machine_size),
+    fluid = #stage.recipe.fluids > 0 or nil,
+  }
+end
+
+-- The most a step made in plants makes a minute: what its part makes at the most (the planner is asked once, and the answer is kept).
+---@param stage bpgen.StageData  with `plants`
+---@return number
+local function plants_max(stage)
+  local plants = stage.plants --[[@as {job: bpgen.Job, max_output: number|nil}]]
+  plants.max_output = plants.max_output or assert(dispatch.max_rate_of(plants.job), "generator: a part made in plants says no most that it makes")
+  return plants.max_output
+end
+
+-- A step as the planner wants it, with the steps that make its ingredients.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return bpgen.StageTree
+local function stage_tree(job, stage)
+  if stage.plants then
+    return {stage = {product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, block = {max_output = plants_max(stage)}}, suppliers = {}}
+  end
+  local suppliers = {}
+  for index, supplier in ipairs(stage.suppliers) do
+    suppliers[index] = stage_tree(job, supplier)
+  end
+  return {stage = stage_request(job, stage), suppliers = suppliers}
+end
+
+-- The most the root makes a minute that the part that makes the fluid it takes can supply: what the part makes at the most (the planner is asked once, and the
+-- answer is kept) over the fluid one item of the root takes. Nil when no part makes the fluid of the root.
+---@param job bpgen.Job
+---@return number|nil
+local function fluid_limit(job)
+  local supplier = job.root.fluid_supplier
+  if not supplier then
+    return nil
+  end
+  supplier.max_output = supplier.max_output or assert(dispatch.max_rate_of(supplier.job), "generator: a part that makes a fluid says no most that it makes")
+  return supplier.max_output / (supplier.amount / planner.amount_made(job.root.recipe, job.root.item))
+end
+
+-- What the planner is asked for this job: the belt lane, and the inserters of each step.
+---@param job bpgen.Job
+---@return bpgen.TreeRequest
+function belts_kind.tree_request(job)
+  return {
+    rate_per_minute = job.rate_per_minute,
+    lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed),
+    root = stage_tree(job, job.root),
+    most_per_minute = fluid_limit(job),
+  }
+end
+
+-- Each step of the tree with its plan.
+---@param stage bpgen.StageData
+---@param plans bpgen.PlanTree  the plans in the shape of `stage`'s tree
+---@return bpgen.PlannedStage
+local function planned_tree(stage, plans)
+  local suppliers = {}
+  for index, supplier in ipairs(stage.suppliers) do
+    suppliers[index] = planned_tree(supplier, plans.suppliers[index])
+  end
+  return {stage = stage, plan = plans.plan, suppliers = suppliers}
+end
+
+-- Plans the part of every step made in plants for what the rate asks of it: its load is the share of what it makes at the most.
+---@param planned bpgen.PlannedStage
+local function plan_blocks(planned)
+  for _, planned_stage in ipairs(in_order(planned, {})) do
+    local plants = planned_stage.stage.plants
+    if plants then
+      planned_stage.block = dispatch.plan_block(job_reader.part_of(plants.job, {rate_per_minute = planned_stage.plan.load * plants_max(planned_stage.stage)}))
+    end
+  end
+end
+
+-- Plans the part that makes the fluid the root takes, for what the machines of the root take of it.
+---@param planned bpgen.PlannedStage  the root
+local function plan_fluid_block(planned)
+  local supplier = planned.stage.fluid_supplier
+  if supplier then
+    local crafts = planned.plan.output_per_minute / planner.amount_made(planned.stage.recipe, planned.stage.item)
+    planned.fluid_block = dispatch.plan_block(job_reader.part_of(supplier.job, {rate_per_minute = crafts * supplier.amount}))
+  end
+end
+
+-- Ask the planner, with the limits the game data gives: the belt lane, and the
+-- inserters of each step. Returns each step with its plan, or nil and the message
+-- for the player.
+---@param job bpgen.Job
+---@return bpgen.PlannedStage|nil
+---@return LocalisedString|nil error_message
+function belts_kind.make_plans(job)
+  local plans, reason, max_rate = planner.plan_tree(belts_kind.tree_request(job))
+  if not plans then
+    ---@cast reason bpgen.PlanReason -- the planner always gives a reason when it gives no plans
+    return nil, messages.plan_problem(reason, max_rate)
+  end
+  local planned = planned_tree(job.root, plans)
+  plan_blocks(planned)
+  plan_fluid_block(planned)
+  return planned, nil
+end
+
+-- The recipe to set on the machines of a step: an assembling machine is blank until it is
+-- told, a furnace picks its recipe from what it is given and has no recipe to set.
+---@param stage bpgen.StageData
+---@return string|nil
+local function recipe_to_set(stage)
+  if stage.machine_type == "furnace" then
+    return nil
+  end
+  return stage.recipe.name
+end
+
+-- What a step takes from the belts that come in, for the design that brings in one belt of each
+-- material: its raw ingredients, then the fuel. A step with made ingredients takes either one raw
+-- item and no fuel (the feed of its raw column), or only fuel (`fuel_problem` in stage_checks allows nothing else). A fluid does not
+-- come in on a belt: the pipes bring it.
+---@param planned bpgen.PlannedStage  with its `demand`
+---@return bpgen.Feed
+local function feed_of(planned)
+  local items = {}
+  for _, entry in ipairs(planned.demand) do
+    if not entry.is_fluid then
+      items[#items + 1] = {name = entry.name, amount = entry.amount}
+    end
+  end
+  return {items = items}
+end
+
+-- What a step built wide takes from its two input belts: of its ingredient, as much as one lane carries on the first belt
+-- (the fuel on the other lane) and the rest on both lanes of the second.
+---@param planned bpgen.PlannedStage  with its `demand`
+---@param lane number  what one lane of a belt carries a minute
+---@return bpgen.Feed first
+---@return bpgen.Feed second
+local function wide_feeds(planned, lane)
+  local first, second = {}, {}
+  for _, entry in ipairs(planned.demand) do
+    local on_first = entry.is_fuel and entry.amount or math.min(entry.amount, lane)
+    first[#first + 1] = {name = entry.name, amount = on_first}
+    if not entry.is_fuel then
+      second[#second + 1] = {name = entry.name, amount = entry.amount - on_first}
+    end
+  end
+  return {items = first}, {items = second}
+end
+
+-- What a step takes from the belts that come in, by where it rides: a step that eats only raw items takes it on the
+-- belt of raw items that ends in it (the first result; for a step built wide, on two belts: the second result is what
+-- the second one carries), a step that eats what another step makes and burns fuel takes the fuel on the free lane of
+-- the belt between them (the third).
+---@param planned bpgen.PlannedStage  with its `demand`
+---@param lane number  what one lane of a belt carries a minute
+---@return bpgen.Feed|nil feed
+---@return bpgen.Feed|nil second_feed
+---@return bpgen.Feed|nil fuel_feed
+local function feeds_of(planned, lane)
+  if #planned.suppliers > 0 then
+    return nil, nil, planned.stage.fuel and feed_of(planned) or nil
+  end
+  if planned.plan.wide then
+    local feed, second_feed = wide_feeds(planned, lane)
+    return feed, second_feed, nil
+  end
+  return feed_of(planned), nil, nil
+end
+
+-- The size of a step's machines and how many inserters each has, as the layout wants it: a step built wide has its second
+-- input belt, its poles beside the output side and its output belt winding for machines in twos. A step built wide that is
+-- fed by another one (steel plate from iron plate) has a belt of fuel of its own, woven with the belt before it, instead.
+-- The poles of a column stand beside the output side alone when one there reaches the input inserters (a medium pole
+-- does for a 2 x 2 machine: they are 3 tiles away) and so also powers the machine and the output inserters, which
+-- takes half the poles; a column built wide needs it, as its input side is full (it is only built wide when the pole
+-- reaches, see `may_be_wide`). A column that takes a fluid keeps poles of its own beside its pipes, whatever the pole reaches.
+---@param planned bpgen.PlannedStage
+---@param pole_reach integer  how many tiles away from its own a pole of the blueprint powers (`layout.pole_reach`)
+---@return bpgen.Shape
+local function shape_of(planned, pole_reach)
+  local wide = planned.plan.wide
+  local fuel_belt = wide and #planned.suppliers > 0
+  local machine_size = recipe_tree.machine_size_of(planned.stage)
+  local fluid = #planned.stage.recipe.fluids > 0
+  return {
+    machine_size = machine_size,
+    input_inserters = planned.plan.input_inserters,
+    input_fast = planned.plan.input_fast,
+    long_inserters = planned.plan.long_inserters,
+    input_belts = planned.plan.belt_inserters,
+    output_inserters = planned.plan.output_inserters,
+    output_fast = planned.plan.output_fast,
+    output_paired = wide,
+    powered_from_output = pole_reach > machine_size and not fluid,
+    second_input_belt = wide and not fuel_belt,
+    fuel_belt = fuel_belt,
+    fluid_input = fluid or nil,
+    fluid_connections = fluid and stage_checks.fluid_connections_of(planned.stage) or nil,
+  }
+end
+
+local layout_stage -- defined below: a step is laid out with the steps that make its ingredients
+
+-- What the layout is told about what a step eats: the steps that make its ingredients, each saying which belt of this step it rides, then the raw
+-- item that goes with them, if any, which has no machines and only a belt (on belt a).
+---@param planned bpgen.PlannedStage  with its `demand`
+---@param lane number  what one lane of a belt carries a minute
+---@param pole_reach integer
+---@return (bpgen.StageLayout|bpgen.RawSupplier)[]
+local function layout_suppliers(planned, lane, pole_reach)
+  local suppliers = {}
+  for index, supplier in ipairs(planned.suppliers) do
+    suppliers[index] = layout_stage(supplier, lane, pole_reach)
+    suppliers[index].belt = planner.belt_of(planned.plan.belts, supplier.stage.item)
+  end
+  local raw_item = planned.stage.raw_item
+  if raw_item then
+    suppliers[#suppliers + 1] = {raw_item = raw_item, feed = feed_of(planned)}
+  end
+  return suppliers
+end
+
+-- What the layout is told about a step and what it eats: the steps that make its
+-- ingredients, each saying which belt of this step it rides, then the raw item that goes
+-- with them, if any, which has no machines and only a belt (on belt a). A step that eats only
+-- raw items also says what it takes of them (`feed`), which `rows.build_pure` uses.
+---@param planned bpgen.PlannedStage  with its `demand`
+---@param lane number  what one lane of a belt carries a minute
+---@param pole_reach integer  how many tiles away from its own a pole of the blueprint powers (`layout.pole_reach`)
+---@return bpgen.StageLayout
+function layout_stage(planned, lane, pole_reach)
+  if planned.block then
+    return {plants = planned.block.build()}
+  end
+  local suppliers = layout_suppliers(planned, lane, pole_reach)
+  local feed, second_feed, fuel_feed = feeds_of(planned, lane)
+  return {
+    machine_count = planned.plan.machines,
+    load = planned.plan.load,
+    machine = planned.stage.machine,
+    recipe = recipe_to_set(planned.stage),
+    shape = shape_of(planned, pole_reach),
+    suppliers = suppliers,
+    feed = feed,
+    second_feed = second_feed,
+    fuel_feed = fuel_feed,
+    fluid_supplier = planned.fluid_block and planned.fluid_block.build() or nil,
+  }
+end
+
+-- The entities of the blueprint, and the names of the items of the belts the player brings in from
+-- the top down (nothing for the original design: there the player brings a belt for each chain, and
+-- the message names the raw items).
+---@param job bpgen.Job
+---@param planned bpgen.PlannedStage  with its `demand`
+---@return bpgen.Entity[] entities
+---@return string[]|nil belts
+---@return bpgen.StageLayout root  what the blueprint was laid out from
+---@return bpgen.Supply[] supplies  the belts the player brings in (none for the original design)
+local function build_entities(job, planned)
+  local root = layout_stage(planned, planner.lane_items_per_minute(job.belt_speed), layout.pole_reach(job.names.pole_supply_distance))
+  if not job.input_options then
+    local entities, _, entries = rows.build(root, job.names)
+    return entities, nil, root, entries
+  end
+  local entities, supplies = rows.build_pure(root, job.names, job.input_options)
+  local belts = {}
+  for _, supply in ipairs(supplies) do
+    if supply.type ~= "fluid" then
+      belts[#belts + 1] = supply.item
+    end
+  end
+  return entities, belts, root, supplies
+end
+
+-- Lay out the planned machines and word the results for the player.
+---@param job bpgen.Job
+---@param planned bpgen.PlannedStage
+---@return bpgen.Generated
+local function assemble(job, planned)
+  local raws = accounting.raw_amounts(planned) -- also notes what each step takes, which the layout needs
+  local entities, belts, root, supplies = build_entities(job, planned)
+  finishing.add_labels(job, entities, root, supplies)
+  finishing.add_lights(job, entities, root, supplies)
+  return {
+    entities = entities,
+    description = messages.description(job.item_name, planned.plan.output_per_minute, accounting.stage_summaries(planned)),
+    message = messages.ready(planned.plan.output_per_minute, planned.stage.item, raws, belts),
+  }
+end
+
+-- What the generator asks of this kind (see `bpgen.Kind`): the reason one of the machines of a recipe on belts cannot be built with, as a message for
+-- the player, or nil.
+---@param job bpgen.Job
+---@return LocalisedString|nil
+function belts_kind.problem(job)
+  for _, stage in ipairs(in_order(job.root, {})) do
+    local problem = stage_part_problem(job, stage)
+    if problem then
+      return problem
+    end
+  end
+  return nil
+end
+
+---@param job bpgen.Job
+---@return number|nil max_rate
+---@return bpgen.PlanReason|nil reason
+function belts_kind.max_rate(job)
+  return planner.max_tree_rate(belts_kind.tree_request(job))
+end
+
+-- The blueprint of the job, or nil and the message for the player when it cannot be planned.
+---@param job bpgen.Job
+---@return bpgen.Generated|nil
+---@return LocalisedString|nil error_message
+function belts_kind.generate(job)
+  local planned, refusal = belts_kind.make_plans(job)
+  if not planned then
+    return nil, refusal
+  end
+
+  return assemble(job, planned)
+end
+
+belts_kind.layout_stage = layout_stage -- the kinds after this one ask it too
+
+return belts_kind

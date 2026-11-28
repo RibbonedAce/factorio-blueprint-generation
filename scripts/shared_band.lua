@@ -1,6 +1,6 @@
 -- scripts/shared_band.lua
 -- The belts of raw items of a blueprint made of several blocks that stand side by side (the chains of scripts/item_fluid_chain.lua), brought in
--- through one band along the top, as scripts/rows.lua does for the columns of a recipe: the player brings one belt of each material (coal too),
+-- through one band along the top, as scripts/layout/rows.lua does for the columns of a recipe: the player brings one belt of each material (coal too),
 -- and the blueprint divides it with splitters and makes the belts its furnaces need, ore on one lane and fuel on the other, from the pure
 -- ones. Which belt feeds what is scripts/feeds.lua's, and the band is drawn by scripts/inputs.lua; this module only says where each belt that
 -- comes down to a block is, and puts the blocks under the band. Pure, like scripts/corner_entries.lua.

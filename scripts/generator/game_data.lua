@@ -1,0 +1,353 @@
+-- scripts/generator/game_data.lua
+-- What the game says of the buildings a blueprint uses: which belts, inserters, poles and machines exist and which the force has unlocked, their
+-- speeds, what powers them and where their pipes connect. Part of the generator (scripts/generator.lua).
+
+local config = require("scripts.config")
+local planner = require("scripts.planner")
+local inputs = require("scripts.inputs")
+local fluid_boxes = require("scripts.generator.fluid_boxes")
+local messages = require("scripts.messages")
+
+local game_data = {}
+
+-- Whether the force can build a building: it has unlocked the recipe, which the game names like the
+-- building, and the building exists. Without a force (nothing is known to be researched) or without a name, nothing can be built.
+---@param force LuaForce|nil
+---@param name string|nil
+---@return boolean
+local function can_build(force, name)
+  if not (force and name) then
+    return false
+  end
+  local recipe = force.recipes[name]
+  return recipe ~= nil and recipe.enabled and prototypes.entity[name] ~= nil
+end
+
+-- The prototype names of a tier of a building: the name itself for a building of one piece (a pole, a machine), the
+-- names of its pieces for one of several (a belt, a splitter and an underground belt).
+---@param tier string|table<string, string>
+---@return string[]
+local function names_of(tier)
+  if type(tier) == "string" then
+    return {tier}
+  end
+  local names = {}
+  for _, name in pairs(tier) do
+    names[#names + 1] = name
+  end
+  return names
+end
+
+-- Whether the force can build every piece of a tier.
+---@param force LuaForce
+---@param tier string|table<string, string>
+---@return boolean
+local function can_build_tier(force, tier)
+  for _, name in ipairs(names_of(tier)) do
+    if not can_build(force, name) then
+      return false
+    end
+  end
+  return true
+end
+
+-- The tier a blueprint is built with: the last of `tiers`, which go from the one every blueprint can count on to the
+-- best, that the force has unlocked and the game has (every piece of it). Nothing is known without a force, which gets the
+-- first. A tier is not held to the size or the fuel of the first: what a better building needs of the layout is for the
+-- planner and the layouts to read from the game.
+---@generic T: string|table<string, string>
+---@param force LuaForce|nil
+---@param tiers T[]
+---@return T
+function game_data.best_tier(force, tiers)
+  if force then
+    for index = #tiers, 2, -1 do
+      if can_build_tier(force, tiers[index]) then
+        return tiers[index]
+      end
+    end
+  end
+  return tiers[1]
+end
+
+-- The building blocks every column of the blueprint shares, but for the numbers of the pole (see `add_pole_distances`).
+---@param force LuaForce|nil  whose research decides the pole and the belts
+---@return bpgen.SharedNames
+local function shared_names(force)
+  local belts = game_data.best_tier(force, config.entities.belts)
+  return {
+    belt = belts.belt, inserter = config.entities.inserter,
+    long_inserter = config.entities.long_inserter, fast_inserter = config.entities.fast_inserter,
+    pole = game_data.best_tier(force, config.entities.poles),
+    lamp = config.entities.lamp, panel = config.entities.panel,
+    pipe = config.entities.pipe, pipe_to_ground = config.entities.pipe_to_ground, pump = config.entities.pump,
+    splitter = belts.splitter, underground = belts.underground,
+  }
+end
+
+-- Tells the names how far their pole powers and how long a wire it holds, as the game says. A game that does not say is
+-- a bug, not a case to fall back from: it stops with a message.
+---@param names bpgen.SharedNames  whose pole exists
+local function add_pole_distances(names)
+  local prototype = prototypes.entity[names.pole]
+  names.pole_supply_distance = assert(prototype.get_supply_area_distance(), "generator: the game does not give the supply area distance of " .. names.pole)
+  local wire_distance = prototype.get_max_wire_distance()
+  assert(wire_distance and wire_distance > 0, "generator: the game does not give the wire distance of " .. names.pole) -- 0 for an entity that holds no wire
+  names.pole_wire_distance = wire_distance
+end
+
+-- Whether the buildings that every blueprint needs exist. The long-handed inserter is
+-- not one of them: only recipes with three or more ingredients use it, and a game
+-- without one is not refused (it gets the plain inserter for it, speed and stack size). Nor are the fast inserter, the splitter and the
+-- underground belt: a blueprint takes them only when the force has them. Whether the
+-- player has UNLOCKED these recipes is a separate question (see `locked_item` in scripts/generator.lua).
+---@param entity_names string[]
+---@return boolean
+function game_data.all_exist(entity_names)
+  for _, entity_name in ipairs(entity_names) do
+    if not prototypes.entity[entity_name] then
+      return false
+    end
+  end
+  return true
+end
+
+---@param names bpgen.SharedNames
+---@return boolean
+local function all_entities_exist(names)
+  return game_data.all_exist({names.belt, names.inserter, names.pole})
+end
+
+-- The machine's size in tiles, when it is square (the layout only handles square machines).
+---@param machine LuaEntityPrototype
+---@return integer|nil
+function game_data.square_size(machine)
+  if machine.tile_width == machine.tile_height then
+    return machine.tile_width
+  end
+  return nil
+end
+
+-- Whether the machine takes a fluid in: one of its fluid boxes is for input. (The layout assumes the connection is in the middle of
+-- the side the machine faces, as the assembling machine 2's is.)
+---@param machine LuaEntityPrototype
+---@return boolean
+function game_data.takes_fluid(machine)
+  for _, box in ipairs(machine.fluidbox_prototypes) do
+    if box.production_type == "input" or box.production_type == "input-output" then
+      return true
+    end
+  end
+  return false
+end
+
+---@class bpgen.EnergySource  what a machine runs on
+---@field kind "electric"|"burner"
+---@field fuel_categories string[]  the fuel categories a burner machine accepts, sorted; empty for an electric one
+
+-- What the machine runs on, as plain data, or nil for a source this mod does not
+-- handle yet (heat, fluid). A machine has at most one of the two sources the
+-- game's prototype exposes here.
+---@param machine LuaEntityPrototype
+---@return bpgen.EnergySource|nil
+function game_data.read_energy_source(machine)
+  if machine.electric_energy_source_prototype then
+    return {kind = "electric", fuel_categories = {}}
+  end
+  local burner = machine.burner_prototype
+  if burner then
+    local categories = {}
+    for category in pairs(burner.fuel_categories) do
+      categories[#categories + 1] = category
+    end
+    table.sort(categories)
+    return {kind = "burner", fuel_categories = categories}
+  end
+  return nil
+end
+
+-- The names of the items a machine can burn, as a set: the items in any of the
+-- fuel categories it accepts. An electric machine, or one with an energy source
+-- this mod does not handle, burns nothing. No categories also means no fuel (an
+-- empty list of filters would match every item).
+---@param energy_source bpgen.EnergySource|nil
+---@return table<string, true>
+function game_data.burnable_by(energy_source)
+  local fuels = {}
+  if not energy_source or #energy_source.fuel_categories == 0 then
+    return fuels
+  end
+  local filters = {}
+  for _, category in ipairs(energy_source.fuel_categories) do
+    filters[#filters + 1] = {filter = "fuel-category", ["fuel-category"] = category}
+  end
+  for name in pairs(prototypes.get_item_filtered(filters)) do
+    fuels[name] = true
+  end
+  return fuels
+end
+
+-- How many of `fuel` a machine burns in a minute of crafting: its energy use divided by what
+-- the fuel gives (the burner's effectivity counts too). nil for a machine that burns nothing or
+-- when the game does not say. The game gives the energy use in joules per tick (ASSUMED, not
+-- checked in game: a stone furnace, 90 kW, burns 1.35 coal a minute).
+---@param machine LuaEntityPrototype
+---@param fuel string|nil
+---@return number|nil
+function game_data.read_fuel_use(machine, fuel)
+  local burner = machine.burner_prototype
+  local item = fuel and prototypes.item[fuel]
+  local usage = machine.get_max_energy_usage()
+  if not (burner and item and usage and item.fuel_value > 0 and burner.effectivity > 0) then
+    return nil
+  end
+  return 60 * 60 * usage / (item.fuel_value * burner.effectivity)
+end
+
+-- What the planner counts of one kind of inserter: how fast it swings and how many items one swing moves.
+---@class bpgen.InserterData
+---@field rotation_speed number  in turns a tick
+---@field stack_size integer  the items its hand holds: one, the bonus built into the inserter and the force's inserter capacity bonus
+
+-- How many items the force's research adds to what one swing of an inserter moves: its inserter capacity bonus, which the inserter
+-- takes unless its prototype leaves it out. Nothing is researched without a force. The game gives the bonus as a number that may
+-- have a fraction, and a swing moves whole items. (The force keeps another number for bulk inserters, which no blueprint has.)
+---@param name string  the inserter's prototype name
+---@param prototype LuaEntityPrototype
+---@param force LuaForce|nil
+---@return integer
+local function researched_stack_bonus(name, prototype, force)
+  local takes_research = prototype.uses_inserter_stack_size_bonus
+  assert(takes_research ~= nil, "generator: the game does not say whether " .. name .. " takes the inserter capacity bonus")
+  if not (force and takes_research) then
+    return 0
+  end
+  return math.floor(assert(force.inserter_stack_size_bonus, "generator: the game does not give the inserter capacity bonus of the force"))
+end
+
+-- What the planner counts of an inserter, or nil when the game does not say how fast it swings (it is no inserter). One swing
+-- moves one item, the bonus built into the prototype, and the research of the force (see `researched_stack_bonus`).
+---@param name string  the inserter's prototype name
+---@param force LuaForce|nil
+---@return bpgen.InserterData|nil
+local function read_inserter(name, force)
+  local prototype = prototypes.entity[name]
+  local rotation_speed = prototype.get_inserter_rotation_speed()
+  if not rotation_speed then
+    return nil
+  end
+  local built_in = assert(prototype.inserter_stack_size_bonus, "generator: the game does not give the stack size bonus of " .. name)
+  return {rotation_speed = rotation_speed, stack_size = 1 + built_in + researched_stack_bonus(name, prototype, force)}
+end
+
+-- The fast inserter when the blueprint may use it: the force has unlocked its recipe (nothing is known without a force) and the
+-- game has the building and says how fast it swings. Nil otherwise: the blueprint then takes plain inserters only, as it always did.
+---@param names bpgen.SharedNames
+---@param force LuaForce|nil
+---@return bpgen.InserterData|nil
+local function read_fast_inserter(names, force)
+  if not can_build(force, names.fast_inserter) then
+    return nil
+  end
+  return read_inserter(names.fast_inserter, force)
+end
+
+-- How far the pole powers (2.5 tiles for a small pole) if the blueprint gets lamps: the force has unlocked the small
+-- lamp (nothing is known without a force) and the game has it. Nil otherwise: the blueprint then has no lamps, as it
+-- never had.
+---@param names bpgen.SharedNames  with the numbers of its pole
+---@param force LuaForce|nil
+---@return number|nil
+local function lamp_distance(names, force)
+  if not can_build(force, names.lamp) then
+    return nil
+  end
+  return names.pole_supply_distance
+end
+
+-- Whether the belts the player brings in get a display panel with their item: the blueprint has such belts (the design that
+-- brings in one belt of each material), the force has unlocked the display panel (nothing is known without a force) and the
+-- game has it. Otherwise the blueprint has no panels, as it never had.
+---@param names bpgen.SharedNames
+---@param force LuaForce|nil
+---@param input_design boolean  the blueprint takes the design that brings in one belt of each material
+---@return boolean
+local function wants_labels(names, force, input_design)
+  return input_design and can_build(force, names.panel)
+end
+
+-- What the design that brings in one belt of each material is asked for, or nil when the blueprint is
+-- to take the original design, which needs neither building: the force has to have researched the splitter
+-- and the underground belt (nothing is known without a force), and the underground belt has to span
+-- enough tiles for the hops under the belts of the design.
+---@param names bpgen.SharedNames
+---@param belt_speed number
+---@param force LuaForce|nil
+---@return bpgen.InputOptions|nil
+local function input_options(names, belt_speed, force)
+  if not (can_build(force, names.splitter) and can_build(force, names.underground)) then
+    return nil
+  end
+  local reach = prototypes.entity[names.underground].max_underground_distance
+  if not (reach and reach >= inputs.MIN_REACH) then
+    return nil
+  end
+  return {lane_items_per_minute = planner.lane_items_per_minute(belt_speed), underground_reach = reach}
+end
+
+-- The speed of the belt and the inserters the layout uses, or nil when the belt or the plain
+-- inserter is missing from the game. `belt_speed` is nil unless the entity really is a transport
+-- belt, and the inserters are nil unless they really are inserters. A game without a long-handed
+-- inserter gets the plain inserter for it.
+---@param names bpgen.SharedNames
+---@param force LuaForce|nil  whose research decides how many items an inserter moves in a swing
+---@return number|nil belt_speed
+---@return bpgen.InserterData|nil inserter
+---@return bpgen.InserterData|nil long_inserter
+local function read_speeds(names, force)
+  if not all_entities_exist(names) then
+    return nil
+  end
+  local inserter = read_inserter(names.inserter, force)
+  local long = prototypes.entity[names.long_inserter] and read_inserter(names.long_inserter, force)
+  return prototypes.entity[names.belt].belt_speed, inserter, long or inserter
+end
+
+-- Adds to a job what the force has unlocked: the fast inserter, the lamp, the design with one belt of each material and the
+-- display panel for its belts.
+---@param job bpgen.Job  with what the game says
+---@param force LuaForce|nil
+---@return bpgen.Job
+function game_data.add_unlocked(job, force)
+  local names = job.names
+  job.fast_inserter = read_fast_inserter(names, force)
+  job.lamp_supply_distance = lamp_distance(names, force)
+  job.input_options = input_options(names, job.belt_speed, force)
+  job.labels = wants_labels(names, force, job.input_options ~= nil)
+  job.row_labels = wants_labels(names, force, true)
+  return job
+end
+
+-- The names of the buildings and the speeds of the belt and the inserters that every blueprint uses (the start of a job), or nil and
+-- the message for the player when the game lacks one.
+---@param force LuaForce|nil
+---@return table|nil job_part
+---@return LocalisedString|nil error_message
+function game_data.read_buildings(force)
+  local names = shared_names(force)
+  local belt_speed, inserter, long_inserter = read_speeds(names, force)
+  if not (belt_speed and inserter and long_inserter) then
+    return nil, messages.missing_prototype()
+  end
+  add_pole_distances(names)
+  return {names = names, belt_speed = belt_speed, inserter = inserter, long_inserter = long_inserter}
+end
+
+-- The pipe connections of the machine of a step, as the game gives them (see scripts/generator/fluid_boxes.lua).
+---@param stage bpgen.StageData  its machine is square
+---@return bpgen.FluidBox[]
+function game_data.fluid_boxes_of(stage)
+  return fluid_boxes.read(prototypes.entity[stage.machine], stage.machine_size --[[@as integer]])
+end
+
+return game_data

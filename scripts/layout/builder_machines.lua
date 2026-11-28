@@ -1,0 +1,277 @@
+-- scripts/layout/builder_machines.lua
+-- The machines of a column with the inserters beside them, the poles that power them, the pipes of their fluid and the wires. Requiring this file
+-- adds these methods to `bpgen.Builder` (scripts/layout/builder.lua). Part of the layout (scripts/layout.lua).
+
+local grid = require("scripts.grid")
+local input_side = require("scripts.input_side")
+local output_side = require("scripts.output_side")
+local Builder = require("scripts.layout.builder")
+
+local north, west = defines.direction.north, defines.direction.west
+
+-- The input inserters of a column that takes from woven belts: each in the row of the pattern that shows its belt.
+function Builder:add_weave_inserters()
+  local geometry = self.geometry
+  local name = self:inserter_name(geometry.input_fast)
+  for _, inserter in ipairs(self.weave.inserters) do
+    self:add({name = name, position = grid.position(geometry.input_inserter_column, self:weave_row(inserter.row)), direction = west})
+  end
+end
+
+-- The poles of a column that takes from woven belts: in the free tiles of the column beside the inner one (the inner one
+-- itself, for machines with a pipe), which reach the input inserters. The list of the input side goes from the top down.
+function Builder:add_weave_poles()
+  local column = self.geometry.input_belt_column + self.weave.pole_column
+  for index = #self.weave_pole_rows, 1, -1 do
+    local pole = self:add({name = self.names.pole, position = grid.position(column, self:weave_row(self.weave_pole_rows[index]))})
+    self.poles.input[#self.poles.input + 1] = pole
+  end
+end
+
+-- `count` inserters of prototype `name` in a column, one under the next, from row `top`.
+-- An inserter's `direction` is the side it PICKS UP from. All of them move things
+-- eastward (belt -> machine, machine -> belt), so all pick up from the west.
+---@param name string
+---@param column integer
+---@param top integer
+---@param count integer
+function Builder:add_inserters(name, column, top, count)
+  for row = top, top + count - 1 do
+    self:add({name = name, position = grid.position(column, row), direction = west})
+  end
+end
+
+-- One pole on one side of the machines, at the given row, added to that side's top-to-bottom list.
+---@param side "input"|"output"
+---@param row integer
+function Builder:add_pole(side, row)
+  local geometry = self.geometry
+  local column = side == "input" and geometry.input_inserter_column or geometry.output_inserter_column
+  local pole = self:add({name = self.names.pole, position = grid.position(column, row)})
+  self.poles[side][#self.poles[side] + 1] = pole
+end
+
+-- Which machines get a pole on one side, and where, for `count` inserters on the side: the machines from the top down,
+-- each unless a pole above it reaches its inserters (a pole powers `pole_reach` tiles each way: two for a small pole,
+-- three for a medium one, which so powers the inserters of two machines of a pair with one pole). A machine whose
+-- inserters are in its top rows has its pole in the free tile under them, one whose inserters are in its bottom rows
+-- in the free tile above them. With `whole_machine` the poles also have to reach every row of the machine, which is
+-- where the inserters of a full side on the other side of it stand (`Shape.powered_from_output`).
+---@param count integer
+---@param whole_machine? boolean
+---@return table<integer, integer>  the tile row of the pole of each machine that has one, by machine number from 0
+function Builder:side_pole_plan(count, whole_machine)
+  return output_side.pole_plan(self:machine_column(), count, self.pole_reach, whole_machine)
+end
+
+-- The poles beside the free tiles of one machine's two sides.
+---@param index integer
+function Builder:add_machine_poles(index)
+  for _, side in ipairs({"input", "output"}) do
+    local row = self.pole_plan[side][index]
+    if row then
+      self:add_pole(side, row)
+    end
+  end
+end
+
+-- The input inserters of machine `index`, beside it: in the rows the pipe leaves them for a machine that takes a fluid, else
+-- plain ones and then long-handed ones. A column of woven belts has the inserters its pattern says (`add_weave_inserters`).
+---@param index integer
+function Builder:add_input_inserters(index)
+  local geometry = self.geometry
+  if geometry.weave then
+    return
+  end
+  if geometry.fluid then
+    input_side.add_machine_inserters(self.entities, self:input_side_request(), index)
+    return
+  end
+  self:add_inserters(self:inserter_name(geometry.input_fast), geometry.input_inserter_column, self:plain_input_top(index), geometry.input_count)
+  self:add_inserters(self.names.long_inserter, geometry.input_inserter_column, self:long_input_top(index), geometry.long_count)
+end
+
+-- One machine with its inserters, and its poles if it is one of those that get them.
+-- `index` counts machines from 0 down the column.
+---@param index integer
+function Builder:add_machine_row(index)
+  local geometry = self.geometry
+  local size = geometry.size
+
+  local direction = geometry.fluid and west or nil -- its fluid connection is on the side it faces
+  self:add({name = self.names.machine, position = grid.position(geometry.machine_column, self:machine_top(index), size, size), recipe = self.names.recipe, direction = direction})
+  self:add_input_inserters(index)
+  self:add_inserters(self:inserter_name(geometry.output_fast), geometry.output_inserter_column, self:output_inserter_row(index), geometry.output_count)
+
+  if not geometry.has_pole_rows then
+    self:add_machine_poles(index)
+  end
+end
+
+-- The rows of poles above the first machine, between machines and below the last.
+function Builder:add_pole_rows()
+  for index = 0, self.machine_count do
+    local row = self:machine_top(index) - 1
+    self:add_pole("input", row)
+    self:add_pole("output", row)
+  end
+end
+
+-- Whether a pole in one of the `rows` powers the inserter in `row`: it is no more than `reach` rows away.
+---@param rows integer[]
+---@param row integer
+---@param reach integer
+---@return boolean
+local function reached_by(rows, row, reach)
+  for _, pole_row in ipairs(rows) do
+    if math.abs(pole_row - row) <= reach then
+      return true
+    end
+  end
+  return false
+end
+
+-- Whether there is a column before this one whose poles could power its input inserters across the belt between them: neither
+-- has poles in rows between its machines or beside woven belts, and the two columns of inserters are within reach of a pole.
+---@return boolean
+function Builder:could_be_powered_across()
+  local before, geometry = self.before, self.geometry
+  if not before or geometry.has_pole_rows or before.geometry.has_pole_rows or geometry.weave or before.geometry.weave then
+    return false
+  end
+  return geometry.input_inserter_column - before.geometry.output_inserter_column <= self.pole_reach
+end
+
+-- Whether the poles beside the output inserters of the column before power every input inserter of this column across the
+-- belt between them, so that this column's input side needs no poles of its own: the belt is shared, so the two columns
+-- of inserters stand one belt apart (two tiles for a belt one wide, which a small pole powers, three for the winding belt,
+-- two wide, which only a medium pole does), and a pole of the column before is within reach of the row of every inserter.
+-- Poles in rows between machines (a full side) and the poles beside woven belts are left as they are.
+---@return boolean
+function Builder:powered_across()
+  if not self:could_be_powered_across() then
+    return false
+  end
+  local geometry = self.geometry
+  local rows = {}
+  for _, row in pairs(self.before.pole_plan.output) do
+    rows[#rows + 1] = row
+  end
+  local count = geometry.input_count + geometry.long_count
+  for index = 0, self.machine_count - 1 do
+    local first = self:inserter_top(index, count)
+    for row = first, first + count - 1 do
+      if not reached_by(rows, row, self.pole_reach) then
+        return false
+      end
+    end
+  end
+  return true
+end
+
+-- The pipes of a column whose machines take a fluid: in the middle row of every machine an underground pipe that comes out
+-- in the tile beside the machine, the end that opens east, under the belts from the tunnel column, the end that opens west,
+-- which a trunk of pipes joins in the column beside it. The trunk goes from the first row of the column to the middle row of the
+-- last machine; `rows` takes it on from its top to a pump.
+function Builder:add_fluid_pipes()
+  local geometry, names = self.geometry, self.names
+  local pipe = assert(names.pipe, "layout: the names give no pipe for the fluid")
+  assert(names.pipe_to_ground, "layout: the names give no underground pipe for the fluid")
+  local request = self:input_side_request()
+  input_side.add_tunnels(self.entities, request)
+  for row = geometry.first_row, self:machine_top(self.machine_count - 1) + request.connections[#request.connections] do
+    self:add({name = pipe, position = grid.position(geometry.pipe_tunnel_column - 1, row), direction = north})
+  end
+end
+
+-- The poles of the input side of a column with a fluid and one input belt, in the tunnel column.
+function Builder:add_tunnel_poles()
+  for _, row in ipairs(self.fluid_pole_rows) do
+    local pole = self:add({name = self.names.pole, position = grid.position(self.geometry.pipe_tunnel_column, row)})
+    self.poles.input[#self.poles.input + 1] = pole
+  end
+end
+
+-- Where the poles of the two sides of the machines go, when they stand in the free tiles beside them: the input side has none
+-- when the output side powers it, when woven belts or pipes have poles of their own, or when the column before powers it across
+-- the belt.
+function Builder:plan_side_poles()
+  local geometry = self.geometry
+  local from_output = geometry.powered_from_output
+  self.pole_plan = {
+    input = (from_output or geometry.weave or geometry.fluid or self:powered_across()) and {} or self:side_pole_plan(geometry.input_count + geometry.long_count),
+    output = self:side_pole_plan(geometry.output_count, from_output),
+  }
+end
+
+-- What goes with the machines of a column that takes woven belts or a fluid: the inserters and poles of the weave, the pipes
+-- and, beside one belt, the poles in the tunnel column.
+function Builder:add_input_extras()
+  local geometry = self.geometry
+  if geometry.weave then
+    self:add_weave_inserters()
+    self:add_weave_poles()
+  end
+  if geometry.fluid then
+    self:add_fluid_pipes()
+    if not geometry.weave then
+      self:add_tunnel_poles()
+    end
+  end
+end
+
+-- The machines with their inserters, and the poles: in rows between them when the
+-- sides are full, otherwise in the free tiles beside them.
+function Builder:add_machines()
+  self:plan_side_poles()
+  for index = 0, self.machine_count - 1 do
+    self:add_machine_row(index)
+  end
+  self:add_input_extras()
+  if self.geometry.has_pole_rows then
+    self:add_pole_rows()
+  end
+end
+
+-- The poles of the two lists, one from each, that stand closest together, and how far apart that is.
+---@param first bpgen.Entity[]
+---@param second bpgen.Entity[]
+---@return bpgen.Entity from
+---@return bpgen.Entity to
+---@return number apart
+local function closest_poles(first, second)
+  local best_from, best_to, best_apart
+  for _, from in ipairs(first) do
+    for _, to in ipairs(second) do
+      local dx, dy = from.position.x - to.position.x, from.position.y - to.position.y
+      local apart = math.sqrt(dx * dx + dy * dy)
+      if not best_apart or apart < best_apart then
+        best_from, best_to, best_apart = from, to, apart
+      end
+    end
+  end
+  return best_from, best_to, best_apart
+end
+
+-- Chain the poles down each side, then join the two sides at the top (a column whose input side is powered from the
+-- output side has poles on the output side only). The sides of a column that takes from woven belts or from a pipe are five
+-- or six tiles apart, so they are joined where they stand closest.
+function Builder:wire_poles()
+  local poles = self.poles
+  for _, side in ipairs({poles.input, poles.output}) do
+    for i = 2, #side do
+      self:connect(side[i - 1], side[i])
+    end
+  end
+  -- `layout.build` needs at least one machine, so there is a first pole on the output side.
+  if self.geometry.weave or self.geometry.fluid then
+    local from, to, apart = closest_poles(poles.input, poles.output)
+    local wire = self.names.pole_wire_distance
+    assert(not wire or apart <= wire, "layout: the poles beside the belts are further from the poles beside the output side than a wire reaches")
+    self:connect(from, to)
+  elseif poles.input[1] then
+    self:connect(poles.input[1], poles.output[1])
+  end
+end
+
+return Builder

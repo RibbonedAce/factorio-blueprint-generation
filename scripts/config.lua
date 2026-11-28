@@ -31,7 +31,7 @@ local config = {
 
     -- The tiers of a building, from the one every blueprint can count on to the best: the blueprint is built with the
     -- last tier the force has unlocked (and the game has; nothing is known without a force, which gets the first tier;
-    -- see `generator.best_tier`). A tier is not held to the size of the first.
+    -- see `game_data.best_tier` in scripts/generator/). A tier is not held to the size of the first.
     -- The poles: the medium pole powers a 7 x 7 area and reaches 9 tiles (see scripts/layout.lua).
     poles = {"small-electric-pole", "medium-electric-pole"},
     -- The belts: a tier is a belt, a splitter and an underground belt, all three or none (the game unlocks the fast
@@ -171,7 +171,7 @@ local config = {
     -- sulfuric acid, see `fluid_chains`): the blueprint is all of it, from the raw ores and fluids (see scripts/item_fluid_chain.lua).
     ["battery"] = true,
     -- Recipes that take an item made in plants (plastic bar, explosives, battery) or, for the last step, a fluid that machines make (petroleum gas,
-    -- sulfuric acid): the part that makes it stands beside the columns of the recipe (see scripts/plants_block.lua and scripts/rows.lua). The barrels are
+    -- sulfuric acid): the part that makes it stands beside the columns of the recipe (see scripts/plants_block.lua and scripts/layout/rows.lua). The barrels are
     -- made of steel, so only the design that brings in one belt of each material builds them.
     ["bulk-inserter"] = true,
     ["cliff-explosives"] = true,

@@ -54,7 +54,8 @@ describe("the code of scripts/", function()
   it("names the directions once at the top of a file, not defines.direction.north in the middle of the code", function()
     local breaking = {}
     for _, line in ipairs(lines_breaking("defines%.direction%.")) do
-      if not line:find("^[%w_]+%.lua:%d+:local north, east") then
+      local first = line:match("^[%w_/]+%.lua:%d+:local (%a+)[%a, ]*= defines%.direction%.")
+      if not (first == "north" or first == "east" or first == "south" or first == "west") then
         breaking[#breaking + 1] = line
       end
     end
@@ -74,7 +75,7 @@ describe("the code of scripts/", function()
   end)
 
   it("numbers an entity only with entity_list.append, but for the numbers a block of entities gets when it is added to the blueprint", function()
-    local breaking = lines_breaking("entity_number%s*=[^=]", {["entity_list.lua"] = true, ["rows.lua"] = true})
+    local breaking = lines_breaking("entity_number%s*=[^=]", {["entity_list.lua"] = true, ["layout/rows/column_tree.lua"] = true})
 
     assert.are.same({}, breaking)
   end)
@@ -85,6 +86,19 @@ describe("the code of scripts/", function()
       local first = file.text:match("^[^\n]*")
       if first ~= "-- scripts/" .. file.name and file.name ~= "types.lua" then
         breaking[#breaking + 1] = file.name .. ": " .. first
+      end
+    end
+
+    assert.are.same({}, breaking)
+  end)
+
+  it("keeps every module to about 600 lines, but for the types and the config", function()
+    local exceptions = {["types.lua"] = true, ["config.lua"] = true} -- declarations and settings, with no behaviour to split apart
+    local breaking = {}
+    for _, file in ipairs(FILES) do
+      local lines = source.line_count(file.text)
+      if lines > 600 and not exceptions[file.name] then
+        breaking[#breaking + 1] = string.format("%s: %d lines", file.name, lines)
       end
     end
 

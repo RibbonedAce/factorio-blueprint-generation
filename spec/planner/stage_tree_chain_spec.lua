@@ -1,0 +1,550 @@
+-- spec/planner/stage_tree_chain_spec.lua
+-- `planner.plan`, `planner.plan_chain` and `planner.max_rate`: a recipe, and ore smelted into plates that are crafted into gears.
+-- How many machines does a rate need? The arithmetic behind the numbers is
+-- written next to the test that relies on it: one furnace with speed 1 and a
+-- 3.2 s recipe crafts 60 / 3.2 = 18.75 times a minute.
+--
+-- `planner.plan` takes one table of named values, so each test says exactly which
+-- numbers it depends on. A furnace burns `fuel = "coal"`, which takes one of the
+-- two lanes of the input belt; a machine with no `fuel` (an electric one) leaves
+-- both lanes to its ingredients.
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
+
+local planner = require("scripts.planner")
+local builders = require("spec.support.builders")
+
+local amount_of = builders.amount_of
+
+describe("planner", function()
+  describe("plan, for a furnace (one ingredient, with fuel on the other lane)", function()
+    it("needs one machine when the rate is exactly what one machine makes", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+      local plates_per_minute_of_one_furnace = 18.75 -- 60 s / 3.2 s
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = plates_per_minute_of_one_furnace, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(1, plan.machines)
+      assert.near(18.75, plan.output_per_minute, 1e-6)
+    end)
+
+    it("needs another machine when the rate is just above what one machine makes", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 18.76, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(2, plan.machines)
+    end)
+
+    it("needs one machine when the rate is tiny", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 0.001, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(1, plan.machines)
+    end)
+
+    it("needs at least one machine when the rate is too small to notice", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+      local almost_nothing = 1e-12 -- less than the float guard, so the division rounds to zero
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = almost_nothing, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(1, plan.machines)
+    end)
+
+    it("rounds up to whole machines when the rate is not a multiple of one machine's output", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 60, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(4, plan.machines) -- 60 / 18.75 = 3.2, rounded up
+    end)
+
+    it("reports the rate actually made when the machines are rounded up", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 60, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.near(75, plan.output_per_minute, 1e-6) -- 4 x 18.75
+    end)
+
+    it("totals what all the machines eat when the recipe has one ingredient", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 60, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(1, #plan.inputs)
+      assert.are.equal("iron-ore", plan.inputs[1].name)
+      assert.near(75, plan.inputs[1].per_minute, 1e-6) -- one ore per plate
+    end)
+
+    it("scales the ingredient needed when the recipe uses several per craft", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(2, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 60, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(4, plan.machines)
+      assert.near(150, plan.inputs[1].per_minute, 1e-6) -- 4 furnaces x 18.75 crafts x 2 ore
+    end)
+
+    it("scales the output per machine when the recipe makes several items per craft", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(2, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 75, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(2, plan.machines) -- 75 / (18.75 crafts x 2 items) = 2
+      assert.near(75, plan.output_per_minute, 1e-6)
+      assert.near(37.5, plan.inputs[1].per_minute, 1e-6) -- 2 furnaces x 18.75 crafts x 1 ore
+    end)
+
+    it("limits the rate when the ingredient lane fills before the output lane", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(2, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+      -- One furnace eats 37.5 ore a minute, so a 450 lane feeds 12 furnaces (225 plates),
+      -- even though the plates alone would fit on the output lane up to 450.
+
+      local plan, reason, max_rate = planner.plan{
+        product = "iron-plate", rate_per_minute = 240, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.is_nil(plan)
+      assert.are.equal("rate-too-high", reason)
+      assert.near(225, max_rate, 1e-6) -- 12 furnaces x 18.75
+    end)
+
+    it("needs fewer machines when the machine is faster", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+      local double_speed = 2 -- 37.5 plates a minute each
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 60, recipe = recipe,
+        machine_speed = double_speed, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(2, plan.machines) -- 60 / 37.5 = 1.6, rounded up
+    end)
+
+    it("does not add a machine when rounding error makes an exact rate look slightly over", function()
+      -- Eleven machines of a 1.1 s recipe make exactly 600 a minute, but 600 / (60 / 1.1)
+      -- comes out as 11.000000000000002 in floating point and would round up to 12.
+      local recipe = {energy = 1.1, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+      local wide_lane = 10000
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 600, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = wide_lane, fuel = "coal",
+      }
+
+      assert.are.equal(11, plan.machines)
+    end)
+
+    it("does not remove a machine when rounding error makes an exact ingredient fit look slightly over", function()
+      -- A machine of speed 0.5 on a 0.35 s recipe crafts 85.714... times a minute and eats twice that
+      -- in ore. Seven of them eat exactly 1200, but 1200 / 171.428... comes out as 6.999999999999999.
+      local recipe = {energy = 0.35, ingredients = {amount_of(2, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 600, recipe = recipe,
+        machine_speed = 0.5, lane_items_per_minute = 1200, fuel = "coal",
+      }
+
+      assert.are.equal(7, plan.machines) -- 600 plates / 85.714... a machine
+    end)
+
+    it("allows the rate when it exactly fills a belt lane", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 450, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.equal(24, plan.machines) -- 450 / 18.75
+    end)
+
+    it("refuses the rate when it is more than a belt lane carries, naming the most that fits", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan, reason, max_rate = planner.plan{
+        product = "iron-plate", rate_per_minute = 451, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.is_nil(plan)
+      assert.are.equal("rate-too-high", reason)
+      assert.near(450, max_rate, 1e-6) -- 24 furnaces x 18.75
+    end)
+
+    it("puts the ingredient and the fuel on separate input lanes when the machine burns fuel", function()
+      local recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+
+      local plan = planner.plan{
+        product = "iron-plate", rate_per_minute = 10, recipe = recipe,
+        machine_speed = 1, lane_items_per_minute = 450, fuel = "coal",
+      }
+
+      assert.are.same({"iron-ore", "coal"}, plan.lanes)
+    end)
+  end)
+
+  describe("plan_chain, for ore smelted into plates that are crafted into gears", function()
+    local plate_recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+    -- A speed 0.5 machine crafts 60 * 0.5 / 0.5 s = 60 gears a minute and eats 120 plates a minute.
+    local gear_recipe = {energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+
+    ---@param rate number
+    ---@param overrides? table
+    local function gear_chain(rate, overrides)
+      local chain = {
+        rate_per_minute = rate, lane_items_per_minute = 450,
+        stages = {
+          {product = "iron-plate", recipe = plate_recipe, machine_speed = 1, fuel = "coal"},
+          {product = "iron-gear-wheel", recipe = gear_recipe, machine_speed = 0.5},
+        },
+      }
+      for key, value in pairs(overrides or {}) do
+        chain[key] = value
+      end
+      return chain
+    end
+
+    it("makes the plates the gear machines eat", function()
+      local plans = planner.plan_chain(gear_chain(60))
+
+      assert.are.equal(1, plans[2].machines)
+      assert.near(120, plans[2].inputs[1].per_minute, 1e-6)
+      assert.are.equal(7, plans[1].machines) -- 120 plates a minute / 18.75 a furnace = 6.4
+      assert.is_true(plans[1].output_per_minute >= plans[2].inputs[1].per_minute)
+    end)
+
+    it("takes ore and fuel into the first stage, and only plates into the second", function()
+      local plans = planner.plan_chain(gear_chain(60))
+
+      assert.are.same({"iron-ore", "coal"}, plans[1].lanes)
+      assert.are.same({"iron-plate"}, plans[2].lanes)
+    end)
+
+    it("needs as many gear machines as the rate asks for", function()
+      local plans = planner.plan_chain(gear_chain(121))
+
+      assert.are.equal(3, plans[2].machines)
+    end)
+
+    it("builds a gear machine for the part of a machine that the plate lane can still feed", function()
+      local plans = planner.plan_chain(gear_chain(225))
+
+      assert.are.equal(4, plans[2].machines) -- 225 / 60 = 3.75
+      assert.are.equal(24, plans[1].machines) -- 450 plates / 18.75; four machines at full speed would eat 480 and need 26
+      assert.near(225, plans[2].output_per_minute, 1e-6) -- the lane holds 3.75 machines' worth, not four
+    end)
+
+    it("refuses a rate the plate lane cannot carry to the gear machines", function()
+      local plans, reason, max_rate = planner.plan_chain(gear_chain(226))
+
+      assert.is_nil(plans)
+      assert.are.equal("rate-too-high", reason)
+      assert.near(225, max_rate, 1e-6) -- one plate lane carries 450 plates, enough for 3.75 machines' worth of 120 plates (60 gears)
+    end)
+
+    it("refuses a rate that the ore lane of the first stage cannot carry", function()
+      local two_ore_per_plate = {
+        energy = 3.2, ingredients = {amount_of(2, "iron-ore")}, products = {amount_of(1, "iron-plate")},
+      }
+      local stages = gear_chain(120).stages
+      stages[1].recipe = two_ore_per_plate -- a furnace eats 37.5 ore a minute, so 12 of them fill the lane
+
+      local plans, reason, max_rate = planner.plan_chain(gear_chain(120, {stages = stages}))
+
+      assert.is_nil(plans)
+      assert.are.equal("rate-too-high", reason)
+      assert.near(112.5, max_rate, 1e-6) -- 12 furnaces make 225 plates a minute, 2 plates a gear
+    end)
+
+    it("uses both lanes of the last stage's output belt when two inserters empty each of its machines", function()
+      local stages = gear_chain(60).stages
+      stages[2].inserters = {items_per_minute = 50.4, max_input = 2, max_output = 2}
+      stages[2].machine_speed = 1
+      -- a machine eats 30 plates a minute and makes 60 gears: two output inserters
+      stages[2].recipe = {energy = 2, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(2, "iron-gear-wheel")}}
+
+      local plans, reason, max_rate = planner.plan_chain(gear_chain(1000, {stages = stages}))
+
+      assert.is_nil(plans)
+      assert.are.equal("rate-too-high", reason)
+      assert.near(900, max_rate, 1e-6) -- the two lanes carry 2 x 450 / 60 = 15 machines' worth of 60 gears
+    end)
+
+    it("refuses a later stage that eats something other than the stage before it makes", function()
+      local stages = gear_chain(60).stages
+      stages[2].recipe = {energy = 0.5, ingredients = {amount_of(2, "copper-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+
+      local plans, reason = planner.plan_chain(gear_chain(60, {stages = stages}))
+
+      assert.is_nil(plans)
+      assert.are.equal("unsupported-recipe", reason)
+    end)
+
+    it("refuses the chain when its first stage does not fit, even if a later stage would", function()
+      local stages = gear_chain(60).stages
+      stages[1].recipe = {
+        energy = 3.2, ingredients = {amount_of(1, "iron-ore")},
+        products = {amount_of(1, "iron-plate"), amount_of(1, "slag")},
+      }
+
+      local plans, reason = planner.plan_chain(gear_chain(60, {stages = stages}))
+
+      assert.is_nil(plans)
+      assert.are.equal("unsupported-recipe", reason)
+    end)
+
+    it("refuses a chain with no stages", function()
+      local plans, reason = planner.plan_chain{rate_per_minute = 60, lane_items_per_minute = 450, stages = {}}
+
+      assert.is_nil(plans)
+      assert.are.equal("unsupported-recipe", reason)
+    end)
+
+    it("limits the rate to what the first stage can make when one machine of the last stage already eats more", function()
+      local stages = gear_chain(60).stages
+      stages[1].recipe = {energy = 3.2, ingredients = {amount_of(2, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+      stages[2].recipe = {energy = 0.5, ingredients = {amount_of(5, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+
+      local plans, reason, max_rate = planner.plan_chain(gear_chain(60, {stages = stages}))
+
+      assert.is_nil(plans)
+      assert.are.equal("rate-too-high", reason)
+      assert.near(45, max_rate, 1e-6) -- one assembler eats 300 plates a minute; the ore lane feeds 12 furnaces (450 / 37.5), 225 plates, 5 a gear
+    end)
+
+    it("builds only the furnaces the gear machines can use when their output lane fills before their plate lane", function()
+      local stages = gear_chain(60).stages
+      -- a machine eats 60 plates a minute and makes 240 gears, so its output lane holds 450 / 240 = 1.875 machines' worth
+      stages[2].recipe = {energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(4, "iron-gear-wheel")}}
+
+      local plans = planner.plan_chain(gear_chain(450, {stages = stages}))
+
+      assert.are.equal(2, plans[2].machines) -- 450 / 240 = 1.875
+      assert.are.equal(6, plans[1].machines) -- the machines work at 1.875 x 60 = 112.5 plates a minute, not 2 x 60 (which would take 7 furnaces)
+    end)
+
+    it("builds furnaces for the plates the rate needs, not for all the assembler could eat", function()
+      local stages = gear_chain(60).stages
+      stages[2].recipe = {energy = 0.5, ingredients = {amount_of(5, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+
+      local plans = planner.plan_chain(gear_chain(40, {stages = stages}))
+
+      assert.are.equal(11, plans[1].machines) -- 40 gears take 200 plates: 10.67 furnaces; the assembler could eat 300 (16 furnaces)
+      assert.near(41.25, plans[2].output_per_minute, 1e-6) -- 11 furnaces make 206.25 plates, 5 a gear
+    end)
+
+    it("builds one furnace for a rate that takes a fraction of one furnace's plates", function()
+      local plans = planner.plan_chain(gear_chain(1))
+
+      assert.are.equal(1, plans[1].machines) -- 1 gear takes 2 plates; the assembler could eat 100.8
+      assert.are.equal(1, plans[2].machines)
+    end)
+
+    it("shows an earlier stage making only what its output lane carries when its last machine is more than the lane takes", function()
+      local stages = gear_chain(60).stages
+      stages[1].machine_speed = 1.1 -- 20.625 plates a minute a furnace: the lane takes 21.8 of them
+
+      local plans = planner.plan_chain(gear_chain(225, {stages = stages}))
+
+      assert.are.equal(22, plans[1].machines)
+      assert.near(450, plans[1].output_per_minute, 1e-6) -- not 22 x 20.625
+    end)
+
+    it("gives each stage the machines' worth of work the rate asks of it, as a fraction", function()
+      local plans = planner.plan_chain(gear_chain(1))
+
+      assert.near(2 / 18.75, plans[1].load, 1e-9) -- 2 plates a minute of a furnace's 18.75
+      assert.near(1 / 60, plans[2].load, 1e-9) -- 1 gear of an assembler's 60 (this request has no inserter limit)
+    end)
+
+    it("gives the load of every stage in proportion to the rate", function()
+      local at_one, at_ten = planner.plan_chain(gear_chain(1)), planner.plan_chain(gear_chain(10))
+
+      assert.near(10 * at_one[1].load, at_ten[1].load, 1e-9)
+      assert.near(10 * at_one[2].load, at_ten[2].load, 1e-9)
+    end)
+
+    -- The assembler takes two input inserters (100.8 plates a minute) and makes at most 60 gears with them.
+    local function gear_chain_with_inserters(rate)
+      local chain = gear_chain(rate)
+      chain.stages[1].inserters = {items_per_minute = 50.4, max_input = 1, max_output = 1}
+      chain.stages[2].inserters = {items_per_minute = 50.4, max_input = 2, max_output = 2}
+      return chain
+    end
+
+    it("gives a single machine only the inserters its share of the work needs", function()
+      local plans = planner.plan_chain(gear_chain_with_inserters(25)) -- half an assembler: 50 plates a minute
+
+      assert.are.equal(1, plans[2].machines)
+      assert.are.equal(1, plans[2].input_inserters) -- 49.6 plates fit one inserter's 50.4
+      assert.are.equal(1, plans[2].output_inserters)
+    end)
+
+    it("keeps both inserters of a single machine when its share needs more than one", function()
+      local plans = planner.plan_chain(gear_chain_with_inserters(40)) -- 80 plates a minute
+
+      assert.are.equal(2, plans[2].input_inserters)
+      assert.are.equal(1, plans[2].output_inserters) -- 40 gears fit one inserter
+    end)
+
+    it("keeps every inserter when there are two machines, since the first runs flat out", function()
+      local plans = planner.plan_chain(gear_chain_with_inserters(60))
+
+      assert.are.equal(2, plans[2].machines)
+      assert.are.equal(2, plans[2].input_inserters)
+    end)
+
+    it("trims an earlier stage too, which then makes no more than its trimmed inserters move", function()
+      local chain = gear_chain_with_inserters(20) -- 40 plates a minute
+      chain.stages[1].machine_speed = 4 -- 75 plates a minute a furnace: two output inserters at full speed
+      chain.stages[1].inserters = {items_per_minute = 50.4, max_input = 2, max_output = 2}
+
+      local plans = planner.plan_chain(chain)
+
+      assert.are.equal(1, plans[1].machines)
+      assert.are.equal(1, plans[1].input_inserters) -- 40 of 75 plates: 0.53 of the furnace
+      assert.are.equal(1, plans[1].output_inserters)
+      assert.near(50.4, plans[1].output_per_minute, 1e-6)
+      assert.near(50.4, plans[1].inputs[1].per_minute, 1e-6) -- ore in, one for one
+    end)
+
+    it("trims a machine that can have three inserters to two when 0.65 of it is used", function()
+      local chain = gear_chain_with_inserters(33) -- 99 plates a minute; three inserters move 151.2 at full speed
+      chain.stages[2].inserters = {items_per_minute = 50.4, max_input = 3, max_output = 3}
+      chain.stages[2].recipe = {energy = 0.5, ingredients = {amount_of(3, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+
+      local plans = planner.plan_chain(chain)
+
+      assert.are.equal(1, plans[2].machines)
+      assert.are.equal(2, plans[2].input_inserters) -- 99 plates fit two inserters' 100.8
+    end)
+
+    it("shows the last stage making no more than its trimmed inserters move", function()
+      local plans = planner.plan_chain(gear_chain_with_inserters(25))
+
+      assert.near(25.2, plans[2].output_per_minute, 1e-6) -- one input inserter: 50.4 plates, 2 a gear
+      assert.near(50.4, plans[2].inputs[1].per_minute, 1e-6)
+    end)
+
+    it("shows the last stage making and eating what the stage before gives it", function()
+      local plans = planner.plan_chain(gear_chain(1))
+
+      assert.near(18.75, plans[1].output_per_minute, 1e-6) -- one furnace
+      assert.near(9.375, plans[2].output_per_minute, 1e-6) -- 18.75 plates, 2 a gear
+      assert.near(18.75, plans[2].inputs[1].per_minute, 1e-6)
+    end)
+
+    it("puts the plates of a later stage that burns fuel on one lane and the fuel on the other", function()
+      local stages = gear_chain(60).stages
+      stages[2].fuel = "coal"
+
+      local plans = planner.plan_chain(gear_chain(60, {stages = stages}))
+
+      assert.are.same({"iron-plate", "coal"}, plans[2].lanes)
+    end)
+
+    it("refuses a later stage that burns fuel when the stage before it does not make its one ingredient", function()
+      local stages = gear_chain(60).stages
+      stages[2].fuel = "coal"
+      stages[2].recipe = {energy = 0.5, ingredients = {amount_of(2, "copper-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+
+      local _, reason = planner.plan_chain(gear_chain(60, {stages = stages}))
+
+      assert.are.equal("unsupported-recipe", reason)
+    end)
+
+    it("refuses a later stage that burns fuel and eats a second ingredient, which leaves no lane free", function()
+      local stages = gear_chain(60).stages
+      stages[2].fuel = "coal"
+      stages[2].recipe = {
+        energy = 0.5, ingredients = {amount_of(2, "iron-plate"), amount_of(1, "copper-plate")}, products = {amount_of(1, "iron-gear-wheel")},
+      }
+
+      local _, reason = planner.plan_chain(gear_chain(60, {stages = stages}))
+
+      assert.are.equal("unsupported-recipe", reason)
+    end)
+    it("gives the same plan for one stage as plan does", function()
+      local stage = gear_chain(60).stages[1]
+      local plan = planner.plan{
+        product = stage.product, recipe = stage.recipe, machine_speed = 1, fuel = "coal",
+        rate_per_minute = 60, lane_items_per_minute = 450,
+      }
+      local plans = planner.plan_chain{rate_per_minute = 60, lane_items_per_minute = 450, stages = {stage}}
+
+      assert.are.same(plan, plans[1])
+    end)
+  end)
+
+  describe("max_rate, for the same chain", function()
+    local plate_recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+    local gear_recipe = {energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+
+    ---@param rate number
+    ---@param stages? table
+    local function request(rate, stages)
+      return {
+        rate_per_minute = rate, lane_items_per_minute = 450,
+        stages = stages or {
+          {product = "iron-plate", recipe = plate_recipe, machine_speed = 1, fuel = "coal"},
+          {product = "iron-gear-wheel", recipe = gear_recipe, machine_speed = 0.5},
+        },
+      }
+    end
+
+    it("gives the most the lane of plates lets the last stage make", function()
+      assert.are.equal(225, planner.max_rate(request(60))) -- 450 plates / 2 per gear
+    end)
+
+    it("gives what plan_chain names when the rate is just above it", function()
+      local _, _, max_rate = planner.plan_chain(request(225.5))
+
+      assert.are.equal(max_rate, planner.max_rate(request(60)))
+    end)
+
+    it("does not depend on the rate in the request", function()
+      assert.are.equal(planner.max_rate(request(1)), planner.max_rate(request(100000)))
+    end)
+
+    it("gives nil and unsupported-recipe when a stage makes more than one product", function()
+      local two_products = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate"), amount_of(1, "stone")}}
+
+      local max_rate, reason = planner.max_rate(request(60, {{product = "iron-plate", recipe = two_products, machine_speed = 1, fuel = "coal"}}))
+
+      assert.is_nil(max_rate)
+      assert.are.equal("unsupported-recipe", reason)
+    end)
+  end)
+end)

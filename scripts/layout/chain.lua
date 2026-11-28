@@ -1,0 +1,260 @@
+-- scripts/layout/chain.lua
+-- The columns of a chain, one for each stage, side by side and joined by their belts and by wire, and the blueprint of one column on its own.
+-- Part of the layout (scripts/layout.lua).
+
+local constants = require("scripts.constants")
+local Builder = require("scripts.layout.builder")
+-- each of these adds its methods to Builder
+require("scripts.layout.builder_belts")
+require("scripts.layout.builder_machines")
+
+local chain = {}
+
+local north, south = defines.direction.north, defines.direction.south
+
+-- The columns of a chain, left to right, joined by wire: the top output pole of each
+-- column to the top input pole of the next.
+---@param builders bpgen.Builder[]
+local function wire_columns(builders)
+  ---@type bpgen.Builder|nil
+  local previous
+  for _, builder in ipairs(builders) do
+    if previous then
+      previous:connect(previous.poles.output[1], builder.poles.input[1] or builder.poles.output[1])
+    end
+    previous = builder
+  end
+end
+
+-- How the belt between a column and the next one runs: down to the lower of the
+-- two columns' last needs, and north when the column is the longer of the two for the
+-- work it does, so that the plates of its lowest machines still pass the next
+-- column's inserters (see the diagram of the chain in scripts/layout.lua). Otherwise it runs south,
+-- which carries the plates on to the next column's lower machines. The lengths come
+-- from the work and not from the machines built, so the belt runs the same way for
+-- 1 item a minute and for 100 (owner, 2026-11-06 22:59). Equal lengths (within
+-- rounding) run north.
+---@param builder bpgen.Builder
+---@param next_builder bpgen.Builder
+local function share_belt(builder, next_builder)
+  local last_pickup_row = next_builder:last_input_row()
+  local runs_north = not next_builder.takes_fuel -- fuel is side-loaded at the head, which has to be the top
+    and builder:length_for_load() >= next_builder:length_for_load() * (1 - constants.EPSILON) -- two lengths this close (relative) are equal
+    and builder:last_output_row() >= last_pickup_row -- else a plate dropped on it would have no inserter ahead of it
+  -- A belt that runs south only reaches the inserters under the first drop: a column that starts lower (`first_machine_row`) than the
+  -- next one must not leave an inserter of it above that.
+  assert(runs_north or next_builder.takes_fuel or next_builder:input_top(0) >= builder:machine_top(0),
+    "layout: a column that starts lower than the next one, whose belt runs south, leaves the inserters above it without plates")
+  builder.shared_belt = {
+    end_row = math.max(builder:last_output_row(), last_pickup_row) + 1, -- no tail below the last inserter that uses the belt
+    direction = runs_north and north or south,
+  }
+end
+
+-- The row every column of a chain starts on: one below the pole row that a column
+-- with pole rows needs above its first machine, so that all the columns line up. A column with a fluid and woven belts needs
+-- the row above its first machine too, for the last tiles of its pattern and a pole.
+---@param stages bpgen.StageLayout[]
+---@return integer
+local function chain_first_row(stages)
+  for _, stage in ipairs(stages) do
+    if Builder.needs_pole_rows(stage.shape) or (stage.shape.fluid_input and stage.shape.input_belts) then
+      return 1
+    end
+  end
+  return 0
+end
+
+-- Where column `index` of a chain of `count` goes. The last column's output belt is the
+-- chain's product belt: `options.product_belt` says whether this chain draws it (and
+-- may wind it) or whoever uses the block does.
+---@param stage bpgen.StageLayout
+---@param index integer
+---@param count integer
+---@param origin integer  tile column of the column's input belt
+---@param first_row integer
+---@param options bpgen.BlockOptions
+---@return bpgen.Place
+local function place_of(stage, index, count, origin, first_row, options)
+  local is_last = index == count
+  return {
+    origin = origin,
+    first_row = first_row,
+    feeds_next = not (is_last and options.product_belt),
+    draws_input_belt = index == 1,
+    draws_output_belt = not is_last or options.product_belt,
+    load = stage.load or stage.machine_count,
+    takes_fuel = stage.fuel_feed ~= nil,
+  }
+end
+
+-- One builder per column of a chain, left to right, each starting where the previous
+-- column's output belt is, and the belt between two columns shared.
+---@param stages bpgen.StageLayout[]
+---@param names bpgen.SharedNames
+---@param entities bpgen.Entity[]
+---@param options bpgen.BlockOptions
+---@return bpgen.Builder[]
+local function columns_of(stages, names, entities, options)
+  local builders = {}
+  local origin = 0
+  local first_row = chain_first_row(stages)
+  for index, stage in ipairs(stages) do
+    local stage_names = {
+      machine = stage.machine, recipe = stage.recipe, belt = names.belt, inserter = names.inserter,
+      long_inserter = names.long_inserter, fast_inserter = names.fast_inserter, underground = names.underground, splitter = names.splitter,
+      pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
+      pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
+    }
+    local place = place_of(stage, index, #stages, origin, first_row, options)
+    local builder = Builder.new(stage.machine_count, stage_names, stage.shape, entities, place)
+    builders[index] = builder
+    origin = builder.geometry.output_belt_column -- the next column's input belt
+    if index > 1 then
+      builder.before = builders[index - 1]
+      share_belt(builders[index - 1], builder)
+    end
+    assert(not builder.takes_fuel or (index > 1 and not builders[index - 1].geometry.has_pole_rows),
+      "layout: fuel comes down beside the output inserters of the column before, which needs a column with no pole row")
+  end
+  return builders
+end
+
+-- Where the fuel has to arrive for each column of the chain that takes it from the belt before it.
+---@param stages bpgen.StageLayout[]
+---@param builders bpgen.Builder[]
+---@return bpgen.FuelFeed[]
+local function fuel_feeds_of(stages, builders)
+  local feeds = {}
+  for index, builder in ipairs(builders) do
+    if builder.takes_fuel then
+      local woven = builder.geometry.fuel_weave
+      feeds[#feeds + 1] = {
+        stage = stages[index], belt_column = builder.geometry.input_belt_column + (woven and 1 or 0), row = builder.geometry.first_row, woven = woven,
+      }
+    end
+  end
+  return feeds
+end
+
+-- The poles of every column.
+---@param builders bpgen.Builder[]
+---@return bpgen.Entity[]
+local function poles_of(builders)
+  local poles = {}
+  for _, builder in ipairs(builders) do
+    for _, side in ipairs({builder.poles.input, builder.poles.output}) do
+      for _, pole in ipairs(side) do
+        poles[#poles + 1] = pole
+      end
+    end
+  end
+  return poles
+end
+
+-- One past the last row of the tallest column (and of the winding belt that runs north, which starts below the end of
+-- its belt). When the first column is fed raw items, also one past the free row that
+-- its belts need under their last tile, which would otherwise flow into whatever runs under the column (the last
+-- machine of an odd number has its inserters in its bottom rows, so the belt reaches the bottom of the column). A column
+-- that eats what other columns make has the rest of its belt drawn by whoever uses it.
+---@param builders bpgen.Builder[]
+---@param raw_fed boolean  whether the first column is fed raw items
+---@return integer
+local function tallest_end_row(builders, raw_fed)
+  local height = 0
+  for _, builder in ipairs(builders) do
+    height = math.max(height, builder:extent_end_row())
+    if builder.geometry.fuel_weave then
+      height = math.max(height, builder:last_input_belt_row() + 2) -- the belt of its fuel ends in an exit, like a belt of raw items
+    end
+  end
+  if raw_fed then
+    height = math.max(height, builders[1]:last_input_belt_row() + 2)
+  end
+  return height
+end
+
+-- Where the belts of raw items start, in the block's frame: the input belt of the first column, and its second input belt
+-- when the column draws one (every machine of such a column has an inserter that takes from it).
+---@param stage bpgen.StageLayout
+---@param first bpgen.Builder  the builder of the first column
+---@return bpgen.RawBelt[]
+local function raw_belts_of(stage, first)
+  local geometry = first.geometry
+  local belts = {{stage = stage, column = geometry.input_belt_column, row = geometry.first_row}}
+  if geometry.second_belt then
+    belts[2] = {stage = stage, column = geometry.input_belt_column - 1, row = geometry.first_row}
+  end
+  return belts
+end
+
+-- Where what the first column of a chain takes in comes from, in the block's frame (see `bpgen.Block`): the rows of its second
+-- input belt (of a column with long-handed inserters), the rows of the trunks of its woven belts, and the top of its trunk of
+-- pipes. A column without them leaves them out.
+---@param block bpgen.Block
+---@param first bpgen.Builder  the builder of the first column
+local function add_input_rows(block, first)
+  local geometry = first.geometry
+  block.long_rows = geometry.long_count > 0 and {first = first:first_long_row(), last = first:last_long_row()} or nil
+  block.trunk_rows = geometry.weave and first:trunk_rows() or nil
+  block.pipe_trunk = geometry.fluid and {column = geometry.pipe_tunnel_column - 1, row = geometry.first_row} or nil
+end
+
+-- `stages` go from the one fed raw items (or, for a column that eats what other columns
+-- make, that column alone, whose input belt whoever uses it extends) to the last. Returns the
+-- chain as a block: its entities, which are numbered from 1 in
+-- a frame whose x = 0 is the input belt of the first column and y = 0 its first row, and
+-- what whoever uses it needs to know about it (see `bpgen.Block`). The belt of the first
+-- column is listed in `raw_belts`, as if it carried raw items: whoever uses a column that
+-- is not fed raw items ignores it.
+---@param stages bpgen.StageLayout[]  at least one
+---@param names bpgen.SharedNames
+---@param options bpgen.BlockOptions
+---@return bpgen.Block
+function chain.chain_block(stages, names, options)
+  local entities = {}
+  local builders = columns_of(stages, names, entities, options)
+  for _, builder in ipairs(builders) do
+    builder:add_belts()
+    builder:add_machines()
+    builder:wire_poles()
+  end
+  wire_columns(builders)
+  local first, last = builders[1], builders[#builders]
+  local block = {
+    entities = entities,
+    poles = poles_of(builders),
+    product_column = last.geometry.output_belt_column,
+    output_rows = {first = last:machine_top(0), last = last:last_output_row()},
+    height = tallest_end_row(builders, stages[1].suppliers == nil or stages[1].feed ~= nil),
+    raw_belts = raw_belts_of(stages[1], first),
+    fuel_feeds = fuel_feeds_of(stages, builders),
+  } --[[@as bpgen.Block]] -- the rows of what the first column takes in are added just below
+  add_input_rows(block, first)
+  return block
+end
+
+-- The columns of a chain, from the raw items to the final product, which is drawn
+-- (and may wind) at the end.
+-- names: {belt, inserter, pole} prototype names (`machine` is each stage's own).
+-- `stages` go from the one fed raw items to the one that makes the final product.
+-- Returns a list of blueprint entities (tables with entity_number, name, position, ...).
+---@param stages bpgen.StageLayout[]  at least one
+---@param names bpgen.SharedNames
+---@return bpgen.Entity[]
+function chain.build_chain(stages, names)
+  return chain.chain_block(stages, names, {product_belt = true}).entities
+end
+
+-- One column on its own: a chain of one stage.
+-- names: {machine, recipe (optional), belt, inserter, pole} prototype names.
+-- Returns a list of blueprint entities (tables with entity_number, name, position, ...).
+---@param machine_count integer  at least 1
+---@param names bpgen.Names
+---@param shape bpgen.Shape  the machine size must be one `layout.supports_machine_size` accepts
+---@return bpgen.Entity[]
+function chain.build(machine_count, names, shape)
+  return chain.build_chain({{machine_count = machine_count, machine = names.machine, recipe = names.recipe, shape = shape}}, names)
+end
+
+return chain

@@ -45,7 +45,7 @@
 ---@field recipe? string  the recipe to set on the machines: an assembling machine has to be told, a furnace picks its own
 
 ---@class bpgen.MachineChoice  the machines that make the recipes of one category (see config.lua)
----@field tiers string[]  machine prototype names, from the one every blueprint can count on to the best: the last one the force has unlocked builds (see `generator.best_tier`)
+---@field tiers string[]  machine prototype names, from the one every blueprint can count on to the best: the last one the force has unlocked builds (see `game_data.best_tier` in scripts/generator/)
 ---@field fuel? string  item the machines burn; nil for machines that burn nothing (electric ones)
 
 ---@class bpgen.BeltTier  a belt, a splitter and an underground belt that are as fast as one another (see config.lua)
@@ -206,12 +206,12 @@
 ---@field suppliers? (bpgen.StageLayout|bpgen.RawSupplier)[]  what it eats: the stages whose products it eats, in the order of the recipe's ingredients, then the raw item that goes with them, if any; none or one in a chain, two when a recipe has two made ingredients or one made ingredient and a raw one (`rows.build` uses it; `layout.build_chain` ignores it)
 ---@field feed? bpgen.Feed  of a stage that eats only raw items: what it takes from the belts that come in a minute (`rows.build_pure` uses it; the original `rows.build` ignores it)
 ---@field second_feed? bpgen.Feed  of a stage built wide (its shape has `second_input_belt`): what it takes from its second input belt, one item on both lanes; `feed` is then what it takes from the first belt, the ingredient on one lane and the fuel on the other
----@field fluid_supplier? bpgen.PlantsBlock  of a step that takes a fluid that machines make (petroleum gas from refineries): the block that makes it, which stands right west of the column of the step, its pipe joined to the trunk of the pipes of the step (see scripts/rows.lua)
----@field plants? bpgen.PlantsBlock  a step that is not made of machines in a column but by a block made apart (plastic bar, in plants fed by refineries): the column of the step is that block (see scripts/rows.lua); the other fields are of a step of machines and are not set
+---@field fluid_supplier? bpgen.PlantsBlock  of a step that takes a fluid that machines make (petroleum gas from refineries): the block that makes it, which stands right west of the column of the step, its pipe joined to the trunk of the pipes of the step (see scripts/layout/rows.lua)
+---@field plants? bpgen.PlantsBlock  a step that is not made of machines in a column but by a block made apart (plastic bar, in plants fed by refineries): the column of the step is that block (see scripts/layout/rows.lua); the other fields are of a step of machines and are not set
 ---@field fuel_feed? bpgen.Feed  of a stage that burns fuel and eats what the stage before it in its chain makes (steel plate from iron plates): the fuel it takes a minute. It rides the free lane of the belt between the two stages, which therefore runs south, and is side-loaded at the head of that belt (`rows.build_pure` only; the original `rows.build` cannot do it)
 
 -- A raw item that a stage eats next to a made one: no machines, only a belt that brings the
--- item to the column that eats it (see scripts/rows.lua).
+-- item to the column that eats it (see scripts/layout/rows.lua).
 ---@class bpgen.RawSupplier
 ---@field raw_item string  the item
 ---@field feed? bpgen.Feed  what the stage takes of it, a minute

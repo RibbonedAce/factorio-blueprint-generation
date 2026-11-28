@@ -1,0 +1,426 @@
+-- scripts/layout/rows/column_tree.lua
+-- The columns of a row: which steps get a column (a tree, the columns of what a final column eats before it), the block of each, where the columns
+-- stand from west to east, the rows of the blocks made apart that feed them, and putting the blocks into the blueprint. Part of the rows
+-- (scripts/layout/rows.lua).
+
+local grid = require("scripts.grid")
+local layout = require("scripts.layout")
+local weave = require("scripts.weave")
+
+local column_tree = {}
+
+local north = defines.direction.north
+
+-- One column of the blueprint, with the product it sends to its parent.
+---@class bpgen.Column
+---@field kind "raw"|"chain"|"final"|"plants"  a belt of a raw item, a chain fed raw items, the column that eats other columns' products, or a block made apart (see `bpgen.PlantsBlock`)
+---@field starts? bpgen.EntryStart[]  of a block made apart: where what comes in starts
+---@field sizes? table<string, integer>  of a block made apart: the tiles on a side of its machines
+---@field plants_leaves? bpgen.FeedLeaf[]  of a block made apart: what its belts of raw items take from the belts that come in (`rows.build_pure` only)
+---@field supplier_column? bpgen.Column  of a final column that takes a fluid that a block makes: the column of that block, right west of the pipes of the final column, with no arc (what it makes comes by a pipe)
+---@field belt "a"|"b"|"c"  the input belt of the parent that its product rides
+---@field fed bpgen.StageLayout|bpgen.RawSupplier  the stage a belt of raw items feeds (a chain: its first); the stage of a final column
+---@field stages? bpgen.StageLayout[]  the stages whose machines the column holds, nil for a raw item; a final column has the stage that takes what other columns make and the steps with one ingredient after it
+---@field feed? bpgen.Feed  of a chain or a raw column, what it takes from the belts that come in (`rows.build_pure` only)
+---@field drop_x? integer  of a chain or a raw column, the tile column its belt of raw items comes down (`rows.build_pure` only)
+---@field children bpgen.Column[]  of a final column: the columns that make what it eats, belt a first
+---@field parent? bpgen.Column
+---@field block? bpgen.Block  not for a raw item
+---@field arc? bpgen.Arc  not for the root
+---@field woven? boolean  of a final column: whether it takes from two or three woven belts (see scripts/weave.lua), which stand west of its inner column, belt b two columns and belt c four columns west of belt a (one column, beside a pipe: `fluid`)
+---@field fluid? boolean  of a final column: whether its machines take a fluid through a pipe in the middle row of their input side (see `bpgen.Shape.fluid_input`), with two columns for the pipes west of the belts
+---@field belts_used? integer  of a final column: how many input belts have ingredients on them (1 for a column with a belt a only; 2 for one whose second belt is reached by long-handed inserters or woven; 3 when woven)
+---@field has_belt_b? boolean  of a final column that is not woven: whether a second input belt stands west of belt a, for its long-handed inserters
+---@field wide_input? boolean  of a chain: whether its first stage is built wide, with a second input belt that comes down from the band west of belt a (see `bpgen.StageRequest.wide`; `rows.build_pure` only)
+---@field second_leaf? bpgen.FeedLeaf  of a chain built wide: what its second input belt takes from the belts that come in
+---@field index integer  place in the row of columns, from the west
+---@field x_b? integer  tile column of belt b: west of belt a for the long-handed inserters, two columns west of it when woven (one, when it takes a fluid)
+---@field x_c? integer  tile column of belt c, of a column that takes from three woven belts
+---@field x0? integer  tile column of the input belt (belt a for a final column); nil for a raw item
+---@field x_source integer  tile column of the product belt (for a raw item: of its belt)
+---@field raw_row? integer  row of its belt of raw items
+---@field top? integer  its first row
+---@field bottom? integer  one past its last row
+
+-- Whether a stage starts a final column of its own, the columns that make what it eats standing before it: it takes two or more
+-- things from other columns, or one from a block made apart (which is a column of its own, not a step of a chain), or it takes a fluid,
+-- whose pipes need columns beside its belt (see `bpgen.Shape.fluid_input`).
+---@param stage bpgen.StageLayout
+---@return boolean
+local function starts_final_column(stage)
+  local suppliers = stage.suppliers or {}
+  if #suppliers ~= 1 then
+    return #suppliers >= 2
+  end
+  return suppliers[1].plants ~= nil or (stage.shape ~= nil and stage.shape.fluid_input == true)
+end
+
+-- The stages of a column, from the first to `stage`: the stages down a straight chain of steps with one supplier each, which
+-- starts at a stage fed raw items, or at a stage that starts a final column (see `starts_final_column`: the steps above it, each
+-- with one ingredient, stand beside it).
+---@param stage bpgen.StageLayout
+---@return bpgen.StageLayout[]
+local function chain_of(stage)
+  local chain = {}
+  local current = stage
+  while current do
+    table.insert(chain, 1, current)
+    if starts_final_column(current) then
+      break
+    end
+    current = (current.suppliers or {})[1]
+  end
+  return chain
+end
+
+-- The columns of a final column's suppliers: those of belt a first, then those of belt b and then those of belt c, each in
+-- the recipe's order.
+---@param children bpgen.Column[]
+---@return bpgen.Column[]
+local function belt_a_first(children)
+  local ordered = {}
+  for _, belt in ipairs({"a", "b", "c"}) do
+    for _, child in ipairs(children) do
+      if child.belt == belt then
+        ordered[#ordered + 1] = child
+      end
+    end
+  end
+  return ordered
+end
+
+-- How many belts a final column takes from, when `counts` says how many of its children ride each belt.
+---@param counts table<string, integer>  by belt letter
+---@return integer
+local function belts_used_of(counts)
+  if counts.c > 0 then
+    return 3
+  end
+  return counts.b > 0 and 2 or 1
+end
+
+-- How many of the children of a final column ride each belt.
+---@param children bpgen.Column[]
+---@return table<string, integer> counts  by belt letter
+local function children_per_belt(children)
+  local counts = {a = 0, b = 0, c = 0}
+  for _, child in ipairs(children) do
+    counts[child.belt] = counts[child.belt] + 1
+  end
+  return counts
+end
+
+-- Says how each child of a final column reaches it: the first product of a belt is its head, and
+-- a head that has company on its belt goes through the lane gadget.
+---@param final bpgen.Column
+local function mark_arcs(final)
+  local counts, seen = children_per_belt(final.children), {}
+  for _, child in ipairs(final.children) do
+    local head = not seen[child.belt]
+    local gadget = head and counts[child.belt] >= 2
+    child.arc = {head = head, gadget = gadget, rows = gadget and 2 or 1, row = 0}
+    child.parent = final
+    seen[child.belt] = true
+  end
+  final.belts_used = belts_used_of(counts)
+  final.has_belt_b = counts.b > 0 and not final.woven
+  assert(not final.woven or final.belts_used >= 2, "rows: a column takes from woven belts only when it takes from more than one belt")
+  assert(final.belts_used < 3 or final.woven, "rows: a column takes from three belts only when they are woven")
+end
+
+-- The column of a block made apart: it has the entities, the poles and the product belt of the blocks of the other columns, so that the rest of
+-- the rows places it, joins its poles and runs the arc of its product from it as for them; its belts of raw items and its pipes are `starts`.
+---@param stage bpgen.StageLayout  with `plants`
+---@param belt "a"|"b"|"c"
+---@return bpgen.Column
+local function plants_column(stage, belt)
+  local plants = stage.plants --[[@as bpgen.PlantsBlock]]
+  return {
+    kind = "plants", belt = belt, fed = stage, children = {}, starts = plants.starts, sizes = plants.sizes,
+    block = {
+      entities = plants.entities, pole_groups = plants.pole_groups, product_column = plants.product.column, width = plants.width,
+      height = plants.height, output_rows = {first = plants.product.last_row + 1, last = plants.product.last_row}, raw_belts = {}, fuel_feeds = {},
+    },
+  }
+end
+
+local column_of -- defined below: a final column is made of the columns of its suppliers
+
+-- Stops when a stage from `first` on has a block that makes a fluid: only the first stage of a final column that takes a fluid takes one.
+---@param stages bpgen.StageLayout[]
+---@param first integer
+local function refuse_fluid_suppliers(stages, first)
+  for index = first, #stages do
+    assert(not stages[index].fluid_supplier, "rows: a block that makes a fluid is taken only by the first stage of a column that takes a fluid")
+  end
+end
+
+-- The column of the block that makes the fluid a final column takes: it stands right west of the pipes of the final column and has no arc.
+---@param block bpgen.PlantsBlock
+---@return bpgen.Column
+local function supplier_column_of(block)
+  assert(block.product.fluid, "rows: a block that makes an item cannot make the fluid a column takes")
+  return plants_column({plants = block}, "a")
+end
+
+-- The column that takes what other columns make, with the columns of its suppliers, and the columns of the steps with one
+-- ingredient that stand after it, each beside the one before (`stages`, the first of which takes from the other columns).
+---@param stages bpgen.StageLayout[]  the first has two or more suppliers
+---@param belt "a"|"b"|"c"
+---@param names bpgen.SharedNames
+---@param is_root boolean
+---@return bpgen.Column
+local function final_column(stages, belt, names, is_root)
+  local first = stages[1]
+  refuse_fluid_suppliers(stages, 2)
+  local children = {}
+  for _, supplier in ipairs(first.suppliers or {}) do
+    children[#children + 1] = column_of(supplier, names, false)
+  end
+  local final = {
+    kind = "final", belt = belt, fed = first, children = belt_a_first(children), stages = stages,
+    block = layout.chain_block(stages, names, {product_belt = is_root}), woven = first.shape.input_belts ~= nil,
+    fluid = first.shape.fluid_input == true,
+  }
+  if first.fluid_supplier then
+    assert(final.fluid, "rows: a column that takes no fluid has a block that makes one")
+    final.supplier_column = supplier_column_of(first.fluid_supplier)
+  end
+  mark_arcs(final)
+  return final
+end
+
+-- The column of a stage, with the columns of the stages that make its ingredients.
+---@param stage bpgen.StageLayout|bpgen.RawSupplier
+---@param names bpgen.SharedNames
+---@param is_root boolean  whether this makes the final product of the blueprint, which draws its product belt
+---@return bpgen.Column
+function column_of(stage, names, is_root)
+  local belt = (stage.belt == "b" or stage.belt == "c") and stage.belt or "a"
+  if stage.plants then
+    assert(not stage.plants.product.fluid, "rows: a block that makes a fluid cannot be the column that makes an item")
+    return plants_column(stage, belt)
+  end
+  if stage.raw_item then
+    return {kind = "raw", belt = belt, fed = stage, children = {}}
+  end
+  local stages = chain_of(stage)
+  if starts_final_column(stages[1]) then
+    return final_column(stages, belt, names, is_root)
+  end
+  refuse_fluid_suppliers(stages, 1)
+  return {
+    kind = "chain", belt = belt, fed = stages[1], children = {}, stages = stages, wide_input = stages[1].shape.second_input_belt == true,
+    block = layout.chain_block(stages, names, {product_belt = is_root}),
+  }
+end
+
+-- Lists the columns from the west: the columns of a stage's ingredients, the block that makes the fluid the stage takes (right west of its pipes),
+-- then the stage.
+---@param column bpgen.Column
+---@param columns bpgen.Column[]  the list so far
+function column_tree.flatten(column, columns)
+  for _, child in ipairs(column.children) do
+    column_tree.flatten(child, columns)
+  end
+  if column.supplier_column then
+    column_tree.flatten(column.supplier_column, columns)
+  end
+  columns[#columns + 1] = column
+  column.index = #columns
+end
+
+-- Where the trunks of the woven belts of a column stand, when its first tile column is `cursor`: how many columns they take,
+-- and the columns of belt b and of belt c (nil for two belts).
+---@param column bpgen.Column  a final column that takes from woven belts
+---@param cursor integer
+---@return integer width
+---@return integer x_b
+---@return integer|nil x_c
+local function woven_columns(column, cursor)
+  if column.fluid then
+    return weave.PIPED_WIDTH, cursor, nil
+  end
+  local width = weave.WIDTH[column.belts_used]
+  return width, cursor + width - 2, column.belts_used == 3 and cursor or nil
+end
+
+-- Gives a final column or a chain the tile columns west of its inner column, from `cursor`: the columns of its pipes, the
+-- columns of its woven belts, or the column of the belt b of its long-handed inserters (a chain built wide has one for its
+-- second belt). Returns the tile column of its inner column.
+---@param column bpgen.Column
+---@param cursor integer
+---@return integer
+local function place_beside_belt_a(column, cursor)
+  if column.fluid then
+    cursor = cursor + layout.PIPE_COLUMNS
+  end
+  if column.woven then
+    local width
+    width, column.x_b, column.x_c = woven_columns(column, cursor)
+    return cursor + width
+  end
+  if column.has_belt_b or column.wide_input then
+    column.x_b = cursor
+    return cursor + 1
+  end
+  return cursor
+end
+
+-- The first tile column east of a column that has a block: the one after its product belt, which is the rightmost column of a block of
+-- machines, and the one after the easternmost tile of a block made apart (a winding belt has a column east of the one the product leaves on).
+---@param column bpgen.Column  placed, with a block
+---@return integer
+local function east_edge(column)
+  if column.kind == "plants" then
+    return column.x0 + column.block.width
+  end
+  return column.x_source + 1
+end
+
+-- Gives every column its tile columns, side by side from column `start` (0 by default): a final column that takes a fluid, from
+-- woven belts or with a belt b for its long-handed inserters has columns of its own west of belt a (see
+-- `place_beside_belt_a`).
+---@param columns bpgen.Column[]
+---@param start? integer
+function column_tree.place_across(columns, start)
+  local cursor = start or 0
+  for _, column in ipairs(columns) do
+    if column.kind == "raw" then
+      column.x_source = cursor + 1
+      cursor = cursor + 2
+    else
+      column.x0 = place_beside_belt_a(column, cursor)
+      column.x_source = column.x0 + column.block.product_column
+      cursor = east_edge(column)
+    end
+  end
+end
+
+-- The starts of the belts of raw items of a block made apart.
+---@param column bpgen.Column  a block made apart
+---@return bpgen.EntryStart[]
+function column_tree.belt_starts_of(column)
+  local belts = {}
+  for _, start in ipairs(column.starts or {}) do
+    if start.belt then
+      belts[#belts + 1] = start
+    end
+  end
+  table.sort(belts, function(first, second) return first.x < second.x end)
+  return belts
+end
+
+-- The rows that have a plain pipe in a tile column of a block, in the frame of the block.
+---@param block bpgen.Block
+---@param names bpgen.SharedNames
+---@param x integer
+---@return table<integer, true>
+function column_tree.pipe_rows(block, names, x)
+  local found = {}
+  for _, entity in ipairs(block.entities) do
+    local tile = grid.top_left_tile(entity.position)
+    if entity.name == names.pipe and tile.x == x then
+      found[tile.y] = true
+    end
+  end
+  assert(next(found), "rows: there is no pipe in the column a block sends its fluid by, or the trunk of the pipes of the column that takes it")
+  return found
+end
+
+-- The first and the last of a set of rows.
+---@param set table<integer, true>
+---@return integer first
+---@return integer last
+local function span_of(set)
+  local first, last = math.huge, -math.huge
+  for row in pairs(set) do
+    first, last = math.min(first, row), math.max(last, row)
+  end
+  return first, last
+end
+
+---@param column bpgen.Column
+---@param by integer
+local function push_down(column, by)
+  column.top, column.bottom = column.top + by, column.bottom + by
+end
+
+-- Moves the column that takes a fluid from a block, or the block, down until the pipe the block sends the fluid out by and the trunk of the pipes
+-- of the column have a row in common (the machines of the column can be fewer than the pipe is long), so that the pipes can be joined.
+---@param final bpgen.Column  with a `supplier_column`, both with their first rows
+---@param names bpgen.SharedNames
+local function align_with_supplier(final, names)
+  local supplier = final.supplier_column --[[@as bpgen.Column]]
+  local trunk_first, trunk_last = span_of(column_tree.pipe_rows(final.block, names, final.block.pipe_trunk.column))
+  local out_first, out_last = span_of(column_tree.pipe_rows(supplier.block, names, supplier.block.product_column))
+  local pipe_below = supplier.top + out_first - (final.top + trunk_last)
+  local trunk_below = final.top + trunk_first - (supplier.top + out_last)
+  if pipe_below > 0 then
+    push_down(final, pipe_below)
+  elseif trunk_below > 0 then
+    push_down(supplier, trunk_below)
+  end
+end
+
+-- Aligns every column that takes a fluid from a block with that block (see `align_with_supplier`).
+---@param columns bpgen.Column[]  with their first rows
+---@param names bpgen.SharedNames
+function column_tree.align_suppliers(columns, names)
+  for _, column in ipairs(columns) do
+    if column.supplier_column then
+      align_with_supplier(column, names)
+    end
+  end
+end
+
+-- Adds the entities of a block to `entities`, numbered after the ones already there.
+-- The wires of the block name its own numbers, which move along with them.
+---@param entities bpgen.Entity[]
+---@param block bpgen.Block
+local function absorb(entities, block)
+  local offset = #entities
+  for _, entity in ipairs(block.entities) do
+    entity.entity_number = entity.entity_number + offset
+    for _, wire in ipairs(entity.wires or {}) do
+      wire[1] = wire[1] + offset
+      wire[3] = wire[3] + offset
+    end
+    entities[#entities + 1] = entity
+  end
+end
+
+-- The belt of a final column that feeds its machines runs north, towards the top of the blueprint,
+-- where the products arrive from the bottom.
+---@param final bpgen.Column
+---@param names bpgen.SharedNames
+local function face_north(final, names)
+  for _, entity in ipairs(final.block.entities) do
+    if entity.name == names.belt and grid.top_left_tile(entity.position).x == final.x0 then
+      entity.direction = north
+    end
+  end
+end
+
+-- Moves the block of every column to its place and adds its entities.
+---@param entities bpgen.Entity[]
+---@param columns bpgen.Column[]
+---@param names bpgen.SharedNames
+function column_tree.place_blocks(entities, columns, names)
+  for _, column in ipairs(columns) do
+    if column.block then
+      for _, entity in ipairs(column.block.entities) do
+        entity.position.x = entity.position.x + column.x0
+        entity.position.y = entity.position.y + column.top
+      end
+      if column.kind == "final" and not column.woven then
+        face_north(column, names)
+      end
+      absorb(entities, column.block)
+    end
+  end
+end
+
+column_tree.column_of = column_of -- the other modules of the rows ask it too
+
+return column_tree

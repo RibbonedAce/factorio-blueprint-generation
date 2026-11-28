@@ -4,7 +4,7 @@
 -- has places for them (a typo shows up in the game as "Unknown key", and a missing value
 -- as an empty gap); the rest checks the few things this file works out itself.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
----@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see generator_spec.lua)
+---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
 
 local builders = require("spec.support.builders")
 local messages = require("scripts.messages")

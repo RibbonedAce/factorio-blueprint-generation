@@ -8,11 +8,11 @@
 -- make (scripts/item_fluid_plants.lua).
 --
 -- The blocks stand side by side from west to east, all starting at the top row, as the columns of every other blueprint do (see
--- scripts/rows.lua): the parts that make what the final plants eat come first and the final plants last, east of them. The belts part is the
+-- scripts/layout/rows.lua): the parts that make what the final plants eat come first and the final plants last, east of them. The belts part is the
 -- westmost of the parts, so that the pipe of the fluid that comes in beside the plants part (the water of the sulfur) and the pipe of the
 -- fluid the final plants take (the water of the acid) have no other entry between them (see scripts/corner_entries.lua): they come in as one.
 --
--- The products leave their blocks at the bottom and join the belt b of the final plants, which runs north, in the way of scripts/rows.lua.
+-- The products leave their blocks at the bottom and join the belt b of the final plants, which runs north, in the way of scripts/layout/rows.lua.
 -- The belt of the belts part (the head) comes down the east side of its block to the row under everything (the row of the arc), goes through
 -- the lane gadget (one row further down, east for two tiles and north into the side of the arc, which has a stub behind it) and runs east
 -- along the arc to the belt b, which it turns into. The belt of the plants part (the second product) comes down the east side of its plants
@@ -132,7 +132,7 @@ local function add_across(entities, belt, first_column, last_column, row)
 end
 
 -- The belt of the belts part from the end of its block, down its column to the row of the arc, through the lane gadget and along the arc
--- to the tile before the belt b (see the head of this file and `add_gadget` in scripts/rows.lua).
+-- to the tile before the belt b (see the head of this file and `add_gadget` in scripts/layout/rows/arcs.lua).
 ---@param entities bpgen.Entity[]
 ---@param belt string
 ---@param places bpgen.ItemFluidChainPlaces

@@ -52,6 +52,20 @@ describe("source", function()
     end)
   end)
 
+  describe("line_count", function()
+    it("starts no new line after the line break that ends a text", function()
+      local count = source.line_count("a = 1\n\nb = 2\n")
+
+      assert.are.equal(3, count) -- the empty line is one of them
+    end)
+
+    it("counts a last line that has no line break after it", function()
+      local count = source.line_count("a = 1\nb = 2")
+
+      assert.are.equal(2, count)
+    end)
+  end)
+
   describe("functions_of", function()
     it("gives the name, the first line and the number of lines of a function", function()
       local functions = source.functions_of("local x = 1\n\nlocal function add(a, b)\n  return a + b\nend\n")
@@ -93,6 +107,15 @@ describe("source", function()
       end
       table.sort(sorted)
       assert.are.same({sorted, true}, {names, has_config})
+    end)
+
+    it("lists the files in the folders of scripts/ too, by their path from scripts/", function()
+      local listed = {}
+      for _, file in ipairs(source.scripts()) do
+        listed[file.name] = true
+      end
+
+      assert.is_true(listed["planner/stage_tree.lua"])
     end)
 
     it("reads a file whole, with its line breaks as one character", function()

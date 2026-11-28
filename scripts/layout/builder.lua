@@ -1,0 +1,479 @@
+-- scripts/layout/builder.lua
+-- One column of machines while it is built (`bpgen.Builder`): where its columns and rows are, worked out from the shapes of its machines, and the
+-- plans of its input belts. scripts/layout/builder_belts.lua adds the methods that draw its belts and scripts/layout/builder_machines.lua those of
+-- the inserters, poles and pipes beside the machines. Part of the layout (scripts/layout.lua).
+
+local entity_list = require("scripts.entity_list")
+local input_side = require("scripts.input_side")
+local output_side = require("scripts.output_side")
+local weave = require("scripts.weave")
+local limits = require("scripts.layout.limits")
+
+local north = defines.direction.north
+
+-- The tile column of each part of a column of machines, counted from the column's
+-- own input belt (the x numbers in the diagrams of scripts/layout.lua). The machine starts at
+-- MACHINE_OFFSET and covers `machine_size` columns; the output inserters and belt
+-- follow it.
+local INPUT_INSERTER_OFFSET = 1
+local MACHINE_OFFSET = 2
+
+-- The rows of the pattern of the two input belts of a column built wide: a pair of furnaces (see the diagram in scripts/layout.lua).
+local WEAVE_ROWS = 4
+
+-- Where things go, worked out once from the shape.
+---@class bpgen.Geometry
+---@field size integer  machine size
+---@field input_belt_column integer  where the belt that feeds the machines runs (the previous column's output belt, in a chain)
+---@field input_inserter_column integer
+---@field machine_column integer
+---@field input_count integer  input inserters per machine that take from the input belt next to them
+---@field input_fast boolean  whether those are fast inserters
+---@field long_count integer  long-handed input inserters per machine, in the rows under the plain ones
+---@field output_count integer  output inserters per machine
+---@field output_fast boolean  whether those are fast inserters
+---@field output_inserter_column integer
+---@field output_belt_column integer  the belt the product leaves on: the outer one when the belt winds
+---@field output_winds boolean  the output belt winds, so that the output inserters fill a lane each and both lanes carry product (see `Builder:add_winding_output_belt`)
+---@field has_pole_rows boolean  machines are separated by rows of poles
+---@field powered_from_output boolean  the poles beside the output side power the inserters of the input side too (see `bpgen.Shape.powered_from_output`)
+---@field belt_counts? table<string, integer>  of a column that takes from two or three woven belts of its own (see `Shape.input_belts`), the inserters of a machine on each belt
+---@field weave boolean  the column draws its two or three input belts woven (see scripts/weave.lua), which come up from the south
+---@field fluid boolean  the machines take a fluid in through pipes at the rows `fluid_connections` of their input side (see `Shape.fluid_input`)
+---@field fluid_connections? integer[]  of a column with a fluid: the rows from the top of a machine of the connections of what it takes
+---@field pipe_tunnel_column integer  of a column with a fluid: the tile column where the underground pipes start, west of the belts; the trunk of pipes is the column beside it
+---@field second_belt boolean  the column draws its two input belts woven, the second in the column west of the input belt (see `Builder:add_woven_input_belts`)
+---@field fuel_weave boolean  the column's fuel has a belt of its own in the column east of the input belt, woven with it (see `Builder:add_fuel_weave`); the inserters and the machines stand one column further east
+---@field first_row integer  tile row where the belts start, the first machine's top edge (1 or more with pole rows) unless the column has a belt of fuel, and the row every column of a chain starts on
+---@field first_machine_row integer  tile row of the first machine's top edge: `first_row`, or one machine lower for a column with a belt of fuel (`Shape.fuel_belt`), so that the plates of all the furnaces before it reach its inserters
+---@field spacing integer  rows from one machine's top edge to the next
+
+-- Whether the machines are separated by rows of poles: when an inserter takes every
+-- tile beside a machine on one side, no tile is free for a pole. A full input side does not
+-- count when the poles beside the output side reach it (`Shape.powered_from_output`), nor when the poles stand
+-- beside the woven belts (`Shape.input_belts`) or beside the pipes (`Shape.fluid_input`).
+---@param shape bpgen.Shape
+---@return boolean
+local function needs_pole_rows(shape)
+  local input = (shape.powered_from_output or shape.input_belts or shape.fluid_input) and 0 or shape.input_inserters + (shape.long_inserters or 0)
+  return math.max(input, shape.output_inserters) >= shape.machine_size
+end
+
+-- Where a column sits in its chain. A single column is a chain of one.
+---@class bpgen.Place
+---@field origin integer  tile column of the column's input belt
+---@field first_row integer  tile row of the first machine's top edge: the same for every column of a chain
+---@field feeds_next boolean  the output belt feeds another column of machines, so it stays a plain belt (but for a column of paired machines, whose belt winds in either case)
+---@field draws_input_belt boolean  false when the previous column's output belt is this one's input belt
+---@field draws_output_belt boolean  false when whoever uses the block draws its product belt (see `bpgen.Block`)
+---@field load number  how many machines' worth of work the column does (see `bpgen.StageLayout`)
+---@field takes_fuel boolean  the column burns fuel that rides the free lane of its input belt, which therefore runs south (see `bpgen.StageLayout.fuel_feed`)
+
+-- Whether the output belt of a column winds, so that both its lanes carry product. Without pole rows, which would take the
+-- rows the belt needs, it does for:
+--   * paired machines (`Shape.output_paired`) with one output inserter each, of any size, whatever the belt feeds: the
+--     machines go in twos and fill a lane each (see `Builder:add_winding_output_belt`), which needs at least two of them,
+--     since one alone fills one lane;
+--   * the last column of the blueprint (the belt of a column that feeds another is the next one's input belt, so it stays a
+--     plain one) of 3x3 machines: with two output inserters, which fill a lane each, or with one fast inserter, when the
+--     machines go in twos (see scripts/layout.lua).
+---@param shape bpgen.Shape
+---@param place bpgen.Place
+---@param has_pole_rows boolean
+---@param machine_count integer
+---@return boolean
+local function winds_output(shape, place, has_pole_rows, machine_count)
+  if has_pole_rows then
+    return false
+  end
+  local fills_a_lane = shape.output_inserters == 1 and machine_count >= 2 -- one inserter each, with a partner to fill the other lane
+  if shape.output_paired then
+    return fills_a_lane
+  end
+  if place.feeds_next then
+    return false
+  end
+  return output_side.winds(shape.machine_size, shape.output_inserters, machine_count, shape.output_fast == true)
+end
+
+-- The columns of the input inserters and of the machines, from the column of the input belt. The belt of the fuel of a
+-- stage that has one (`Shape.fuel_belt`) is between the input belt and the inserters, which takes a column.
+---@param shape bpgen.Shape
+---@param origin integer  tile column of the input belt
+---@return integer inserter_column
+---@return integer machine_column
+local function input_columns(shape, origin)
+  local shift = shape.fuel_belt and 1 or 0
+  return origin + INPUT_INSERTER_OFFSET + shift, origin + MACHINE_OFFSET + shift
+end
+
+-- Puts the tile columns of a column of machines in `geometry`, from its input belt east to its output belt, and the column
+-- where the underground pipes of a fluid start, west of the belts.
+---@param geometry bpgen.Geometry  with its `size` and `output_winds`
+---@param shape bpgen.Shape
+---@param place bpgen.Place
+local function set_columns(geometry, shape, place)
+  local inserter_column, machine_column = input_columns(shape, place.origin)
+  geometry.input_belt_column = place.origin
+  geometry.input_inserter_column = inserter_column
+  geometry.machine_column = machine_column
+  geometry.output_inserter_column = machine_column + geometry.size
+  geometry.output_belt_column = machine_column + geometry.size + (geometry.output_winds and 2 or 1)
+  geometry.pipe_tunnel_column = place.origin - (shape.input_belts and weave.PIPED_WIDTH or 0) - 1
+  geometry.fluid_connections = shape.fluid_input and (shape.fluid_connections or {1}) or nil
+end
+
+---@param shape bpgen.Shape
+---@param place bpgen.Place
+---@param machine_count integer
+---@return bpgen.Geometry
+local function geometry_of(shape, place, machine_count)
+  local has_pole_rows = needs_pole_rows(shape)
+  local size = shape.machine_size
+  local geometry = {
+    size = size,
+    input_count = shape.input_inserters,
+    input_fast = shape.input_fast == true,
+    long_count = shape.long_inserters or 0,
+    output_count = shape.output_inserters,
+    output_fast = shape.output_fast == true,
+    output_winds = winds_output(shape, place, has_pole_rows, machine_count),
+    has_pole_rows = has_pole_rows,
+    powered_from_output = shape.powered_from_output == true,
+    belt_counts = shape.input_belts,
+    weave = shape.input_belts ~= nil,
+    fluid = shape.fluid_input == true,
+    second_belt = shape.second_input_belt == true,
+    fuel_weave = shape.fuel_belt == true,
+    first_row = place.first_row,
+    first_machine_row = place.first_row + (shape.fuel_belt and size or 0),
+    spacing = has_pole_rows and size + 1 or size,
+  } --[[@as bpgen.Geometry]] -- the tile columns are set just below
+  set_columns(geometry, shape, place)
+  return geometry
+end
+
+-- The poles added so far, on each side of the machines, top to bottom.
+---@class bpgen.Poles
+---@field input table<integer, bpgen.Entity>
+---@field output table<integer, bpgen.Entity>
+
+-- How a belt shared by two columns runs.
+---@class bpgen.SharedBelt
+---@field end_row integer  one past the belt's last tile
+---@field direction defines.direction  the way the belt runs
+
+-- A blueprint under construction: everything the steps of the layout share
+-- (what is being built, where things go, the poles so far) lives in one table,
+-- and each step is a method that reads and adds to it. `Builder.__index = Builder`
+-- is Lua's way of giving every builder these methods: when `builder:add_belts()`
+-- finds no `add_belts` in the builder itself, Lua looks it up in `Builder`. A
+-- builder only lives for one `layout.build` call and is never stored in the save.
+---@class bpgen.Builder
+---@field entities bpgen.Entity[]  the blueprint so far
+---@field geometry bpgen.Geometry
+---@field names bpgen.Names
+---@field pole_reach integer  how many rows above and below itself a pole powers (see `layout.pole_reach`)
+---@field machine_count integer
+---@field poles bpgen.Poles
+---@field draws_input_belt boolean  false when the previous column's output belt is this one's input belt
+---@field draws_output_belt boolean  false when whoever uses the block draws its product belt
+---@field load number  how many machines' worth of work the column does, which decides which way the belt to the next column runs
+---@field takes_fuel boolean  whether the column's input belt carries its fuel on the lane the product does not use
+---@field shared_belt? bpgen.SharedBelt  how the output belt runs, when the next column shares it
+---@field winding_mirror? integer  while the winding belt that runs north is drawn: the sum of the rows a tile and its reflection are in (see `Builder:add_winding_tile`)
+---@field pole_plan? {input: table<integer, integer>, output: table<integer, integer>}  the rows of the poles beside the machines, by machine number, once the machines are added (see `Builder:side_pole_plan`)
+---@field before? bpgen.Builder  the column before this one in its chain, whose output belt this column's input belt is
+---@field weave? bpgen.WeavePlan  of a column that takes from woven belts: the pattern for its machines (see scripts/weave.lua)
+---@field weave_pole_rows? integer[]  of such a column, the rows of the pattern where the poles beside the belts stand
+---@field fluid_pole_rows? integer[]  of a column with a fluid and one input belt, the tile rows where the poles of the input side stand, in the tunnel column
+local Builder = {}
+Builder.__index = Builder
+
+-- `entities` is the list the blueprint is collected in, shared by all the columns
+-- of a chain (so that the numbers are unique). `place` tells where the column sits.
+---@param machine_count integer
+---@param names bpgen.Names
+---@param shape bpgen.Shape
+---@param entities bpgen.Entity[]
+---@param place bpgen.Place
+---@return bpgen.Builder
+function Builder.new(machine_count, names, shape, entities, place)
+  local geometry = geometry_of(shape, place, machine_count)
+  local pole_reach = limits.pole_reach(assert(names.pole_supply_distance, "layout: the names give no supply distance for the pole"))
+  assert(not geometry.powered_from_output or pole_reach > geometry.size,
+    "layout: the poles beside the output side do not reach the input inserters")
+  local builder = setmetatable({
+    entities = entities,
+    geometry = geometry,
+    names = names,
+    pole_reach = pole_reach,
+    machine_count = machine_count,
+    poles = {input = {}, output = {}},
+    draws_input_belt = place.draws_input_belt,
+    draws_output_belt = place.draws_output_belt,
+    load = place.load,
+    takes_fuel = place.takes_fuel,
+  }, Builder)
+  if geometry.weave then
+    builder:plan_weave()
+  elseif geometry.fluid then
+    builder:plan_fluid()
+  end
+  return builder
+end
+
+-- Works out the pattern of the woven input belts of the column (see scripts/weave.lua) and where the poles beside them stand.
+-- The pattern is for 3 x 3 machines and for a column that draws its own input belts (the first of its block), with its
+-- poles beside the belts and not beside the output side; machines with a pipe have the pattern of `weave.plan_with_pipes`.
+function Builder:plan_weave()
+  local geometry = self.geometry
+  assert(geometry.size == weave.MACHINE_SIZE, "layout: woven input belts are drawn for 3 x 3 machines")
+  assert(self.draws_input_belt, "layout: woven input belts come from outside the column, not from the column before it")
+  assert(geometry.long_count == 0, "layout: woven input belts take no long-handed inserters")
+  assert(not (geometry.powered_from_output or geometry.second_belt or geometry.fuel_weave), "layout: woven input belts do not go with another weave")
+  if geometry.fluid then
+    local counts = geometry.belt_counts
+    assert(counts.a == 1 and counts.b == 1 and counts.c == nil, "layout: machines with a pipe take one inserter from each of two woven belts")
+    self.weave = weave.plan_with_pipes(self.machine_count)
+  else
+    self.weave = weave.plan(geometry.belt_counts, self.machine_count)
+  end
+  self.weave_pole_rows = self:pole_rows_of(self.weave)
+end
+
+-- The rows of the poles that power the inserters of `plan` (a weave plan, or the like), each within a wire of the one before.
+---@param plan {inserters: {row: integer}[], free_taps: integer[]}
+---@return integer[]
+function Builder:pole_rows_of(plan)
+  return weave.pole_rows(plan, self.pole_reach, self.names.pole_wire_distance)
+end
+
+-- What `input_side` is asked for a column whose machines take a fluid (scripts/input_side.lua), the same code that draws the west side
+-- of the chemical plants that take an item. The machines face west, where their connections of what they take are: those of an assembling
+-- machine are in the middle row, the row 1 of a machine of 3 x 3, the only size drawn (`plan_fluid`), and those of a chemical plant in its
+-- top and its bottom row (`Shape.fluid_connections`).
+---@return bpgen.InputSideRequest
+function Builder:input_side_request()
+  local geometry, names = self.geometry, self.names
+  return {
+    column = self:machine_column(), connections = geometry.fluid_connections, inserters = geometry.input_count,
+    inserter = self:inserter_name(geometry.input_fast), pipe_to_ground = names.pipe_to_ground,
+    pole = names.pole, pole_reach = self.pole_reach, pole_wire_distance = names.pole_wire_distance,
+    inserter_column = geometry.input_inserter_column, tunnel_column = geometry.pipe_tunnel_column,
+  }
+end
+
+-- The rows of the input inserters of machine `index` when the machines take a fluid: the top and the bottom row, since the
+-- middle row is the fluid connection. A machine with one inserter has it in its top row when it is the first of a pair and in
+-- its bottom row when it is the second (see `input_side.inserter_rows`).
+---@param index integer
+---@return integer[]
+function Builder:fluid_input_rows(index)
+  local request = self:input_side_request()
+  return input_side.inserter_rows(request.column, request.connections, index, request.inserters)
+end
+
+-- Works out where the poles of a column with a fluid and one input belt stand: in the free tiles of the tunnel column, west of
+-- the belt, which reach the input inserters two tiles away (the poles of a column with woven belts are in `plan_weave`).
+function Builder:plan_fluid()
+  local geometry = self.geometry
+  assert(geometry.size == weave.MACHINE_SIZE, "layout: a fluid is taken in by 3 x 3 machines")
+  assert(self.draws_input_belt, "layout: the pipes of a fluid come from outside the column, not from the column before it")
+  assert(geometry.long_count == 0, "layout: machines that take a fluid have no long-handed inserters")
+  assert(not (geometry.powered_from_output or geometry.second_belt or geometry.fuel_weave), "layout: a fluid does not go with another weave")
+  self.fluid_pole_rows = input_side.pole_rows(self:input_side_request())
+end
+
+-- Stores an entity and numbers it, because blueprints identify entities by number.
+---@param entity bpgen.NewEntity
+---@return bpgen.Entity
+function Builder:add(entity)
+  return entity_list.append(self.entities, entity)
+end
+
+-- Records a copper wire (see `entity_list.connect_poles`).
+---@param from bpgen.Entity
+---@param to bpgen.Entity
+function Builder.connect_poles(from, to)
+  entity_list.connect_poles(from, to)
+end
+
+---@param from bpgen.Entity
+---@param to bpgen.Entity
+function Builder:connect(from, to)
+  Builder.connect_poles(from, to)
+end
+
+-- The tile row of the top edge of machine number `index` (from 0).
+---@param index integer
+---@return integer
+function Builder:machine_top(index)
+  return self.geometry.first_machine_row + index * self.geometry.spacing
+end
+
+-- Where the machines of the column stand, for the code that decides where the inserters and the poles go (scripts/output_side.lua).
+---@return bpgen.MachineColumn
+function Builder:machine_column()
+  local geometry = self.geometry
+  return {first_row = geometry.first_machine_row, spacing = geometry.spacing, size = geometry.size, count = self.machine_count}
+end
+
+-- The tile row of the first of `count` inserters in a column beside machine number `index` (from 0): see `output_side.inserter_top`.
+---@param index integer
+---@param count integer
+---@return integer
+function Builder:inserter_top(index, count)
+  return output_side.inserter_top(self:machine_column(), index, count)
+end
+
+-- The tile row of the first input inserter of machine `index`, plain and long-handed together.
+---@param index integer
+---@return integer
+function Builder:input_top(index)
+  return self:inserter_top(index, self.geometry.input_count + self.geometry.long_count)
+end
+
+-- The tile row of the first plain input inserter of machine `index`. The input inserters follow the same pattern
+-- as the machines: the plain ones, then the long-handed ones under them, for a machine whose inserters are in its top
+-- rows, and the mirror image for one whose inserters are in its bottom rows (plain, long | long, plain for two
+-- machines), so that the plain inserters of two machines side by side stand together too.
+---@param index integer
+---@return integer
+function Builder:plain_input_top(index)
+  if index % 2 == 1 then
+    return self:input_top(index) + self.geometry.long_count
+  end
+  return self:input_top(index)
+end
+
+-- The tile row of the first long-handed input inserter of machine `index`.
+---@param index integer
+---@return integer
+function Builder:long_input_top(index)
+  if index % 2 == 1 then
+    return self:input_top(index)
+  end
+  return self:input_top(index) + self.geometry.input_count
+end
+
+-- The tile row of the last plain input inserter, where the input belt ends (the long-handed ones reach over it to
+-- another belt).
+---@return integer
+function Builder:last_input_row()
+  if self.geometry.fluid then
+    local rows = self:fluid_input_rows(self.machine_count - 1)
+    return rows[#rows]
+  end
+  return self:plain_input_top(self.machine_count - 1) + self.geometry.input_count - 1
+end
+
+-- The tile row of the first long-handed input inserter, in the first machine.
+---@return integer
+function Builder:first_long_row()
+  return self:long_input_top(0)
+end
+
+-- The tile row of the last long-handed input inserter, in the last machine.
+---@return integer
+function Builder:last_long_row()
+  return self:long_input_top(self.machine_count - 1) + self.geometry.long_count - 1
+end
+
+-- The tile row of the last tile of the input belts that the column draws. Belt a of a column built wide ends in the exit
+-- of its hop under belt b's detour, which an odd number of furnaces leaves two rows under the last inserter (the pattern
+-- is four rows for each pair of furnaces, and the last furnace takes its first two).
+---@return integer
+function Builder:last_input_belt_row()
+  local last = self:last_input_row()
+  local woven = self.geometry.second_belt or self.geometry.fuel_weave
+  if woven and (last - self.geometry.first_row) % WEAVE_ROWS == 1 then
+    return last + 2
+  end
+  return last
+end
+
+-- The tile row of the first output inserter of machine number `index` (from 0).
+---@param index integer
+---@return integer
+function Builder:output_inserter_row(index)
+  return self:inserter_top(index, self.geometry.output_count)
+end
+
+-- The tile row of the last output inserter, where the last machine drops its product.
+---@return integer
+function Builder:last_output_row()
+  return self:output_inserter_row(self.machine_count - 1) + self.geometry.output_count - 1
+end
+
+-- One past the last row of the column of machines.
+---@return integer
+function Builder:end_row()
+  return self:machine_top(self.machine_count)
+end
+
+-- One past the last row the output belt runs to: where the belt to the next column ends when that column shares it
+-- (see `bpgen.SharedBelt`), else the end of the column.
+---@return integer
+function Builder:output_belt_end_row()
+  return self.shared_belt and self.shared_belt.end_row or self:end_row()
+end
+
+-- Whether the output belt runs north, to the next column, which needs the plates of the lowest machines.
+---@return boolean
+function Builder:output_runs_north()
+  return self.shared_belt ~= nil and self.shared_belt.direction == north
+end
+
+-- One past the last row that the column takes with its belts: the winding belt that runs north starts a tile past the
+-- end of its belt, which it needs behind its first stub (see `Builder:add_winding_output_belt`).
+---@return integer
+function Builder:extent_end_row()
+  local extent = self:end_row()
+  if self.geometry.output_winds and self:output_runs_north() then
+    extent = math.max(extent, self:output_belt_end_row() + 1)
+  end
+  if self.geometry.weave then
+    local first = math.min(self.weave.first_row, self.weave_pole_rows[1] or 0) -- the rows before row 0 of the pattern are below the machines
+    extent = math.max(extent, self:weave_row(first) + 1)
+  end
+  return extent
+end
+
+-- The place of a row in the weave of the input belts: 0 to `WEAVE_ROWS` - 1, from the first row of the column.
+---@param row integer
+---@return integer
+function Builder:weave_step(row)
+  return (row - self.geometry.first_row) % WEAVE_ROWS
+end
+
+-- The tile row of row `row` of the pattern of the woven input belts (see scripts/weave.lua), which counts from the first row
+-- the belts reach, in the way they run: here north, towards the first machine, since they come up from the arcs of the
+-- columns that make what the machines eat. Row 0 is the last row of the last machine.
+---@param row integer
+---@return integer
+function Builder:weave_row(row)
+  return self:end_row() - 1 - row
+end
+
+-- The prototype name of the plain or the fast inserter.
+---@param fast boolean
+---@return string
+function Builder:inserter_name(fast)
+  if not fast then
+    return self.names.inserter
+  end
+  return assert(self.names.fast_inserter, "layout: a side of fast inserters needs the name of the fast inserter")
+end
+
+-- How many rows the column would take if it had only the machines the work needs (a
+-- machine that is used for a fifth counts as a fifth). That grows in step with the
+-- rate, so comparing two columns' lengths gives the same answer at any rate.
+---@return number
+function Builder:length_for_load()
+  return self.load * self.geometry.spacing
+end
+
+Builder.needs_pole_rows = needs_pole_rows -- the chain asks it too
+
+return Builder

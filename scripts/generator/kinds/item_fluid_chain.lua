@@ -1,0 +1,451 @@
+-- scripts/generator/kinds/item_fluid_chain.lua
+-- The kind of a recipe that takes items and a fluid, one item made in plants and the other on belts (scripts/item_fluid_chain.lua), also as a part of
+-- another blueprint. Part of the generator (scripts/generator.lua).
+
+local config = require("scripts.config")
+local constants = require("scripts.constants")
+local planner = require("scripts.planner")
+local layout = require("scripts.layout")
+local inputs = require("scripts.inputs")
+local rows = require("scripts.layout.rows")
+local fluid_row = require("scripts.fluid_row")
+local item_fluid_chain = require("scripts.item_fluid_chain")
+local item_fluid_plants = require("scripts.item_fluid_plants")
+local plants_block = require("scripts.plants_block")
+local accounting = require("scripts.generator.accounting")
+local belts_blocks = require("scripts.generator.belts_blocks")
+local finishing = require("scripts.generator.finishing")
+local messages = require("scripts.messages")
+local game_data = require("scripts.generator.game_data")
+local job_reader = require("scripts.generator.job_reader")
+local recipe_tree = require("scripts.generator.recipe_tree")
+local stage_checks = require("scripts.generator.stage_checks")
+local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
+local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
+local belts_kind = require("scripts.generator.kinds.belts")
+
+local item_fluid_chain_kind = {}
+
+local in_order = accounting.in_order
+
+-- The plants of a step as `fluid_plant` and `item_fluid_plants` take them: the machine, the recipe, the size, how many, and the pipe
+-- connections as the game gives them. `rows` is nil for a machine whose connections are not in rows.
+---@param stage bpgen.StageData
+---@param count integer
+---@return table
+local function plants_of(stage, count, output_inserters, output_winds)
+  local size = stage.machine_size --[[@as integer]]
+  local boxes = game_data.fluid_boxes_of(stage)
+  return {
+    machine = stage.machine, recipe = stage.recipe.name, size = size, count = count, boxes = boxes, rows = fluid_row.rows_of(boxes, size),
+    item_output = stage.recipe.products[1].type ~= "fluid", output_inserters = output_inserters, output_winds = output_winds,
+  }
+end
+
+-- The reason plants that make a fluid from two items and a fluid cannot be built, as a message for the player, or nil: the recipe, the
+-- machine, the rows of its pipe connections (the layout needs a row with none, for the inserter), the underground pipe and the pole.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return LocalisedString|nil
+function item_fluid_chain_kind.item_fluid_plants_problem(job, stage)
+  if not planner.is_item_fluid_recipe(stage.recipe, stage.item) or config.fluid_makers[stage.recipe.fluids[1].name] then
+    return messages.fluid_row_recipe(stage.item)
+  end
+  local problem = fluid_row_kind.fluid_row_machine_problem(job, stage)
+  if problem then
+    return problem
+  end
+  local plants = plants_of(stage, 1)
+  if not (plants.rows and item_fluid_plants.fits(plants)) then
+    return messages.fluid_row_pipes(stage.item)
+  end
+  if not game_data.all_exist({job.names.pipe_to_ground}) then
+    return messages.missing_prototype()
+  end
+  if not fluid_row_kind.poles_fit_row(job.names, plants.size) then
+    return messages.fluid_row_poles(stage.item)
+  end
+  return nil
+end
+
+-- The reason a fluid cannot be made from two items and a fluid with the item made in plants and the other on belts, as a message for the
+-- player, or nil: the plants of the first item with the machines that make their fluid, the plants of the fluid, and the steps of the belts.
+---@param job bpgen.Job
+---@return LocalisedString|nil
+function item_fluid_chain_kind.item_fluid_chain_problem(job)
+  local parts = job.parts --[[@as bpgen.ChainParts]]
+  local problem = fluid_plant_kind.fluid_plant_problem(job_reader.part_of(job, {root = parts.plants, kind = "fluid_plant"})) or item_fluid_chain_kind.item_fluid_plants_problem(job, job.root)
+  if problem then
+    return problem
+  end
+  for _, stage in ipairs(parts.belts and in_order(parts.belts, {}) or {}) do
+    problem = stage_checks.stage_problem(job, stage)
+    if problem then
+      return problem
+    end
+  end
+  return nil
+end
+
+-- What the planner is asked for the final plants of a chain, the ones that make the fluid: as many as `fit`, at most.
+---@param job bpgen.Job
+---@param fit integer
+---@return bpgen.ItemFluidPlantsRequest
+function item_fluid_chain_kind.item_fluid_request(job, fit)
+  local stage, inserter = job.root, job.inserter
+  return {
+    product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, rate_per_minute = job.rate_per_minute,
+    inserter_rotation_speed = inserter.rotation_speed, inserter_stack_size = inserter.stack_size, belt_speed = job.belt_speed,
+    plants_that_fit = fit, lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed), output_inserters_max = fluid_plant_kind.output_inserters_max(stage),
+  }
+end
+
+-- How much of an item the plants of a plan take a minute.
+---@param plan bpgen.ItemFluidPlantsPlan
+---@param name string
+---@return number
+function item_fluid_chain_kind.item_amount(plan, name)
+  for _, item in ipairs(plan.items) do
+    if item.name == name then
+      return item.amount
+    end
+  end
+  error("generator: the plants of the fluid take no " .. name)
+end
+
+-- The jobs of the two parts that make the items of a chain: the plants (with the machines that make their fluid) and the steps on belts,
+-- each asked for the rate it is given.
+---@param job bpgen.Job
+---@param plants_rate number
+---@param belts_rate number
+---@return bpgen.Job plants_job
+---@return bpgen.Job|nil belts_job  nil when the other item is raw
+local function parts_jobs(job, plants_rate, belts_rate)
+  local parts = job.parts --[[@as bpgen.ChainParts]]
+  local plants_job = job_reader.part_of(job, {root = parts.plants, kind = "fluid_plant", item_name = parts.plants.item, rate_per_minute = plants_rate})
+  if not parts.belts then
+    return plants_job, nil
+  end
+  return plants_job, job_reader.part_of(job, {root = parts.belts, kind = "belts", item_name = parts.belts.item, rate_per_minute = belts_rate})
+end
+
+-- The item of the part that is not made in plants: what the steps on belts make, or the raw item that comes in.
+---@param parts bpgen.ChainParts
+---@return string
+local function belts_item_of(parts)
+  return parts.belts and parts.belts.item or assert(parts.raw_item, "generator: a chain has no second item")
+end
+
+-- What the part of the second item can make a minute at most: what the steps on belts make, or one lane of the belt the raw item comes in
+-- on (it is side-loaded onto one lane). Nil when the steps are ones the planner cannot handle.
+---@param job bpgen.Job
+---@param belts_job bpgen.Job|nil
+---@return number|nil
+local function most_second_item(job, belts_job)
+  if belts_job then
+    return planner.max_tree_rate(belts_kind.tree_request(belts_job))
+  end
+  return planner.lane_items_per_minute(job.belt_speed)
+end
+
+-- How many plants that make the fluid the parts of a chain can feed with their items, at most, and what one of them makes a minute: as many as
+-- the plants that make the first item can make it for, as the steps on belts make the second, and as stand in the length a run of pipes
+-- may have. Nil and the reason when a part has a recipe the planner cannot handle.
+---@param job bpgen.Job
+---@return {plants: integer, per_plant: number}|nil
+---@return bpgen.PlanReason|nil reason
+local function most_item_fluid_plants(job)
+  local request = item_fluid_chain_kind.item_fluid_request(job, 1)
+  request.rate_per_minute = 0
+  local one, reason = planner.plan_item_fluid_plants(request)
+  if not one then
+    return nil, reason
+  end
+  local plants_job, belts_job = parts_jobs(job, 1, 1)
+  local made_in_plants, made_on_belts = planner.max_fluid_plant_rate(fluid_plant_kind.fluid_plant_request(plants_job)), most_second_item(job, belts_job)
+  if not (made_in_plants and made_on_belts) then
+    return nil, "unsupported-recipe"
+  end
+  -- both items side-load one lane of the belt b, whatever the lanes of their own belts carry
+  local lane = planner.lane_items_per_minute(job.belt_speed)
+  made_in_plants, made_on_belts = math.min(made_in_plants, lane), math.min(made_on_belts, lane)
+  local parts = job.parts --[[@as bpgen.ChainParts]]
+  local by_plants = math.floor(made_in_plants / item_fluid_chain_kind.item_amount(one, parts.plants.item) + constants.EPSILON)
+  local by_belts = math.floor(made_on_belts / item_fluid_chain_kind.item_amount(one, belts_item_of(parts)) + constants.EPSILON)
+  return {plants = math.max(1, math.min(fluid_row_kind.machines_that_fit(job.root), by_plants, by_belts)), per_plant = one.per_plant}, nil
+end
+
+---@class bpgen.ItemFluidChainPlans
+---@field final bpgen.ItemFluidPlantsPlan  the final plants, which make the fluid
+---@field plants bpgen.FluidPlantPlan  the plants that make the item made in plants, with the machines that make their fluid
+---@field plants_job bpgen.Job
+---@field belts? bpgen.PlannedStage  the steps that make the item made on belts; nil when that item is raw
+---@field belts_job? bpgen.Job
+
+-- The plans of the parts of a chain for the rate asked for, or nil, the reason and the most a chain can make.
+---@param job bpgen.Job
+---@return bpgen.ItemFluidChainPlans|nil
+---@return bpgen.PlanReason|nil reason
+---@return number|nil max_rate  given with "rate-too-high"
+function item_fluid_chain_kind.plan_item_fluid_chain(job)
+  local limit, reason = most_item_fluid_plants(job)
+  if not limit then
+    return nil, reason
+  end
+  local final, why, max_rate = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(job, limit.plants))
+  if not final then
+    return nil, why, max_rate
+  end
+  local parts = job.parts --[[@as bpgen.ChainParts]]
+  local plants_job, belts_job = parts_jobs(job, item_fluid_chain_kind.item_amount(final, parts.plants.item), item_fluid_chain_kind.item_amount(final, belts_item_of(parts)))
+  local plants, belts = planner.plan_fluid_plant(fluid_plant_kind.fluid_plant_request(plants_job)), belts_job and belts_kind.make_plans(belts_job)
+  assert(plants and (belts or not belts_job), "generator: the parts of a chain cannot make what the plants of the fluid take, though the most they make said they can")
+  return {final = final, plants = plants, plants_job = plants_job, belts = belts, belts_job = belts_job}
+end
+
+-- The most a chain makes a minute (see `most_item_fluid_plants`), or nil and why not.
+---@param job bpgen.Job
+---@return number|nil max_rate
+---@return bpgen.PlanReason|nil reason
+function item_fluid_chain_kind.item_fluid_chain_max_rate(job)
+  local limit, reason = most_item_fluid_plants(job)
+  if not limit then
+    return nil, reason
+  end
+  return planner.max_item_fluid_plants_rate(item_fluid_chain_kind.item_fluid_request(job, limit.plants)), nil
+end
+
+-- What `item_fluid_plants.build` is asked for the plans' plants of the fluid.
+---@param job bpgen.Job
+---@param plan bpgen.ItemFluidPlantsPlan
+---@return bpgen.ItemFluidPlantsBuild
+function item_fluid_chain_kind.item_fluid_plants_request(job, plan)
+  local names = job.names
+  return {
+    plants = plants_of(job.root, plan.plants, plan.output_inserters, plan.output_winds), inserter = names.inserter, belt = names.belt, pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
+    pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
+    underground_reach = config.pipe_to_ground_reach,
+  }
+end
+
+-- The block of the steps that make the second item of a chain, made apart (see `bpgen.BeltsBlock`): its entities, its poles, the tile of the end
+-- of its product belt and where its belt of raw items comes in, with what the belt takes in the design that brings in one belt of each material
+-- (the band that does that is the whole blueprint's, see scripts/shared_band.lua, so the block is the one the original design draws). Also gives
+-- the layout it was made from.
+---@param job bpgen.Job  the job of the steps on belts
+---@param planned bpgen.PlannedStage  with its `demand`
+---@return bpgen.BeltsBlock
+---@return bpgen.StageLayout root
+function item_fluid_chain_kind.belts_block(job, planned)
+  local root = belts_kind.layout_stage(planned, planner.lane_items_per_minute(job.belt_speed), layout.pole_reach(job.names.pole_supply_distance))
+  local entities, raw_stages = rows.build(root, job.names)
+  assert(#raw_stages == 1, "generator: the steps that make the second item of a chain take raw items on more than one belt")
+  local poles = {}
+  for _, entity in ipairs(entities) do
+    if entity.name == job.names.pole then
+      poles[#poles + 1] = entity
+    end
+  end
+  local start = belts_blocks.raw_start(entities, job.names.belt)
+  local feed = job.input_options and assert(raw_stages[1].feed, "generator: the step fed raw items has no feed") or nil
+  return {entities = entities, poles = poles, product = belts_blocks.product_end(entities, job.names.belt), raw = {{key = "belt", x = start.x, y = start.y, feed = feed}}}, root
+end
+
+-- The block of the part of a chain that makes the second item, with what it takes a minute (as `raw_amounts` gives it) and the layout of its
+-- steps (nil when the item is raw).
+---@param job bpgen.Job
+---@param plans bpgen.ItemFluidChainPlans
+---@return bpgen.BeltsBlock block
+---@return bpgen.StageLayout|nil belts_root
+---@return bpgen.RawAmount[] belts_raws
+function item_fluid_chain_kind.second_item_block(job, plans)
+  if plans.belts then
+    local belts_raws = accounting.raw_amounts(plans.belts) -- also notes what each step takes, which the layout needs
+    local block, belts_root = item_fluid_chain_kind.belts_block(plans.belts_job, plans.belts)
+    return block, belts_root, belts_raws
+  end
+  local raw_item = belts_item_of(job.parts --[[@as bpgen.ChainParts]])
+  local amount = item_fluid_chain_kind.item_amount(plans.final, raw_item)
+  local feed = job.input_options and {items = {{name = raw_item, amount = amount}}} or nil
+  return belts_blocks.of_raw_item(raw_item, job.names.belt, feed), nil, {{name = raw_item, amount = amount}}
+end
+
+-- The tiles on a side of each machine of a chain, by name.
+---@param job bpgen.Job
+---@param belts_root bpgen.StageLayout|nil  the layout of the steps on belts, nil when the second item is raw
+---@return table<string, integer>
+function item_fluid_chain_kind.chain_sizes(job, belts_root)
+  local parts = job.parts --[[@as bpgen.ChainParts]]
+  local sizes = belts_root and finishing.machine_sizes_of(belts_root, {}) or {}
+  for _, stage in ipairs({job.root, parts.plants, job.maker}) do
+    sizes[stage.machine] = recipe_tree.machine_size_of(stage)
+  end
+  return sizes
+end
+
+-- Whether the fluid that comes in beside the plants part of a chain (the water of the sulfur) is the fluid the final plants take (the water of
+-- the acid): then one entry brings it to both (see `item_fluid_chain.build`).
+---@param job bpgen.Job
+---@param plans bpgen.ItemFluidChainPlans
+---@return boolean
+local function shares_fluid(job, plans)
+  local supplied = plans.plants.supplied[1]
+  return supplied ~= nil and supplied.name == job.root.recipe.fluids[1].name
+end
+
+-- What comes in at each entry of a chain that is a pipe, by its key (see `item_fluid_chain.build`): the crude oil, the water of the plants part
+-- (which is the water of the final plants too, when they take the same fluid). The fluid the final plants take has an entry of its own,
+-- "final_fluid", when it is not the same.
+---@param job bpgen.Job
+---@param plans bpgen.ItemFluidChainPlans
+---@return table<string, {name: string, type: "item"|"fluid"}>
+function item_fluid_chain_kind.chain_things(job, plans)
+  local supplied = plans.plants.supplied[1]
+  return {
+    input = {name = job.maker.recipe.fluids[1].name, type = "fluid"},
+    supplied = supplied and {name = supplied.name, type = "fluid"},
+    final_fluid = {name = job.root.recipe.fluids[1].name, type = "fluid"},
+  }
+end
+
+-- What comes in at each entry of a blueprint made of parts: the pipes `things` knows, and, in the design that brings in one belt of each material,
+-- a belt of the item whose name is the key of each of the other entries (the band names its belts by their item). The original design has a
+-- belt of raw items for each part, which no panel names.
+---@param job bpgen.Job
+---@param inlets {key: string}[]
+---@param things table<string, {name: string, type: "item"|"fluid"}>  the pipes, by the key of their entry
+---@return table<string, {name: string, type: "item"|"fluid"}>
+function item_fluid_chain_kind.entry_things(job, inlets, things)
+  if not job.input_options then
+    return things
+  end
+  local all = {}
+  for key, thing in pairs(things) do
+    all[key] = thing
+  end
+  for _, inlet in ipairs(inlets) do
+    all[inlet.key] = all[inlet.key] or {name = inlet.key, type = "item"}
+  end
+  return all
+end
+
+---@param job bpgen.Job
+---@param plans bpgen.ItemFluidChainPlans
+---@param belts_raws bpgen.RawAmount[]
+---@return bpgen.RawAmount[]
+function item_fluid_chain_kind.chain_raws(job, plans, belts_raws)
+  return accounting.merged_raws({belts_raws, plans.final.fluids, plans.plants.supplied, {{name = job.maker.recipe.fluids[1].name, amount = plans.plants.source_per_minute}}})
+end
+
+-- The machines of a chain by name, in the order of the steps: those that make the fluid of the first item, those of the first item, the
+-- steps on belts and the plants of the fluid; a machine that two steps share (the chemical plant) once, with the sum.
+---@param job bpgen.Job
+---@param plans bpgen.ItemFluidChainPlans
+---@return bpgen.StageSummary[]
+function item_fluid_chain_kind.chain_summaries(job, plans)
+  return accounting.merged_summaries({
+    {{machines = plans.plants.makers, machine = job.maker.machine}, {machines = plans.plants.plants, machine = job.parts.plants.machine}},
+    plans.belts and accounting.stage_summaries(plans.belts) or {}, {{machines = plans.final.plants, machine = job.root.machine}},
+  })
+end
+
+-- What the band that brings in one belt of each material is built with: nil for the original design.
+---@param job bpgen.Job
+---@return bpgen.BandRequest|nil
+function item_fluid_chain_kind.band_of(job)
+  return job.input_options and {names = job.names, options = job.input_options} or nil
+end
+
+-- What `item_fluid_chain.build` and `item_fluid_chain.build_block` are asked for the plans of a chain, with the block of its second item.
+---@param job bpgen.Job
+---@param plans bpgen.ItemFluidChainPlans
+---@param block bpgen.BeltsBlock
+---@param sizes table<string, integer>
+---@return bpgen.ItemFluidChainBuild
+function item_fluid_chain_kind.chain_request(job, plans, block, sizes)
+  return {
+    plants_part = fluid_plant_kind.fluid_plant_build(plans.plants_job, plans.plants), belts_part = block, final_plants = item_fluid_chain_kind.item_fluid_plants_request(job, plans.final),
+    shared_fluid = shares_fluid(job, plans), band = item_fluid_chain_kind.band_of(job), pump = job.names.pump, size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
+  }
+end
+
+-- The names of the belts that come in, from the top of the blueprint down, for the design that brings in one belt of each material; nil for
+-- the original design.
+---@param job bpgen.Job
+---@param inlets {key: string, x: integer, y: integer}[]
+---@param things table<string, {name: string, type: "item"|"fluid"}>
+---@return string[]|nil
+function item_fluid_chain_kind.belts_from_the_top(job, inlets, things)
+  if not job.input_options then
+    return nil
+  end
+  local ordered, names = {table.unpack(inlets)}, {}
+  table.sort(ordered, function(first, second) return first.y < second.y end)
+  for _, inlet in ipairs(ordered) do
+    local thing = things[inlet.key]
+    names[#names + 1] = thing and thing.type == "item" and thing.name or nil
+  end
+  return names
+end
+
+-- The names of the belts that come in, for the message of a chain: in the design that brings in one belt of each material, those of the band, from
+-- the top down; in the original design nothing, unless its second item is raw, which comes in on a belt of its own (the one belt the player
+-- brings, which the message names).
+---@param job bpgen.Job
+---@param plans bpgen.ItemFluidChainPlans
+---@param inlets {key: string, x: integer, y: integer}[]
+---@param things table<string, {name: string, type: "item"|"fluid"}>
+---@return string[]|nil
+local function chain_belts(job, plans, inlets, things)
+  if job.input_options then
+    return item_fluid_chain_kind.belts_from_the_top(job, inlets, things)
+  end
+  return not plans.belts and {belts_item_of(job.parts --[[@as bpgen.ChainParts]])} or nil
+end
+
+-- The fluid asked for, made from two items and a fluid: the blueprint of the plants that make the first item (with the machines that make
+-- the fluid they take), the steps that make the second on belts, and the plants of the fluid (see scripts/item_fluid_chain.lua), and the words
+-- for the player.
+---@param job bpgen.Job
+---@return bpgen.Generated|nil
+---@return LocalisedString|nil error_message
+local function generate_item_fluid_chain(job)
+  local plans, reason, max_rate = item_fluid_chain_kind.plan_item_fluid_chain(job)
+  if not plans then
+    ---@cast reason bpgen.PlanReason -- the planner always gives a reason when it gives no plan
+    return nil, messages.plan_problem(reason, max_rate)
+  end
+  local block, belts_root, belts_raws = item_fluid_chain_kind.second_item_block(job, plans)
+  local sizes = item_fluid_chain_kind.chain_sizes(job, belts_root)
+  local built = item_fluid_chain.build(item_fluid_chain_kind.chain_request(job, plans, block, sizes))
+  local things = item_fluid_chain_kind.entry_things(job, built.inlets, item_fluid_chain_kind.chain_things(job, plans))
+  finishing.add_inlet_labels(job, built.entities, built.inlets, things, sizes)
+  finishing.add_row_lights(job, built.entities, built.inlets, sizes)
+  return {
+    entities = built.entities,
+    description = messages.description(job.item_name, plans.final.output_per_minute, item_fluid_chain_kind.chain_summaries(job, plans)),
+    message = messages.ready(plans.final.output_per_minute, job.root.item, item_fluid_chain_kind.chain_raws(job, plans, belts_raws), chain_belts(job, plans, built.inlets, things)),
+  }
+end
+
+-- A chain that makes an item (explosives), planned for the rate of the job.
+---@param job bpgen.Job
+---@return bpgen.PlannedBlock
+local function plan_chain_block(job)
+  local plans = assert(item_fluid_chain_kind.plan_item_fluid_chain(job), "generator: the parts of a chain cannot make what the recipe asks of it, though the most they make said they can")
+  local block, belts_root, belts_raws = item_fluid_chain_kind.second_item_block(job, plans)
+  local sizes = item_fluid_chain_kind.chain_sizes(job, belts_root)
+  local by_key, names = fluid_plant_kind.fluids_of(item_fluid_chain_kind.chain_things(job, plans))
+  return {
+    raws = item_fluid_chain_kind.chain_raws(job, plans, belts_raws), fluids = names, summaries = item_fluid_chain_kind.chain_summaries(job, plans),
+    build = function() return plants_block.of_chain(item_fluid_chain.build_block(item_fluid_chain_kind.chain_request(job, plans, block, sizes)), by_key, {}, sizes) end,
+  }
+end
+
+-- What the generator asks of this kind (see `bpgen.Kind`).
+item_fluid_chain_kind.problem = item_fluid_chain_kind.item_fluid_chain_problem
+item_fluid_chain_kind.max_rate = item_fluid_chain_kind.item_fluid_chain_max_rate
+item_fluid_chain_kind.generate = generate_item_fluid_chain
+item_fluid_chain_kind.plan_block = plan_chain_block
+
+return item_fluid_chain_kind

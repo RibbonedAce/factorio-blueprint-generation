@@ -1,0 +1,102 @@
+-- scripts/layout/limits.lua
+-- What a column of machines can hold: how far a pole reaches, the most inserters on a side of a machine, the sizes of machine the layout powers
+-- and the most woven belts. Part of the layout (scripts/layout.lua), whose public functions these are.
+
+local constants = require("scripts.constants")
+local input_side = require("scripts.input_side")
+local weave = require("scripts.weave")
+
+local limits = {}
+
+-- The output belt winds (see the diagram in scripts/layout.lua) for machines of 3 x 3 with this many output inserters (scripts/output_side.lua).
+local WINDING_OUTPUT_INSERTERS = constants.WINDING_OUTPUT_INSERTERS
+
+-- Machines of these sizes (in tiles) can be powered by poles placed as described in scripts/layout.lua.
+local SUPPORTED_MACHINE_SIZES = {[2] = true, [3] = true}
+
+-- How many tiles away from its own, along a row or a column, a pole powers. An entity is powered when the supply area
+-- covers part of it, so the supply distance 2.5 of a small pole reaches the tiles up to 2 away, the 3.5 of a medium
+-- pole up to 3.
+---@param supply_distance number  how far from its centre the pole powers, in tiles
+---@return integer
+function limits.pole_reach(supply_distance)
+  return math.ceil(supply_distance - 0.5)
+end
+
+-- The most inserters the input side of a machine gets when it takes from one belt, or from two when the second is reached
+-- by long-handed inserters (plain and long-handed together):
+-- one fewer than the machine is tall, so one tile beside the machine stays free for a
+-- pole. With every tile beside it taken by an inserter, the machines would have to be
+-- spaced apart with a row of poles between them (see "pole row" in scripts/layout.lua). (A machine that
+-- takes from woven belts gets as many as it is tall, since its poles stand beside the belts:
+-- `layout.max_woven_inserters`.)
+-- (Fast inserters take the same slots as plain ones: two on a side of a 3x3 machine, which a fast
+-- inserter serves nearly six plain ones' worth. A shape with an inserter on every tile, and rows of
+-- poles between the machines, is laid out but not asked for.)
+---@param machine_size integer
+---@return integer
+function limits.max_input_inserters(machine_size)
+  return machine_size - 1
+end
+
+-- The most inserters the output side gets: the same, but never more than the two
+-- that the winding output belt serves (one for each lane). More would need splitters
+-- or underground belts.
+---@param machine_size integer
+---@return integer
+function limits.max_output_inserters(machine_size)
+  return math.min(WINDING_OUTPUT_INSERTERS, machine_size - 1)
+end
+
+-- Whether `layout.build` can lay out a machine this many tiles wide and tall.
+---@param machine_size integer|nil
+---@return boolean
+function limits.supports_machine_size(machine_size)
+  return SUPPORTED_MACHINE_SIZES[machine_size] == true
+end
+
+-- The most inserters the input side of a machine gets when it takes from two or three woven belts (see scripts/weave.lua):
+-- every row of a machine, since the poles stand beside the belts and not beside the machines. Nil for a machine the
+-- pattern is not drawn for.
+---@param machine_size integer
+---@return integer|nil
+function limits.max_woven_inserters(machine_size)
+  return machine_size == weave.MACHINE_SIZE and machine_size or nil
+end
+
+-- The most inserters the input side of a machine gets when it takes a fluid through pipes at the rows `connections` of that side (see
+-- "A machine that takes a fluid" in scripts/layout.lua): the rows no connection takes, from one belt or, one on each, from two woven belts. For the
+-- connection of an assembling machine, in the middle row, they are the top and the bottom row; the chemical plant has two connections, in
+-- those rows, and the middle row is the one. Nil for a machine the pipes are not drawn for.
+---@param machine_size integer
+---@param connections integer[]  the rows from the top of the machine of the connections of what it takes
+---@return integer|nil
+function limits.max_fluid_inserters(machine_size, connections)
+  local free = #input_side.free_rows(machine_size, connections)
+  return machine_size == weave.MACHINE_SIZE and free > 0 and free or nil
+end
+
+-- The most belts a column of machines can take from, woven (see scripts/weave.lua), when its pole powers the inserters
+-- `pole_reach` rows away: three belts with one inserter each leave few free tiles for poles, which only a pole that reaches
+-- three rows serves, and two belts get by with two. One means none: the pole cannot power the inserters beside woven belts.
+---@param pole_reach integer  how many rows each way the pole powers (see `layout.pole_reach`)
+---@return integer
+function limits.most_woven_belts(pole_reach)
+  if pole_reach >= 3 then
+    return 3
+  end
+  return pole_reach >= 2 and 2 or 1
+end
+
+-- The most tiles belt a goes under in the woven input belts: an underground belt has to span so many.
+limits.WEAVE_REACH = weave.REACH
+
+-- How many belts a column of machines takes from when they are not woven: the belt next to the machines (belt a), and one
+-- column further out (belt b), which long-handed inserters reach over belt a.
+limits.LONG_HANDED_BELTS = 2
+
+-- The tile columns of the pipes of a column that takes a fluid, west of everything else of it: the trunk of pipes and, beside
+-- it, the column where the underground pipes start (see `Geometry.pipe_tunnel_column`).
+limits.PIPE_COLUMNS = 2
+
+return limits

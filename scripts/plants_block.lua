@@ -1,6 +1,6 @@
 -- scripts/plants_block.lua
 -- The blocks that make an item in plants, or a fluid in machines, as `bpgen.PlantsBlock`s, which stand as columns among the columns of machines of a
--- recipe (see scripts/rows.lua): plastic bar from petroleum gas and coal (`fluid_plant.build_block`: refineries that make the gas and the plants that
+-- recipe (see scripts/layout/rows.lua): plastic bar from petroleum gas and coal (`fluid_plant.build_block`: refineries that make the gas and the plants that
 -- take it), explosives (`item_fluid_chain.build_block`: the sulfur of its plants, its coal, and the plants of the explosives), battery
 -- (`item_fluid_chain.build_nested_block`: the furnaces of the plates, the chain of the sulfuric acid and the plants of the battery) and, for blocks
 -- whose product leaves by a pipe and not by a belt, the refineries of petroleum gas (`fluid_row.build`) and the chain of the sulfuric acid

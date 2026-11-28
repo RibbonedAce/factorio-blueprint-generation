@@ -26,7 +26,7 @@ flowchart LR
   generator -->|"TreeRequest: StageTree of StageRequest"| planner["planner.lua"]
   planner -->|"PlanTree of Plan"| generator
 
-  generator -->|"StageLayout tree with Feed, PlantsBlock, SharedNames, InputOptions"| rows["rows.lua"]
+  generator -->|"StageLayout tree with Feed, PlantsBlock, SharedNames, InputOptions"| rows["layout/rows.lua"]
   rows -->|"StageLayout, Names"| layout["layout.lua"]
   layout -->|"Block"| rows
   rows -->|"FeedLeaf list, lane size"| feeds["feeds.lua"]
@@ -36,7 +36,7 @@ flowchart LR
   rows -->|"pole groups, PoleBridge"| poles["poles.lua"]
   poles -->|"wires on poles, bridge poles"| rows
   rows -->|"Entity list, Supply list"| generator
-  generator -->|"Entity list, Supply list, StageLayout, Job"| finishing["finishing.lua"]
+  generator -->|"Entity list, Supply list, StageLayout, Job"| finishing["generator/finishing.lua"]
   finishing -->|"Entity list, Supply list, LabelOptions"| labels["labels.lua"]
   labels -->|"display panels added to the Entity list"| finishing
   finishing -->|"Entity list, LightOptions"| lights["lights.lua"]
@@ -73,11 +73,11 @@ flowchart LR
 
   generator -->|"what fluid_plant, item_fluid_chain or fluid_row built, the fluid of each pipe, the feed of each belt, sizes"| plants_block["plants_block.lua"]
   plants_block -->|"PlantsBlock"| generator
-  generator -->|"PlannedStage tree"| accounting["accounting.lua"]
+  generator -->|"PlannedStage tree"| accounting["generator/accounting.lua"]
   accounting -->|"RawAmount list, StageSummary list, the Demand of each PlannedStage"| generator
-  generator -->|"a machine prototype, its size"| fluid_boxes["fluid_boxes.lua"]
+  generator -->|"a machine prototype, its size"| fluid_boxes["generator/fluid_boxes.lua"]
   fluid_boxes -->|"FluidBox list"| generator
-  generator -->|"a raw item, the belt, its Feed"| belts_blocks["belts_blocks.lua"]
+  generator -->|"a raw item, the belt, its Feed"| belts_blocks["generator/belts_blocks.lua"]
   belts_blocks -->|"BeltsBlock"| generator
 
   generator -->|"RawAmount, StageSummary, belts"| messages["messages.lua"]
@@ -96,33 +96,39 @@ flowchart TD
   gui --> generator
   gui --> config
   gui --> messages
-  generator --> config
-  generator --> constants
-  generator --> chain
-  generator --> planner
-  generator --> layout
-  generator --> inputs
-  generator --> rows
-  generator --> fluid_row
-  generator --> fluid_plant
-  generator --> corner_entries
-  generator --> item_fluid_chain
-  generator --> item_fluid_plants
-  generator --> output_side
-  generator --> input_side
-  generator --> entity_list
-  generator --> grid
-  generator --> plants_block
-  generator --> accounting
-  generator --> finishing
-  generator --> fluid_boxes
-  generator --> belts_blocks
-  accounting --> planner
-  finishing --> inputs
+  generator --> job_reader["generator/job_reader"]
+  generator --> dispatch["generator/dispatch"]
+  generator --> kinds_belts["generator/kinds/belts"] & kinds_fluid_row["generator/kinds/fluid_row"] & kinds_fluid_plant["generator/kinds/fluid_plant"]
+  generator --> kinds_item_fluid_chain["generator/kinds/item_fluid_chain"] & kinds_nested_chain["generator/kinds/nested_chain"]
+  stage_checks["generator/stage_checks"] --> chain & constants & game_data & input_side & layout & messages
+  kinds_belts --> accounting & dispatch & finishing & job_reader & layout & messages & planner & recipe_tree & rows & stage_checks
+  kinds_fluid_row --> config & corner_entries & finishing & fluid_row & game_data & grid & inputs & layout & messages & planner & plants_block & poles & recipe_tree
+  kinds_fluid_plant --> config & constants & finishing & fluid_plant & fluid_row & game_data & layout & messages & output_side & planner & plants_block & recipe_tree & kinds_fluid_row
+  kinds_item_fluid_chain --> accounting & belts_blocks & config & constants & finishing & fluid_row & game_data & inputs & item_fluid_chain & item_fluid_plants
+  kinds_item_fluid_chain --> job_reader & layout & messages & planner & plants_block & recipe_tree & rows & stage_checks & kinds_belts & kinds_fluid_plant & kinds_fluid_row
+  kinds_nested_chain --> accounting & constants & finishing & inputs & item_fluid_chain & job_reader & messages & planner & plants_block & recipe_tree & stage_checks
+  kinds_nested_chain --> kinds_belts & kinds_fluid_plant & kinds_fluid_row & kinds_item_fluid_chain
+  game_data["generator/game_data"] --> config
+  game_data --> fluid_boxes["generator/fluid_boxes"]
+  game_data --> inputs
+  game_data --> messages
+  game_data --> planner
+  recipe_tree["generator/recipe_tree"] --> chain
+  recipe_tree --> config
+  recipe_tree --> game_data
+  recipe_tree --> messages
+  job_reader --> accounting
+  job_reader --> config
+  job_reader --> game_data
+  job_reader --> messages
+  job_reader --> planner
+  job_reader --> recipe_tree
+  accounting["generator/accounting"] --> planner
+  finishing["generator/finishing"] --> inputs
   finishing --> labels
   finishing --> lights
   plants_block --> grid
-  belts_blocks --> entity_list
+  belts_blocks["generator/belts_blocks"] --> entity_list
   belts_blocks --> grid
   item_fluid_chain --> item_fluid_plants
   item_fluid_chain --> fluid_plant
@@ -154,33 +160,79 @@ flowchart TD
   generator --> messages
   lights --> constants
   lights --> grid
-  rows --> feeds
-  rows --> constants
-  rows --> corner_entries
-  rows --> entity_list
-  rows --> inputs
-  rows --> layout
-  rows --> poles
-  rows --> weave
-  rows --> grid
+  rows --> mixed_belts["layout/rows/mixed_belts"]
+  rows --> pure_belts["layout/rows/pure_belts"]
+  mixed_belts --> column_tree["layout/rows/column_tree"]
+  mixed_belts --> arcs["layout/rows/arcs"]
+  mixed_belts --> pipes_and_poles["layout/rows/pipes_and_poles"]
+  pure_belts --> column_tree
+  pure_belts --> arcs
+  pure_belts --> pipes_and_poles
+  pure_belts --> entity_list
+  pure_belts --> feeds
+  pure_belts --> inputs
+  column_tree --> grid
+  column_tree --> layout
+  column_tree --> weave
+  arcs --> entity_list
+  arcs --> grid
+  pipes_and_poles --> column_tree
+  pipes_and_poles --> constants
+  pipes_and_poles --> corner_entries
+  pipes_and_poles --> entity_list
+  pipes_and_poles --> grid
+  pipes_and_poles --> inputs
+  pipes_and_poles --> poles
   poles --> layout
   poles --> grid
-  layout --> constants
-  layout --> grid
-  layout --> weave
-  layout --> output_side
-  layout --> input_side
+  layout --> limits["layout/limits"]
+  layout --> builder["layout/builder"]
+  layout --> layout_chain["layout/chain"]
+  limits --> constants
+  limits --> input_side
+  limits --> weave
+  builder --> limits
+  builder --> entity_list
+  builder --> input_side
+  builder --> output_side
+  builder --> weave
+  builder_belts["layout/builder_belts"] --> builder
+  builder_belts --> grid
+  builder_belts --> output_side
+  builder_machines["layout/builder_machines"] --> builder
+  builder_machines --> grid
+  builder_machines --> input_side
+  builder_machines --> output_side
+  layout_chain --> builder
+  layout_chain --> builder_belts
+  layout_chain --> builder_machines
+  layout_chain --> constants
   output_side --> constants
   output_side --> grid
   input_side --> output_side
   input_side --> weave
   input_side --> grid
-  planner --> constants
+  planner --> throughput["planner/throughput"]
+  planner --> belt_lanes["planner/belt_lanes"]
+  planner --> fluid_blocks["planner/fluid_blocks"]
+  planner --> stage_tree["planner/stage_tree"]
+  inserter_flow["planner/inserter_flow"] --> throughput
+  belt_lanes --> throughput
+  belt_lanes --> inserter_flow
+  fluid_blocks --> throughput
+  stage_tree --> throughput
+  stage_tree --> inserter_flow
+  stage_tree --> belt_lanes
+  throughput --> constants
+  inserter_flow --> constants
+  belt_lanes --> constants
+  fluid_blocks --> constants
+  stage_tree --> constants
   feeds --> constants
   inputs --> grid
 ```
 
-`chain`, `messages`, `weave`, `config`, `grid` and `constants` require nothing: they work on plain tables; `planner` and `feeds` need only `constants`. `types.lua` is never required; it only feeds the editor.
+`chain`, `messages`, `weave`, `config`, `grid` and `constants` require nothing: they work on plain tables; `feeds` needs only `constants`. `scripts/planner.lua` holds the planner's public functions and the other modules require only it; the modules of `scripts/planner/` do the work and need only `constants` and each other. `scripts/layout.lua` likewise holds the layout's public functions, with the work in `scripts/layout/`. In the data flow of section 1, `generator` is `scripts/generator.lua` with `scripts/generator/`; it fills the table of `generator/dispatch` with the kinds, so that a kind can ask for a part of any kind without requiring it. `types.lua` is never required; it only feeds the editor.
 
 ## 3. Class diagrams
 
@@ -489,7 +541,7 @@ classDiagram
   Shape ..> Geometry : geometry_of
 ```
 
-`Builder`, `Geometry`, `Place`, `Poles` and `SharedBelt` live inside `layout.lua`: one `Builder` lays out one column, and `rows.lua` calls it once per column.
+`Builder`, `Geometry`, `Place`, `Poles` and `SharedBelt` live inside `layout/builder.lua`: one `Builder` lays out one column, and the rows (`layout/rows.lua`) call it once per column.
 
 ### 3c. The columns, and the belts that come in (rows, feeds, inputs, poles)
 
@@ -776,12 +828,21 @@ classDiagram
 |---|---|
 | `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, ItemFluidPlantsRequest, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
 | `scripts/config.lua` | Config |
-| `scripts/generator.lua` | EnergySource, Candidate, StageData, InserterData, Job, Arrangement, ChainParts, NestedParts, NestedPart, NestedChainPlans, PlannedStage, PlannedBlock, ItemFluidChainPlans |
-| `scripts/accounting.lua` | Demand, DemandTotals |
-| `scripts/planner.lua` | InputInserters, MachineRates, StageContext, Sizes |
+| `scripts/generator/dispatch.lua` | Kind, PlannedBlock |
+| `scripts/generator/kinds/belts.lua` | PlannedStage |
+| `scripts/generator/kinds/item_fluid_chain.lua` | ItemFluidChainPlans |
+| `scripts/generator/kinds/nested_chain.lua` | NestedChainPlans, NestedPart |
+| `scripts/generator/game_data.lua` | EnergySource, InserterData |
+| `scripts/generator/recipe_tree.lua` | Candidate, StageData |
+| `scripts/generator/job_reader.lua` | Job, Arrangement, ChainParts, NestedParts |
+| `scripts/generator/accounting.lua` | Demand, DemandTotals |
+| `scripts/planner/inserter_flow.lua` | InputInserters, MachineRates |
+| `scripts/planner/stage_tree.lua` | StageContext, Sizes |
 | `scripts/chain.lua` | MadeIngredient |
-| `scripts/layout.lua` | Geometry, Place, Poles, SharedBelt, Builder |
-| `scripts/rows.lua` | Arc, Column, RawRun |
+| `scripts/layout/builder.lua` | Geometry, Place, Poles, SharedBelt, Builder |
+| `scripts/layout/rows/column_tree.lua` | Column |
+| `scripts/layout/rows/arcs.lua` | Arc |
+| `scripts/layout/rows/mixed_belts.lua` | RawRun |
 | `scripts/inputs.lua` | Band |
 | `scripts/poles.lua` | PolePair |
 | `scripts/output_side.lua` | WindingTiles |

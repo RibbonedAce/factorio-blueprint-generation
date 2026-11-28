@@ -1,0 +1,235 @@
+-- scripts/layout/rows/arcs.lua
+-- The belts that take the products between the columns of a row: the row of each arc, the lane gadget and the belts that go up into the final
+-- columns, with the belt tiles themselves. Part of the rows (scripts/layout/rows.lua).
+
+local entity_list = require("scripts.entity_list")
+local grid = require("scripts.grid")
+
+local arcs = {}
+
+local north, east, south = defines.direction.north, defines.direction.east, defines.direction.south
+
+-- How a product reaches the belt of the column that eats it.
+---@class bpgen.Arc
+---@field head boolean  whether it is the first product of its belt, which the belt starts with
+---@field gadget boolean  whether it goes through the lane gadget: a head that shares its belt with another product
+---@field rows integer  how many rows it takes: 2 with the gadget, else 1
+---@field row integer  its first row, once assigned
+
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param column integer
+---@param row integer
+---@param direction defines.direction
+function arcs.add_belt(entities, names, column, row, direction)
+  entity_list.append(entities, {name = names.belt, position = grid.position(column, row), direction = direction})
+end
+
+-- A run of belt tiles down one column, all running the same way (nothing when `last_row` is above `first_row`).
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param column integer
+---@param first_row integer
+---@param last_row integer
+---@param direction defines.direction
+function arcs.add_run(entities, names, column, first_row, last_row, direction)
+  for row = first_row, last_row do
+    arcs.add_belt(entities, names, column, row, direction)
+  end
+end
+
+-- A run of belt tiles east along one row.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param first_column integer
+---@param last_column integer
+---@param row integer
+function arcs.add_across(entities, names, first_column, last_column, row)
+  for column = first_column, last_column do
+    arcs.add_belt(entities, names, column, row, east)
+  end
+end
+
+-- The row where the product belt of a column starts, and the row of its last output.
+---@param column bpgen.Column
+---@return integer
+local function output_start(column)
+  return column.block and column.top + column.block.output_rows.first or column.raw_row + 1
+end
+
+---@param column bpgen.Column
+---@return integer
+local function output_end(column)
+  return column.block and column.top + column.block.output_rows.last or column.raw_row + 1
+end
+
+-- The first row the arc of `child` can take: under its last output, under the final column that eats it
+-- (the belt that takes the product up passes all its inserters), and under the columns it passes.
+---@param child bpgen.Column
+---@param final bpgen.Column
+---@param columns bpgen.Column[]
+---@return integer
+local function lowest_arc_row(child, final, columns)
+  local lowest = math.max(final.bottom, output_end(child) + 1)
+  for index = child.index + 1, final.index - 1 do
+    lowest = math.max(lowest, columns[index].bottom or 0)
+  end
+  return lowest
+end
+
+-- Whether the product of `children[index]` goes down onto the arc of the head of its belt instead of running an arc of its
+-- own: it is the second product of a belt (the head stands right before it in the list, west of it, so no other arc lies
+-- between their rows) and has machines to come down from. Its items are side-loaded onto the lane of the arc that the head's
+-- gadget leaves free, the west lane of the belt that comes up, as they were when they joined at the final column.
+---@param children bpgen.Column[]
+---@param index integer
+---@return boolean
+local function joins_head(children, index)
+  local child, head = children[index], children[index - 1]
+  return not child.arc.head and child.kind ~= "raw" and head ~= nil and head.belt == child.belt
+end
+
+-- Gives the arc of `children[index]` of a final column its row, from how deep the arcs east of it go (`deepest`), and returns how
+-- deep they go now. The second product of a belt (`joins_head`) has no arc of its own, so it leaves `deepest` as it is.
+---@param final bpgen.Column
+---@param columns bpgen.Column[]
+---@param depths integer[]  how deep the final columns inside each child go
+---@param index integer
+---@param deepest integer
+---@return integer
+local function place_arc(final, columns, depths, index, deepest)
+  local children = final.children
+  if joins_head(children, index) then
+    return math.max(deepest, depths[index])
+  end
+  local child, second = children[index], children[index + 1]
+  local arc = child.arc
+  local joined = second and joins_head(children, index + 1)
+  arc.row = math.max(deepest, lowest_arc_row(child, final, columns), joined and lowest_arc_row(second, final, columns) + 1 or 0)
+  if joined then
+    second.arc.row, second.arc.rows, second.arc.joins = arc.row, 0, true
+  end
+  return math.max(arc.row + arc.rows, depths[index], deepest, joined and depths[index + 1] or 0)
+end
+
+-- Gives the arcs of the columns that a final column eats their rows, from the east: an arc runs
+-- deeper than the arcs of the columns east of it and than everything inside them. The second product of a belt has no arc
+-- of its own: it comes down onto the arc of its head (`joins_head`), which runs a row below where its own arc would have, so
+-- that it does not pass right under the belts of the second's columns that end in their last row. Returns the
+-- first row below all the arcs of this final column and of the final columns inside it.
+---@param final bpgen.Column
+---@param columns bpgen.Column[]
+---@return integer
+function arcs.assign_arcs(final, columns)
+  local children, depths = final.children, {}
+  for index, child in ipairs(children) do
+    depths[index] = child.kind == "final" and arcs.assign_arcs(child, columns) or 0
+  end
+  local deepest = 0
+  for index = #children, 1, -1 do
+    deepest = place_arc(final, columns, depths, index, deepest)
+  end
+  return deepest
+end
+
+-- The tile row of the last tile of the input belt that a final column draws itself.
+---@param final bpgen.Column
+---@param names bpgen.SharedNames
+---@return integer
+local function input_belt_end(final, names)
+  local last = -1
+  for _, entity in ipairs(final.block.entities) do
+    local tile = grid.top_left_tile(entity.position)
+    if entity.name == names.belt and tile.x == final.x0 then
+      last = math.max(last, tile.y)
+    end
+  end
+  return last
+end
+
+-- The lane gadget: the belt of the head goes one row past the row of its arc, east for two tiles and
+-- north into the side of the arc, whose first two tiles are a stub and the tile it feeds.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param x integer  tile column of the belt coming down
+---@param row integer  the row of the arc
+local function add_gadget(entities, names, x, row)
+  arcs.add_belt(entities, names, x, row + 1, east)
+  arcs.add_belt(entities, names, x + 1, row + 1, east)
+  arcs.add_belt(entities, names, x + 2, row + 1, north)
+  arcs.add_belt(entities, names, x + 1, row, east)
+  arcs.add_belt(entities, names, x + 2, row, east)
+end
+
+-- The belt of a column from its last output down and east to the tile before `target`, the column of the belt that eats it.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param child bpgen.Column
+---@param target integer
+local function add_arc(entities, names, child, target)
+  local arc, x = child.arc, child.x_source
+  if arc.gadget then
+    arcs.add_run(entities, names, x, output_start(child), arc.row, south)
+    add_gadget(entities, names, x, arc.row)
+    arcs.add_across(entities, names, x + 3, target - 1, arc.row)
+  elseif arc.joins then
+    arcs.add_run(entities, names, x, output_start(child), arc.row - 1, south) -- the last tile feeds the side of the head's arc
+  else
+    arcs.add_run(entities, names, x, output_start(child), arc.row - 1, south)
+    arcs.add_across(entities, names, x, target - 1, arc.row)
+  end
+end
+
+-- The tile column of each input belt of a final column: belt a is the inner column, belt b and belt c are further west.
+---@param final bpgen.Column
+---@param belt "a"|"b"|"c"
+---@return integer
+local function column_of_belt(final, belt)
+  if belt == "a" then
+    return final.x0
+  end
+  return assert(belt == "b" and final.x_b or final.x_c, "rows: the column has no belt " .. belt)
+end
+
+-- The belts that carry the products north to the machines, from the arc of their head up to where the final column's own
+-- belts begin: the tile under the first tile of each woven belt; where the belts are not woven, the end of belt a, and
+-- the first long-handed inserter for belt b.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param final bpgen.Column
+local function add_risers(entities, names, final)
+  local heads = {}
+  for _, child in ipairs(final.children) do
+    if child.arc.head then
+      heads[child.belt] = child.arc.row
+    end
+  end
+  if final.woven then
+    for belt, arc_row in pairs(heads) do
+      arcs.add_run(entities, names, column_of_belt(final, belt), final.top + final.block.trunk_rows[belt] + 1, arc_row, north)
+    end
+    return
+  end
+  if heads.a then
+    arcs.add_run(entities, names, final.x0, input_belt_end(final, names) + 1, heads.a, north)
+  end
+  if heads.b then
+    arcs.add_run(entities, names, final.x_b, final.top + final.block.long_rows.first, heads.b, north)
+  end
+end
+
+-- The arcs and the belts that take the products up, of a final column and of the final columns inside it.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param final bpgen.Column
+function arcs.add_arcs(entities, names, final)
+  for _, child in ipairs(final.children) do
+    if child.kind == "final" then
+      arcs.add_arcs(entities, names, child)
+    end
+    add_arc(entities, names, child, column_of_belt(final, child.belt))
+  end
+  add_risers(entities, names, final)
+end
+
+return arcs
