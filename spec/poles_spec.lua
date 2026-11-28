@@ -189,6 +189,37 @@ describe("poles", function()
       assert.are.same({x = 8.5, y = 0.5}, entities[3].position)
     end)
 
+    -- Columns `first` to `last` taken in rows 3 to 17: a tall block with free tiles above it.
+    local function a_wall(first, last)
+      local taken = {}
+      for x = first, last do
+        for y = 3, 17 do
+          taken[grid.key(x, y)] = true
+        end
+      end
+      return taken
+    end
+
+    it("goes by the next nearest pair when there is no room between the nearest two", function()
+      local west_top, west_middle = numbered_pole(1, 0, 0), numbered_pole(2, 0, 10)
+      local east_top, east_middle = numbered_pole(3, 9, 0), numbered_pole(4, 8, 10)
+      local entities = {west_top, west_middle, east_top, east_middle}
+
+      poles.join({{west_top, west_middle}, {east_top, east_middle}}, bridge_for(entities, SMALL_WIRE, a_wall(1, 7)))
+
+      assert.are.same({{x = 7.5, y = 0.5}, {{1, CONNECTOR, 5, CONNECTOR}}}, {entities[5].position, west_top.wires})
+    end)
+
+    it("leaves no pole behind from a pair it could not bridge", function()
+      local west_top, west_middle = numbered_pole(1, 0, 0), numbered_pole(2, 0, 10)
+      local east_top, east_middle = numbered_pole(3, 17, 0), numbered_pole(4, 16, 10)
+      local entities = {west_top, west_middle, east_top, east_middle}
+
+      poles.join({{west_top, west_middle}, {east_top, east_middle}}, bridge_for(entities, SMALL_WIRE, a_wall(8, 15)))
+
+      assert.are.same({6, {x = 7.5, y = 0.5}, {x = 14.5, y = 0.5}}, {#entities, entities[5].position, entities[6].position})
+    end)
+
     it("gives up, saying so, when no free tile within reach is nearer to the other pole", function()
       local west, east = numbered_pole(1, 0, 0), numbered_pole(2, 14, 0)
       local taken = {}

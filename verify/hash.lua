@@ -3,7 +3,7 @@
 --   lua52 verify/hash.lua [a|b]
 -- It prints one line for each case of verify/cases.txt: the case, and a hash of the blueprint (or "refused"). Run it in two trees (the
 -- working tree, and a checkout of the commit before: `git worktree add <dir> HEAD`) and compare the outputs with diff. The hash is of the
--- blueprint as a set of entities: their order and their numbers depend on the order `pairs` gives, which differs from run to run.
+-- blueprint as a set of entities: a change in their order or their numbers alone does not show.
 package.path = "./?.lua;./?/init.lua;" .. package.path
 local harness = require("verify.harness")
 
@@ -23,7 +23,7 @@ local function serialize(value)
   return "{" .. table.concat(parts, ",") .. "}"
 end
 
--- The blueprint as a set: no entity numbers (their order depends on the order `pairs` gives), the wires by the entities they join.
+-- The blueprint as a set: no entity numbers, the wires by the entities they join.
 local function canonical(entities)
   local key_of = {}
   for _, entity in ipairs(entities) do

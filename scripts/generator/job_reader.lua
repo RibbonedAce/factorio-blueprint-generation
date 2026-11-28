@@ -256,8 +256,28 @@ local function read_arrangement(prototype, force)
   return arrangement, layout_problem
 end
 
+-- Gives a nested chain the job of the chain that makes its fluid. Nil and the message for the player when the recipe of that chain cannot
+-- be read, or is not read as a chain: with no recipe for one of its items, which it then takes as a raw item, it can be a row of machines.
+---@param job bpgen.Job  of a nested chain
+---@param force LuaForce|nil
+---@return bpgen.Job|nil
+---@return LocalisedString|nil error_message
+local function with_chain_job(job, force)
+  local nested = job.nested --[[@as bpgen.NestedParts]]
+  local chain_job, problem = read_job(nested.chain_recipe, 1, force)
+  if not chain_job then
+    return nil, problem
+  end
+  if chain_job.kind ~= "item_fluid_chain" then
+    return nil, messages.made_fluid(job.item_name, job.root.recipe.fluids[1].name)
+  end
+  job.chain_job = chain_job
+  return job, nil
+end
+
 -- The job with the arrangement of its recipe set on it: its product, its rate, its root and kind, the machines that make a fluid and, for a
--- nested chain, the job of the chain that makes its fluid. Nil and the message for the player when that chain cannot be read.
+-- nested chain, the job of the chain that makes its fluid. Nil and the message for the player when it cannot have that chain (see
+-- `with_chain_job`).
 ---@param job bpgen.Job
 ---@param rate_per_minute number
 ---@param arrangement bpgen.Arrangement
@@ -270,9 +290,7 @@ local function arranged(job, rate_per_minute, arrangement, force)
   if not arrangement.nested then
     return job
   end
-  local problem
-  job.chain_job, problem = read_job(arrangement.nested.chain_recipe, 1, force)
-  return job.chain_job and job or nil, problem
+  return with_chain_job(job, force)
 end
 
 -- The arrangements that make an item from fluids, which a step of a recipe can be made in as a block (see scripts/plants_block.lua).

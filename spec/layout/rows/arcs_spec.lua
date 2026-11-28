@@ -171,6 +171,46 @@ describe("rows", function()
     end)
   end)
 
+  describe("the numbers of the entities", function()
+    -- A `pairs` that gives the keys in the order of their text, from the first or from the last. Plain Lua gives them in an order
+    -- that changes from run to run.
+    local function sorted_pairs(backward)
+      local plain_pairs = pairs
+      return function(list)
+        local keys = {}
+        for key in plain_pairs(list) do
+          keys[#keys + 1] = key
+        end
+        table.sort(keys, function(first, second)
+          if backward then
+            first, second = second, first
+          end
+          return tostring(first) < tostring(second)
+        end)
+        local index = 0
+        return function()
+          index = index + 1
+          local key = keys[index]
+          if key ~= nil then
+            return key, list[key]
+          end
+        end
+      end
+    end
+
+    local function built_with(backward)
+      local suppliers = {furnaces("iron-furnace", 1), on_belt(furnaces("brick-furnace", 1), "b"), on_belt(furnaces("copper-furnace", 1), "c")}
+      local root = woven_assembler(2, {a = 1, b = 1, c = 1}, suppliers)
+      return builders.with_replaced(_G, "pairs", sorted_pairs(backward), function()
+        return (rows.build(root, builders.medium_pole_names()))
+      end)
+    end
+
+    it("does not depend on the order pairs gives, for a column with three woven belts", function()
+      assert.are.same(built_with(false), built_with(true))
+    end)
+  end)
+
   describe("three ingredients, some of them on a second input belt that long-handed inserters reach", function()
     -- For a blueprint that cannot weave its belts. Iron plates are alone on belt a. The cables and the bricks share belt b,
     -- one column west of belt a (column 24 and 25), which the long-handed inserters of the final column (G, in column 26)

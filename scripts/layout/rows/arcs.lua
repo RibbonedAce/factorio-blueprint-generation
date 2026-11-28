@@ -9,6 +9,9 @@ local arcs = {}
 
 local north, east, south = defines.direction.north, defines.direction.east, defines.direction.south
 
+-- The input belts a final column can have, in the order their entities are drawn, which numbers them.
+local BELTS = {"a", "b", "c"}
+
 -- How a product reaches the belt of the column that eats it.
 ---@class bpgen.Arc
 ---@field head boolean  whether it is the first product of its belt, which the belt starts with
@@ -205,8 +208,10 @@ local function add_risers(entities, names, final)
     end
   end
   if final.woven then
-    for belt, arc_row in pairs(heads) do
-      arcs.add_run(entities, names, column_of_belt(final, belt), final.top + final.block.trunk_rows[belt] + 1, arc_row, north)
+    for _, belt in ipairs(BELTS) do -- not `pairs(heads)`, whose order changes from run to run in plain Lua
+      if heads[belt] then
+        arcs.add_run(entities, names, column_of_belt(final, belt), final.top + final.block.trunk_rows[belt] + 1, heads[belt], north)
+      end
     end
     return
   end

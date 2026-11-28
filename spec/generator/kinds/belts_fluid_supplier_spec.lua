@@ -196,6 +196,17 @@ describe("a recipe on belts whose last step takes a fluid that machines make", f
           assert.are.same({}, validator.validate(named_apart(result.entities), catalog_apart(design)))
         end
       end)
+
+      it("builds it in the " .. design .. " design with tall blocks of refineries, up to the most it makes", function()
+        _G.prototypes = the_game()
+
+        for _, rate in ipairs({101, 113, 225}) do
+          local result, error_message = generator.generate("gas-gadget", rate, force_for(design))
+
+          assert.is_not_nil(result, error_message and error_message[1])
+          assert.are.same({}, validator.validate(named_apart(result.entities), catalog_apart(design)))
+        end
+      end)
     end
 
     it("lists the machines of the plastic, then those that make the gas of the gadget right before the machines of the gadget", function()

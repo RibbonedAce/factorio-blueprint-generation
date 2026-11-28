@@ -357,6 +357,24 @@ describe("the generator for an item made from two items on belts and a fluid tha
       assert.are.same({nil, {"blueprint-generation.error-no-recipe", {"fluid-name.petroleum-gas"}}}, {result, error_message})
     end)
 
+    -- With no recipe for the sulfur, the acid takes it as a raw item and is not read as a chain.
+    local without_sulfur = {["basic-oil-processing"] = gas, ["sulfuric-acid"] = acid, ["iron-plate"] = iron, ["copper-plate"] = copper, ["battery"] = battery}
+    local no_acid_chain = {"blueprint-generation.error-made-fluid", {"item-name.battery"}, {"fluid-name.sulfuric-acid"}}
+
+    it("refuses when no recipe makes the sulfur, so that no chain makes the acid, with the message of a fluid that machines make", function()
+      _G.prototypes = battery_game{recipes = without_sulfur}
+
+      local result, error_message = generator.generate("battery", 100)
+
+      assert.are.same({nil, no_acid_chain}, {result, error_message})
+    end)
+
+    it("says the same when asked for the most a battery makes with no recipe for the sulfur", function()
+      _G.prototypes = battery_game{recipes = without_sulfur}
+
+      assert.are.same(no_acid_chain, generator.max_rate_message("battery"))
+    end)
+
     it("refuses a battery whose recipe the force has not unlocked, naming it", function()
       _G.prototypes = battery_game()
 

@@ -8,7 +8,8 @@
 -- The input design that brings in one belt of each material (.agents/inputs-plan.md) hangs the chains lower
 -- than a short final column, which can leave the nearest pair further apart than a wire reaches. Given a
 -- `bridge`, the module then puts poles on free tiles between them, each as far toward the other end as a
--- wire reaches.
+-- wire reaches. Where something wide stands between the nearest pair, so that no free tile leads on, the next
+-- nearest pair that has such tiles is wired instead (a tall block of refineries has free tiles above it).
 
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
@@ -111,36 +112,95 @@ local function free_tile_toward(taken, reach, from, to)
   return best
 end
 
--- Puts a pole on the free tile within reach of `from` that is closest to `to`.
----@param bridge bpgen.PoleBridge
----@param from bpgen.Entity
----@param to bpgen.Entity
----@return bpgen.Entity
-local function add_bridge_pole(bridge, from, to)
-  local centre = free_tile_toward(bridge.taken, bridge_reach(bridge), from.position, to.position)
-  assert(centre and distance(centre, to.position) < distance(from.position, to.position), "poles: no room for a pole between two poles")
-  local tile = grid.top_left_tile(centre)
-  bridge.taken[grid.key(tile.x, tile.y)] = true
-  return entity_list.append(bridge.entities, {name = bridge.pole, position = centre})
+-- Where the poles go that carry a wire from the first pole of the pair to the second: each on the free tile within reach of the one
+-- before it that is closest to the second. None when the two are within reach, or when there is no bridge to put poles in. Nil when
+-- the way ends where no free tile within reach is nearer to the second pole. Nothing is placed yet.
+---@param pair bpgen.PolePair
+---@param bridge bpgen.PoleBridge|nil
+---@return bpgen.Position[]|nil
+local function places_between(pair, bridge)
+  local places, previous, target = {}, pair.from.position, pair.to.position
+  while bridge and distance(previous, target) > bridge_reach(bridge) do
+    local centre = free_tile_toward(bridge.taken, bridge_reach(bridge), previous, target)
+    if not centre or distance(centre, target) >= distance(previous, target) then
+      return nil
+    end
+    places[#places + 1] = centre
+    previous = centre
+  end
+  return places
 end
 
--- Wires `from` to `to`, with bridge poles between them when they are further apart than a wire reaches
--- (and there is a bridge to put them in).
----@param from bpgen.Entity
----@param to bpgen.Entity
+-- Every pair of a pole of `joined` and a pole of a group of `waiting`, the nearest first. Pairs equally far apart stay in the order
+-- `closest_group` looks at them, so the first of this list is the pair it gives.
+---@param joined bpgen.Entity[]
+---@param waiting bpgen.Entity[][]
+---@return {pair: bpgen.PolePair, index: integer, order: integer}[]
+local function pairs_by_distance(joined, waiting)
+  local list = {}
+  for index, group in ipairs(waiting) do
+    for _, pole in ipairs(joined) do
+      for _, other in ipairs(group) do
+        local pair = {from = pole, to = other, distance = distance(pole.position, other.position)}
+        list[#list + 1] = {pair = pair, index = index, order = #list + 1}
+      end
+    end
+  end
+  table.sort(list, function(first, second)
+    if first.pair.distance ~= second.pair.distance then
+      return first.pair.distance < second.pair.distance
+    end
+    return first.order < second.order
+  end)
+  return list
+end
+
+-- The pair of poles to wire next, the group of `waiting` it reaches and where the poles between the two go: the nearest pair, or when
+-- there is no room between those two, the nearest pair that has room. (The nearest two poles of tall blocks are in their middle, with
+-- machines and pipes between them, while the tiles above the blocks are free.)
+---@param joined bpgen.Entity[]
+---@param waiting bpgen.Entity[][]  at least one, each with a pole
 ---@param bridge bpgen.PoleBridge|nil
-local function connect(from, to, bridge)
-  local previous = from
-  while bridge and distance(previous.position, to.position) > bridge_reach(bridge) do
-    local pole = add_bridge_pole(bridge, previous, to)
+---@return bpgen.PolePair
+---@return integer index
+---@return bpgen.Position[] places
+local function next_link(joined, waiting, bridge)
+  local nearest, nearest_index = closest_group(joined, waiting)
+  ---@cast nearest bpgen.PolePair -- every group of `waiting` has a pole, and so does `joined`
+  ---@cast nearest_index integer
+  local places = places_between(nearest, bridge)
+  if places then
+    return nearest, nearest_index, places
+  end
+  for _, candidate in ipairs(pairs_by_distance(joined, waiting)) do
+    places = places_between(candidate.pair, bridge)
+    if places then
+      return candidate.pair, candidate.index, places
+    end
+  end
+  error("poles: no room for a pole between two poles", 0) -- 0: the message alone, with no file and line before it
+end
+
+-- Wires the two poles of the pair, through a new pole at each of the places.
+---@param pair bpgen.PolePair
+---@param places bpgen.Position[]  none without a bridge
+---@param bridge bpgen.PoleBridge|nil
+local function connect(pair, places, bridge)
+  local previous = pair.from
+  for _, centre in ipairs(places) do
+    ---@cast bridge bpgen.PoleBridge -- there are places only with a bridge
+    local tile = grid.top_left_tile(centre)
+    bridge.taken[grid.key(tile.x, tile.y)] = true
+    local pole = entity_list.append(bridge.entities, {name = bridge.pole, position = centre})
     layout.connect_poles(previous, pole)
     previous = pole
   end
-  layout.connect_poles(previous, to)
+  layout.connect_poles(previous, pair.to)
 end
 
 -- Joins groups of poles into one network. Each group is already wired inside; the nearest group
--- is joined to the poles joined so far, by the nearest pair of poles. A group with no pole is left out.
+-- is joined to the poles joined so far, by the nearest pair of poles (see `next_link` for a pair with no room between). A group
+-- with no pole is left out.
 ---@param groups bpgen.Entity[][]  at least one group has a pole
 ---@param bridge? bpgen.PoleBridge  to put poles between two that are further apart than a wire reaches
 function poles.join(groups, bridge)
@@ -151,11 +211,10 @@ function poles.join(groups, bridge)
     end
   end
   local joined = append({}, table.remove(waiting, 1))
-  local pair, index = closest_group(joined, waiting)
-  while pair and index do
-    connect(pair.from, pair.to, bridge)
+  while #waiting > 0 do
+    local pair, index, places = next_link(joined, waiting, bridge)
+    connect(pair, places, bridge)
     append(joined, table.remove(waiting, index))
-    pair, index = closest_group(joined, waiting)
   end
 end
 
