@@ -235,3 +235,9 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 
 - That a machine whose lane of the winding belt is full only waits, without holding up the machines of the other lane, so that a belt with as many machines on each lane as fill it carries two full lanes.
 - That the machines behind a waiting one on the input belt get what it does not take.
+
+## Unverified in the chemical science pack (5bj)
+
+- The blueprint in game: two blocks made in plants among the columns, two networks of petroleum gas fed by one pipe of crude oil, and the belts of coal of both.
+- That the underground pipe that takes the crude oil under the row of the water carries it, with the two fluids apart.
+- That the game's recipe takes what the data dump says (2 engine units, 3 advanced circuits and 1 sulfur for 2 packs, 24 s); the mod reads the game's recipe, so a difference changes the amounts and the most, not the layout checked.

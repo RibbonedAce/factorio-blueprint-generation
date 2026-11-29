@@ -28,6 +28,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Car
 - Cargo wagon
 - Chemical plant
+- Chemical science pack
 - Concrete
 - Constant combinator
 - Copper cable

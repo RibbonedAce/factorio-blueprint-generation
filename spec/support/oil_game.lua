@@ -51,6 +51,16 @@ oil_game.RECIPES = {
     energy = 4, ingredients = {item("iron-plate", 1), item("copper-plate", 1), fluid("sulfuric-acid", 20)}, products = {item("battery", 1)}, category = "chemistry",
   },
   ["accumulator"] = a_recipe{energy = 10, ingredients = {item("iron-plate", 2), item("battery", 5)}, products = {item("accumulator", 1)}},
+  ["iron-gear-wheel"] = a_recipe{energy = 0.5, ingredients = {item("iron-plate", 2)}, products = {item("iron-gear-wheel", 1)}},
+  ["pipe"] = a_recipe{energy = 0.5, ingredients = {item("iron-plate", 1)}, products = {item("pipe", 1)}},
+  ["engine-unit"] = a_recipe{
+    energy = 10, ingredients = {item("steel-plate", 1), item("iron-gear-wheel", 1), item("pipe", 2)}, products = {item("engine-unit", 1)},
+    category = "advanced-crafting",
+  },
+  -- Two items made in plants in one blueprint: the plastic bar, for the advanced circuits, and the sulfur.
+  ["chemical-science-pack"] = a_recipe{
+    energy = 24, ingredients = {item("engine-unit", 2), item("advanced-circuit", 3), item("sulfur", 1)}, products = {item("chemical-science-pack", 2)},
+  },
   ["barrel"] = a_recipe{energy = 1, ingredients = {item("steel-plate", 1)}, products = {item("barrel", 1)}},
   ["water-barrel"] = a_recipe{
     energy = 0.2, ingredients = {fluid("water", 50), item("barrel", 1)}, products = {item("water-barrel", 1)}, category = "crafting-with-fluid",
@@ -98,6 +108,7 @@ end
 oil_game.ITEMS = {
   "iron-ore", "iron-plate", "copper-ore", "copper-plate", "steel-plate", "copper-cable", "electronic-circuit", "coal", "plastic-bar", "advanced-circuit", "sulfur",
   "explosives", "rocket", "battery", "accumulator", "barrel", "water-barrel", "petroleum-gas-barrel", "sulfuric-acid-barrel", "gas-flask", "acid-flask", "gas-crate", "gas-gadget", "twin-flask", "circuit-box", "sulfur-pack",
+  "iron-gear-wheel", "pipe", "engine-unit", "chemical-science-pack",
 }
 
 -- The machines of the game: the assembling machines, the refinery (with the fluid boxes given) and the chemical plant.

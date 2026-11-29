@@ -162,6 +162,105 @@ describe("a recipe on belts that takes an item made in plants", function()
     end)
   end)
 
+  describe("two items made in plants, one of them for a step below the last", function()
+    -- The chemical science pack takes the sulfur and, in its advanced circuits, the plastic bar: two sets of refineries, each with its own network of
+    -- gas, which the validator tells apart here by name: the sulfur's refineries are the column of refineries next west of its plants.
+    local function named_apart(entities)
+      local copies, sulfur_x, refinery_x = named(entities), math.huge, -math.huge
+      for _, entity in ipairs(copies) do
+        sulfur_x = entity.name == "sulfur-plant" and math.min(sulfur_x, entity.position.x) or sulfur_x
+      end
+      for _, entity in ipairs(copies) do
+        if entity.name == "oil-refinery" and entity.position.x < sulfur_x then
+          refinery_x = math.max(refinery_x, entity.position.x)
+        end
+      end
+      for _, entity in ipairs(copies) do
+        if entity.name == "sulfur-plant" or (entity.name == "oil-refinery" and entity.position.x == refinery_x) then
+          entity.name = "second-" .. entity.name
+        end
+      end
+      return copies
+    end
+
+    local function catalog_apart()
+      local entries = with_medium_pole(catalog())
+      local refinery = entries["oil-refinery"]
+      entries["second-oil-refinery"] = {
+        kind = "machine", width = refinery.width, height = refinery.height, needs_power = true, networks = {input = "crude", output = "second-gas"},
+        fluid_connections = refinery.fluid_connections,
+      }
+      entries["second-sulfur-plant"] = {
+        kind = "machine", width = 3, height = 3, needs_power = true,
+        fluid_connections = {water = {{x = 0, y = -1}}, ["second-gas"] = {{x = 2, y = -1}}},
+      }
+      return entries
+    end
+
+    it("builds the chemical science pack up to the most its advanced circuits allow", function()
+      _G.prototypes = the_game()
+
+      for _, rate in ipairs({1, 20, 50}) do
+        local result, error_message = generator.generate("chemical-science-pack", rate, fake_force{})
+
+        assert.is_not_nil(result, error_message and error_message[1])
+        assert.are.same({}, validator.validate(named_apart(result.entities), catalog_apart()))
+        assert.has_consecutive_numbers(result.entities)
+      end
+    end)
+
+    -- The game's recipes with the ingredients of the chemical science pack listed in another order, which may put the part of the sulfur, and its
+    -- water, between the two parts that take crude oil.
+    local function game_listing(order)
+      local recipes = builders.merged(oil_game.RECIPES)
+      local pack = builders.merged(recipes["chemical-science-pack"])
+      local listed = pack.ingredients
+      pack.ingredients = {listed[order[1]], listed[order[2]], listed[order[3]]}
+      recipes["chemical-science-pack"] = pack
+      return the_game{recipes = recipes}
+    end
+
+    it("builds the chemical science pack whatever the order its recipe lists the ingredients in", function()
+      for _, order in ipairs({{1, 3, 2}, {2, 1, 3}, {2, 3, 1}, {3, 1, 2}, {3, 2, 1}}) do
+        _G.prototypes = game_listing(order)
+
+        for _, rate in ipairs({1, 20, 50}) do
+          local result, error_message = generator.generate("chemical-science-pack", rate, fake_force{})
+
+          assert.is_not_nil(result, error_message and error_message[1])
+          assert.are.same({}, validator.validate(named_apart(result.entities), catalog_apart()))
+          assert.has_consecutive_numbers(result.entities)
+        end
+      end
+    end)
+
+    it("refuses the chemical science pack above the most it makes", function()
+      _G.prototypes = the_game()
+
+      local result, error_message = generator.generate("chemical-science-pack", 51, fake_force{})
+
+      assert.is_nil(result)
+      assert.are.same({"blueprint-generation.error-rate-too-high", "50"}, error_message)
+    end)
+
+    it("brings each fluid of the chemical science pack in once, with a panel on everything that comes in", function()
+      _G.prototypes = the_game()
+
+      local result = generator.generate("chemical-science-pack", 20, fake_force{})
+
+      assert.are.same({"coal", "copper-ore", "crude-oil", "iron-ore", "water"}, panels_of(result.entities))
+    end)
+
+    it("refuses the chemical science pack in the original design of the belts, which has no belt for the fuel of its steel furnaces", function()
+      _G.prototypes = the_game()
+
+      local result, error_message = generator.generate("chemical-science-pack", 10)
+
+      assert.is_nil(result)
+      assert.are.equal("blueprint-generation.error-fuel-needs-inputs", error_message[1])
+    end)
+  end)
+
   it("takes the coal of the plastic plants and of the furnaces together", function()
     _G.prototypes = the_game()
 

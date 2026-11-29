@@ -17,14 +17,23 @@
 --
 -- Two pipes of one fluid that start at different columns are one entry (`joins`): the pipe of the one that starts furthest east goes up to
 -- the row and west along it to the edge, as above, and the other goes up to the same row and joins it there, so that the player brings the
--- fluid once and it divides itself, as pipes do (there is no splitter to build). The entry is on the row that its furthest start has,
--- so another entry may not start between two of its starts: it would have to cross it, which a pipe cannot do on the surface.
+-- fluid once and it divides itself, as pipes do (there is no splitter to build). The entry is on the row that its furthest start has:
 --
 --   o=======          row -4: the entry that joins the pipes that start at the columns 3 and 7
 --   ...=...=
 --   ...=...=
 --   o=.=...=          row -1: the entry of the pipe that starts at the column 1, west of both
 --   .=.=...=          row 0 and below: the blueprint, with the three pipes starting here
+--
+-- Another entry may start between two of its starts. The leg of the western one then has to cross the row of that entry, and goes under
+-- it with an underground pipe, from the tile before the row to the tile after it:
+--
+--   o=======          row -4: the entry that joins the pipes that start at the columns 3 and 7
+--   ...=...=
+--   ...u...=
+--   o=====.=          row -1: the entry of the pipe that starts at the column 5
+--   ...u.=.=          row 0 and below: the blueprint, with the three pipes starting here
+--   ...=.=.=
 --
 -- A blueprint with belts across the way of a pipe (the band that divides the belts that come in, see scripts/inputs.lua, which the pipes
 -- come down through from above) gives `taken`, the tiles that are in use: a pipe goes under a run of them with an underground pipe, one
@@ -102,7 +111,7 @@ local function add_pipe_column(entities, start, first, last, options)
         after = after + 1
       end
       assert(after + 1 - row < constants.PIPE_REACH, "corner_entries: a pipe has to pass under more belts than an underground pipe spans")
-      add(assert(options.pipe_to_ground, "corner_entries: no underground pipe for a pipe that crosses belts"), row, north)
+      add(assert(options.pipe_to_ground, "corner_entries: no underground pipe for a pipe that crosses belts or pipes"), row, north)
       add(options.pipe_to_ground, after + 1, south)
       row = after + 2
     else
@@ -160,30 +169,41 @@ local function entries_of(starts)
   return entries
 end
 
--- Whether the leg of `entry` that goes down from the row of the entry at the column of `start` crosses `other`: the rows of the entries
--- that start further west are under the row of this one, and they run east up to the column of their furthest start, so the leg of a start
--- west of the furthest one crosses those that reach its column.
----@param entry bpgen.Entry
----@param start bpgen.EntryStart  one of the starts of `entry`
----@param other bpgen.Entry
----@return boolean
-local function crosses(entry, start, other)
-  return other ~= entry and start ~= entry.far and start.x <= other.far.x and other.far.x <= entry.far.x
+-- Stops when two starts are in the same column, whose legs would be on top of each other.
+---@param starts bpgen.EntryStart[]
+local function assert_own_columns(starts)
+  local columns = {}
+  for _, start in ipairs(starts) do
+    assert(not columns[start.x], "corner_entries: two starts are in the same column")
+    columns[start.x] = true
+  end
 end
 
--- Stops when the entries cross each other, or two starts of an entry are in the same column.
----@param entries bpgen.Entry[]
-local function assert_planar(entries)
-  for _, entry in ipairs(entries) do
-    local columns = {}
-    for _, start in ipairs(entry.starts) do
-      assert(not columns[start.x], "corner_entries: two starts of an entry are in the same column")
-      columns[start.x] = true
-      for _, other in ipairs(entries) do
-        assert(not crosses(entry, start, other), "corner_entries: an entry has the start of another entry between two of its own starts, which it would cross")
-      end
+-- What the leg down to `start`, one of an entry that does not make its row, has to go under: the tiles in use, and the rows of the
+-- entries it crosses. Those are under the row of its entry, since their furthest start is west of the entry's, and they run east up to
+-- that start, so the leg crosses the ones whose furthest start is east of its column.
+---@param ordered bpgen.Entry[]  from the row nearest the blueprint
+---@param index integer  of the entry of `start`
+---@param start bpgen.EntryStart
+---@param options bpgen.EntryOptions
+---@param row_of fun(index: integer): integer
+---@return bpgen.EntryOptions
+local function under_crossed_rows(ordered, index, start, options, row_of)
+  local taken = {}
+  for key in pairs(options.taken or {}) do
+    taken[key] = true
+  end
+  for below = 1, index - 1 do
+    if ordered[below].far.x > start.x then
+      taken[grid.key(start.x, row_of(below))] = true
     end
   end
+  local leg = {}
+  for key, value in pairs(options) do
+    leg[key] = value
+  end
+  leg.taken = taken
+  return leg
 end
 
 -- The first row of the blueprint: the one the options give, or the top row of the starts.
@@ -210,17 +230,17 @@ end
 function corner_entries.add(entities, starts, options)
   options = options or {}
   local ordered = entries_of(starts)
-  assert_planar(ordered)
+  assert_own_columns(starts)
   table.sort(ordered, function(first, second) return first.far.x < second.far.x end)
   local top = first_row_of(starts, options)
+  local function row_of(index) return top - 1 - ROWS_APART * (index - 1) end
   local entries = {}
   for index, entry in ipairs(ordered) do
-    local row = top - 1 - ROWS_APART * (index - 1)
+    local row = row_of(index)
     local pole = add_line(entities, entry.far, row, options)
     for _, start in ipairs(entry.starts) do
       if start ~= entry.far then
-        assert(not start.belt, "corner_entries: only pipes join each other")
-        add_pipe_column(entities, start, row + 1, start.y - 1, options)
+        add_pipe_column(entities, start, row + 1, start.y - 1, under_crossed_rows(ordered, index, start, options, row_of))
       end
     end
     entries[index] = {key = entry.starts[1].key, x = pole and (options.west or 0) - 2 or 0, y = row, pole = pole}

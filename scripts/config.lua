@@ -182,6 +182,7 @@ local config = {
     ["efficiency-module"] = true,
     ["productivity-module"] = true,
     ["advanced-circuit"] = true,
+    ["chemical-science-pack"] = true, -- engine units, advanced circuits and sulfur: two parts made in plants, one blueprint
     ["rocket"] = true,
     ["flamethrower-ammo"] = true,
     ["modular-armor"] = true,

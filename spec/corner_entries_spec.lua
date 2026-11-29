@@ -166,28 +166,67 @@ describe("corner_entries", function()
         assert.are.same({"crude", "water", "coal"}, {entries[1].key, entries[2].key, entries[3].key})
       end)
 
-      it("refuses an entry that starts between the two starts, which would have to cross the pipe", function()
+      -- The tiles of the column `x` of the entities, by row: p a pipe, b a belt, n the end of an underground pipe that is open to the north,
+      -- s one open to the south.
+      local function column_of(entities, x)
+        local letters = {}
+        for _, entity in ipairs(entities) do
+          local tile = grid.top_left_tile(entity.position)
+          if tile.x == x then
+            local underground = entity.direction == defines.direction.north and "n" or "s"
+            letters[tile.y] = entity.name == "pipe-to-ground" and underground or entity.name:sub(1, 1)
+          end
+        end
+        return letters
+      end
+
+      local UNDERGROUND = {pipe_to_ground = "pipe-to-ground"}
+
+      it("goes under the row of an entry that starts between the two starts", function()
         local entities = {}
 
-        local add = function() corner_entries.add(entities, water_and_crude({{key = "coal", x = 5, y = 0, name = "belt", belt = true}})) end
+        corner_entries.add(entities, water_and_crude({{key = "coal", x = 5, y = 0, name = "belt", belt = true}}), UNDERGROUND)
 
-        assert.has_error(add, "corner_entries: an entry has the start of another entry between two of its own starts, which it would cross")
+        -- the entries from the top: the water in the row -7, the coal in the row -4, the crude oil in the row -1
+        assert.are.same({[-7] = "p", [-6] = "p", [-5] = "n", [-4] = "b", [-3] = "s", [-2] = "p", [-1] = "p"}, column_of(entities, 3))
       end)
 
-      it("refuses an entry that starts in the column of the start that is not the furthest", function()
+      it("goes under the rows of all the entries that start between the two starts", function()
         local entities = {}
+        local between = {{key = "coal", x = 4, y = 0, name = "belt", belt = true}, {key = "gas", x = 5, y = 0, name = "pipe"}}
 
-        local add = function() corner_entries.add(entities, water_and_crude({{key = "coal", x = 3, y = 1, name = "belt", belt = true}})) end
+        corner_entries.add(entities, water_and_crude(between), UNDERGROUND)
 
-        assert.has_error(add, "corner_entries: an entry has the start of another entry between two of its own starts, which it would cross")
+        -- the water in the row -10, the gas in the row -7, the coal in the row -4
+        assert.are.same(
+          {[-10] = "p", [-9] = "p", [-8] = "n", [-7] = "p", [-6] = "s", [-5] = "n", [-4] = "b", [-3] = "s", [-2] = "p", [-1] = "p"}, column_of(entities, 3))
       end)
 
-      it("refuses an entry that starts in the column of the furthest start of the pipe, which would be in its way whichever is above", function()
+      it("goes straight down the column of a start that is west of the entries that start between", function()
         local entities = {}
 
-        local add = function() corner_entries.add(entities, water_and_crude({{key = "coal", x = 7, y = 1, name = "belt", belt = true}})) end
+        corner_entries.add(entities, water_and_crude({{key = "coal", x = 11, y = 0, name = "belt", belt = true}}), UNDERGROUND)
 
-        assert.has_error(add, "corner_entries: an entry has the start of another entry between two of its own starts, which it would cross")
+        -- the row -7 is the belt's, which runs over the column
+        assert.are.same({[-7] = "b", [-4] = "p", [-3] = "p", [-2] = "p", [-1] = "p"}, column_of(entities, 3))
+      end)
+
+      it("stops when a pipe has to cross a row and no underground pipe is named", function()
+        local add = function() corner_entries.add({}, water_and_crude({{key = "coal", x = 5, y = 0, name = "belt", belt = true}})) end
+
+        assert.has_error(add, "corner_entries: no underground pipe for a pipe that crosses belts or pipes")
+      end)
+
+      it("refuses a start of another entry in the column of the start that is not the furthest", function()
+        local add = function() corner_entries.add({}, water_and_crude({{key = "coal", x = 3, y = 1, name = "belt", belt = true}}), UNDERGROUND) end
+
+        assert.has_error(add, "corner_entries: two starts are in the same column")
+      end)
+
+      it("refuses a start of another entry in the column of the furthest start of the pipe", function()
+        local add = function() corner_entries.add({}, water_and_crude({{key = "coal", x = 7, y = 1, name = "belt", belt = true}}), UNDERGROUND) end
+
+        assert.has_error(add, "corner_entries: two starts are in the same column")
       end)
 
       it("refuses two starts of one entry in the same column", function()
@@ -195,7 +234,7 @@ describe("corner_entries", function()
 
         local add = function() corner_entries.add(entities, {{key = "water", x = 3, y = 0, name = "pipe"}, {key = "more", x = 3, y = 2, name = "pipe", joins = "water"}}) end
 
-        assert.has_error(add, "corner_entries: two starts of an entry are in the same column")
+        assert.has_error(add, "corner_entries: two starts are in the same column")
       end)
 
       it("refuses a start that joins one that is not there", function()
@@ -329,7 +368,7 @@ describe("corner_entries", function()
 
         local run = function() corner_entries.add({}, {{key = "crude", x = 4, y = 6, name = "pipe"}}, options) end
 
-        assert.has_error(run, "corner_entries: no underground pipe for a pipe that crosses belts")
+        assert.has_error(run, "corner_entries: no underground pipe for a pipe that crosses belts or pipes")
       end)
     end)
   end)
