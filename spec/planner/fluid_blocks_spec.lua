@@ -141,17 +141,33 @@ describe("planner", function()
       it("gives as many machines as the rate needs and as many that make the fluid as those take", function()
         local plan = planner.plan_fluid_plant(request{rate_per_minute = 100})
 
-        -- 100 / 30 = 3.3 machines, 4: 120 a minute, from 2,400 gas, which takes 4.4 machines of 540, 5, and 5,333.3 crude oil
+        -- 100 / 30 = 3.3 machines, 4, which could make 120. The 100 asked take 2,000 gas: 3.7 machines of 540, 4, whose 2,160 gas (from
+        -- 4,800 crude oil) makes 108
         assert.are.equal(4, plan.plants)
-        assert.are.equal(5, plan.makers)
-        assert.are.same({120, 30, 2400}, {plan.output_per_minute, plan.per_plant, plan.fluid_per_minute})
-        assert.near(5333.333, plan.source_per_minute, 1e-3)
+        assert.are.equal(4, plan.makers)
+        assert.are.same({108, 30, 2160}, {plan.output_per_minute, plan.per_plant, plan.fluid_per_minute})
+        assert.near(4800, plan.source_per_minute, 1e-6)
       end)
 
-      it("needs a second machine for the fluid when the first makes less than one machine of the plant takes", function()
-        local plan = planner.plan_fluid_plant(request{rate_per_minute = 30})
+      it("gives as many machines that make the fluid as the rate takes, not as many as the machines of the plant could take", function()
+        local plan = planner.plan_fluid_plant(request{rate_per_minute = 10})
 
-        assert.are.same({1, 2}, {plan.plants, plan.makers}) -- 600 gas against 540
+        -- 10 a minute take 200 gas: 1 machine of 540, where the plant's one machine could take 600
+        assert.are.same({1, 1}, {plan.plants, plan.makers})
+      end)
+
+      it("makes what the machines that make the fluid supply when that is less than the machines of the plant could make", function()
+        local plan = planner.plan_fluid_plant(request{rate_per_minute = 10})
+
+        -- 540 gas make 27 a minute, from 1,200 crude oil
+        assert.are.same({27, 30, 540}, {plan.output_per_minute, plan.per_plant, plan.fluid_per_minute})
+        assert.near(1200, plan.source_per_minute, 1e-6)
+      end)
+
+      it("needs a second machine for the fluid when the first makes less than the rate takes", function()
+        local plan = planner.plan_fluid_plant(request{rate_per_minute = 28})
+
+        assert.are.same({1, 2}, {plan.plants, plan.makers}) -- 560 gas against 540
       end)
 
       it("makes less from a machine whose inserter cannot move what it makes, and takes less fluid for it", function()
@@ -221,8 +237,9 @@ describe("planner", function()
 
         local plan = planner.plan_fluid_plant(request{recipe = twice, rate_per_minute = 100})
 
-        -- 60 a minute from each machine (30 crafts of 2, from 600 gas): 2 machines, 120 a minute, 1,200 gas, 3 machines for it
-        assert.are.same({2, 3, 120, 60, 1200}, {plan.plants, plan.makers, plan.output_per_minute, plan.per_plant, plan.fluid_per_minute})
+        -- 60 a minute from each machine (30 crafts of 2, from 600 gas): 2 machines. The 100 asked take 1,000 gas: 2 machines of 540,
+        -- whose 1,080 gas makes 108
+        assert.are.same({2, 2, 108, 60, 1080}, {plan.plants, plan.makers, plan.output_per_minute, plan.per_plant, plan.fluid_per_minute})
       end)
 
       it("refuses a recipe that takes two items", function()
@@ -268,18 +285,18 @@ describe("planner", function()
       end)
 
       it("makes what the output inserter moves and takes the item and the fluid for it", function()
-        local plan = planner.plan_fluid_plant(plastic_request{})
+        local plan = planner.plan_fluid_plant(plastic_request{rate_per_minute = 180})
 
-        -- 90 a minute from each: 45 crafts, 45 coal and 900 gas. 100 / 90 is 2 machines, which take 1,800 gas: 4 machines of 540
+        -- 90 a minute from each: 45 crafts, 45 coal and 900 gas. 180 / 90 is 2 machines, which take 1,800 gas: 4 machines of 540
         assert.are.same({2, 4, 180, 90, 1800}, {plan.plants, plan.makers, plan.output_per_minute, plan.per_plant, plan.fluid_per_minute})
         assert.are.same({{name = "coal", amount = 90}}, plan.items)
         assert.are.same({}, plan.supplied)
       end)
 
       it("makes less when the input inserter cannot bring the item fast enough, 30 coal a minute being 60 plastic", function()
-        local plan = planner.plan_fluid_plant(plastic_request{input_inserter_items_per_minute = 30})
+        local plan = planner.plan_fluid_plant(plastic_request{input_inserter_items_per_minute = 30, rate_per_minute = 120})
 
-        assert.are.same({2, 60, {{name = "coal", amount = 60}}}, {plan.plants, plan.per_plant, plan.items}) -- 100 / 60 is 2 machines, of 30 coal
+        assert.are.same({2, 60, {{name = "coal", amount = 60}}}, {plan.plants, plan.per_plant, plan.items}) -- 120 / 60 is 2 machines, of 30 coal
       end)
 
       describe("for a recipe that takes 2 coal and makes 3 plastic in a craft", function()
@@ -358,15 +375,15 @@ describe("planner", function()
       end)
 
       it("takes the gas of the machines that make it by the fluid they make, whichever the recipe lists first", function()
-        local plan = planner.plan_fluid_plant(sulfur_request{})
+        local plan = planner.plan_fluid_plant(sulfur_request{rate_per_minute = 180})
 
-        -- 100 / 90: 2 machines, 180 a minute, from 2,700 gas: 5 machines of 540, from 6,000 crude oil
+        -- 180 / 90: 2 machines, 180 a minute, from 2,700 gas: 5 machines of 540, from 6,000 crude oil
         assert.are.same({2, 5, 180, 90, 2700}, {plan.plants, plan.makers, plan.output_per_minute, plan.per_plant, plan.fluid_per_minute})
         assert.near(6000, plan.source_per_minute, 1e-6)
       end)
 
       it("says how much of the fluid that comes in the plants take a minute", function()
-        local plan = planner.plan_fluid_plant(sulfur_request{})
+        local plan = planner.plan_fluid_plant(sulfur_request{rate_per_minute = 180})
 
         assert.are.same({{name = "water", amount = 2700}}, plan.supplied) -- 2 machines x 45 crafts x 30
       end)

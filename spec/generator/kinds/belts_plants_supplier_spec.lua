@@ -28,12 +28,12 @@ local CASES = {
   {
     recipe = "rocket", what = "explosives", alone = "explosives", needs = 1, rates = {1, 30, 225}, most = "225", panels = {"coal", "crude-oil", "iron-ore", "water"},
     -- two iron plates for each rocket, on a lane of 450 a minute (the explosives would go to 900)
-    described_at = 30, described = "rocket: 30 per minute from 3 x oil-refinery, 2 x chemical-plant, 4 x stone-furnace, 4 x assembling-machine-1",
+    described_at = 30, described = "rocket: 30 per minute from 1 x oil-refinery, 2 x chemical-plant, 4 x stone-furnace, 4 x assembling-machine-1",
   },
   {
     recipe = "accumulator", what = "battery", alone = "battery", needs = 5, rates = {1, 4, 42}, most = "42", panels = {"coal", "copper-ore", "crude-oil", "iron-ore", "water"},
     -- five batteries for each accumulator, and the part makes 210 a minute at the most
-    described_at = 4, described = "accumulator: 6 per minute from 1 x stone-furnace, 5 x stone-furnace, 3 x oil-refinery, 5 x chemical-plant, 2 x assembling-machine-1",
+    described_at = 4, described = "accumulator: 4.2 per minute from 1 x stone-furnace, 5 x stone-furnace, 2 x oil-refinery, 4 x chemical-plant, 2 x assembling-machine-1",
   },
 }
 
@@ -96,11 +96,31 @@ describe("a recipe on belts that takes an item made in plants", function()
     end)
   end
 
+  describe("what it says it makes", function()
+    it("is no more than the part made in plants supplies, which is built for the rate asked", function()
+      _G.prototypes = the_game()
+
+      local result = generator.generate("rocket", 60, fake_force{})
+
+      -- the assembling machines could make 65.63 rockets a minute, the 2 plants of the explosives 60
+      assert.are.equal("rocket: 60 per minute", result.description:match("^[^:]+: %S+ per minute"))
+    end)
+
+    it("is no more than the machines that make its fluid supply, which are built for the rate asked", function()
+      _G.prototypes = the_game()
+
+      local result = generator.generate("gas-flask", 60)
+
+      -- the assembling machine could make 65.63 flasks a minute, the 6 refineries 3,240 gas, which is 64.8
+      assert.are.equal("gas-flask: 64.8 per minute", result.description:match("^[^:]+: %S+ per minute"))
+    end)
+  end)
+
   describe("a part made in plants lower in the tree, or that takes two fluids", function()
     -- A box of circuits takes advanced circuits, which take the plastic bar: the plants are a grandchild of the last step, with a step on belts between. A pack
     -- of sulfur takes the sulfur, whose plants take water as well as the gas the refineries make: the second fluid comes in by a pipe of its own.
     local LOWER = {
-      {recipe = "circuit-box", fluids = {"crude-oil"}, panels = {"coal", "copper-ore", "crude-oil", "iron-ore"}, machines = "2 x oil-refinery, 1 x chemical-plant"},
+      {recipe = "circuit-box", fluids = {"crude-oil"}, panels = {"coal", "copper-ore", "crude-oil", "iron-ore"}, machines = "1 x oil-refinery, 1 x chemical-plant"},
       {recipe = "sulfur-pack", fluids = {"crude-oil", "water"}, panels = {"coal", "crude-oil", "iron-ore", "water"}, machines = "oil-refinery"},
     }
 

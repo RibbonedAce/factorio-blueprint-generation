@@ -225,7 +225,7 @@ local function plan_fluid_plant_block(job)
   local sizes = {[job.maker.machine] = recipe_tree.machine_size_of(job.maker), [job.root.machine] = recipe_tree.machine_size_of(job.root)}
   local feeds = {items = item and {items = {{name = item.name, amount = item.amount}}} or nil}
   return {
-    raws = plant_raws(job, plan), fluids = names, summaries = {{machines = plan.makers, machine = job.maker.machine}, {machines = plan.plants, machine = job.root.machine}},
+    output = plan.output_per_minute, raws = plant_raws(job, plan), fluids = names, summaries ={{machines = plan.makers, machine = job.maker.machine}, {machines = plan.plants, machine = job.root.machine}},
     build = function() return plants_block.of_fluid_plant(fluid_plant.build_block(fluid_plant_kind.fluid_plant_build(job, plan)), by_key, feeds, sizes) end,
   }
 end

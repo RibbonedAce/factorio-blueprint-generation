@@ -209,3 +209,8 @@ What the specs cannot show: each section lists what a feature assumes about the 
 
 - That the pole above each pump of an entry is powered by the network the wires and bridge poles make, and that the pump, which stands west of the blueprint, takes the pipe the player brings to its free west side.
 - That a pump at the entry of a fluid that comes in by a pipe the player already pumps is not in the way.
+
+## Unverified in sizing every part for the rate asked (5bf)
+
+- That a blueprint with only as many refineries and plants as the rate takes keeps its machines fed in game, now that the groups before a step have less to spare: the planner counts whole machines at full speed and the inserters as before.
+- That the rate the message and the description name is reached: it is what the group with the least to spare allows.

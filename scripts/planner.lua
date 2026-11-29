@@ -12,6 +12,8 @@ local stage_tree = require("scripts.planner.stage_tree")
 local planner = {}
 
 planner.amount_made = throughput.amount_made
+planner.taken_per_product = throughput.taken_per_product
+planner.most_from = throughput.most_from
 planner.lane_items_per_minute = throughput.lane_items_per_minute
 planner.item_interval_ticks = throughput.item_interval_ticks
 planner.inserter_items_per_minute = throughput.inserter_items_per_minute
@@ -28,6 +30,7 @@ planner.plan_fluid_plant = fluid_blocks.plan_fluid_plant
 planner.is_item_fluid_recipe = fluid_blocks.is_item_fluid_recipe
 planner.max_item_fluid_plants_rate = fluid_blocks.max_item_fluid_plants_rate
 planner.plan_item_fluid_plants = fluid_blocks.plan_item_fluid_plants
+planner.held_to = fluid_blocks.held_to
 
 planner.plan_tree = stage_tree.plan_tree
 planner.max_tree_rate = stage_tree.max_tree_rate

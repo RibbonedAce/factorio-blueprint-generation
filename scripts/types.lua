@@ -460,11 +460,11 @@
 
 ---@class bpgen.FluidPlantPlan
 ---@field plants integer  machines that make the item
----@field makers integer  machines that make the fluid they take
----@field output_per_minute number  what all the plants make
----@field per_plant number  what one plant makes
----@field fluid_per_minute number  what all the plants take
----@field source_per_minute number  what the machines that make the fluid take, of the fluid they take
+---@field makers integer  machines that make the fluid they take: as many as the rate asked takes
+---@field output_per_minute number  what the blueprint makes: what all the plants make, or what the fluid of the makers allows, if less
+---@field per_plant number  what one plant can make
+---@field fluid_per_minute number  what all the plants take, making `output_per_minute`
+---@field source_per_minute number  what the machines that make the fluid take for that, of the fluid they take
 ---@field supplied bpgen.RawAmount[]  the other fluids the plants take, which come in by a pipe: what all of them take a minute
 ---@field output_inserters integer  how many output inserters each plant has
 ---@field output_winds boolean  the output belt winds, so that both lanes carry the item
@@ -487,10 +487,10 @@
 ---@class bpgen.ItemFluidPlantsPlan
 ---@field plants integer
 ---@field crafts_each number  what one plant crafts a minute, held down to what its inserter brings
----@field per_plant number  what one plant makes a minute
----@field output_per_minute number  what all the plants make
----@field items bpgen.RawAmount[]  what all the plants take of the items of the recipe, in its order
----@field fluids bpgen.RawAmount[]  what all the plants take of the fluids of the recipe
+---@field per_plant number  what one plant can make a minute
+---@field output_per_minute number  what all the plants make, or less once held to what feeds them supplies (`planner.held_to`)
+---@field items bpgen.RawAmount[]  what all the plants take of the items of the recipe, in its order, making `output_per_minute`
+---@field fluids bpgen.RawAmount[]  what all the plants take of the fluids of the recipe, making `output_per_minute`
 ---@field output_inserters integer  how many output inserters each plant has (1 for a recipe that makes a fluid)
 ---@field output_winds boolean  the output belt winds, so that both lanes carry the item (never for a fluid)
 

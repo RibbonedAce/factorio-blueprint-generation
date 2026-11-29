@@ -36,7 +36,7 @@ end
 ---@field plan bpgen.Plan
 ---@field suppliers bpgen.PlannedStage[]  in the order of `stage.suppliers`
 ---@field demand? bpgen.Demand[]  what the step takes itself of raw items, fuel and fluids a minute, once `raw_amounts` has run
----@field fluid_block? bpgen.PlannedBlock  of the root, when machines make the fluid it takes: the part that makes it, planned for what the machines of the root take of it
+---@field fluid_block? bpgen.PlannedBlock  of the root, when machines make the fluid it takes: the part that makes it, planned for what the rate asks of it
 ---@field block? bpgen.PlannedBlock  of a step made in plants, the part planned for the share of the rate the recipe asks of it
 
 -- Whether the planner may build a step wide (see `bpgen.StageRequest.wide`): the blueprint is of the design with one belt of
@@ -178,14 +178,34 @@ local function plan_blocks(planned)
   end
 end
 
--- Plans the part that makes the fluid the root takes, for what the machines of the root take of it.
+-- Plans the part that makes the fluid the root takes, for what the rate asked takes of it (not for what the whole machines of the root
+-- could take).
 ---@param planned bpgen.PlannedStage  the root
-local function plan_fluid_block(planned)
+---@param rate_per_minute number  of the root's product
+local function plan_fluid_block(planned, rate_per_minute)
   local supplier = planned.stage.fluid_supplier
   if supplier then
-    local crafts = planned.plan.output_per_minute / planner.amount_made(planned.stage.recipe, planned.stage.item)
+    local crafts = rate_per_minute / planner.amount_made(planned.stage.recipe, planned.stage.item)
     planned.fluid_block = dispatch.plan_block(job_reader.part_of(supplier.job, {rate_per_minute = crafts * supplier.amount}))
   end
+end
+
+-- The most a step makes a minute with what the parts made apart supply, to it and to the steps below it: they are planned for what the
+-- rate asks, which can be less than the machines of the steps could take. No limit (`math.huge`) without such a part.
+---@param planned bpgen.PlannedStage
+---@return number
+local function most_from_parts(planned)
+  if planned.block then
+    return planned.block.output
+  end
+  local stage, supplies = planned.stage, {}
+  if planned.fluid_block then
+    supplies[stage.fluid_supplier.fluid] = planned.fluid_block.output
+  end
+  for _, supplier in ipairs(planned.suppliers) do
+    supplies[supplier.stage.item] = most_from_parts(supplier)
+  end
+  return planner.most_from(stage.recipe, stage.item, supplies)
 end
 
 -- Ask the planner, with the limits the game data gives: the belt lane, and the
@@ -202,7 +222,8 @@ function belts_kind.make_plans(job)
   end
   local planned = planned_tree(job.root, plans)
   plan_blocks(planned)
-  plan_fluid_block(planned)
+  plan_fluid_block(planned, job.rate_per_minute)
+  planned.plan.output_per_minute = math.min(planned.plan.output_per_minute, most_from_parts(planned))
   return planned, nil
 end
 

@@ -201,31 +201,46 @@ function fluid_blocks.max_fluid_plant_rate(request)
   return most_plants(request) * plant_output_each(request), nil
 end
 
--- What `plants` machines take a minute of the fluids of the recipe that come in by a pipe (the ones the machines of the row do not make).
+-- What the plants take a minute, when they make `crafts` crafts, of the fluids of the recipe that come in by a pipe (the ones the machines
+-- of the row do not make).
 ---@param request bpgen.FluidPlantRequest
----@param plants integer
+---@param crafts number
 ---@return bpgen.RawAmount[]
-local function supplied_amounts(request, plants)
+local function supplied_amounts(request, crafts)
   local supplied = {}
   for _, other in ipairs(request.recipe.fluids) do
     if other ~= source_ingredient(request) then
-      supplied[#supplied + 1] = {name = other.name, amount = plants * plant_crafts_each(request) * other.amount}
+      supplied[#supplied + 1] = {name = other.name, amount = crafts * other.amount}
     end
   end
   return supplied
 end
 
--- What `plants` machines take a minute of the item of the recipe, which comes in by a belt: a list of one, or none.
+-- What the plants take a minute, when they make `crafts` crafts, of the item of the recipe, which comes in by a belt: a list of one, or none.
+---@param request bpgen.FluidPlantRequest
+---@param crafts number
+---@return bpgen.RawAmount[]
+local function item_amounts(request, crafts)
+  local item = request.recipe.ingredients[1]
+  return {item and {name = item.name, amount = crafts * item.amount} or nil}
+end
+
+-- How many machines of the row make the fluid the rate asks for (not what the whole machines of the plant could take), and what the
+-- blueprint then makes of the item a minute: what its `plants` machines make, or what the fluid of those machines allows, if less.
 ---@param request bpgen.FluidPlantRequest
 ---@param plants integer
----@return bpgen.RawAmount[]
-local function item_amounts(request, plants)
-  local item = request.recipe.ingredients[1]
-  return {item and {name = item.name, amount = plants * plant_crafts_each(request) * item.amount} or nil}
+---@return integer makers
+---@return number output_per_minute
+local function fed_by_makers(request, plants)
+  local source = fluid_source_request(request)
+  local fluid_per_item = assert(source_ingredient(request)).amount / throughput.amount_made(request.recipe, request.product)
+  local items_per_maker = fluid_output_per_machine(source) / fluid_per_item
+  local makers = throughput.whole_machines(request.rate_per_minute / items_per_maker)
+  return makers, math.min(plants * plant_output_each(request), makers * items_per_maker)
 end
 
 -- How many machines a plant needs for `request.rate_per_minute` of the item (a whole number makes a little more than asked), and
--- how many machines of the row that makes the fluid they take. Nil, the reason and the most a plant can make when the rate is more
+-- how many machines of the row that makes the fluid the rate takes. Nil, the reason and the most a plant can make when the rate is more
 -- than a lane carries or the fluid allows.
 ---@param request bpgen.FluidPlantRequest
 ---@return bpgen.FluidPlantPlan|nil plan
@@ -241,15 +256,16 @@ function fluid_blocks.plan_fluid_plant(request)
   if plants > most_plants(request) then
     return nil, "rate-too-high", max_rate
   end
-  local source = fluid_source_request(request)
-  local fluid = plants * plant_fluid_each(request)
+  local makers, output = fed_by_makers(request, plants)
+  local crafts = output / throughput.amount_made(request.recipe, request.product)
+  local fluid = crafts * assert(source_ingredient(request)).amount
   local maker = request.maker_recipe
   return {
-    plants = plants, makers = throughput.whole_machines(fluid / fluid_output_per_machine(source)), output_per_minute = plants * each,
+    plants = plants, makers = makers, output_per_minute = output,
     per_plant = each, fluid_per_minute = fluid, output_inserters = plant_output_inserters(request),
     output_winds = output_winds(plant_output_inserters(request), request.output_inserters_max, plants),
-    source_per_minute = fluid / throughput.amount_made(maker, source.product) * maker.fluids[1].amount,
-    supplied = supplied_amounts(request, plants), items = item_amounts(request, plants),
+    source_per_minute = fluid / throughput.amount_made(maker, maker.products[1].name) * maker.fluids[1].amount,
+    supplied = supplied_amounts(request, crafts), items = item_amounts(request, crafts),
   }
 end
 
@@ -370,6 +386,34 @@ function fluid_blocks.plan_item_fluid_plants(request)
     output_inserters = item_fluid_output_inserters(request),
     output_winds = makes_item(request.recipe) and output_winds(item_fluid_output_inserters(request), request.output_inserters_max, plants),
   }
+end
+
+-- Each amount times `share`.
+---@param amounts bpgen.RawAmount[]
+---@param share number
+---@return bpgen.RawAmount[]
+local function shares_of(amounts, share)
+  local scaled = {}
+  for index, entry in ipairs(amounts) do
+    scaled[index] = {name = entry.name, amount = entry.amount * share}
+  end
+  return scaled
+end
+
+-- A copy of the plan of the plants held down to `most` of their product a minute, as much as the parts that feed them supply, with what
+-- they take of the items and the fluid held down alike. What one plant can do is as before.
+---@param plan bpgen.ItemFluidPlantsPlan
+---@param most number
+---@return bpgen.ItemFluidPlantsPlan
+function fluid_blocks.held_to(plan, most)
+  local held = {}
+  for key, value in pairs(plan) do
+    held[key] = value
+  end
+  held.output_per_minute = math.min(plan.output_per_minute, most)
+  local share = held.output_per_minute / plan.output_per_minute
+  held.items, held.fluids = shares_of(plan.items, share), shares_of(plan.fluids, share)
+  return held
 end
 
 return fluid_blocks

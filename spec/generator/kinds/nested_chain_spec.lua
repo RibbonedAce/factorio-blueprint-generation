@@ -177,10 +177,11 @@ describe("the generator for an item made from two items on belts and a fluid tha
 
     local result = generator.generate("battery", 100)
 
-    -- 7 plants make 105 and take 105 iron plates and 105 copper plates (6 furnaces each, of 18.75) and 2,100 acid: 42 crafts of the acid, which take
-    -- 210 sulfur and 42 plates (3 furnaces), so 5 plants of the acid (8.4 crafts each) and 3 of the sulfur (2 x 50.4 a minute each), and 9 refineries
-    assert.are.equal("battery: 105 per minute from 15 x stone-furnace, 9 x oil-refinery, 15 x chemical-plant", result.description)
-    assert.are.same({battery = 7, ["sulfuric-acid"] = 5, sulfur = 3}, plants_by_recipe(result.entities))
+    -- 7 plants can make 105. The 100 asked take 100 iron plates and 100 copper plates (6 furnaces each, of 18.75) and 2,000 acid: 40 crafts of the
+    -- acid, which take 200 sulfur and 40 plates (3 furnaces), so 5 plants of the acid (8.4 crafts each), 2 of the sulfur (2 x 50.4 a minute each)
+    -- and 6 refineries. The 201.6 sulfur make 2,016 acid, which is 100.8 batteries
+    assert.are.equal("battery: 100.8 per minute from 15 x stone-furnace, 6 x oil-refinery, 14 x chemical-plant", result.description)
+    assert.are.same({battery = 7, ["sulfuric-acid"] = 5, sulfur = 2}, plants_by_recipe(result.entities))
   end)
 
   it("builds a plant of the battery and a furnace of each kind for a rate of one", function()

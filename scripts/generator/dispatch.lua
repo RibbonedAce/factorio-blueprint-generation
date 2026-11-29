@@ -10,6 +10,7 @@
 
 -- A part made in plants of a recipe, planned for the rate it is asked for.
 ---@class bpgen.PlannedBlock
+---@field output number  what it makes a minute: at least the rate it is asked for
 ---@field raws bpgen.RawAmount[]  what it takes a minute
 ---@field fluids table<string, true>  the names of the fluids among `raws`; the others are raw items
 ---@field summaries bpgen.StageSummary[]  its machines, from the first step to the last

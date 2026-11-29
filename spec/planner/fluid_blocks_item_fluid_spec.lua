@@ -262,6 +262,37 @@ describe("planner", function()
       end)
     end)
 
+    describe("held_to", function()
+      -- 1,000 a minute take 3 plants, which make 1,260: 126 sulfur, 25.2 iron plates and 2,520 water
+      local function planned()
+        return planner.plan_item_fluid_plants(request{})
+      end
+
+      it("holds what the plants make down to the most given, and what they take with it", function()
+        local held = planner.held_to(planned(), 630)
+
+        assert.near(630, held.output_per_minute, 1e-9)
+        assert.near(63, held.items[1].amount, 1e-9)
+        assert.near(12.6, held.items[2].amount, 1e-9)
+        assert.near(1260, held.fluids[1].amount, 1e-9)
+        assert.are.same({3, 420}, {held.plants, math.floor(held.per_plant + 0.5)})
+      end)
+
+      it("leaves the plan as it is when the plants make less than the most given", function()
+        local plan = planned()
+
+        assert.are.same(plan, planner.held_to(plan, 5000))
+      end)
+
+      it("does not change the plan it is given", function()
+        local plan = planned()
+
+        planner.held_to(plan, 630)
+
+        assert.are.same(planned(), plan)
+      end)
+    end)
+
     describe("max_item_fluid_plants_rate", function()
       it("gives what as many plants as stand in the length make", function()
         assert.near(106 * 420, planner.max_item_fluid_plants_rate(request{}), 1e-6)

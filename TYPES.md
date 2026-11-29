@@ -342,6 +342,7 @@ classDiagram
     fluid_block
   }
   class PlannedBlock {
+    output
     raws
     fluids
     summaries

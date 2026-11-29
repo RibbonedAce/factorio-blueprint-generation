@@ -64,8 +64,8 @@ describe("generator", function()
 
       local result = generator.generate("solid-fuel-from-petroleum-gas", 100)
 
-      -- 100 / 30 = 3.3, 4 plants, which take 2,400 gas: 4.4 refineries, 5
-      assert.are.same({5, 4}, {count_named(result.entities, "oil-refinery"), count_named(result.entities, "chemical-plant")})
+      -- 100 / 30 = 3.3, 4 plants; the 100 asked take 2,000 gas: 3.7 refineries, 4
+      assert.are.same({4, 4}, {count_named(result.entities, "oil-refinery"), count_named(result.entities, "chemical-plant")})
     end)
 
     it("sets the recipe of the plants and turns them to face west, the refineries east", function()
@@ -84,10 +84,10 @@ describe("generator", function()
 
       local result = generator.generate("solid-fuel-from-petroleum-gas", 100)
 
-      -- 4 plants make 120, from 2,400 gas, which comes from 5,333.3 crude oil
-      assert.are.same({"blueprint-generation.generated", "120", {"item-name.solid-fuel"}}, {result.message[1], result.message[2], result.message[3]})
+      -- 4 plants could make 120; the 2,160 gas of the 4 refineries, from 4,800 crude oil, makes 108
+      assert.are.same({"blueprint-generation.generated", "108", {"item-name.solid-fuel"}}, {result.message[1], result.message[2], result.message[3]})
       assert.are.same({"fluid-name.crude-oil"}, result.message[4][2][3])
-      assert.are.equal("solid-fuel: 120 per minute from 5 x oil-refinery, 4 x chemical-plant", result.description)
+      assert.are.equal("solid-fuel: 108 per minute from 4 x oil-refinery, 4 x chemical-plant", result.description)
     end)
 
     it("builds a blueprint that passes the validator: powered, wired, an inserter and a belt for each plant, two networks of pipes", function()

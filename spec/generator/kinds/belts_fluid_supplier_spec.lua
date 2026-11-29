@@ -24,28 +24,28 @@ local CASES = {
     recipe = "gas-flask", fluid = "petroleum-gas", alone = "basic-oil-processing", designs = {"original", "new"}, rates = {1, 10, 225}, most = "225", pumps = 1,
     -- two iron plates for each flask, on a lane of 450 a minute (the refineries could make flasks' worth of gas up to 691)
     panels = {"coal", "crude-oil", "iron-ore"},
-    described = "gas-flask: 18.75 per minute from 2 x stone-furnace, 2 x oil-refinery, 1 x assembling-machine-2",
-    taken = {coal = "2.7", ["crude-oil"] = "2400", ["iron-ore"] = "37.5"}, order = {"iron-ore", "coal", "crude-oil"},
+    described = "gas-flask: 10.8 per minute from 2 x stone-furnace, 1 x oil-refinery, 1 x assembling-machine-2",
+    taken = {coal = "1.56", ["crude-oil"] = "1200", ["iron-ore"] = "21.6"}, order = {"iron-ore", "coal", "crude-oil"},
   },
   {
     recipe = "acid-flask", fluid = "sulfuric-acid", alone = "sulfuric-acid", designs = {"original", "new"}, rates = {1, 10, 84}, most = "84", pumps = 2,
     -- the chain that makes the acid makes 4,200 a minute at the most, which is 84 flasks of 50 units
     panels = {"coal", "crude-oil", "iron-ore", "water"},
-    described = "acid-flask: 18.75 per minute from 2 x stone-furnace, 6 x oil-refinery, 5 x chemical-plant, 2 x stone-furnace, 1 x assembling-machine-2",
-    taken = {coal = "5.4", ["crude-oil"] = "6720", ["iron-ore"] = "75", water = "5544"}, order = {"iron-ore", "coal", "water", "crude-oil"},
+    described = "acid-flask: 14.4 per minute from 2 x stone-furnace, 2 x oil-refinery, 3 x chemical-plant, 1 x stone-furnace, 1 x assembling-machine-2",
+    taken = {coal = "3.42", ["crude-oil"] = "2400", ["iron-ore"] = "47.55", water = "2520"}, order = {"iron-ore", "coal", "water", "crude-oil"},
   },
   {
     recipe = "petroleum-gas-barrel", fluid = "petroleum-gas", alone = "basic-oil-processing", designs = {"new"}, rates = {1, 10, 180}, most = "180", pumps = 1,
     panels = {"coal", "crude-oil", "iron-ore"},
-    described = "petroleum-gas-barrel: 11.25 per minute from 3 x stone-furnace, 3 x stone-furnace, 1 x assembling-machine-2, 2 x oil-refinery, 1 x assembling-machine-2",
-    taken = {coal = "8.1", ["crude-oil"] = "2400", ["iron-ore"] = "56.25"}, order = {"iron-ore", "coal", "crude-oil"},
+    described = "petroleum-gas-barrel: 10.8 per minute from 3 x stone-furnace, 3 x stone-furnace, 1 x assembling-machine-2, 1 x oil-refinery, 1 x assembling-machine-2",
+    taken = {coal = "7.78", ["crude-oil"] = "1200", ["iron-ore"] = "54"}, order = {"iron-ore", "coal", "crude-oil"},
   },
   {
     recipe = "sulfuric-acid-barrel", fluid = "sulfuric-acid", alone = "sulfuric-acid", designs = {"new"}, rates = {1, 10, 84}, most = "84", pumps = 2,
     panels = {"coal", "crude-oil", "iron-ore", "water"},
-    described = "sulfuric-acid-barrel: 11.25 per minute from 3 x stone-furnace, 3 x stone-furnace, 1 x assembling-machine-2, 3 x oil-refinery, 3 x chemical-plant, "
+    described = "sulfuric-acid-barrel: 11.25 per minute from 3 x stone-furnace, 3 x stone-furnace, 1 x assembling-machine-2, 2 x oil-refinery, 3 x chemical-plant, "
       .. "1 x stone-furnace, 1 x assembling-machine-2",
-    taken = {coal = "9.45", ["crude-oil"] = "3360", ["iron-ore"] = "75", water = "3192"}, order = {"iron-ore", "coal", "water", "crude-oil"},
+    taken = {coal = "9.45", ["crude-oil"] = "2400", ["iron-ore"] = "75", water = "2520"}, order = {"iron-ore", "coal", "water", "crude-oil"},
   },
 }
 
@@ -214,7 +214,7 @@ describe("a recipe on belts whose last step takes a fluid that machines make", f
 
       local result = generator.generate("gas-gadget", 10)
 
-      assert.are.equal("gas-gadget: 16.8 per minute from 2 x oil-refinery, 1 x chemical-plant, 1 x stone-furnace, 2 x oil-refinery, 1 x assembling-machine-2", result.description)
+      assert.are.equal("gas-gadget: 10.8 per minute from 1 x oil-refinery, 1 x chemical-plant, 1 x stone-furnace, 1 x oil-refinery, 1 x assembling-machine-2", result.description)
     end)
   end)
 

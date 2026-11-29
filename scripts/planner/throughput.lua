@@ -38,6 +38,35 @@ function throughput.amount_made(recipe, item_name)
   return total
 end
 
+-- How many of `name`, an item or a fluid the recipe takes, go into one of the product.
+---@param recipe bpgen.Recipe
+---@param product_name string
+---@param name string
+---@return number
+function throughput.taken_per_product(recipe, product_name, name)
+  local taken = 0
+  for _, list in ipairs({recipe.ingredients, recipe.fluids}) do
+    for _, ingredient in ipairs(list) do
+      taken = taken + (ingredient.name == name and ingredient.amount or 0)
+    end
+  end
+  return taken / throughput.amount_made(recipe, product_name)
+end
+
+-- The most of the product the recipe can make a minute from what `supplies` says comes in a minute of some of what it takes: as much as the
+-- shortest of them allows. No limit (`math.huge`) when it names none.
+---@param recipe bpgen.Recipe
+---@param product_name string
+---@param supplies table<string, number>  by the name of the item or the fluid
+---@return number
+function throughput.most_from(recipe, product_name, supplies)
+  local most = math.huge
+  for name, per_minute in pairs(supplies) do
+    most = math.min(most, per_minute / throughput.taken_per_product(recipe, product_name, name))
+  end
+  return most
+end
+
 -- How many items ONE LANE of a belt carries per minute, from the belt's speed
 -- (the `belt_speed` of the belt entity prototype). The prototype docs define the
 -- speed as tiles travelled per tick relative to a full belt, and a full lane holds

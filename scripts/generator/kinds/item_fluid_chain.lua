@@ -182,6 +182,34 @@ end
 ---@field belts? bpgen.PlannedStage  the steps that make the item made on belts; nil when that item is raw
 ---@field belts_job? bpgen.Job
 
+-- The plans of the two parts that make the items of a chain, each for what the rate asked takes of its item (not for what the whole final
+-- plants could take).
+---@param job bpgen.Job
+---@return bpgen.ItemFluidChainPlans parts  without `final`
+local function plan_parts(job)
+  local parts = job.parts --[[@as bpgen.ChainParts]]
+  local function taken(name)
+    return job.rate_per_minute * planner.taken_per_product(job.root.recipe, job.root.item, name)
+  end
+  local plants_job, belts_job = parts_jobs(job, taken(parts.plants.item), taken(belts_item_of(parts)))
+  local plants, belts = planner.plan_fluid_plant(fluid_plant_kind.fluid_plant_request(plants_job)), belts_job and belts_kind.make_plans(belts_job)
+  assert(plants and (belts or not belts_job), "generator: the parts of a chain cannot make what the plants of the fluid take, though the most they make said they can")
+  return {plants = plants, plants_job = plants_job, belts = belts, belts_job = belts_job}
+end
+
+-- The most the final plants of a chain make a minute with what the planned parts supply (a raw item comes in as much as they take).
+---@param job bpgen.Job
+---@param plans bpgen.ItemFluidChainPlans
+---@return number
+local function most_from_parts(job, plans)
+  local parts = job.parts --[[@as bpgen.ChainParts]]
+  local supplies = {[parts.plants.item] = plans.plants.output_per_minute}
+  if plans.belts then
+    supplies[parts.belts.item] = plans.belts.plan.output_per_minute
+  end
+  return planner.most_from(job.root.recipe, job.root.item, supplies)
+end
+
 -- The plans of the parts of a chain for the rate asked for, or nil, the reason and the most a chain can make.
 ---@param job bpgen.Job
 ---@return bpgen.ItemFluidChainPlans|nil
@@ -196,11 +224,9 @@ function item_fluid_chain_kind.plan_item_fluid_chain(job)
   if not final then
     return nil, why, max_rate
   end
-  local parts = job.parts --[[@as bpgen.ChainParts]]
-  local plants_job, belts_job = parts_jobs(job, item_fluid_chain_kind.item_amount(final, parts.plants.item), item_fluid_chain_kind.item_amount(final, belts_item_of(parts)))
-  local plants, belts = planner.plan_fluid_plant(fluid_plant_kind.fluid_plant_request(plants_job)), belts_job and belts_kind.make_plans(belts_job)
-  assert(plants and (belts or not belts_job), "generator: the parts of a chain cannot make what the plants of the fluid take, though the most they make said they can")
-  return {final = final, plants = plants, plants_job = plants_job, belts = belts, belts_job = belts_job}
+  local plans = plan_parts(job)
+  plans.final = planner.held_to(final, most_from_parts(job, plans))
+  return plans
 end
 
 -- The most a chain makes a minute (see `most_item_fluid_plants`), or nil and why not.
@@ -437,7 +463,7 @@ local function plan_chain_block(job)
   local sizes = item_fluid_chain_kind.chain_sizes(job, belts_root)
   local by_key, names = fluid_plant_kind.fluids_of(item_fluid_chain_kind.chain_things(job, plans))
   return {
-    raws = item_fluid_chain_kind.chain_raws(job, plans, belts_raws), fluids = names, summaries = item_fluid_chain_kind.chain_summaries(job, plans),
+    output = plans.final.output_per_minute, raws = item_fluid_chain_kind.chain_raws(job, plans, belts_raws), fluids = names, summaries = item_fluid_chain_kind.chain_summaries(job, plans),
     build = function() return plants_block.of_chain(item_fluid_chain.build_block(item_fluid_chain_kind.chain_request(job, plans, block, sizes)), by_key, {}, sizes) end,
   }
 end

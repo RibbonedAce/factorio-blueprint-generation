@@ -134,12 +134,12 @@ describe("the generator for a fluid made from two items and a fluid", function()
 
     local result = generator.generate("sulfuric-acid", 1000)
 
-    -- 3 plants make 420 a minute each, held down to what the one inserter of each brings of the 6 items of a craft: 8.4 crafts; they take 126
-    -- sulfur and 25.2 plates a minute: 2 plants of the sulfur, which make 100.8 a minute each (two output inserters wind their belt), and 2
-    -- furnaces of 18.75; the sulfur plants take 3,024 gas, which takes 6 refineries
-    assert.are.equal("sulfuric-acid: 1260 per minute from 6 x oil-refinery, 5 x chemical-plant, 2 x stone-furnace", result.description)
-    assert.are.same({sulfur = 2, ["sulfuric-acid"] = 3}, plants_by_recipe(result.entities))
-    assert.are.same({6, 2}, {count_named(result.entities, "oil-refinery"), count_named(result.entities, "stone-furnace")})
+    -- 3 plants can make 420 a minute each, held down to what the one inserter of each brings of the 6 items of a craft: 8.4 crafts. The 1,000
+    -- asked take 100 sulfur and 20 plates a minute: 1 plant of the sulfur, which makes 100.8 a minute (two output inserters wind its belt), and 2
+    -- furnaces of 18.75; the 100 sulfur take 1,500 gas, which takes 3 refineries. The 100.8 sulfur make 1,008 acid
+    assert.are.equal("sulfuric-acid: 1008 per minute from 3 x oil-refinery, 4 x chemical-plant, 2 x stone-furnace", result.description)
+    assert.are.same({sulfur = 1, ["sulfuric-acid"] = 3}, plants_by_recipe(result.entities))
+    assert.are.same({3, 2}, {count_named(result.entities, "oil-refinery"), count_named(result.entities, "stone-furnace")})
   end)
 
   it("says what it makes and what it takes in a minute: the ore, the fuel, the water of both plants together and the crude oil", function()
@@ -148,11 +148,11 @@ describe("the generator for a fluid made from two items and a fluid", function()
     local result = generator.generate("sulfuric-acid", 1000)
 
     local amounts = result.message[4]
-    assert.are.same({"blueprint-generation.generated", "1260", {"fluid-name.sulfuric-acid"}}, {result.message[1], result.message[2], result.message[3]})
+    assert.are.same({"blueprint-generation.generated", "1008", {"fluid-name.sulfuric-acid"}}, {result.message[1], result.message[2], result.message[3]})
     assert.are.same({"blueprint-generation.raw-amount", "37.5", {"item-name.iron-ore"}}, amounts[2])
     assert.are.same({"blueprint-generation.raw-amount", "2.7", {"item-name.coal"}}, amounts[4])
-    assert.are.same({"blueprint-generation.raw-amount", "5544", {"fluid-name.water"}}, amounts[6]) -- 2,520 for the acid and 3,024 for the sulfur
-    assert.are.same({"blueprint-generation.raw-amount", "6720", {"fluid-name.crude-oil"}}, amounts[8])
+    assert.are.same({"blueprint-generation.raw-amount", "3528", {"fluid-name.water"}}, amounts[6]) -- 2,016 for the acid and 1,512 for the sulfur
+    assert.are.same({"blueprint-generation.raw-amount", "3360", {"fluid-name.crude-oil"}}, amounts[8])
   end)
 
   it("names the belts that come in, from the top down, once the force has what the design with one belt of each material needs", function()
@@ -190,8 +190,8 @@ describe("the generator for a fluid made from two items and a fluid", function()
 
     local result = generator.generate("sulfuric-acid", 3000)
 
-    -- 8 plants of the acid take 336 sulfur a minute: 4 plants of the sulfur of 100.8
-    assert.are.same({sulfur = 4, ["sulfuric-acid"] = 8}, plants_by_recipe(result.entities))
+    -- 3,000 a minute take 8 plants of the acid and 300 sulfur: 3 plants of the sulfur of 100.8
+    assert.are.same({sulfur = 3, ["sulfuric-acid"] = 8}, plants_by_recipe(result.entities))
     assert.are.same({}, validator.validate(renamed(result.entities), catalog()))
   end)
 
@@ -354,8 +354,8 @@ describe("the generator for a fluid made from two items and a fluid", function()
 
       local result = generator.generate("explosives", 100)
 
-      -- 4 plants make 30 a minute each, for 100; they take 60 sulfur a minute: 1 plant of the sulfur (100.8), which takes 1,512 gas: 3 refineries
-      assert.are.equal("explosives: 120 per minute from 3 x oil-refinery, 5 x chemical-plant", result.description)
+      -- 4 plants make 30 a minute each, for 100; the 100 take 50 sulfur a minute: 1 plant of the sulfur (100.8), and 750 gas: 2 refineries
+      assert.are.equal("explosives: 120 per minute from 2 x oil-refinery, 5 x chemical-plant", result.description)
       assert.are.same({sulfur = 1, explosives = 4}, plants_by_recipe(result.entities))
     end)
 
@@ -366,6 +366,15 @@ describe("the generator for a fluid made from two items and a fluid", function()
 
       assert.are.same({"blueprint-generation.generated-with-belts", {"", {"item-name.coal"}}}, {result.message[1], result.message[5]})
       assert.are.same({"blueprint-generation.raw-amount", "60", {"item-name.coal"}}, result.message[4][2])
+    end)
+
+    it("builds one refinery and one plant of each kind for a rate that they make, whatever the plants east of them could take", function()
+      _G.prototypes = explosives_game()
+
+      local result = generator.generate("explosives", 1)
+
+      -- 1 a minute takes half a sulfur and 7.5 gas: far less than one plant of the sulfur and one refinery make
+      assert.are.equal("explosives: 30 per minute from 1 x oil-refinery, 2 x chemical-plant", result.description)
     end)
 
     for _, design in ipairs({"the original design of the belts", "the design with one belt of each material"}) do
@@ -634,7 +643,7 @@ describe("the generator for a fluid made from two items and a fluid", function()
 
         local result = generator.generate("sulfuric-acid", 1000)
 
-        assert.are.equal("sulfuric-acid: 1260 per minute from 6 x oil-refinery, 5 x chemical-plant", result.description)
+        assert.are.equal("sulfuric-acid: 1008 per minute from 3 x oil-refinery, 4 x chemical-plant", result.description)
       end)
 
       it("takes the two items in the other order, the item made on belts first", function()
@@ -646,7 +655,7 @@ describe("the generator for a fluid made from two items and a fluid", function()
 
         local result = generator.generate("sulfuric-acid", 1000)
 
-        assert.are.equal("sulfuric-acid: 1260 per minute from 6 x oil-refinery, 5 x chemical-plant, 2 x stone-furnace", result.description)
+        assert.are.equal("sulfuric-acid: 1008 per minute from 3 x oil-refinery, 4 x chemical-plant, 2 x stone-furnace", result.description)
       end)
     end)
 

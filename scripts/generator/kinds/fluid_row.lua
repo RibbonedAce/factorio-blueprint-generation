@@ -178,7 +178,7 @@ local function plan_fluid_row_block(job)
   local crafts = plan.output_per_minute / planner.amount_made(stage.recipe, stage.item)
   local sizes = {[stage.machine] = recipe_tree.machine_size_of(stage)}
   return {
-    raws = {{name = taken.name, amount = crafts * taken.amount}}, fluids = {[taken.name] = true},
+    output = plan.output_per_minute, raws = {{name = taken.name, amount = crafts * taken.amount}}, fluids = {[taken.name] = true},
     summaries = {{machines = plan.machines, machine = stage.machine}},
     build = function()
       local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines))

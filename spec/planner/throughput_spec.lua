@@ -6,6 +6,27 @@
 local planner = require("scripts.planner")
 
 describe("planner", function()
+  describe("what a recipe takes for what it makes", function()
+    -- 5 sulfur and 1 iron plate and 100 water make 50 sulfuric acid.
+    local acid = {
+      energy = 1, ingredients = {{name = "sulfur", amount = 5}, {name = "iron-plate", amount = 1}}, fluids = {{name = "water", amount = 100}},
+      products = {{name = "sulfuric-acid", amount = 50}},
+    }
+
+    it("gives how much of an item or a fluid goes into one of the product", function()
+      assert.are.same({0.1, 2}, {planner.taken_per_product(acid, "sulfuric-acid", "sulfur"), planner.taken_per_product(acid, "sulfuric-acid", "water")})
+    end)
+
+    it("gives the most the recipe makes from what comes in of the ingredient that is shortest", function()
+      -- 63 sulfur make 630 acid, 2,000 water 1,000
+      assert.near(630, planner.most_from(acid, "sulfuric-acid", {sulfur = 63, water = 2000}), 1e-9)
+    end)
+
+    it("gives no limit when nothing is said to come in", function()
+      assert.are.equal(math.huge, planner.most_from(acid, "sulfuric-acid", {}))
+    end)
+  end)
+
   describe("item_interval_ticks", function()
     it("gives the ticks a full lane takes to carry one more item past a point", function()
       local standard_belt_speed = 0.03125

@@ -110,6 +110,25 @@ end
 ---@field second_job bpgen.Job
 ---@field chain_job bpgen.Job
 
+-- The plans of the parts of a nested chain, each for what the rate asked takes of what it makes (not for what the whole plants of the
+-- recipe could take), and the plans of those plants held to what the parts supply.
+---@param job bpgen.Job
+---@param final bpgen.ItemFluidPlantsPlan  the plants of the recipe, planned for the rate
+---@return bpgen.NestedChainPlans
+local function with_parts(job, final)
+  local nested, fluid = job.nested --[[@as bpgen.NestedParts]], job.root.recipe.fluids[1].name
+  local function taken(name)
+    return job.rate_per_minute * planner.taken_per_product(job.root.recipe, job.root.item, name)
+  end
+  local first_job, second_job, chain_job = nested_jobs(job, {first = taken(nested.first.item), second = taken(nested.second.item), fluid = taken(fluid)})
+  local first, second, chain = belts_kind.make_plans(first_job), belts_kind.make_plans(second_job), item_fluid_chain_kind.plan_item_fluid_chain(chain_job)
+  assert(first and second and chain, "generator: the parts of a nested chain cannot make what its plants take, though the most they make said they can")
+  local most = planner.most_from(job.root.recipe, job.root.item, {
+    [nested.first.item] = first.plan.output_per_minute, [nested.second.item] = second.plan.output_per_minute, [fluid] = chain.final.output_per_minute,
+  })
+  return {final = planner.held_to(final, most), first = first, second = second, chain = chain, first_job = first_job, second_job = second_job, chain_job = chain_job}
+end
+
 -- The plans of the parts of a nested chain for the rate asked for, or nil, the reason and the most it can make.
 ---@param job bpgen.Job
 ---@return bpgen.NestedChainPlans|nil
@@ -124,13 +143,7 @@ local function plan_nested_chain(job)
   if not final then
     return nil, why, max_rate
   end
-  local nested = job.nested --[[@as bpgen.NestedParts]]
-  local first_job, second_job, chain_job = nested_jobs(job, {
-    first = item_fluid_chain_kind.item_amount(final, nested.first.item), second = item_fluid_chain_kind.item_amount(final, nested.second.item), fluid = fluid_amount(final, job.root.recipe.fluids[1].name),
-  })
-  local first, second, chain = belts_kind.make_plans(first_job), belts_kind.make_plans(second_job), item_fluid_chain_kind.plan_item_fluid_chain(chain_job)
-  assert(first and second and chain, "generator: the parts of a nested chain cannot make what its plants take, though the most they make said they can")
-  return {final = final, first = first, second = second, chain = chain, first_job = first_job, second_job = second_job, chain_job = chain_job}
+  return with_parts(job, final)
 end
 
 -- The most a nested chain makes a minute (see `most_nested_plants`), or nil and why not.
@@ -253,7 +266,7 @@ local function plan_nested_block(job)
   local by_key, names = fluid_plant_kind.fluids_of(nested_things(parts))
   local summaries = accounting.merged_summaries({parts.first.summaries, parts.second.summaries, parts.chain.summaries, {{machines = plans.final.plants, machine = job.root.machine}}})
   return {
-    raws = accounting.merged_raws({parts.first.raws, parts.second.raws, parts.chain.raws}), fluids = names, summaries = summaries,
+    output = plans.final.output_per_minute, raws = accounting.merged_raws({parts.first.raws, parts.second.raws, parts.chain.raws}), fluids = names, summaries = summaries,
     build = function() return plants_block.of_nested(item_fluid_chain.build_nested_block(nested_request(job, plans, parts, sizes)), by_key, {}, sizes) end,
   }
 end
