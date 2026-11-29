@@ -147,27 +147,47 @@ function throughput.winding_kind(inserters, one_inserter_pairs)
   return nil
 end
 
--- How many machines' worth of product an output belt takes, when one lane takes `one_lane` of them (a fraction). With one output inserter
--- per machine and a plain belt the product is on one lane, which carries all of it. With two, the winding belt gives each inserter a lane,
--- and the two lanes together carry all of it: an inserter that finds its lane full waits, and the machine's other inserter, on the other
+-- How many machines' worth of product an output belt takes at the most, when one lane takes `one_lane` of them (a fraction): one lane's
+-- worth on a plain belt, where the product is on one lane, and two lanes' worth on a winding belt. With two output inserters per machine
+-- the winding belt gives each inserter a lane: an inserter that finds its lane full waits, and the machine's other inserter, on the other
 -- lane, takes the rest (owner, 2026-11-13; the game has not shown it), so the belt takes two lanes' worth, whichever of the lanes fills
 -- first. (A machine whose outer lane is full is then held to what its one other inserter moves, so near the most the belt carries the
 -- machines may make a little less than their full speed: not counted.) With the paired winding belt every machine has one inserter, which
--- fills one lane, and machines alternate lanes (outer, inner, inner, outer, ...): a lane gets half the machines, and the lane that gets one
--- more for an odd number is the one the last machine is on, which is the only one that may run for part of the time. A lane that carries L
--- machines' worth (a fraction) takes floor(L) whole machines and, when it has the last one, the rest of L. So an even number of machines is
--- at most twice floor(L) and an odd number floor(L) + L, which is the most the belt carries, in machines' worth: 48 for L = 24 (24
--- machines on each lane), and never less than a plain belt does.
+-- fills one lane, so the belt takes two lanes' worth when each lane has as many machines as fill it (see `belt_carried`).
 ---@param one_lane number
 ---@param winding "double"|"paired"|nil
 ---@return number
 function throughput.belt_machines_worth(one_lane, winding)
-  if winding == "double" then
+  if winding then
     return 2 * one_lane
-  elseif winding == "paired" then
-    return math.floor(one_lane + EPSILON) + one_lane
   end
   return one_lane
+end
+
+-- How many machines' worth of product the output belt takes from `machines` machines (see `belt_machines_worth` for the most it takes).
+-- On the paired winding belt the machines fill the two lanes in turn, so a lane gets half of them and, for an odd number, one lane one
+-- more; a lane takes no more than it carries, whatever room the other has. (A machine whose lane is full waits.)
+---@param machines number
+---@param one_lane number
+---@param winding "double"|"paired"|nil
+---@return number
+function throughput.belt_carried(machines, one_lane, winding)
+  if winding == "paired" then
+    return math.min(math.ceil(machines / 2), one_lane) + math.min(math.floor(machines / 2), one_lane)
+  end
+  return math.min(machines, throughput.belt_machines_worth(one_lane, winding))
+end
+
+-- The most machines the output belt takes product from, as a fraction on a belt that takes all of what each makes (see
+-- `belt_machines_worth`); on the paired winding belt, on each lane as many whole machines as fill it (owner, 2026-11-29).
+---@param one_lane number
+---@param winding "double"|"paired"|nil
+---@return number
+function throughput.belt_most_machines(one_lane, winding)
+  if winding == "paired" then
+    return 2 * math.ceil(one_lane - EPSILON)
+  end
+  return throughput.belt_machines_worth(one_lane, winding)
 end
 
 -- How many whole machines it takes to do `machines_worth` of work: a fraction of a
@@ -176,6 +196,20 @@ end
 ---@return integer
 function throughput.whole_machines(machines_worth)
   return math.max(1, math.ceil(machines_worth - EPSILON))
+end
+
+-- The fewest machines whose output belt takes `load` machines' worth of work, no more than the belt carries: as many as the work takes,
+-- and one more when the paired winding belt cannot take it from them, since the lane with the odd one has more than it carries.
+---@param load number
+---@param one_lane number
+---@param winding "double"|"paired"|nil
+---@return integer
+function throughput.machines_for(load, one_lane, winding)
+  local machines = throughput.whole_machines(load)
+  if throughput.belt_carried(machines, one_lane, winding) < load - EPSILON then
+    return machines + 1
+  end
+  return machines
 end
 
 -- How many ticks ONE INSERTER takes to bring the items of one craft, `amounts` of each of several items (the items of a belt that two

@@ -222,6 +222,14 @@ flowchart TD
   planner --> throughput["planner/throughput"]
   planner --> belt_lanes["planner/belt_lanes"]
   planner --> fluid_blocks["planner/fluid_blocks"]
+  planner --> item_fluid_blocks["planner/item_fluid_blocks"]
+  fluid_blocks --> fluid_shared["planner/fluid_shared"]
+  item_fluid_blocks --> fluid_shared
+  item_fluid_blocks --> throughput
+  item_fluid_blocks --> inserter_flow
+  item_fluid_blocks --> constants
+  fluid_shared --> throughput
+  fluid_shared --> modules
   planner --> stage_tree["planner/stage_tree"]
   inserter_flow["planner/inserter_flow"] --> throughput
   belt_lanes --> throughput
@@ -233,7 +241,6 @@ flowchart TD
   stage_tree --> belt_lanes
   planner --> modules["planner/modules"]
   stage_tree --> modules
-  fluid_blocks --> modules
   modules --> constants
   throughput --> constants
   inserter_flow --> constants

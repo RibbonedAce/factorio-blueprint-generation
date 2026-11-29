@@ -4,8 +4,48 @@
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
 local planner = require("scripts.planner")
+local throughput = require("scripts.planner.throughput")
 
 describe("planner", function()
+  describe("what an output belt takes from the machines beside it", function()
+    local lane = 3.75 -- machines' worth of product one lane takes
+    local carried, needed = throughput.belt_carried, throughput.machines_for
+
+    it("takes two full lanes from the paired winding belt at the most", function()
+      assert.are.equal(7.5, throughput.belt_machines_worth(lane, "paired"))
+    end)
+
+    it("takes from an odd number of machines on the paired belt only what each lane has room for", function()
+      assert.are.equal(6.75, carried(7, lane, "paired")) -- 4 machines on a lane that takes 3.75, 3 on the other
+    end)
+
+    it("takes all that an even number of machines on the paired belt make until its lanes are full", function()
+      assert.are.same({6, 7.5}, {carried(6, lane, "paired"), carried(8, lane, "paired")})
+    end)
+
+    it("takes what machines make from a plain or a double belt up to its most", function()
+      assert.are.same({3, 3.75, 7, 7.5}, {carried(3, lane, nil), carried(7, lane, nil), carried(7, lane, "double"), carried(9, lane, "double")})
+    end)
+
+    it("needs the fewest machines whose lanes carry the work", function()
+      assert.are.same({3, 7}, {needed(2.5, lane, "paired"), needed(6.75, lane, "paired")})
+    end)
+
+    it("needs one machine more on the paired belt when a lane cannot take what the odd one makes", function()
+      assert.are.equal(8, needed(7, lane, "paired"))
+    end)
+
+    it("needs as many machines as the work takes on a belt without pairs", function()
+      assert.are.same({7, 4}, {needed(7, lane, "double"), needed(3.5, lane, nil)})
+    end)
+
+    it("takes the most machines on the paired belt when each lane has enough to fill it", function()
+      assert.are.same({8, 10, 7.5}, {
+        throughput.belt_most_machines(lane, "paired"), throughput.belt_most_machines(5, "paired"), throughput.belt_most_machines(lane, "double"),
+      })
+    end)
+  end)
+
   describe("what a recipe takes for what it makes", function()
     -- 5 sulfur and 1 iron plate and 100 water make 50 sulfuric acid.
     local acid = {

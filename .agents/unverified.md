@@ -230,3 +230,8 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That `LuaItemPrototype.module_effects` gives the effects of a normal module as plain numbers, and `module_inventory_size` the slots of a normal machine.
 - That a machine with productivity modules makes its recipe's amount times one plus the bonus on average, at its speed times one plus the speed effects (never below a fifth), and that the steps before it need as much less.
 - That a lone machine with fewer speed modules than slots keeps up with the rate, and that the inserters chosen for a machine's speed with modules keep up with it (productivity gives its extra products in bursts).
+
+## Unverified in the full lanes of the paired winding belt (5bi)
+
+- That a machine whose lane of the winding belt is full only waits, without holding up the machines of the other lane, so that a belt with as many machines on each lane as fill it carries two full lanes.
+- That the machines behind a waiting one on the input belt get what it does not take.

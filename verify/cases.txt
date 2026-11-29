@@ -61,7 +61,9 @@ a new constant-combinator 75 ok
 a new constant-combinator 76 refused
 a new copper-cable 51 ok
 a new copper-cable 810 ok
-a new copper-cable 811 refused
+a new copper-cable 840 ok
+a new copper-cable 900 ok
+a new copper-cable 901 refused
 a new copper-plate 1 ok
 a new copper-plate 19 ok
 a new copper-plate 38 ok
@@ -167,7 +169,8 @@ a new iron-gear-wheel 451 refused
 a new iron-plate 900 ok
 a new iron-plate 901 refused
 a new iron-stick 810 ok
-a new iron-stick 811 refused
+a new iron-stick 900 ok
+a new iron-stick 901 refused
 a new lab 13 ok
 a new lab 15 ok
 a new lab 16 refused
@@ -222,7 +225,8 @@ a new pipe 301 ok
 a new pipe 361 ok
 a new pipe 421 ok
 a new pipe 870 ok
-a new pipe 871 refused
+a new pipe 900 ok
+a new pipe 901 refused
 a new pipe-to-ground 77 ok
 a new pipe-to-ground 85 ok
 a new pipe-to-ground 90 ok
@@ -359,7 +363,8 @@ a new train-stop 19 ok
 a new train-stop 30 ok
 a new train-stop 31 refused
 a new transport-belt 810 ok
-a new transport-belt 811 refused
+a new transport-belt 900 ok
+a new transport-belt 901 refused
 a new underground-belt 90 ok
 a new underground-belt 91 refused
 a new wooden-chest 51 ok
@@ -1329,7 +1334,8 @@ b old underground-belt 91 refused
 b old wooden-chest 450 ok
 b old wooden-chest 451 refused
 c new copper-cable 1774 ok
-c new copper-cable 1775 refused
+c new copper-cable 1800 ok
+c new copper-cable 1801 refused
 c new electronic-circuit 1 ok
 c new electronic-circuit 50 ok
 c new electronic-circuit 150 ok
@@ -1361,10 +1367,13 @@ c new pipe 80 ok
 c new pipe 100 ok
 c new pipe 120 ok
 c new pipe 1782 ok
-c new pipe 1783 refused
+c new pipe 1790 ok
+c new pipe 1800 ok
+c new pipe 1801 refused
 c new transport-belt 1 ok
 c new transport-belt 150 ok
 c new transport-belt 200 ok
 c new transport-belt 250 ok
 c new transport-belt 1656 ok
-c new transport-belt 1657 refused
+c new transport-belt 1800 ok
+c new transport-belt 1801 refused

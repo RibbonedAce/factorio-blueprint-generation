@@ -99,7 +99,7 @@ describe("generator", function()
 
     describe("copper cables, which an assembler makes at 120 a minute from 60 plates", function()
       -- One fast inserter moves the 120 cables of a machine. The last column's belt winds so that machines side by side fill a
-      -- lane each, so the product keeps both lanes and one more machine's worth than a lane carries is lost.
+      -- lane each, and each lane gets as many of them as fill it (3.75 machines' worth), so the product keeps both lanes.
       local copper_plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "copper-ore")}, products = {amount_of(1, "copper-plate")}, category = "smelting"}
       local cable = a_recipe{energy = 0.5, ingredients = {amount_of(1, "copper-plate")}, products = {amount_of(2, "copper-cable")}}
 
@@ -111,10 +111,18 @@ describe("generator", function()
         }
       end
 
-      it("allows the most the paired winding belt carries with fast inserters, which is less than two full lanes", function()
+      it("allows two full lanes with fast inserters, which pair the machines on the winding belt", function()
         _G.prototypes = cable_game()
 
-        assert.are.same({"blueprint-generation.max-rate", "810"}, generator.max_rate_message("copper-cable", fake_force{}))
+        assert.are.same({"blueprint-generation.max-rate", "900"}, generator.max_rate_message("copper-cable", fake_force{}))
+      end)
+
+      it("builds one assembler more than the work takes when a lane cannot take what the odd one makes", function()
+        _G.prototypes = cable_game()
+
+        local result = generator.generate("copper-cable", 840, fake_force{}) -- 7 assemblers' worth, 3.5 a lane against 3.75
+
+        assert.are.equal(8, count_named(result.entities, "assembling-machine-1"))
       end)
 
       it("allows two full lanes with plain inserters, which wind the belt with two inserters on a machine", function()

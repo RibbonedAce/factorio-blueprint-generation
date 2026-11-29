@@ -2,11 +2,13 @@
 -- Pure maths: how many machines does a product rate need? It never touches the game (no `game`, no `prototypes`), so it can be tested outside
 -- Factorio. The caller passes in plain tables with the numbers. These are the planner's public functions; the work is in the modules of
 -- scripts/planner/: throughput (belts, inserters, machine counts), inserter_flow (the inserters of a machine), belt_lanes (the belts of a stage),
--- fluid_blocks (the recipes with fluids), stage_tree (the plans of a tree of stages on belts) and modules (the modules of the machines).
+-- fluid_blocks and item_fluid_blocks (the recipes with fluids; fluid_shared has what both use), stage_tree (the plans of a tree of stages on
+-- belts) and modules (the modules of the machines).
 
 local throughput = require("scripts.planner.throughput")
 local belt_lanes = require("scripts.planner.belt_lanes")
 local fluid_blocks = require("scripts.planner.fluid_blocks")
+local item_fluid_blocks = require("scripts.planner.item_fluid_blocks")
 local stage_tree = require("scripts.planner.stage_tree")
 local modules = require("scripts.planner.modules")
 
@@ -30,10 +32,10 @@ planner.max_fluid_row_rate = fluid_blocks.max_fluid_row_rate
 planner.plan_fluid_row = fluid_blocks.plan_fluid_row
 planner.max_fluid_plant_rate = fluid_blocks.max_fluid_plant_rate
 planner.plan_fluid_plant = fluid_blocks.plan_fluid_plant
-planner.is_item_fluid_recipe = fluid_blocks.is_item_fluid_recipe
-planner.max_item_fluid_plants_rate = fluid_blocks.max_item_fluid_plants_rate
-planner.plan_item_fluid_plants = fluid_blocks.plan_item_fluid_plants
-planner.held_to = fluid_blocks.held_to
+planner.is_item_fluid_recipe = item_fluid_blocks.is_item_fluid_recipe
+planner.max_item_fluid_plants_rate = item_fluid_blocks.max_item_fluid_plants_rate
+planner.plan_item_fluid_plants = item_fluid_blocks.plan_item_fluid_plants
+planner.held_to = item_fluid_blocks.held_to
 
 planner.plan_tree = stage_tree.plan_tree
 planner.max_tree_rate = stage_tree.max_tree_rate

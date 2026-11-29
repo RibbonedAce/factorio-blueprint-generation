@@ -273,7 +273,7 @@ describe("planner", function()
 
         local most = planner.max_tree_rate({rate_per_minute = 1, lane_items_per_minute = 450, root = {stage = stage, suppliers = {}}})
 
-        assert.near(690, most, 1e-6) -- 240 a minute each: a lane takes 1.875 machines' worth, both take 1 + 1.875
+        assert.near(900, most, 1e-6) -- 240 a minute each: a lane takes 1.875 machines' worth, and each lane gets two
       end)
     end)
 
@@ -324,9 +324,8 @@ describe("planner", function()
 
     describe("the paired winding belt of the root stage, which one fast output inserter per 3x3 machine fills in turns", function()
       -- Machines that eat 60 plates and make 120 parts a minute: one fast output inserter each (144 a minute), so a lane
-      -- carries 3.75 machines' worth. The belt gives both lanes to the machines, in turns outer, inner, inner, outer, so a
-      -- lane gets half of them, and one more for an odd number, the last (partial) machine's: 3 + 3 whole machines and 0.75
-      -- of the seventh, which is on the lane that has the fourth: 6.75 machines' worth.
+      -- carries 3.75 machines' worth. The belt gives both lanes to the machines in turns, so a lane gets half of them and,
+      -- for an odd number, one lane one more: 7 machines fill 3.75 of one lane and 3 of the other, 8 fill both.
       local function stage(product, input, output, extra)
         local recipe = {energy = 1, ingredients = {amount_of(input, extra and extra.eats or "ore")}, products = {amount_of(output, product)}}
         return {product = product, recipe = recipe, machine_speed = 1, inserters = limits}
@@ -336,8 +335,24 @@ describe("planner", function()
         return planner.max_tree_rate({rate_per_minute = 1, lane_items_per_minute = 450, root = {stage = root, suppliers = suppliers or {}}})
       end
 
-      it("carries what the whole machines of a lane and the lane's share of the last make, when each has one fast output inserter", function()
-        assert.near(810, max_rate_of(stage("part", 1, 2)), 1e-6) -- 6.75 machines, each making 120
+      it("carries two full lanes when each machine has one fast output inserter", function()
+        assert.near(900, max_rate_of(stage("part", 1, 2)), 1e-6) -- 4 machines on each lane, of which 3.75 are used
+      end)
+
+      local function plan_of(rate)
+        return planner.plan_tree({rate_per_minute = rate, lane_items_per_minute = 450, root = {stage = stage("part", 1, 2), suppliers = {}}}).plan
+      end
+
+      it("builds the fewest machines when their lanes carry what is asked", function()
+        assert.are.same({3, 7}, {plan_of(300).machines, plan_of(810).machines}) -- 7 carry 810: 3.75 and 3 machines' worth
+      end)
+
+      it("builds one machine more when a lane cannot take what its odd one makes", function()
+        assert.are.equal(8, plan_of(840).machines)
+      end)
+
+      it("says it makes what the lanes carry", function()
+        assert.are.same({810, 900}, {plan_of(810).output_per_minute, plan_of(840).output_per_minute})
       end)
 
       it("carries twice the whole machines of a lane when a lane carries a whole number of them", function()
@@ -358,7 +373,7 @@ describe("planner", function()
 
         local most = max_rate_of(second, {{stage = first, suppliers = {}}})
 
-        assert.near(450, most, 1e-6) -- one lane of plates; the root alone would take 840
+        assert.near(450, most, 1e-6) -- one lane of plates; the root alone would take 900
       end)
     end)
 

@@ -117,12 +117,19 @@ local function output_winding(stage)
   return nil
 end
 
+-- How many machines' worth of the stage's product one lane of its output belt takes.
+---@param stage bpgen.StageContext
+---@return number
+local function one_lane_worth(stage)
+  return stage.lane_items_per_minute / stage.per_machine.output
+end
+
 -- How many machines' worth of product the output belt can take (see `throughput.belt_machines_worth`): only the last stage's belt winds, and a
 -- stage built wide has the paired winding belt.
 ---@param stage bpgen.StageContext
 ---@return number
 local function output_machines_worth(stage)
-  return throughput.belt_machines_worth(stage.lane_items_per_minute / stage.per_machine.output, output_winding(stage))
+  return throughput.belt_machines_worth(one_lane_worth(stage), output_winding(stage))
 end
 
 -- How many machines' worth of work the belts of one column can carry before a lane
@@ -139,6 +146,24 @@ function belt_lanes.machines_per_belt(stage)
     most = math.min(most, lanes * stage.lane_items_per_minute / input.per_minute)
   end
   return most
+end
+
+-- The fewest machines of the stage whose output belt takes `load` machines' worth of work, no more than it carries (see
+-- `throughput.machines_for`).
+---@param stage bpgen.StageContext
+---@param load number
+---@return integer
+function belt_lanes.machines_for(stage, load)
+  return throughput.machines_for(load, one_lane_worth(stage), output_winding(stage))
+end
+
+-- How many machines' worth of work `machines` machines of the stage do: as much as they can, but no more than the belts carry, which
+-- depends on how many machines there are for the paired winding belt (see `throughput.belt_carried`).
+---@param stage bpgen.StageContext
+---@param machines number
+---@return number
+function belt_lanes.working(stage, machines)
+  return math.min(stage.machines_worth, throughput.belt_carried(machines, one_lane_worth(stage), output_winding(stage)))
 end
 
 -- The lanes of a stage that burns fuel and is fed by another stage: the one ingredient that

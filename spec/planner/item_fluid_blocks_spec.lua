@@ -1,5 +1,5 @@
--- spec/planner/fluid_blocks_item_fluid_spec.lua
--- The plants that make a fluid from two items and a fluid (scripts/planner/fluid_blocks.lua).
+-- spec/planner/item_fluid_blocks_spec.lua
+-- The plants that make a fluid or an item from two items and a fluid (scripts/planner/item_fluid_blocks.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

@@ -135,21 +135,36 @@ end
 ---@field rates table<bpgen.StageContext, bpgen.MachineRates>  what one machine of the stage does once its inserters fit its share
 ---@field speed_modules table<bpgen.StageContext, integer>  of a stage whose lone machine takes fewer speed modules than it has slots
 
+-- The context of a stage with its machines at `speed`, worked out on the belts chosen for the full speed.
+---@param stage bpgen.StageContext
+---@param speed number
+---@return bpgen.StageContext
+local function context_at(stage, speed)
+  local slower = {}
+  for key, value in pairs(stage) do
+    slower[key] = value
+  end
+  slower.request = modules.at_speed(stage.request, "machine_speed", speed)
+  slower.per_machine = assert(inserter_flow.rates_per_machine(slower.request, stage.belts), "planner: a slower machine has too few slots for the belts a faster one takes from")
+  slower.machines_worth = belt_lanes.machines_per_belt(slower)
+  return slower
+end
+
 -- Gives a stage that one machine with fewer speed modules than it has slots is enough for (see `modules.fewest_for_one`)
--- that machine: the context is worked out again at its speed, on the belts chosen for the full speed. Gives how many speed
--- modules it takes, nil when as many as it has slots.
+-- that machine: the context is worked out again at its speed. Gives how many speed modules it takes, nil when as many as it
+-- has slots.
 ---@param stage bpgen.StageContext
 ---@param wanted number  of its product, a minute
 ---@return integer|nil
 local function slow_lone_machine(stage, wanted)
-  local function rates_at(speed)
-    return assert(inserter_flow.rates_per_machine(modules.at_speed(stage.request, "machine_speed", speed), stage.belts), "planner: a slower machine has too few slots for the belts a faster one takes from")
+  local function made_alone(speed)
+    local slower = context_at(stage, speed)
+    return belt_lanes.working(slower, 1) * slower.per_machine.output
   end
-  local count, speed = modules.fewest_for_one(stage.request.slower_speeds, function(speed) return rates_at(speed).output end, wanted)
+  local count, speed = modules.fewest_for_one(stage.request.slower_speeds, made_alone, wanted)
   if count then
-    stage.per_machine = rates_at(speed)
-    stage.request = modules.at_speed(stage.request, "machine_speed", speed)
-    stage.machines_worth = belt_lanes.machines_per_belt(stage)
+    local slower = context_at(stage, speed --[[@as number]])
+    stage.request, stage.per_machine, stage.machines_worth = slower.request, slower.per_machine, slower.machines_worth
   end
   return count
 end
@@ -170,7 +185,7 @@ local function size_stages(stage, wanted, sizes)
   sizes.speed_modules[stage] = slow_lone_machine(stage, wanted)
   local per_machine = stage.per_machine
   sizes.loads[stage] = wanted / per_machine.output
-  sizes.machines[stage] = throughput.whole_machines(sizes.loads[stage])
+  sizes.machines[stage] = belt_lanes.machines_for(stage, sizes.loads[stage])
   for _, supplier in ipairs(stage.suppliers) do
     size_stages(supplier, wanted * eaten_of(per_machine.inputs, supplier.request.product) / per_machine.output, sizes)
   end
@@ -180,8 +195,8 @@ end
 -- is used for less than a whole (the stage has one machine and its load is under 1)
 -- needs only the inserters for the share it uses: a machine that takes two inserters
 -- to run flat out takes one for 40%. With two or more machines the first ones run flat
--- out (the belt gives the machines at its start all they can take, and only the last
--- one runs part of the time), so they keep every inserter.
+-- out (the belt gives the machines at its start all they can take; a machine at the end,
+-- or one whose output lane is full, waits part of the time), so they keep every inserter.
 ---@param stage bpgen.StageContext
 ---@param load number
 ---@return bpgen.MachineRates
@@ -225,7 +240,7 @@ end
 ---@param sizes? bpgen.Sizes
 ---@return number
 local function final_output(stage, needed, sizes)
-  local working = math.min(sizes and sizes.machines[stage] or math.huge, stage.machines_worth)
+  local working = belt_lanes.working(stage, sizes and sizes.machines[stage] or math.huge)
   local rates = sizes and sizes.rates[stage] or stage.per_machine
   local most = working * rates.output / needed
   for _, supplier in ipairs(stage.suppliers) do
@@ -245,8 +260,7 @@ end
 ---@param output? number  what the stage really makes a minute; all its machines can make by default
 ---@return bpgen.Plan
 local function stage_plan(stage, machines, load, rates, output)
-  local working = math.min(machines, stage.machines_worth)
-  output = output or working * rates.output
+  output = output or belt_lanes.working(stage, machines) * rates.output
   return {
     machines = machines,
     load = load,
