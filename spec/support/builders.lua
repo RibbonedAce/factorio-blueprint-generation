@@ -27,6 +27,7 @@ builders.NAMES = {
   inserter = "inserter",
   long_inserter = "long-handed-inserter",
   fast_inserter = "fast-inserter",
+  bulk_inserter = "bulk-inserter",
   pole = builders.POLES.small.name,
   pole_supply_distance = builders.POLES.small.supply_distance,
   pole_wire_distance = builders.POLES.small.wire_distance,
@@ -434,6 +435,7 @@ function builders.a_catalog(options)
     ["fast-underground-belt"] = {kind = "belt", width = 1, height = 1},
     [names.inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true},
     [names.fast_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true},
+    [builders.NAMES.bulk_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true},
     [names.long_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, reach = 2},
     [builders.POLES.small.name] = {
       kind = "pole", width = 1, height = 1,
@@ -547,11 +549,14 @@ end
 --   inserter_rotation_speed the inserter's rotation speed, default 0.014 (the basic
 --                           inserter, 50.4 items a minute); `false` makes it an
 --                           entity that is not an inserter
---   inserter_stacks         by inserter name ("inserter", "long-handed-inserter", "fast-inserter"), how its stack size
---                           comes about, as {built_in = , takes_research = }: `built_in` is the bonus the prototype has of its
---                           own, default 0, `false` makes the game not say; `takes_research` is whether the force's inserter
---                           capacity bonus counts for it, default true, "unsaid" makes the game not say. An inserter left out
---                           has the defaults
+--   bulk_inserter           true gives the game the bulk inserter; default false (a force then has none to build)
+--   bulk_inserter_rotation_speed the bulk inserter's, default 0.04
+--   inserter_stacks         by inserter name ("inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter"), how
+--                           its stack size comes about, as {built_in = , takes_research = , bulk = }: `built_in` is the bonus
+--                           the prototype has of its own, default 0, `false` makes the game not say; `takes_research` is
+--                           whether the force's capacity bonus counts for it, default true, "unsaid" makes the game not say;
+--                           `bulk` is whether that is the bulk inserter capacity bonus, default true for the bulk inserter
+--                           only, "unsaid" makes the game not say. An inserter left out has the defaults
 --   underground_distance    the most tiles the underground belt spans, default 5 (the basic one);
 --                           `false` makes it an entity without that field
 --   fast_belts              true gives the game the fast transport belt, splitter and underground belt, which a
@@ -576,7 +581,7 @@ end
 -- form {filter = "fuel-category", ["fuel-category"] = name} combined with "or"
 -- (anything else is an error), and an empty list of filters gives every item,
 -- as the worst case of what the game might do.
----@param options? {items?: string[], recipes?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false, fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid"}>, underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
+---@param options? {items?: string[], recipes?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false, fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
 ---@return table  a stand-in for the game's `prototypes`
 function builders.fake_prototypes(options)
   options = options or {}
@@ -654,6 +659,7 @@ function builders.fake_prototypes(options)
       get_inserter_rotation_speed = function() return fields.rotation_speed or nil end,
       inserter_stack_size_bonus = fields.stack_size_bonus,
       uses_inserter_stack_size_bonus = fields.uses_stack_size_bonus,
+      bulk = fields.bulk,
       get_max_energy_usage = function() return fields.energy_usage or nil end,
       belt_speed = fields.belt_speed or nil,
       max_underground_distance = fields.underground_distance or nil,
@@ -676,7 +682,12 @@ function builders.fake_prototypes(options)
     if takes_research == "unsaid" then
       takes_research = nil -- a game that does not say; `false` is a game that says no
     end
+    local bulk = option(stack.bulk, name == "bulk-inserter")
+    if bulk == "unsaid" then
+      bulk = nil
+    end
     return entity(name, {
+      bulk = bulk,
       rotation_speed = speed,
       stack_size_bonus = option(stack.built_in, 0) or nil,
       uses_stack_size_bonus = takes_research,
@@ -703,6 +714,9 @@ function builders.fake_prototypes(options)
     ["pipe-to-ground"] = entity("pipe-to-ground"),
     ["pump"] = entity("pump"),
   }
+  if options.bulk_inserter then
+    entities["bulk-inserter"] = inserter("bulk-inserter", option(options.bulk_inserter_rotation_speed, 0.04))
+  end
   for name, machine in pairs(options.machines or {}) do
     machine.is_machine = true
     entities[name] = entity(name, machine)
@@ -793,13 +807,18 @@ end
 --   absent   names of recipes the force does not know at all
 --   inserter_stack_size_bonus  what the force's research adds to the items an inserter moves in a swing, default 0;
 --            `false` makes the force not say
----@param options? {locked?: string[], absent?: string[], inserter_stack_size_bonus?: number|false}
+--   bulk_inserter_capacity_bonus  the same for bulk inserters, default 0; `false` makes the force not say
+---@param options? {locked?: string[], absent?: string[], inserter_stack_size_bonus?: number|false, bulk_inserter_capacity_bonus?: number|false}
 ---@return table  a stand-in for a LuaForce
 function builders.fake_force(options)
   options = options or {}
   local bonus = options.inserter_stack_size_bonus
   if bonus == nil then
     bonus = 0
+  end
+  local bulk_bonus = options.bulk_inserter_capacity_bonus
+  if bulk_bonus == nil then
+    bulk_bonus = 0
   end
   local locked, absent = {}, {}
   for _, name in ipairs(options.locked or {}) do
@@ -814,7 +833,7 @@ function builders.fake_force(options)
     end
     return {enabled = not locked[name]}
   end})
-  return {recipes = recipes, inserter_stack_size_bonus = bonus or nil}
+  return {recipes = recipes, inserter_stack_size_bonus = bonus or nil, bulk_inserter_capacity_bonus = bulk_bonus or nil}
 end
 
 return builders

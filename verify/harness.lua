@@ -1,7 +1,7 @@
 -- verify/harness.lua
 -- Generates a blueprint with the repo's own modules from the game's recipes (verify/recipes.lua) and checks it with the validator and
 -- the belt tracer of spec/support/. Two environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
--- `b` has the fast belts, the steel furnace and the assembling machine 2 too. Two designs: `new` is a force that has researched
+-- `b` has the fast belts, the steel furnace, the assembling machine 2 and the bulk inserter too. Two designs: `new` is a force that has researched
 -- everything (the design with one belt of each material), `old` is no force at all (the original design).
 
 -- The game's constants, which the modules read when they load (spec/helper.lua does the same for busted).
@@ -19,8 +19,11 @@ local harness = {}
 
 local ENVIRONMENTS = {
   a = {fast = false, steel = false, assembler2 = false},
-  b = {fast = true, steel = true, assembler2 = true},
+  b = {fast = true, steel = true, assembler2 = true, bulk = true},
 }
+
+-- What the bulk inserter capacity bonus of environment `b` is: a hand of five items.
+local BULK_BONUS = 4
 
 -- The fake game's recipes, items and machines for an environment.
 ---@param environment table
@@ -44,7 +47,7 @@ local function fake_game(environment)
     recipes[name] = builders.a_recipe{energy = recipe.energy, ingredients = ingredients, products = products, categories = recipe.categories}
   end
   return builders.fake_prototypes{
-    items = items, recipes = recipes, fast_belts = environment.fast,
+    items = items, recipes = recipes, fast_belts = environment.fast, bulk_inserter = environment.bulk,
     machines = {
       ["assembling-machine-1"] = {crafting_speed = 0.5, width = 3, height = 3},
       ["assembling-machine-2"] = {crafting_speed = 0.75, width = 3, height = 3, fluid_input = true},
@@ -128,7 +131,7 @@ local function instance(environment, design)
     return entities, supplies
   end
   local locked = environment.assembler2 and {} or {"assembling-machine-2"}
-  local force = builders.fake_force{locked = locked}
+  local force = builders.fake_force{locked = locked, bulk_inserter_capacity_bonus = BULK_BONUS}
   function inst.generate(recipe, rate)
     inst.info, inst.inputs = {}, {}
     local result = generator.generate(recipe, rate, design == "new" and force or nil)

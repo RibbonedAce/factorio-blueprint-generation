@@ -7,7 +7,7 @@
 -- once and hands that value to whoever asked for it.
 
 ---@class bpgen.Config
----@field entities {inserter: string, long_inserter: string, fast_inserter: string, lamp: string, panel: string, pipe: string, pipe_to_ground: string, pump: string, poles: string[], belts: bpgen.BeltTier[]}
+---@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, poles: string[], belts: bpgen.BeltTier[]}
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of the last step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of the last step of a recipe on belts that takes the fluid (a barrel of it); a step lower in such a recipe that takes one of these fluids is refused
@@ -23,6 +23,7 @@ local config = {
     inserter = "inserter",
     long_inserter = "long-handed-inserter", -- for a second input belt (recipes with three or four ingredients) when the belts cannot be woven
     fast_inserter = "fast-inserter", -- for a machine whose side needs more than one plain inserter moves, once researched
+    bulk_inserter = "bulk-inserter", -- for a side that needs more than one fast inserter moves, once researched
     lamp = "small-lamp", -- the lights of the blueprint, once researched (see scripts/lights.lua)
     panel = "display-panel", -- beside each belt the player brings in, once researched, showing its item (see scripts/labels.lua)
     pipe = "pipe", -- the trunk of pipes of a step that takes a fluid (see scripts/layout.lua)

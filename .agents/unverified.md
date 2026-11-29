@@ -214,3 +214,9 @@ What the specs cannot show: each section lists what a feature assumes about the 
 
 - That a blueprint with only as many refineries and plants as the rate takes keeps its machines fed in game, now that the groups before a step have less to spare: the planner counts whole machines at full speed and the inserters as before.
 - That the rate the message and the description name is reached: it is what the group with the least to spare allows.
+
+## Unverified in the bulk inserters (5bg)
+
+- That a bulk inserter's hand holds one item, the bonus built into its prototype and `LuaForce.bulk_inserter_capacity_bonus`, and not the inserter capacity bonus of the other inserters.
+- That a bulk inserter moves what the formula of the capacity bonus gives for its hand (a hand of twelve: 382.3 a minute on basic belts). The formula waits for each item after the first, and a big hand is where an error in it would show; a lane that is not full makes the wait longer, which is not counted.
+- That a machine with one bulk output inserter winding the belt in pairs fills both lanes as one with a fast inserter does.

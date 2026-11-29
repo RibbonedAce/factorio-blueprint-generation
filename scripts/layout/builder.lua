@@ -28,10 +28,10 @@ local WEAVE_ROWS = 4
 ---@field input_inserter_column integer
 ---@field machine_column integer
 ---@field input_count integer  input inserters per machine that take from the input belt next to them
----@field input_fast boolean  whether those are fast inserters
+---@field input_tier bpgen.InserterTier  the tier of those
 ---@field long_count integer  long-handed input inserters per machine, in the rows under the plain ones
 ---@field output_count integer  output inserters per machine
----@field output_fast boolean  whether those are fast inserters
+---@field output_tier bpgen.InserterTier  the tier of those
 ---@field output_inserter_column integer
 ---@field output_belt_column integer  the belt the product leaves on: the outer one when the belt winds
 ---@field output_winds boolean  the output belt winds, so that the output inserters fill a lane each and both lanes carry product (see `Builder:add_winding_output_belt`)
@@ -75,8 +75,8 @@ end
 --     machines go in twos and fill a lane each (see `Builder:add_winding_output_belt`), which needs at least two of them,
 --     since one alone fills one lane;
 --   * the last column of the blueprint (the belt of a column that feeds another is the next one's input belt, so it stays a
---     plain one) of 3x3 machines: with two output inserters, which fill a lane each, or with one fast inserter, when the
---     machines go in twos (see scripts/layout.lua).
+--     plain one) of 3x3 machines: with two output inserters, which fill a lane each, or with one fast or bulk inserter,
+--     when the machines go in twos (see scripts/layout.lua).
 ---@param shape bpgen.Shape
 ---@param place bpgen.Place
 ---@param has_pole_rows boolean
@@ -93,7 +93,7 @@ local function winds_output(shape, place, has_pole_rows, machine_count)
   if place.feeds_next then
     return false
   end
-  return output_side.winds(shape.machine_size, shape.output_inserters, machine_count, shape.output_fast == true)
+  return output_side.winds(shape.machine_size, shape.output_inserters, machine_count, (shape.output_tier or "plain") ~= "plain")
 end
 
 -- The columns of the input inserters and of the machines, from the column of the input belt. The belt of the fuel of a
@@ -133,10 +133,10 @@ local function geometry_of(shape, place, machine_count)
   local geometry = {
     size = size,
     input_count = shape.input_inserters,
-    input_fast = shape.input_fast == true,
+    input_tier = shape.input_tier or "plain",
     long_count = shape.long_inserters or 0,
     output_count = shape.output_inserters,
-    output_fast = shape.output_fast == true,
+    output_tier = shape.output_tier or "plain",
     output_winds = winds_output(shape, place, has_pole_rows, machine_count),
     has_pole_rows = has_pole_rows,
     powered_from_output = shape.powered_from_output == true,
@@ -258,7 +258,7 @@ function Builder:input_side_request()
   local geometry, names = self.geometry, self.names
   return {
     column = self:machine_column(), connections = geometry.fluid_connections, inserters = geometry.input_count,
-    inserter = self:inserter_name(geometry.input_fast), pipe_to_ground = names.pipe_to_ground,
+    inserter = self:inserter_name(geometry.input_tier),pipe_to_ground = names.pipe_to_ground,
     pole = names.pole, pole_reach = self.pole_reach, pole_wire_distance = names.pole_wire_distance,
     inserter_column = geometry.input_inserter_column, tunnel_column = geometry.pipe_tunnel_column,
   }
@@ -456,14 +456,12 @@ function Builder:weave_row(row)
   return self:end_row() - 1 - row
 end
 
--- The prototype name of the plain or the fast inserter.
----@param fast boolean
+-- The prototype name of the inserter of a tier.
+---@param tier bpgen.InserterTier
 ---@return string
-function Builder:inserter_name(fast)
-  if not fast then
-    return self.names.inserter
-  end
-  return assert(self.names.fast_inserter, "layout: a side of fast inserters needs the name of the fast inserter")
+function Builder:inserter_name(tier)
+  local names = {plain = self.names.inserter, fast = self.names.fast_inserter, bulk = self.names.bulk_inserter}
+  return assert(names[tier], "layout: a side of " .. tier .. " inserters needs the name of that inserter")
 end
 
 -- How many rows the column would take if it had only the machines the work needs (a

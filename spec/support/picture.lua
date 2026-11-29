@@ -35,6 +35,7 @@ local GLYPHS = {
   [NAMES.underground] = function(entity) return (entity.type == "input" and ENTRANCES or EXITS)[entity.direction] end,
   [NAMES.inserter] = function() return "}" end,
   [NAMES.fast_inserter] = function() return "}" end,
+  [NAMES.bulk_inserter] = function() return "}" end,
   [NAMES.long_inserter] = function() return "}" end,
   [NAMES.pole] = function() return "+" end,
   [builders.POLES.medium.name] = function() return "+" end,

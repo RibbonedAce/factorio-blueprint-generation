@@ -93,7 +93,7 @@ end
 ---@param rates bpgen.MachineRates
 ---@return "double"|"paired"|nil
 local function winding_asked_for(limits, rates)
-  return throughput.winding_kind(rates.output_inserters, limits.machine_size ~= nil and rates.output_fast)
+  return throughput.winding_kind(rates.output_inserters, limits.machine_size ~= nil and rates.output_tier ~= "plain")
 end
 
 -- How the output belt of the stage takes the product of its machines (see layout.lua), as "double" when it winds so

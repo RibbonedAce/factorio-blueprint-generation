@@ -78,6 +78,7 @@ local function shared_names(force)
   return {
     belt = belts.belt, inserter = config.entities.inserter,
     long_inserter = config.entities.long_inserter, fast_inserter = config.entities.fast_inserter,
+    bulk_inserter = config.entities.bulk_inserter,
     pole = game_data.best_tier(force, config.entities.poles),
     lamp = config.entities.lamp, panel = config.entities.panel,
     pipe = config.entities.pipe, pipe_to_ground = config.entities.pipe_to_ground, pump = config.entities.pump,
@@ -98,8 +99,8 @@ end
 
 -- Whether the buildings that every blueprint needs exist. The long-handed inserter is
 -- not one of them: only recipes with three or more ingredients use it, and a game
--- without one is not refused (it gets the plain inserter for it, speed and stack size). Nor are the fast inserter, the splitter and the
--- underground belt: a blueprint takes them only when the force has them. Whether the
+-- without one is not refused (it gets the plain inserter for it, speed and stack size). Nor are the fast and the bulk inserter, the
+-- splitter and the underground belt: a blueprint takes them only when the force has them. Whether the
 -- player has UNLOCKED these recipes is a separate question (see `locked_item` in scripts/generator.lua).
 ---@param entity_names string[]
 ---@return boolean
@@ -209,9 +210,24 @@ end
 ---@field rotation_speed number  in turns a tick
 ---@field stack_size integer  the items its hand holds: one, the bonus built into the inserter and the force's inserter capacity bonus
 
--- How many items the force's research adds to what one swing of an inserter moves: its inserter capacity bonus, which the inserter
--- takes unless its prototype leaves it out. Nothing is researched without a force. The game gives the bonus as a number that may
--- have a fraction, and a swing moves whole items. (The force keeps another number for bulk inserters, which no blueprint has.)
+-- The capacity bonus of the force that counts for an inserter: the force keeps one for the bulk inserters (the prototypes
+-- that say they are) and another for the rest.
+---@param name string  the inserter's prototype name
+---@param prototype LuaEntityPrototype
+---@param force LuaForce
+---@return number
+local function force_capacity_bonus(name, prototype, force)
+  local bulk = prototype.bulk
+  assert(bulk ~= nil, "generator: the game does not say whether " .. name .. " is a bulk inserter")
+  if bulk then
+    return assert(force.bulk_inserter_capacity_bonus, "generator: the game does not give the bulk inserter capacity bonus of the force")
+  end
+  return assert(force.inserter_stack_size_bonus, "generator: the game does not give the inserter capacity bonus of the force")
+end
+
+-- How many items the force's research adds to what one swing of an inserter moves: its capacity bonus for that kind of
+-- inserter, which the inserter takes unless its prototype leaves it out. Nothing is researched without a force. The game
+-- may give the bonus as a number that has a fraction, and a swing moves whole items.
 ---@param name string  the inserter's prototype name
 ---@param prototype LuaEntityPrototype
 ---@param force LuaForce|nil
@@ -222,7 +238,7 @@ local function researched_stack_bonus(name, prototype, force)
   if not (force and takes_research) then
     return 0
   end
-  return math.floor(assert(force.inserter_stack_size_bonus, "generator: the game does not give the inserter capacity bonus of the force"))
+  return math.floor(force_capacity_bonus(name, prototype, force))
 end
 
 -- What the planner counts of an inserter, or nil when the game does not say how fast it swings (it is no inserter). One swing
@@ -240,16 +256,17 @@ local function read_inserter(name, force)
   return {rotation_speed = rotation_speed, stack_size = 1 + built_in + researched_stack_bonus(name, prototype, force)}
 end
 
--- The fast inserter when the blueprint may use it: the force has unlocked its recipe (nothing is known without a force) and the
--- game has the building and says how fast it swings. Nil otherwise: the blueprint then takes plain inserters only, as it always did.
----@param names bpgen.SharedNames
+-- A faster inserter (the fast or the bulk one) when the blueprint may use it: the force has unlocked its recipe (nothing is
+-- known without a force) and the game has the building and says how fast it swings. Nil otherwise: the blueprint then does
+-- without it.
+---@param name string|nil  its prototype name
 ---@param force LuaForce|nil
 ---@return bpgen.InserterData|nil
-local function read_fast_inserter(names, force)
-  if not can_build(force, names.fast_inserter) then
+local function read_unlocked_inserter(name, force)
+  if not can_build(force, name) then
     return nil
   end
-  return read_inserter(names.fast_inserter, force)
+  return read_inserter(name --[[@as string]], force)
 end
 
 -- How far the pole powers (2.5 tiles for a small pole) if the blueprint gets lamps: the force has unlocked the small
@@ -313,14 +330,15 @@ local function read_speeds(names, force)
   return prototypes.entity[names.belt].belt_speed, inserter, long or inserter
 end
 
--- Adds to a job what the force has unlocked: the fast inserter, the lamp, the design with one belt of each material and the
--- display panel for its belts.
+-- Adds to a job what the force has unlocked: the fast and the bulk inserter, the lamp, the design with one belt of each
+-- material and the display panel for its belts.
 ---@param job bpgen.Job  with what the game says
 ---@param force LuaForce|nil
 ---@return bpgen.Job
 function game_data.add_unlocked(job, force)
   local names = job.names
-  job.fast_inserter = read_fast_inserter(names, force)
+  job.fast_inserter = read_unlocked_inserter(names.fast_inserter, force)
+  job.bulk_inserter = read_unlocked_inserter(names.bulk_inserter, force)
   job.lamp_supply_distance = lamp_distance(names, force)
   job.input_options = input_options(names, job.belt_speed, force)
   job.labels = wants_labels(names, force, job.input_options ~= nil)

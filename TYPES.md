@@ -290,6 +290,7 @@ classDiagram
     items_per_minute
     long_items_per_minute
     fast_items_per_minute
+    bulk_items_per_minute
     max_input
     max_woven_input
     most_belts
@@ -320,11 +321,11 @@ classDiagram
     output_per_minute
     lanes
     input_inserters
-    input_fast
+    input_tier
     long_inserters
     belt_inserters
     output_inserters
-    output_fast
+    output_tier
     wide
   }
   class PlanInput {
@@ -358,8 +359,9 @@ classDiagram
     item_name
     rate_per_minute
     belt_speed
-    long_inserter_rotation_speed
-    fast_inserter_rotation_speed
+    long_inserter
+    fast_inserter
+    bulk_inserter
     lamp_supply_distance
   }
   class InputOptions {
@@ -410,11 +412,11 @@ classDiagram
   class Shape {
     machine_size
     input_inserters
-    input_fast
+    input_tier
     long_inserters
     input_belts
     output_inserters
-    output_fast
+    output_tier
     output_paired
     powered_from_output
     second_input_belt
@@ -449,6 +451,7 @@ classDiagram
     pole_wire_distance
     long_inserter
     fast_inserter
+    bulk_inserter
     lamp
     panel
     pipe

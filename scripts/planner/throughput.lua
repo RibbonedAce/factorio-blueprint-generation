@@ -133,7 +133,7 @@ end
 
 -- How the output belt of machines winds for `inserters` output inserters each (see scripts/output_side.lua): "double" for two, which fill a
 -- lane each, "paired" for one when `one_inserter_pairs` (the machines go in twos and fill the lanes in turn), and nil for a plain belt with
--- the product on one lane. The assembling machines pair with a fast inserter, the plants that make an item with a plain one.
+-- the product on one lane. The assembling machines pair with a fast or a bulk inserter, the plants that make an item with a plain one.
 ---@param inserters integer
 ---@param one_inserter_pairs boolean|nil
 ---@return "double"|"paired"|nil

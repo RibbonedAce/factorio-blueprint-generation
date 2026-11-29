@@ -80,7 +80,7 @@ local function block_context(stage, request)
   return {
     request = stage, suppliers = {}, lane_items_per_minute = request.lane_items_per_minute, lanes = {stage.product}, belts = {a = {}}, winds = false,
     wide = false, machines_worth = math.min(1, request.lane_items_per_minute / most),
-    per_machine = {output = most, inputs = {}, input_inserters = 0, input_fast = false, long_inserters = 0, output_inserters = 0, output_fast = false},
+    per_machine = {output = most, inputs = {}, input_inserters = 0, input_tier = "plain", long_inserters = 0, output_inserters = 0, output_tier = "plain"},
   }
 end
 
@@ -233,11 +233,11 @@ local function stage_plan(stage, machines, load, rates, output)
     lanes = stage.lanes,
     belts = stage.belts,
     input_inserters = rates.input_inserters,
-    input_fast = rates.input_fast,
+    input_tier = rates.input_tier,
     long_inserters = rates.long_inserters,
     belt_inserters = rates.belt_inserters,
     output_inserters = rates.output_inserters,
-    output_fast = rates.output_fast,
+    output_tier = rates.output_tier,
     wide = stage.wide,
   }
 end

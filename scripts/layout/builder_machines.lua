@@ -12,7 +12,7 @@ local north, west = defines.direction.north, defines.direction.west
 -- The input inserters of a column that takes from woven belts: each in the row of the pattern that shows its belt.
 function Builder:add_weave_inserters()
   local geometry = self.geometry
-  local name = self:inserter_name(geometry.input_fast)
+  local name = self:inserter_name(geometry.input_tier)
   for _, inserter in ipairs(self.weave.inserters) do
     self:add({name = name, position = grid.position(geometry.input_inserter_column, self:weave_row(inserter.row)), direction = west})
   end
@@ -87,7 +87,7 @@ function Builder:add_input_inserters(index)
     input_side.add_machine_inserters(self.entities, self:input_side_request(), index)
     return
   end
-  self:add_inserters(self:inserter_name(geometry.input_fast), geometry.input_inserter_column, self:plain_input_top(index), geometry.input_count)
+  self:add_inserters(self:inserter_name(geometry.input_tier),geometry.input_inserter_column, self:plain_input_top(index), geometry.input_count)
   self:add_inserters(self.names.long_inserter, geometry.input_inserter_column, self:long_input_top(index), geometry.long_count)
 end
 
@@ -101,7 +101,7 @@ function Builder:add_machine_row(index)
   local direction = geometry.fluid and west or nil -- its fluid connection is on the side it faces
   self:add({name = self.names.machine, position = grid.position(geometry.machine_column, self:machine_top(index), size, size), recipe = self.names.recipe, direction = direction})
   self:add_input_inserters(index)
-  self:add_inserters(self:inserter_name(geometry.output_fast), geometry.output_inserter_column, self:output_inserter_row(index), geometry.output_count)
+  self:add_inserters(self:inserter_name(geometry.output_tier), geometry.output_inserter_column, self:output_inserter_row(index), geometry.output_count)
 
   if not geometry.has_pole_rows then
     self:add_machine_poles(index)

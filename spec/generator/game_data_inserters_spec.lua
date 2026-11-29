@@ -151,6 +151,68 @@ describe("generator", function()
     end)
   end)
 
+  describe("bulk inserters, used for a side that one fast inserter cannot serve once the force has researched them", function()
+    -- An assembler (speed 0.5, 3x3) makes 60 gears a minute from 300 plates: two fast inserters (288), or one bulk inserter
+    -- whose hand holds 5 items (the item built in none, the bulk research 4: 315.8 a minute on basic belts).
+    local plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
+    local gear = a_recipe{energy = 0.5, ingredients = {amount_of(5, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+
+    local function gear_game(options)
+      return fake_prototypes(builders.merged({
+        furnace_speed = 1, bulk_inserter = true,
+        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3}},
+        recipes = {["iron-plate"] = plate, ["iron-gear-wheel"] = gear},
+      }, options))
+    end
+
+    local function inserters_of(force, rate)
+      local result = generator.generate("iron-gear-wheel", rate or 60, force)
+      return {count_named(result.entities, "bulk-inserter"), count_named(result.entities, "fast-inserter")}
+    end
+
+    it("puts one bulk inserter where two fast ones would stand", function()
+      _G.prototypes = gear_game()
+
+      assert.are.same({1, 1}, inserters_of(fake_force{bulk_inserter_capacity_bonus = 4})) -- the gears, 60 a minute, keep a fast one
+    end)
+
+    it("uses two bulk inserters when the hand is too small for one", function()
+      _G.prototypes = gear_game()
+
+      assert.are.same({2, 1}, inserters_of(fake_force{bulk_inserter_capacity_bonus = 1})) -- 218.2 a minute each
+    end)
+
+    it("keeps fast inserters while the bulk inserter is locked", function()
+      _G.prototypes = gear_game()
+
+      local locked = fake_force{locked = {"bulk-inserter"}, bulk_inserter_capacity_bonus = 4}
+
+      assert.are.same({0, 3}, inserters_of(locked, 57)) -- one assembler: two fast inserters move 288 of its 300 a minute
+    end)
+
+    it("does not count the other inserter capacity bonus for a bulk inserter", function()
+      _G.prototypes = gear_game()
+
+      local counts = inserters_of(fake_force{inserter_stack_size_bonus = 4, bulk_inserter_capacity_bonus = 0})
+
+      assert.are.equal(0, counts[1]) -- a hand of one moves 144 a minute, less than the fast inserter's hand of five
+    end)
+
+    it("stops with a message when the force does not give its bulk inserter capacity bonus", function()
+      _G.prototypes = gear_game()
+
+      assert.has_error(function() inserters_of(fake_force{bulk_inserter_capacity_bonus = false}) end,
+        "generator: the game does not give the bulk inserter capacity bonus of the force")
+    end)
+
+    it("stops with a message when the game does not say whether an inserter is a bulk one", function()
+      _G.prototypes = gear_game{inserter_stacks = {["bulk-inserter"] = {bulk = "unsaid"}}}
+
+      assert.has_error(function() inserters_of(fake_force{}) end,
+        "generator: the game does not say whether bulk-inserter is a bulk inserter")
+    end)
+  end)
+
   describe("the inserter capacity bonus, once the force has researched it: an inserter then moves more than one item in a swing", function()
     -- A plain inserter swings in 1 / 0.014 = 71.4 ticks. With a hand of two items it also holds still for the second one: at a
     -- basic belt an item takes 8 ticks to come along (or to be carried clear), so it moves 2 items in 79.4 ticks, 90.6 a minute

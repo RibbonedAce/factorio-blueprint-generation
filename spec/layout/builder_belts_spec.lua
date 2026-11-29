@@ -133,7 +133,7 @@ describe("layout", function()
       for _, count in pairs(counts) do
         total = total + count
       end
-      return {machine_size = 3, input_inserters = total, input_belts = counts, input_fast = fast, output_inserters = 2}
+      return {machine_size = 3, input_inserters = total, input_belts = counts, input_tier = fast and "fast" or "plain", output_inserters = 2}
     end
 
     -- A column of `count` machines that eats what other columns make (it has suppliers).

@@ -30,7 +30,8 @@ local in_order = accounting.in_order
 ---@field belt_speed number
 ---@field inserter bpgen.InserterData
 ---@field long_inserter bpgen.InserterData  the long-handed inserter's, or the plain inserter's when the game has none
----@field fast_inserter? bpgen.InserterData  the fast inserter's, when the force has researched it and the game gives its speed; nil: plain inserters only
+---@field fast_inserter? bpgen.InserterData  the fast inserter's, when the force has researched it and the game gives its speed; nil: no fast inserters
+---@field bulk_inserter? bpgen.InserterData  the same for the bulk inserter
 ---@field lamp_supply_distance? number  how far a pole powers, when the blueprint gets lamps (the force has unlocked the small lamp); nil: no lamps
 ---@field labels boolean  whether the belts the player brings in get display panels (see scripts/labels.lua)
 ---@field row_labels boolean  whether the start of the pipe that brings the fluid into a row of machines that make a fluid gets a display panel (the force has unlocked the display panel)

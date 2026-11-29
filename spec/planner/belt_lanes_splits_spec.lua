@@ -110,7 +110,7 @@ describe("planner", function()
       it("runs the machine flat out, with one fast inserter on each belt", function()
         local plans = planner.plan_tree(gadgets(60, circuit_gear_plate, fast_three_slots))
 
-        assert.are.same({1, 60, 2, true, {a = 1, b = 1}}, {plans.plan.machines, plans.plan.output_per_minute, plans.plan.input_inserters, plans.plan.input_fast, plans.plan.belt_inserters})
+        assert.are.same({1, 60, 2, "fast", {a = 1, b = 1}}, {plans.plan.machines, plans.plan.output_per_minute, plans.plan.input_inserters, plans.plan.input_tier, plans.plan.belt_inserters})
       end)
 
       it("uses plain inserters for a machine that needs no more, which let it make what they move", function()
@@ -118,7 +118,7 @@ describe("planner", function()
         -- inserter on each moves (50.4). They let a machine make 50.4 / 120 = 0.42 of its 60 crafts a minute: 25.2.
         local plans = planner.plan_tree(gadgets(18, circuit_gear_plate, fast_three_slots))
 
-        assert.are.same({false, {a = 1, b = 1}}, {plans.plan.input_fast, plans.plan.belt_inserters})
+        assert.are.same({"plain", {a = 1, b = 1}}, {plans.plan.input_tier, plans.plan.belt_inserters})
         assert.near(25.2, plans.plan.output_per_minute, 1e-9)
       end)
     end)
@@ -409,7 +409,7 @@ describe("planner", function()
       it("runs the machine flat out, with one fast inserter and one long-handed one on its input side", function()
         local plans = planner.plan_tree(gadgets(60, circuit_gear_plate, fast_two_slots))
 
-        assert.are.same({1, 60, 1, true, 1}, {plans.plan.machines, plans.plan.output_per_minute, plans.plan.input_inserters, plans.plan.input_fast, plans.plan.long_inserters})
+        assert.are.same({1, 60, 1, "fast", 1}, {plans.plan.machines, plans.plan.output_per_minute, plans.plan.input_inserters, plans.plan.input_tier, plans.plan.long_inserters})
       end)
 
       it("keeps the inserter of belt a plain when only belt b is more than a plain inserter moves, which a long-handed one does", function()
@@ -420,7 +420,7 @@ describe("planner", function()
 
         local plans = planner.plan_tree(gadgets(60, light_pair, fast_two_slots))
 
-        assert.are.same({{a = {"circuit", "plate"}, b = {"gear"}}, false, 1, 1}, {plans.plan.belts, plans.plan.input_fast, plans.plan.input_inserters, plans.plan.long_inserters})
+        assert.are.same({{a = {"circuit", "plate"}, b = {"gear"}}, "plain", 1, 1}, {plans.plan.belts, plans.plan.input_tier, plans.plan.input_inserters, plans.plan.long_inserters})
       end)
     end)
 

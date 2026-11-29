@@ -4,6 +4,7 @@
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
 local planner = require("scripts.planner")
+local inserter_flow = require("scripts.planner.inserter_flow")
 local builders = require("spec.support.builders")
 
 local amount_of = builders.amount_of
@@ -189,58 +190,110 @@ describe("planner", function()
     end
 
     local function ladder(plan)
-      return {plan.input_inserters, plan.input_fast, plan.output_inserters, plan.output_fast}
+      return {plan.input_inserters, plan.input_tier, plan.output_inserters, plan.output_tier}
     end
 
     it("uses one plain inserter on each side while that moves what the machine eats and makes", function()
-      assert.are.same({1, false, 1, false}, ladder(plan_moving(48)))
+      assert.are.same({1, "plain", 1, "plain"}, ladder(plan_moving(48)))
     end)
 
     it("keeps one plain inserter when the flow is exactly what it moves", function()
-      assert.are.same({1, false, 1, false}, ladder(plan_moving(50.4)))
+      assert.are.same({1, "plain", 1, "plain"}, ladder(plan_moving(50.4)))
     end)
 
     it("uses one fast inserter when one plain inserter is not enough", function()
-      assert.are.same({1, true, 1, true}, ladder(plan_moving(90)))
+      assert.are.same({1, "fast", 1, "fast"}, ladder(plan_moving(90)))
     end)
 
     it("uses one fast inserter, not two plain ones, for a flow only two plain inserters would move", function()
-      assert.are.same({1, true, 1, true}, ladder(plan_moving(100)))
+      assert.are.same({1, "fast", 1, "fast"}, ladder(plan_moving(100)))
     end)
 
     it("keeps one fast inserter when the flow is exactly what it moves", function()
-      assert.are.same({1, true, 1, true}, ladder(plan_moving(144)))
+      assert.are.same({1, "fast", 1, "fast"}, ladder(plan_moving(144)))
     end)
 
     it("uses two fast inserters when one is not enough", function()
-      assert.are.same({2, true, 2, true}, ladder(plan_moving(200)))
+      assert.are.same({2, "fast", 2, "fast"}, ladder(plan_moving(200)))
     end)
 
     it("keeps two fast inserters when the flow is exactly what they move", function()
-      assert.are.same({2, true, 2, true}, ladder(plan_moving(288)))
+      assert.are.same({2, "fast", 2, "fast"}, ladder(plan_moving(288)))
     end)
 
     it("uses three fast inserters when two are not enough", function()
-      assert.are.same({3, true, 3, true}, ladder(plan_moving(300)))
+      assert.are.same({3, "fast", 3, "fast"}, ladder(plan_moving(300)))
+    end)
+
+    describe("and bulk inserters", function()
+      local with_bulk = {items_per_minute = 50.4, fast_items_per_minute = 144, bulk_items_per_minute = 300, max_input = 3, max_output = 3, machine_size = 3}
+
+      it("keeps one fast inserter while that moves the flow", function()
+        assert.are.same({1, "fast", 1, "fast"}, ladder(plan_moving(144, with_bulk)))
+      end)
+
+      it("uses one bulk inserter, not two fast ones, when one fast inserter is not enough", function()
+        assert.are.same({1, "bulk", 1, "bulk"}, ladder(plan_moving(200, with_bulk)))
+      end)
+
+      it("keeps one bulk inserter when the flow is exactly what it moves", function()
+        assert.are.same({1, "bulk", 1, "bulk"}, ladder(plan_moving(300, with_bulk)))
+      end)
+
+      it("uses two bulk inserters when one is not enough", function()
+        assert.are.same({2, "bulk", 2, "bulk"}, ladder(plan_moving(500, with_bulk)))
+      end)
+
+      it("goes from plain to bulk when no fast inserter is given", function()
+        local no_fast = {items_per_minute = 50.4, bulk_items_per_minute = 300, max_input = 3, max_output = 3, machine_size = 3}
+
+        assert.are.same({1, "bulk", 1, "bulk"}, ladder(plan_moving(90, no_fast)))
+      end)
+
+      it("leaves out a bulk inserter that is no faster than the fast one", function()
+        local slow_bulk = {items_per_minute = 50.4, fast_items_per_minute = 144, bulk_items_per_minute = 144, max_input = 3, max_output = 3, machine_size = 3}
+
+        assert.are.same({2, "fast", 2, "fast"}, ladder(plan_moving(200, slow_bulk)))
+      end)
+
+      it("makes every inserter of a woven side a bulk one when one belt needs it", function()
+        local woven = {items_per_minute = 50.4, fast_items_per_minute = 144, bulk_items_per_minute = 300, max_input = 2, max_woven_input = 2, max_output = 2, machine_size = 3}
+        local request = {
+          product = "part", machine_speed = 1, inserters = woven,
+          recipe = {energy = 1, ingredients = {amount_of(200 / 60, "plate"), amount_of(40 / 60, "gear")}, products = {amount_of(40 / 60, "part")}},
+        }
+
+        local rates = inserter_flow.rates_per_machine(request, {a = {"plate"}, b = {"gear"}})
+
+        assert.are.same({"bulk", {a = 1, b = 1}}, {rates.input_tier, rates.belt_inserters})
+      end)
+
+      it("winds the root's belt in pairs of machines with one bulk output inserter each", function()
+        local stage = {product = "part", machine_speed = 1, inserters = with_bulk, recipe = {energy = 1, ingredients = {amount_of(1, "ore")}, products = {amount_of(4, "part")}}}
+
+        local most = planner.max_tree_rate({rate_per_minute = 1, lane_items_per_minute = 450, root = {stage = stage, suppliers = {}}})
+
+        assert.near(690, most, 1e-6) -- 240 a minute each: a lane takes 1.875 machines' worth, both take 1 + 1.875
+      end)
     end)
 
     it("gives each side the inserters its own flow needs", function()
       local recipe = {energy = 1, ingredients = {amount_of(5, "plate")}, products = {amount_of(2 / 3, "part")}} -- 300 in, 40 out
       local plan = planner.plan{product = "part", rate_per_minute = 40, recipe = recipe, machine_speed = 1, lane_items_per_minute = 450, inserters = limits}
 
-      assert.are.same({3, true, 1, false}, {plan.input_inserters, plan.input_fast, plan.output_inserters, plan.output_fast})
+      assert.are.same({3, "fast", 1, "plain"}, ladder(plan))
     end)
 
     it("uses plain inserters when the request gives no limits at all", function()
       local plan = planner.plan{product = "part", rate_per_minute = 90, recipe = recipe_moving(90), machine_speed = 1, lane_items_per_minute = 450}
 
-      assert.are.same({1, false, 1, false}, ladder(plan)) -- one inserter on each side, as ever without limits
+      assert.are.same({1, "plain", 1, "plain"}, ladder(plan)) -- one inserter on each side, as ever without limits
     end)
 
     it("uses plain inserters only, as many as it takes, when no fast inserter is given", function()
       local plain_only = {items_per_minute = 50.4, max_input = 3, max_output = 3}
 
-      assert.are.same({2, false, 2, false}, ladder(plan_moving(90, plain_only)))
+      assert.are.same({2, "plain", 2, "plain"}, ladder(plan_moving(90, plain_only)))
     end)
 
     it("runs the machine slower when even all its fast inserters cannot move what it needs", function()
@@ -257,7 +310,7 @@ describe("planner", function()
         lane_items_per_minute = 450, inserters = limits,
       }
 
-      assert.are.same({1, false, 1, false}, ladder(plan)) -- 45 a minute: one plain inserter moves them
+      assert.are.same({1, "plain", 1, "plain"}, ladder(plan)) -- 45 a minute: one plain inserter moves them
     end)
 
     it("gives a machine that is used for part of its time a fast inserter when its share is more than a plain one moves", function()
@@ -266,7 +319,7 @@ describe("planner", function()
         lane_items_per_minute = 450, inserters = limits,
       }
 
-      assert.are.same({1, true, 1, true}, ladder(plan)) -- 60 a minute is more than the 50.4 of a plain inserter
+      assert.are.same({1, "fast", 1, "fast"}, ladder(plan)) -- 60 a minute is more than the 50.4 of a plain inserter
     end)
 
     describe("the paired winding belt of the root stage, which one fast output inserter per 3x3 machine fills in turns", function()

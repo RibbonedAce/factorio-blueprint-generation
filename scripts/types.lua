@@ -15,6 +15,7 @@
 ---@field pole_wire_distance number  the longest wire that pole holds, in tiles, as the game says (7.5 for a small pole, 9 for a medium one)
 ---@field long_inserter? string  the long-handed inserter, for a machine that takes from a second input belt that is not woven with the first
 ---@field fast_inserter? string  the fast inserter, for a machine whose side needs more than one plain inserter moves
+---@field bulk_inserter? string  the bulk inserter, for a machine whose side needs more than one fast inserter moves
 ---@field splitter? string  the splitter, for the input design that brings in one belt of each material
 ---@field underground? string  the underground belt, for the same design
 ---@field lamp? string  the small lamp, for the lights of the blueprint (see scripts/lights.lua)
@@ -94,10 +95,13 @@
 ---@field fluids bpgen.RecipeItem[]  the fluids it takes, which pipes carry (what the game says; the planner ignores them)
 ---@field products bpgen.RecipeItem[]
 
+---@alias bpgen.InserterTier "plain"|"fast"|"bulk"  a kind of inserter that takes from the tile beside it (a long-handed one is counted apart)
+
 ---@class bpgen.InserterLimits  what limits feeding and emptying a machine
 ---@field items_per_minute number  what one inserter moves: its swings a minute, the items in each and the time it holds still at the belt for the items after the first (see `planner.inserter_items_per_minute`)
 ---@field long_items_per_minute? number  what one long-handed inserter moves, for a machine whose second belt is not woven (`max_woven_input` is nil); a plain inserter's figure when nil
----@field fast_items_per_minute? number  what one fast inserter moves, when the game has them researched: a side then uses fast inserters when one plain inserter is not enough, and as many as it takes. Nil: only plain inserters
+---@field fast_items_per_minute? number  what one fast inserter moves, when the game has them researched. A side takes the slowest tier (plain, fast, bulk) of which one inserter moves its flow, else as many of the best as it takes. Nil: no fast inserters
+---@field bulk_items_per_minute? number  what one bulk inserter moves, when the game has them researched. Nil: no bulk inserters
 ---@field max_input integer  how many inserters the input side of a machine gets when it takes from one belt, and from two when the second is reached by long-handed inserters (plain and long-handed together)
 ---@field max_woven_input? integer  how many inserters the input side gets when it takes from woven belts (see scripts/weave.lua), at least one on each; nil when the belts are not woven: a machine then takes from belt a with plain inserters and from belt b, one column further out, with long-handed ones
 ---@field most_belts? integer  how many belts a machine may take from: three by default, two when the belts are woven and the poles of the blueprint reach two rows only (three woven belts need poles that reach three), and two for the long-handed inserters, which reach one belt over belt a
@@ -161,12 +165,12 @@
 ---@field inputs bpgen.PlanInput[]  per ingredient, in the recipe's order
 ---@field lanes string[]  the item on each lane of the input belt: two for a stage fed raw items, one for each ingredient of any other
 ---@field belts bpgen.Belts  which ingredients ride which input belt: all on belt a, except for a stage with more than two ingredients, which takes from woven belts or from belt b, reached by long-handed inserters
----@field input_inserters integer  inserters per machine on its input side that take from the column in front of them: all of them, on every belt, for a stage that takes from one belt or from woven belts, and the plain or fast ones, for belt a, for a stage whose belt b is reached by long-handed inserters
----@field input_fast boolean  whether those are fast inserters
+---@field input_inserters integer  inserters per machine on its input side that take from the column in front of them: all of them, on every belt, for a stage that takes from one belt or from woven belts, and the ones that are not long-handed, for belt a, for a stage whose belt b is reached by long-handed inserters
+---@field input_tier bpgen.InserterTier  the tier of those
 ---@field long_inserters integer  long-handed inserters per machine, for belt b, which they reach over belt a (0 when belt b carries nothing, and for woven belts)
 ---@field belt_inserters? table<string, integer>  of a stage that takes from woven belts: how many of its input inserters take from each belt (by letter "a", "b" and "c"); nil for one belt and for belt b reached by long-handed inserters
 ---@field output_inserters integer  per machine
----@field output_fast boolean  whether those are fast inserters
+---@field output_tier bpgen.InserterTier  the tier of those
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`): `lanes` then has the four lanes of its two input belts, and each machine has two plain input inserters, one for each belt
 
 ---@class bpgen.Position  the centre of an entity, in tiles
@@ -183,11 +187,11 @@
 ---@class bpgen.Shape
 ---@field machine_size integer  tiles wide and tall; see `supports_machine_size`
 ---@field input_inserters integer  inserters per machine that take from the column in front of them: for the input belt next to the machine, or all of them, on every belt, for woven belts (`input_belts`)
----@field input_fast? boolean  whether those are fast inserters (plain when nil)
+---@field input_tier? bpgen.InserterTier  the tier of those (plain when nil)
 ---@field long_inserters? integer  long-handed inserters per machine, in the rows under the plain ones, for a second belt one column further out (0 when nil); the two kinds together are at most `machine_size`
 ---@field input_belts? table<string, integer>  of a 3x3 machine that takes from two or three woven belts, which the column draws itself (see scripts/weave.lua): how many of its inserters take from each belt, by letter "a", "b" and "c"; at most `machine_size` in all. The poles stand beside the belts, so the input side may be full without rows of poles between the machines
 ---@field output_inserters integer  per machine, at most `machine_size`; a 3x3 machine with two (and no pole rows) gets a winding output belt
----@field output_fast? boolean  whether those are fast inserters (plain when nil)
+---@field output_tier? bpgen.InserterTier  the tier of those (plain when nil)
 ---@field output_paired? boolean  the machines go in twos and the output belt winds, whatever the size of the machine and the inserter (plain, for a furnace), so that machines side by side fill a lane each and the product rides both lanes, also when the belt feeds another column; needs one output inserter and at least two machines
 ---@field powered_from_output? boolean  the inserters of the input side stand within reach of the poles beside the output side (a medium pole reaches the input inserters of a 2x2 machine from there), so the input side needs no poles of its own and may be full without rows of poles between the machines; the output side keeps a free tile for each machine. The generator sets it for every stage whose pole reaches (the medium pole, for a 2x2 machine)
 ---@field fuel_belt? boolean  the stage burns fuel and eats what the stage before it makes, which that stage puts on both lanes of the belt between them (it is built wide too): the fuel has a belt of its own, in a column beside the inserters (one column further east than usual) that goes under for two rows while the belt between the two stages detours through that column, so that two plain input inserters on every machine reach both (see `Builder:add_fuel_weave`); needs `output_paired` and `powered_from_output`

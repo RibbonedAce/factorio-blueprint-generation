@@ -223,15 +223,23 @@ describe("layout", function()
     end
 
     it("draws the input side with fast inserters when the shape says so, and the output side with plain ones", function()
-      local shape = {machine_size = 2, input_inserters = 1, input_fast = true, output_inserters = 1}
+      local shape = {machine_size = 2, input_inserters = 1, input_tier = "fast", output_inserters = 1}
 
       local entities = layout.build(1, NAMES, shape)
 
       assert.are.same({NAMES.fast_inserter, NAMES.inserter}, {name_at(entities, 1, 0), name_at(entities, 4, 0)})
     end)
 
+    it("draws a side with bulk inserters when the shape says so", function()
+      local shape = {machine_size = 2, input_inserters = 1, input_tier = "bulk", output_inserters = 1, output_tier = "bulk"}
+
+      local entities = layout.build(1, NAMES, shape)
+
+      assert.are.same({NAMES.bulk_inserter, NAMES.bulk_inserter}, {name_at(entities, 1, 0), name_at(entities, 4, 0)})
+    end)
+
     it("draws the output side with fast inserters when the shape says so, and the input side with plain ones", function()
-      local shape = {machine_size = 2, input_inserters = 1, output_inserters = 1, output_fast = true}
+      local shape = {machine_size = 2, input_inserters = 1, output_inserters = 1, output_tier = "fast"}
 
       local entities = layout.build(1, NAMES, shape)
 
@@ -239,7 +247,7 @@ describe("layout", function()
     end)
 
     it("draws every inserter of a side with the same prototype, one under the next", function()
-      local shape = {machine_size = 3, input_inserters = 2, input_fast = true, output_inserters = 1}
+      local shape = {machine_size = 3, input_inserters = 2, input_tier = "fast", output_inserters = 1}
 
       local entities = layout.build(1, NAMES, shape)
 
@@ -247,7 +255,7 @@ describe("layout", function()
     end)
 
     it("keeps a long-handed inserter long-handed under a fast one", function()
-      local shape = {machine_size = 3, input_inserters = 1, input_fast = true, long_inserters = 1, output_inserters = 1}
+      local shape = {machine_size = 3, input_inserters = 1, input_tier = "fast", long_inserters = 1, output_inserters = 1}
 
       local entities = layout.build(1, NAMES, shape)
 
@@ -262,7 +270,7 @@ describe("layout", function()
 
     describe("three fast inserters on a 3x3 machine, which take every tile beside it", function()
       -- No tile is free for a pole, so the machines stand 4 rows apart with a row of poles above each (rows 0, 4 and 8).
-      local shape = {machine_size = 3, input_inserters = 3, input_fast = true, output_inserters = 1}
+      local shape = {machine_size = 3, input_inserters = 3, input_tier = "fast", output_inserters = 1}
       local entities = layout.build(2, NAMES, shape)
 
       it("stands the machines apart, the first in row 1 and the second in row 5", function()
@@ -304,7 +312,7 @@ describe("layout", function()
       --   9 |..v
       --  10 |+.v      pole: above the fourth machine's inserter
       --  11 |}>v      the fourth machine's inserter drops on the stub
-      local shape = {machine_size = 3, input_inserters = 1, input_fast = true, output_inserters = 1, output_fast = true}
+      local shape = {machine_size = 3, input_inserters = 1, input_tier = "fast", output_inserters = 1, output_tier = "fast"}
       local machines = {[NAMES.machine] = {size = 3, glyph = "M"}}
 
       local function drawn(count, last_row)
@@ -420,7 +428,7 @@ describe("layout", function()
     end)
 
     it("refuses a shape that wants fast inserters when the layout is not given their name", function()
-      local shape = {machine_size = 2, input_inserters = 1, input_fast = true, output_inserters = 1}
+      local shape = {machine_size = 2, input_inserters = 1, input_tier = "fast", output_inserters = 1}
 
       assert.has_error(function() layout.build(1, names_without_fast_inserter(), shape) end)
     end)

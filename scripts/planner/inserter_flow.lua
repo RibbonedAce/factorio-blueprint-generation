@@ -1,6 +1,6 @@
 -- scripts/planner/inserter_flow.lua
 -- How many inserters the machines of a stage get on each side, shared between its input belts, and what one machine eats and makes with them:
--- the plain, the fast and the long-handed inserters. Part of the planner (scripts/planner.lua).
+-- the plain, the fast, the bulk and the long-handed inserters. Part of the planner (scripts/planner.lua).
 
 local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
@@ -34,13 +34,13 @@ local function belts_in_use(belts)
   return used
 end
 
--- How many inserters a machine's input side has on each belt (a letter and the count): plain or fast ones, but for belt b
+-- How many inserters a machine's input side has on each belt (a letter and the count): all of one tier, but for belt b
 -- when the belts are not woven, whose inserters are long-handed.
 ---@class bpgen.InputInserters
 ---@field a integer
 ---@field b? integer
 ---@field c? integer
----@field fast? boolean  whether the plain inserters are fast ones; nil while the split is only being compared with others
+---@field tier? bpgen.InserterTier  of the inserters that are not long-handed; nil while the split is only being compared with others
 
 -- What one machine eats of each ingredient and makes a minute at full speed.
 ---@param request bpgen.StageRequest
@@ -87,26 +87,56 @@ function inserter_flow.flows_of(inputs, belts)
   return flows
 end
 
--- What one inserter of the input side and of the output side moves, as far as the planner counts: a fast one when the game
--- has them researched (`limits.fast_items_per_minute`), else a plain one. A side that needs it uses fast ones; one that
--- needs less uses a plain one (see `side_inserters`).
+---@class bpgen.TierRate  a tier of inserter a side may take, and what one inserter of it moves a minute
+---@field tier bpgen.InserterTier
+---@field rate number
+
+-- The tiers a side may take, slowest first: plain, then each faster one the game has researched (`limits` gives its
+-- figure). A tier that moves no more than the one before it is left out: it would gain nothing.
 ---@param limits bpgen.InserterLimits
----@return number
-local function side_rate(limits)
-  return limits.fast_items_per_minute or limits.items_per_minute
+---@return bpgen.TierRate[]
+local function tiers_of(limits)
+  local tiers = {{tier = "plain", rate = limits.items_per_minute}}
+  for _, faster in ipairs({{tier = "fast", rate = limits.fast_items_per_minute or 0}, {tier = "bulk", rate = limits.bulk_items_per_minute or 0}}) do
+    if faster.rate > tiers[#tiers].rate then
+      tiers[#tiers + 1] = faster
+    end
+  end
+  return tiers
 end
 
--- The inserters a side of a machine needs for `flow` items a minute: one plain inserter when that moves it, else fast
--- ones, as many as it takes, when the game has them; else plain ones, as many as it takes.
+-- The tier a side takes for `flow` items a minute: the first of which one inserter moves it, else the best.
+---@param flow number
+---@param limits bpgen.InserterLimits
+---@return bpgen.TierRate
+local function tier_for(flow, limits)
+  local tiers = tiers_of(limits)
+  for _, candidate in ipairs(tiers) do
+    if flow <= candidate.rate + EPSILON then
+      return candidate
+    end
+  end
+  return tiers[#tiers]
+end
+
+-- What one inserter of a tier moves a minute.
+---@param tier bpgen.InserterTier
+---@param limits bpgen.InserterLimits
+---@return number
+local function rate_of(tier, limits)
+  local rates = {plain = limits.items_per_minute, fast = limits.fast_items_per_minute, bulk = limits.bulk_items_per_minute}
+  return assert(rates[tier], "planner: the limits give no figure for the inserters of a side")
+end
+
+-- The inserters a side of a machine needs for `flow` items a minute: one of the slowest tier of which one moves it, else
+-- as many of the best tier as it takes.
 ---@param flow number
 ---@param limits bpgen.InserterLimits
 ---@return integer count
----@return boolean fast
+---@return bpgen.InserterTier tier
 local function side_inserters(flow, limits)
-  if flow <= limits.items_per_minute + EPSILON or not limits.fast_items_per_minute then
-    return throughput.inserters_needed(flow, limits.items_per_minute), false
-  end
-  return throughput.inserters_needed(flow, limits.fast_items_per_minute), true
+  local chosen = tier_for(flow, limits)
+  return throughput.inserters_needed(flow, chosen.rate), chosen.tier
 end
 
 -- What one long-handed inserter moves a minute: the figure the limits give, or a plain inserter's when they give none.
@@ -126,60 +156,57 @@ local function is_long_handed(letter, limits)
 end
 
 -- What one inserter that takes from belt `letter` moves a minute: a long-handed one's figure for belt b when it is not
--- woven, else a fast inserter's when `fast` says so, a plain one's when it says not, and the best the game has when it says
--- nothing (a split being compared with others).
+-- woven, else that of `tier`, and the best the game has when there is none (a split being compared with others).
 ---@param letter string
----@param fast boolean|nil
+---@param tier bpgen.InserterTier|nil
 ---@param limits bpgen.InserterLimits
 ---@return number
-local function inserter_rate(letter, fast, limits)
+local function inserter_rate(letter, tier, limits)
   if is_long_handed(letter, limits) then
     return long_rate(limits)
   end
-  if fast == nil then
-    return side_rate(limits)
+  if not tier then
+    local tiers = tiers_of(limits)
+    return tiers[#tiers].rate
   end
-  return fast and limits.fast_items_per_minute or limits.items_per_minute
+  return rate_of(tier, limits)
 end
 
--- Whether a belt of plain inserters needs more than one of them moves while the game has fast ones to give. (A long-handed
--- inserter has no fast kind.)
+-- The most items a minute that one belt brings to the inserters that are not long-handed (which come in one kind only).
 ---@param flows table<string, number>  items a minute, by belt letter
 ---@param limits bpgen.InserterLimits
----@return boolean
-local function needs_fast(flows, limits)
-  if not limits.fast_items_per_minute then
-    return false
-  end
+---@return number
+local function busiest_flow(flows, limits)
+  local most = 0
   for letter, flow in pairs(flows) do
-    if not is_long_handed(letter, limits) and flow > limits.items_per_minute + EPSILON then
-      return true
+    if not is_long_handed(letter, limits) then
+      most = math.max(most, flow)
     end
   end
-  return false
+  return most
 end
 
 -- The inserters the input side of a machine needs on each belt for `flows` (items a minute, by belt letter): at least one on
--- each. When one belt needs more than one plain inserter moves and the game has fast ones, every plain inserter of the side
--- is a fast one, as many as each belt needs; else plain ones. The long-handed inserters of belt b are as many as it needs of
--- them. (For one belt this is `side_inserters`.)
+-- each. All the inserters of the side that are not long-handed are of the tier the busiest of their belts takes (see
+-- `tier_for`), as many as each belt needs. The long-handed inserters of belt b are as many as it needs of them. (For one
+-- belt this is `side_inserters`.)
 ---@param flows table<string, number>
 ---@param limits bpgen.InserterLimits
 ---@return table<string, integer> counts  by belt letter
----@return boolean fast
+---@return bpgen.InserterTier tier
 local function needed_inserters(flows, limits)
-  local fast = needs_fast(flows, limits)
+  local tier = tier_for(busiest_flow(flows, limits), limits).tier
   local counts = {}
   for letter, flow in pairs(flows) do
-    counts[letter] = throughput.inserters_needed(flow, inserter_rate(letter, fast, limits))
+    counts[letter] = throughput.inserters_needed(flow, inserter_rate(letter, tier, limits))
   end
-  return counts, fast
+  return counts, tier
 end
 
 -- How much of its full speed a machine can use for what the inserters of its input
 -- side can move: the belt that holds it back the most decides.
--- The plain inserters are fast ones when `counts.fast` says so, plain ones when it says not, and the best the game has
--- when it says nothing (a split being compared with others).
+-- The inserters that are not long-handed are of the tier `counts.tier`, and the best the game has when there is none (a
+-- split being compared with others).
 ---@param flows table<string, number>  items a minute that each belt brings, at full speed, by belt letter
 ---@param counts bpgen.InputInserters
 ---@param limits bpgen.InserterLimits
@@ -187,7 +214,7 @@ end
 function inserter_flow.input_fraction(flows, counts, limits)
   local fraction = 1
   for letter, flow in pairs(flows) do
-    fraction = math.min(fraction, side_fraction(flow, counts[letter] * inserter_rate(letter, counts.fast, limits)))
+    fraction = math.min(fraction, side_fraction(flow, counts[letter] * inserter_rate(letter, counts.tier, limits)))
   end
   return fraction
 end
@@ -286,8 +313,8 @@ local function trimmed_counts(counts, flows, limits, share)
   for letter, flow in pairs(flows) do
     scaled[letter] = share * flow
   end
-  local needed, fast = needed_inserters(scaled, limits)
-  local trimmed = {fast = fast}
+  local needed, tier = needed_inserters(scaled, limits)
+  local trimmed = {tier = tier}
   for letter in pairs(flows) do
     trimmed[letter] = math.min(counts[letter], needed[letter])
   end
@@ -298,37 +325,43 @@ end
 ---@field output number  items of the product it makes
 ---@field inputs bpgen.PlanInput[]  what it eats, per ingredient, in the recipe's order
 ---@field input_inserters integer  inserters on its input side that take from the column in front of them: all of them for one belt or for woven belts, those of belt a for a belt b that long-handed inserters reach
----@field input_fast boolean  whether those are fast inserters
+---@field input_tier bpgen.InserterTier  the tier of those
 ---@field long_inserters integer  long-handed inserters on its input side, for belt b, when its belts are not woven (0 otherwise)
 ---@field belt_inserters? table<string, integer>  how many of the input inserters take from each belt (a letter and the count), when the machine takes from more than one woven belt (see scripts/weave.lua)
 ---@field output_inserters integer  on its output side
----@field output_fast boolean  whether those are fast inserters
+---@field output_tier bpgen.InserterTier  the tier of those
+
+---@class bpgen.SideInserters  the inserters of both sides of a machine
+---@field input table<string, integer>  by belt letter
+---@field input_tier bpgen.InserterTier
+---@field output integer
+---@field output_tier bpgen.InserterTier
 
 -- The inserters of a machine that runs at `fraction` of its full speed: what each side needs for the flow it then has.
 ---@param flows table<string, number>  by belt letter
 ---@param output number  what it makes at full speed
 ---@param fraction number
 ---@param limits bpgen.InserterLimits
----@return {input: table<string, integer>, input_fast: boolean, output: integer, output_fast: boolean}
+---@return bpgen.SideInserters
 local function inserters_for(flows, output, fraction, limits)
   local scaled = {}
   for letter, flow in pairs(flows) do
     scaled[letter] = flow * fraction
   end
-  local input, input_fast = needed_inserters(scaled, limits)
-  local output_count, output_fast = side_inserters(output * fraction, limits)
-  return {input = input, input_fast = input_fast, output = output_count, output_fast = output_fast}
+  local input, input_tier = needed_inserters(scaled, limits)
+  local output_count, output_tier = side_inserters(output * fraction, limits)
+  return {input = input, input_tier = input_tier, output = output_count, output_tier = output_tier}
 end
 
 -- The inserters of a machine when the caller sets no limits: one on each belt and one on the output, plain ones.
 ---@param flows table<string, number>  by belt letter
----@return {input: table<string, integer>, input_fast: boolean, output: integer, output_fast: boolean}
+---@return bpgen.SideInserters
 local function bare_counts(flows)
   local input = {}
   for letter in pairs(flows) do
     input[letter] = 1
   end
-  return {input = input, input_fast = false, output = 1, output_fast = false}
+  return {input = input, input_tier = "plain", output = 1, output_tier = "plain"}
 end
 
 -- The figures the inserters of a machine are counted against: those of the busiest machine of the stage when this one is
@@ -355,9 +388,8 @@ end
 ---@return number
 local function served_fraction(flows, output, reference, allotted, limits)
   local movable = trimmed_counts(allotted, reference.flows, limits, reference.share)
-  local needed, fast = side_inserters(reference.share * reference.output, limits)
-  local rate = fast and limits.fast_items_per_minute or limits.items_per_minute
-  return math.min(inserter_flow.input_fraction(flows, movable, limits), side_fraction(output, math.min(limits.max_output, needed) * rate))
+  local needed, tier = side_inserters(reference.share * reference.output, limits)
+  return math.min(inserter_flow.input_fraction(flows, movable, limits), side_fraction(output, math.min(limits.max_output, needed) * rate_of(tier, limits)))
 end
 
 -- The sum of the inserters of all the belts.
@@ -387,7 +419,7 @@ end
 ---@param inputs bpgen.PlanInput[]  what it eats at full speed
 ---@param output number  what it makes at full speed
 ---@param fraction number
----@param counts {input: table<string, integer>, input_fast: boolean, output: integer, output_fast: boolean}
+---@param counts bpgen.SideInserters
 ---@param limits bpgen.InserterLimits|nil
 ---@return bpgen.MachineRates
 local function machine_rates(inputs, output, fraction, counts, limits)
@@ -399,11 +431,11 @@ local function machine_rates(inputs, output, fraction, counts, limits)
     output = output * fraction,
     inputs = inputs,
     input_inserters = total_of(counts.input) - long,
-    input_fast = counts.input_fast,
+    input_tier = counts.input_tier,
     long_inserters = long,
     belt_inserters = counts.input.b and long == 0 and counts.input or nil,
     output_inserters = counts.output,
-    output_fast = counts.output_fast,
+    output_tier = counts.output_tier,
   }
 end
 

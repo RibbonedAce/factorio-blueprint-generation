@@ -75,7 +75,7 @@
 -- `Builder:add_winding_output_belt`, which asks scripts/output_side.lua for the tiles: the chemical plants that make an item have their
 -- output side drawn by it too); each machine's two inserters are one seam, so each machine fills both lanes.
 -- A first stub with no belt behind the tile it feeds would bend into a curve, so the belt starts in the inner column a
--- tile higher. With one fast inserter on each machine (which moves what two plain ones do) the seams are made of the
+-- tile higher. With one fast or bulk inserter on each machine (which moves what two plain ones do) the seams are made of the
 -- inserters of the second machine of a pair and the first of the next, and the machines alternate lanes: the belt
 -- hops back to the outer column between seams so that each seam starts from it. The belt needs the rows a 3x3
 -- machine takes, so it only works for size 3, but for paired machines (`Shape.output_paired`), which wind it whatever
