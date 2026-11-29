@@ -2,6 +2,8 @@
 
 What the specs cannot show: each section lists what a feature assumes about the game, to check on the first in-game run, one section for each feature, oldest first. The specs check the logic and the rules the blueprints follow; only the game confirms that it accepts the result.
 
+On 2026-11-29 the owner reported that the blueprints work correctly in game with every feature up to the bulk inserters (5bg).
+
 ## Unverified in iteration 2 (check on the first in-game run)
 
 1. **Inserter orientation.** `layout.lua` sets `direction = west` on both inserters, assuming an inserter's direction is the side it PICKS UP from (so they move items east). If the inserters point the wrong way in game, swap to `east` in `layout.lua` (the layout test then needs the same change). Source: memory, not the JSON.
@@ -220,3 +222,11 @@ What the specs cannot show: each section lists what a feature assumes about the 
 - That a bulk inserter's hand holds one item, the bonus built into its prototype and `LuaForce.bulk_inserter_capacity_bonus`, and not the inserter capacity bonus of the other inserters.
 - That a bulk inserter moves what the formula of the capacity bonus gives for its hand (a hand of twelve: 382.3 a minute on basic belts). The formula waits for each item after the first, and a big hand is where an error in it would show; a lane that is not full makes the wait longer, which is not counted.
 - That a machine with one bulk output inserter winding the belt in pairs fills both lanes as one with a fast inserter does.
+
+## Unverified in the modules (5bh)
+
+- That the game takes the module requests of a blueprint entity as written (`items`: one entry a module name with `in_inventory` positions in `defines.inventory.crafter_modules`, the `stack` counted from 0): robots put them in the machines, and a blueprint built by hand takes them from the player's inventory.
+- That `allowed_effects` of a machine and of a recipe lists the effects it takes (read as: none without the list; the speed module's loss of quality does not need quality allowed) and that `allowed_module_categories` leaves every category in without the list.
+- That `LuaItemPrototype.module_effects` gives the effects of a normal module as plain numbers, and `module_inventory_size` the slots of a normal machine.
+- That a machine with productivity modules makes its recipe's amount times one plus the bonus on average, at its speed times one plus the speed effects (never below a fifth), and that the steps before it need as much less.
+- That a lone machine with fewer speed modules than slots keeps up with the rate, and that the inserters chosen for a machine's speed with modules keep up with it (productivity gives its extra products in bursts).

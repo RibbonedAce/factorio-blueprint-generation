@@ -119,6 +119,8 @@ local function tier_for(flow, limits)
   return tiers[#tiers]
 end
 
+inserter_flow.tier_for = tier_for -- the plants of the recipes with fluids choose theirs with it too
+
 -- What one inserter of a tier moves a minute.
 ---@param tier bpgen.InserterTier
 ---@param limits bpgen.InserterLimits

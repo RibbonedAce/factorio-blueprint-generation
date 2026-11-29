@@ -32,6 +32,7 @@ local WEAVE_ROWS = 4
 ---@field long_count integer  long-handed input inserters per machine, in the rows under the plain ones
 ---@field output_count integer  output inserters per machine
 ---@field output_tier bpgen.InserterTier  the tier of those
+---@field modules? bpgen.InsertPlan[]  what each machine asks for (see `bpgen.Shape.modules`)
 ---@field output_inserter_column integer
 ---@field output_belt_column integer  the belt the product leaves on: the outer one when the belt winds
 ---@field output_winds boolean  the output belt winds, so that the output inserters fill a lane each and both lanes carry product (see `Builder:add_winding_output_belt`)
@@ -136,7 +137,7 @@ local function geometry_of(shape, place, machine_count)
     input_tier = shape.input_tier or "plain",
     long_count = shape.long_inserters or 0,
     output_count = shape.output_inserters,
-    output_tier = shape.output_tier or "plain",
+    output_tier = shape.output_tier or "plain", modules = shape.modules,
     output_winds = winds_output(shape, place, has_pole_rows, machine_count),
     has_pole_rows = has_pole_rows,
     powered_from_output = shape.powered_from_output == true,

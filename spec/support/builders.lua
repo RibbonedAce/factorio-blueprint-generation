@@ -474,13 +474,19 @@ end
 -- furnace's recipe says `category = "smelting"`. A recipe with several categories
 -- (the game lists them all) says `categories = {"crushing", "smelting"}` instead.
 --     a_recipe{energy = 3.2, ingredients = {amount_of(2, "stone")}, products = {amount_of(1, "stone-brick")}, category = "smelting"}
----@param options {energy: number, ingredients: bpgen.RecipeItem[], products: bpgen.RecipeItem[], category?: string, categories?: string[]}
+-- `productivity = true` lets the recipe take productivity modules (the game's `allow_productivity`), up to a bonus of
+-- `maximum_productivity` (the game's own default is 3); a product may say how much of it productivity leaves out
+-- (`ignored_by_productivity`).
+---@param options {energy: number, ingredients: bpgen.RecipeItem[], products: bpgen.RecipeItem[], category?: string, categories?: string[], productivity?: boolean, maximum_productivity?: number}
 ---@return table
 function builders.a_recipe(options)
   local function as_prototype_items(amounts)
     local items = {}
     for _, amount in ipairs(amounts) do
-      items[#items + 1] = {type = amount.type or "item", name = amount.name, amount = amount.amount, fluidbox_index = amount.fluidbox_index}
+      items[#items + 1] = {
+        type = amount.type or "item", name = amount.name, amount = amount.amount, fluidbox_index = amount.fluidbox_index,
+        ignored_by_productivity = amount.ignored_by_productivity,
+      }
     end
     return items
   end
@@ -492,7 +498,28 @@ function builders.a_recipe(options)
     ingredients = as_prototype_items(options.ingredients),
     products = products,
     get_product_amount = function(index) return products[index].amount end,
+    allowed_effects = {speed = true, consumption = true, pollution = true, quality = true, productivity = options.productivity == true},
+    maximum_productivity = options.maximum_productivity or 3,
   }
+end
+
+-- The effects of the modules of the game, by kind and tier (speed-module, speed-module-2, ...), as the game's data says.
+builders.MODULES = {
+  speed = {{speed = 0.2, consumption = 0.5}, {speed = 0.3, consumption = 0.6}, {speed = 0.5, consumption = 0.7}},
+  efficiency = {{consumption = -0.3}, {consumption = -0.4}, {consumption = -0.5}},
+  productivity = {
+    {productivity = 0.04, speed = -0.05, consumption = 0.4, pollution = 0.05},
+    {productivity = 0.06, speed = -0.1, consumption = 0.6, pollution = 0.07},
+    {productivity = 0.1, speed = -0.15, consumption = 0.8, pollution = 0.1},
+  },
+}
+
+-- The name of the module of a kind and a tier.
+---@param kind string
+---@param tier integer
+---@return string
+function builders.module_name(kind, tier)
+  return tier == 1 and kind .. "-module" or kind .. "-module-" .. tier
 end
 
 -- A crafting machine prototype, for `fake_prototypes{machines = ...}`.
@@ -513,7 +540,10 @@ end
 -- A box may say `connection_type` too, "normal" unless it says "underground" or "linked", and `no_position = true` for a connection
 -- the game gives no position for.
 --     a_machine{crafting_speed = 1, size = 5, pipe_boxes = {{production_type = "input", position = {x = 1, y = 2}, direction = defines.direction.south}}}
----@param options {crafting_speed: number|false, size: integer, height?: integer, burns?: string[], heat?: boolean, energy_usage?: number, type?: string, fluid_input?: boolean, fluid_boxes?: string[], pipe_boxes?: {production_type: string, position: {x: number, y: number}, direction: defines.direction, connection_type?: string, no_position?: boolean}[]}  `height` defaults to `size`; give it for a machine that is not square; `fluid_input` gives it a fluid box that takes a fluid in; `fluid_boxes` the production types of its fluid boxes, which `fluid_input` leaves to {"input", "output"}; `pipe_boxes` its fluid boxes with their pipe connections
+-- `module_slots` is how many modules the machine holds (the game's `module_inventory_size`, nil for none); it takes the
+-- effects `allowed_effects` lists (speed, consumption, pollution and productivity unless said otherwise) from modules of
+-- the categories `module_categories` lists (any unless said).
+---@param options {crafting_speed: number|false, size: integer, height?: integer, burns?: string[], heat?: boolean, energy_usage?: number, type?: string, fluid_input?: boolean, fluid_boxes?: string[], pipe_boxes?: {production_type: string, position: {x: number, y: number}, direction: defines.direction, connection_type?: string, no_position?: boolean}[], module_slots?: integer, allowed_effects?: string[], module_categories?: string[]}  `height` defaults to `size`; give it for a machine that is not square; `fluid_input` gives it a fluid box that takes a fluid in; `fluid_boxes` the production types of its fluid boxes, which `fluid_input` leaves to {"input", "output"}; `pipe_boxes` its fluid boxes with their pipe connections
 ---@return table
 function builders.a_machine(options)
   return {
@@ -527,6 +557,9 @@ function builders.a_machine(options)
     fluid_input = options.fluid_input,
     fluid_boxes = options.fluid_boxes,
     pipe_boxes = options.pipe_boxes,
+    module_slots = options.module_slots,
+    allowed_effects = options.allowed_effects,
+    module_categories = options.module_categories,
   }
 end
 
@@ -573,6 +606,8 @@ end
 --                           `false` makes the game not say
 --   furnace_effectivity     the share of the fuel's energy the stone furnace uses, default 1
 --   coal_fuel_value         the energy of one coal in joules, default 4000000 (4 MJ)
+--   module_tiers            gives the game the speed, efficiency and productivity modules of the first this many tiers
+--                           (`builders.MODULES`), which a force has researched unless it locks them; default 0, none
 -- The buildings the layout uses (furnace, belt, inserter, pole, the medium pole that a force that
 -- has unlocked it gets instead, and the splitter and the underground belt of the input design that
 -- brings in one belt of each material) exist unless listed as missing. Every item a recipe mentions exists, and so does coal, the
@@ -581,7 +616,7 @@ end
 -- form {filter = "fuel-category", ["fuel-category"] = name} combined with "or"
 -- (anything else is an error), and an empty list of filters gives every item,
 -- as the worst case of what the game might do.
----@param options? {items?: string[], recipes?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false, fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
+---@param options? {module_tiers?: integer, items?: string[], recipes?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false,fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
 ---@return table  a stand-in for the game's `prototypes`
 function builders.fake_prototypes(options)
   options = options or {}
@@ -670,6 +705,9 @@ function builders.fake_prototypes(options)
       burner_prototype = burner and {fuel_categories = as_set(burner), effectivity = fields.effectivity or 1} or nil,
       electric_energy_source_prototype = electric and {} or nil,
       fluidbox_prototypes = fluid_boxes(fields),
+      module_inventory_size = fields.module_slots,
+      allowed_effects = fields.module_slots and as_set(fields.allowed_effects or {"speed", "consumption", "pollution", "productivity"}) or nil,
+      allowed_module_categories = fields.module_categories and as_set(fields.module_categories) or nil,
     }
   end
   local function item(name, fuel_categories, fuel_value)
@@ -737,6 +775,13 @@ function builders.fake_prototypes(options)
   local items = {["coal"] = item("coal", {"chemical"}, coal_fuel_value)}
   for _, name in ipairs(options.items or {}) do
     items[name] = items[name] or item(name)
+  end
+  for kind, tiers in pairs(builders.MODULES) do
+    for tier = 1, options.module_tiers or 0 do
+      local name = builders.module_name(kind, tier)
+      items[name] = item(name)
+      items[name].category, items[name].module_effects = kind, tiers[tier]
+    end
   end
   local fluids = {}
   for _, recipe in pairs(recipes) do

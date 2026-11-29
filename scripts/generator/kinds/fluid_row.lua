@@ -15,6 +15,7 @@ local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
 local recipe_tree = require("scripts.generator.recipe_tree")
+local module_data = require("scripts.generator.module_data")
 
 local fluid_row_kind = {}
 
@@ -88,7 +89,7 @@ end
 local function fluid_row_request(job)
   local stage = job.root
   return {
-    product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed,
+    product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, slower_speeds = stage.slower_speeds,
     rate_per_minute = job.rate_per_minute, machines_that_fit = fluid_row_kind.machines_that_fit(stage),
   }
 end
@@ -97,14 +98,15 @@ end
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData  the step that makes the fluid
 ---@param count integer
+---@param speed_modules integer|nil  of a lone machine, as its plan says
 ---@return bpgen.FluidRowBuild
-function fluid_row_kind.fluid_row_build(job, stage, count)
+function fluid_row_kind.fluid_row_build(job, stage, count, speed_modules)
   local size = recipe_tree.machine_size_of(stage)
   local boxes = game_data.fluid_boxes_of(stage)
   return {
     machine = stage.machine, recipe = stage.recipe.name, size = size, count = count, boxes = boxes,
     rows = assert(fluid_row.rows_of(boxes, size), "generator: the pipe connections of the machine are not in rows"),
-    pipe = job.names.pipe, pole = job.names.pole,
+    modules = module_data.requests(stage, count, speed_modules), pipe = job.names.pipe, pole = job.names.pole,
     pole_supply_distance = job.names.pole_supply_distance, pole_wire_distance = job.names.pole_wire_distance,
   }
 end
@@ -153,7 +155,7 @@ local function generate_fluid_row(job)
     ---@cast reason bpgen.PlanReason -- the planner always gives a reason when it gives no plan
     return nil, messages.plan_problem(reason, max_rate)
   end
-  local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines))
+  local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines, plan.speed_modules))
   fluid_row.turn(entities, entries, stage.machine, recipe_tree.machine_size_of(stage))
   local inlets = corner_entries.add(entities, {{key = "input", x = entries.input.x, y = entries.input.y, name = job.names.pipe}}, {pump = job.names.pump, pole = job.names.pole})
   join_row_poles(entities, inlets, job.names, fluid_row_kind.row_sizes(job))
@@ -181,7 +183,7 @@ local function plan_fluid_row_block(job)
     output = plan.output_per_minute, raws = {{name = taken.name, amount = crafts * taken.amount}}, fluids = {[taken.name] = true},
     summaries = {{machines = plan.machines, machine = stage.machine}},
     build = function()
-      local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines))
+      local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines, plan.speed_modules))
       fluid_row.turn(entities, entries, stage.machine, sizes[stage.machine])
       return plants_block.of_fluid_row({entities = entities, entries = entries}, taken.name, sizes, job.names)
     end,

@@ -6,6 +6,7 @@ local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
 local inserter_flow = require("scripts.planner.inserter_flow")
 local belt_lanes = require("scripts.planner.belt_lanes")
+local modules = require("scripts.planner.modules")
 
 local stage_tree = {}
 
@@ -132,6 +133,26 @@ end
 ---@field machines table<bpgen.StageContext, integer>
 ---@field loads table<bpgen.StageContext, number>  how many machines' worth of work the rate asks of the stage, a fraction
 ---@field rates table<bpgen.StageContext, bpgen.MachineRates>  what one machine of the stage does once its inserters fit its share
+---@field speed_modules table<bpgen.StageContext, integer>  of a stage whose lone machine takes fewer speed modules than it has slots
+
+-- Gives a stage that one machine with fewer speed modules than it has slots is enough for (see `modules.fewest_for_one`)
+-- that machine: the context is worked out again at its speed, on the belts chosen for the full speed. Gives how many speed
+-- modules it takes, nil when as many as it has slots.
+---@param stage bpgen.StageContext
+---@param wanted number  of its product, a minute
+---@return integer|nil
+local function slow_lone_machine(stage, wanted)
+  local function rates_at(speed)
+    return assert(inserter_flow.rates_per_machine(modules.at_speed(stage.request, "machine_speed", speed), stage.belts), "planner: a slower machine has too few slots for the belts a faster one takes from")
+  end
+  local count, speed = modules.fewest_for_one(stage.request.slower_speeds, function(speed) return rates_at(speed).output end, wanted)
+  if count then
+    stage.per_machine = rates_at(speed)
+    stage.request = modules.at_speed(stage.request, "machine_speed", speed)
+    stage.machines_worth = belt_lanes.machines_per_belt(stage)
+  end
+  return count
+end
 
 -- How many machines a stage gets for `wanted` items a minute of its product, and the
 -- same for the stages that feed it. The root stage gets as many as the rate needs. A
@@ -146,6 +167,7 @@ end
 ---@param wanted number
 ---@param sizes bpgen.Sizes
 local function size_stages(stage, wanted, sizes)
+  sizes.speed_modules[stage] = slow_lone_machine(stage, wanted)
   local per_machine = stage.per_machine
   sizes.loads[stage] = wanted / per_machine.output
   sizes.machines[stage] = throughput.whole_machines(sizes.loads[stage])
@@ -186,7 +208,7 @@ end
 ---@param rate_per_minute number
 ---@return bpgen.Sizes
 local function sizes_for(root, rate_per_minute)
-  local sizes = {machines = {}, loads = {}, rates = {}}
+  local sizes = {machines = {}, loads = {}, rates = {}, speed_modules = {}}
   size_stages(root, rate_per_minute, sizes)
   size_rates(root, sizes)
   return sizes
@@ -255,6 +277,7 @@ local function plans_of(stage, sizes, root_output)
     suppliers[index] = plans_of(supplier, sizes, nil)
   end
   local plan = stage_plan(stage, sizes.machines[stage], sizes.loads[stage], sizes.rates[stage], root_output)
+  plan.speed_modules = sizes.speed_modules[stage]
   return {plan = plan, suppliers = suppliers}
 end
 

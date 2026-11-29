@@ -94,7 +94,7 @@ end
 local function add_machines(entities, request, top)
   for index = 0, request.count - 1 do
     entity_list.append(entities, {
-      name = request.machine, recipe = request.recipe,
+      name = request.machine, recipe = request.recipe, items = request.modules,
       position = grid.position(index * request.size, top, request.size, request.size),
     })
   end

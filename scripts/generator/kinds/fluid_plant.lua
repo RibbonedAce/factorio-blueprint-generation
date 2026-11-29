@@ -15,6 +15,7 @@ local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
+local module_data = require("scripts.generator.module_data")
 
 local fluid_plant_kind = {}
 
@@ -117,6 +118,56 @@ function fluid_plant_kind.output_inserters_max(stage)
   return stage.machine_size == constants.WINDING_MACHINE_SIZE and constants.WINDING_OUTPUT_INSERTERS or 1
 end
 
+-- Whether the plants of a step may take faster inserters than the plain one: when speed modules can go in their machines,
+-- which can then make more than plain inserters move.
+---@param stage bpgen.StageData
+---@return boolean
+local function takes_speed(stage)
+  return stage.modules ~= nil and stage.modules.speed ~= nil
+end
+
+-- What each faster inserter the force has researched moves a minute, for plants that may take one; nil for others.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return {fast?: number, bulk?: number}|nil
+local function faster_rates(job, stage)
+  if not takes_speed(stage) then
+    return nil
+  end
+  local rates = {}
+  for tier, inserter in pairs({fast = job.fast_inserter, bulk = job.bulk_inserter}) do
+    rates[tier] = planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
+  end
+  return rates
+end
+
+-- The faster inserters the force has researched, slowest first, for plants of two items that may take one; nil for others.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return bpgen.HandInserter[]|nil
+function fluid_plant_kind.faster_inserters(job, stage)
+  if not takes_speed(stage) then
+    return nil
+  end
+  local faster = {}
+  for _, tier in ipairs({"fast", "bulk"}) do
+    local inserter = job[tier .. "_inserter"]
+    if inserter then
+      faster[#faster + 1] = {tier = tier, rotation_speed = inserter.rotation_speed, stack_size = inserter.stack_size}
+    end
+  end
+  return faster
+end
+
+-- The prototype name of the inserter of a tier.
+---@param names bpgen.SharedNames
+---@param tier bpgen.InserterTier
+---@return string
+function fluid_plant_kind.inserter_name(names, tier)
+  local by_tier = {plain = names.inserter, fast = names.fast_inserter, bulk = names.bulk_inserter}
+  return assert(by_tier[tier], "generator: no inserter for the tier " .. tostring(tier))
+end
+
 -- What the planner is asked for plants that make an item from a fluid, and the machines that make the fluid.
 ---@param job bpgen.Job
 ---@return bpgen.FluidPlantRequest
@@ -126,13 +177,13 @@ function fluid_plant_kind.fluid_plant_request(job)
   local with_item = #stage.recipe.ingredients == 1
   local lane = planner.lane_items_per_minute(job.belt_speed)
   return {
-    product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed,
-    maker_recipe = maker.recipe, maker_speed = maker.machine_speed, rate_per_minute = job.rate_per_minute,
+    product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, slower_speeds = stage.slower_speeds,
+    maker_recipe = maker.recipe, maker_speed = maker.machine_speed, maker_slower_speeds = maker.slower_speeds, rate_per_minute = job.rate_per_minute,
     makers_that_fit = fluid_row_kind.machines_that_fit(maker), plants_that_fit = fluid_row_kind.machines_that_fit(stage),
     lane_items_per_minute = lane, output_inserters_max = fluid_plant_kind.output_inserters_max(stage),
     inserter_items_per_minute = planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed),
     input_inserter_items_per_minute = with_item and planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed) or nil,
-    item_belt_items_per_minute = with_item and 2 * lane or nil,
+    item_belt_items_per_minute = with_item and 2 * lane or nil, faster_inserters = faster_rates(job, stage),
   }
 end
 
@@ -145,13 +196,16 @@ function fluid_plant_kind.fluid_plant_build(job, plan)
   local size = recipe_tree.machine_size_of(stage)
   local boxes = game_data.fluid_boxes_of(stage)
   return {
-    makers = fluid_row_kind.fluid_row_build(job, job.maker, plan.makers),
+    makers = fluid_row_kind.fluid_row_build(job, job.maker, plan.makers, plan.maker_speed_modules),
     plants = {
       machine = stage.machine, recipe = stage.recipe.name, size = size, count = plan.plants, boxes = boxes,
       rows = assert(fluid_row.rows_of(boxes, size), "generator: the pipe connections of the machine are not in rows"),
       fluid_boxes = #stage.recipe.fluids == 2 and plant_fluid_boxes(stage.recipe, job.made_fluid --[[@as string]]) or nil,
+      modules = module_data.requests(stage, plan.plants, plan.speed_modules),
     },
     inserter = job.names.inserter, belt = job.names.belt, output_inserters = plan.output_inserters, output_winds = plan.output_winds,
+    output_inserter = fluid_plant_kind.inserter_name(job.names, plan.output_tier),
+    item_inserter = fluid_plant_kind.inserter_name(job.names, plan.input_tier),
     item_input = #stage.recipe.ingredients == 1 or nil,
     pipe_to_ground = job.names.pipe_to_ground, underground_reach = config.pipe_to_ground_reach, pump = job.names.pump,
   }

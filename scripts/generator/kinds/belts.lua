@@ -12,6 +12,7 @@ local job_reader = require("scripts.generator.job_reader")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local dispatch = require("scripts.generator.dispatch")
 local stage_checks = require("scripts.generator.stage_checks")
+local module_data = require("scripts.generator.module_data")
 
 local belts_kind = {}
 
@@ -90,6 +91,7 @@ local function stage_request(job, stage)
     product = stage.item,
     recipe = stage.recipe,
     machine_speed = stage.machine_speed,
+    slower_speeds = stage.slower_speeds,
     fuel = stage.fuel,
     inserters = {
       items_per_minute = items_per_minute(job, job.inserter),
@@ -322,6 +324,7 @@ local function shape_of(planned, pole_reach)
     fuel_belt = fuel_belt,
     fluid_input = fluid or nil,
     fluid_connections = fluid and stage_checks.fluid_connections_of(planned.stage) or nil,
+    modules = module_data.requests(planned.stage, planned.plan.machines, planned.plan.speed_modules),
   }
 end
 

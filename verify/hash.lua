@@ -1,6 +1,6 @@
 -- verify/hash.lua
 -- Shows that a change leaves the blueprints of the cases as they were (see .agents/verification.md). Run from a repo root with Lua 5.2:
---   lua52 verify/hash.lua [a|b]
+--   lua52 verify/hash.lua [a|b|c]
 -- It prints one line for each case of verify/cases.txt: the case, and a hash of the blueprint (or "refused"). Run it in two trees (the
 -- working tree, and a checkout of the commit before: `git worktree add <dir> HEAD`) and compare the outputs with diff. The hash is of the
 -- blueprint as a set of entities: a change in their order or their numbers alone does not show.
@@ -61,14 +61,14 @@ local function hash(text)
 end
 
 local only = arg[1]
-local cases = {a = {}, b = {}}
+local cases = {a = {}, b = {}, c = {}}
 for line in io.lines("verify/cases.txt") do
   local letter, design, recipe, rate = line:match("^(%S+) (%S+) (%S+) (%d+) (%S+)$")
   if letter then
     table.insert(cases[letter], {design = design, recipe = recipe, rate = tonumber(rate)})
   end
 end
-for _, letter in ipairs({"a", "b"}) do
+for _, letter in ipairs({"a", "b", "c"}) do
   if not only or only == letter then
     local insts = harness.environment(letter)
     for _, case in ipairs(cases[letter]) do

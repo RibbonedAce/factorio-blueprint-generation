@@ -14,6 +14,7 @@
 ---@field pipe_to_ground_reach integer  the most tiles an underground pipe spans, from one end to the other
 ---@field fluid_pipeline_tiles integer  how many tiles a run of pipes may span along a side, the machines that are fed from it with it
 ---@field machines table<string, bpgen.MachineChoice|nil>  the machine for each recipe category, nil for a category with none
+---@field modules {speed: string[], efficiency: string[], productivity: string[]}  the tiers of each kind of module
 ---@field default_recipe string  the recipe the window starts with; must be a key of `recipes`
 
 ---@type bpgen.Config
@@ -232,6 +233,14 @@ local config = {
     ["crafting-with-fluid"] = {tiers = {"assembling-machine-2"}}, -- concrete: the first assembling machine with a fluid input, which has a 3 x 3 body
     ["oil-processing"] = {tiers = {"oil-refinery"}}, -- basic oil processing: a machine of 5 x 5 that takes and gives fluids only
     chemistry = {tiers = {"chemical-plant"}}, -- solid fuel: a machine of 3 x 3 with two connections to take a fluid and two to give one
+  },
+
+  -- The modules of each kind, from the first tier to the best: the machines ask for the last one the force has researched,
+  -- none without a force (see scripts/generator/module_data.lua).
+  modules = {
+    speed = {"speed-module", "speed-module-2", "speed-module-3"},
+    efficiency = {"efficiency-module", "efficiency-module-2", "efficiency-module-3"},
+    productivity = {"productivity-module", "productivity-module-2", "productivity-module-3"},
   },
 
   -- The recipe already picked when the window opens.

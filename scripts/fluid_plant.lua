@@ -174,7 +174,7 @@ local function add_plants(entities, plants, column, facing, mirrored)
   for index = 0, plants.count - 1 do
     entity_list.append(entities, {
       name = plants.machine, recipe = plants.recipe, direction = facing, mirror = mirrored and mirrored(index) or nil,
-      position = grid.position(column, index * plants.size, plants.size, plants.size),
+      position = grid.position(column, index * plants.size, plants.size, plants.size), items = plants.modules,
     })
   end
 end
@@ -270,7 +270,7 @@ local function output_request(request, inserter_column)
   return {
     column = {first_row = 0, spacing = plants.size, size = plants.size, count = plants.count},
     inserters = request.output_inserters or 1, winds = request.output_winds == true,
-    inserter = request.inserter, belt = request.belt, pole = makers.pole, pole_reach = layout.pole_reach(makers.pole_supply_distance),
+    inserter = request.output_inserter or request.inserter, belt = request.belt, pole = makers.pole, pole_reach = layout.pole_reach(makers.pole_supply_distance),
     pole_wire_distance = makers.pole_wire_distance, inserter_column = inserter_column,
   }
 end
@@ -306,7 +306,7 @@ local function input_request(request, column, facing)
   return {
     column = {first_row = 0, spacing = plants.size, size = plants.size, count = plants.count},
     connections = connection_rows(plants, facing), inserters = 1,
-    inserter = request.inserter, pipe_to_ground = request.pipe_to_ground,
+    inserter = request.item_inserter or request.inserter, pipe_to_ground = request.pipe_to_ground,
     pole = makers.pole, pole_reach = layout.pole_reach(makers.pole_supply_distance), pole_wire_distance = makers.pole_wire_distance,
     inserter_column = column + 3, tunnel_column = column + 1,
   }

@@ -6,6 +6,7 @@ local config = require("scripts.config")
 local chain = require("scripts.chain")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
+local module_data = require("scripts.generator.module_data")
 
 local recipe_tree = {}
 
@@ -127,7 +128,9 @@ end
 ---@field machine_type string  the type of the machine prototype: "furnace" or "assembling-machine", say
 ---@field fuel string|nil  item the machine burns, set by the config
 ---@field fuel_use number|nil  how many of `fuel` one machine burns a minute while it crafts; nil when the game does not say
----@field machine_speed number
+---@field machine_speed number  with the modules the machines take: every productivity module, or a speed module in every slot
+---@field slower_speeds? number[]  of machines that take speed modules: their speeds with fewer of them than they have slots, from none up
+---@field modules? bpgen.StepModules  the modules the machines may take; nil when none
 ---@field machine_size integer|nil  nil when the machine is not square
 ---@field fluid_input boolean  whether the machine has a fluid box that takes a fluid in
 ---@field energy_source bpgen.EnergySource|nil  nil when the machine runs on something unhandled
@@ -138,8 +141,9 @@ end
 ---@field plants? {job: bpgen.Job, max_output: number|nil}  a step that is made in plants (plastic bar, explosives, battery) and stands as a block among the columns of machines (see scripts/plants_block.lua): the job of that part, with its own steps below it, and the most it makes a minute; the step has no steps below it in the tree of the recipe
 
 ---@param stage bpgen.ChainStage
+---@param modules bpgen.AvailableModules|nil  what the force has researched, which changes the numbers of the steps that take it
 ---@return bpgen.StageData|nil
-local function read_stage(stage)
+local function read_stage(stage, modules)
   local machine = prototypes.entity[stage.machine]
   local machine_speed = machine and machine.get_crafting_speed()
   if not (machine and machine_speed) then
@@ -147,19 +151,21 @@ local function read_stage(stage)
   end
   local suppliers = {}
   for index, supplier in ipairs(stage.suppliers) do
-    suppliers[index] = read_stage(supplier)
+    suppliers[index] = read_stage(supplier, modules)
     if not suppliers[index] then
       return nil
     end
   end
   local energy_source = game_data.read_energy_source(machine)
-  return {
+  local read = {
     item = stage.item, recipe = stage.recipe, machine = stage.machine, machine_type = machine.type, fuel = stage.fuel,
     fuel_use = game_data.read_fuel_use(machine, stage.fuel),
     machine_speed = machine_speed, machine_size = game_data.square_size(machine), fluid_input = game_data.takes_fluid(machine),
     energy_source = energy_source, fuels = game_data.burnable_by(energy_source), suppliers = suppliers,
     raw_item = stage.raw_item,
   }
+  module_data.apply(read, machine, modules)
+  return read
 end
 
 -- The steps for the recipe the player picked with the data of their machines: the step that makes its product, with the steps that
@@ -185,7 +191,7 @@ function recipe_tree.read_root(prototype, force)
     ---@cast culprit string
     return nil, messages.chain_problem(reason, culprit)
   end
-  local root = read_stage(stage)
+  local root = read_stage(stage, module_data.available(force))
   if not root then
     return nil, messages.missing_prototype()
   end

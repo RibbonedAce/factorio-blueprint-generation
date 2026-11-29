@@ -1,13 +1,15 @@
 -- verify/harness.lua
 -- Generates a blueprint with the repo's own modules from the game's recipes (verify/recipes.lua) and checks it with the validator and
--- the belt tracer of spec/support/. Two environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
--- `b` has the fast belts, the steel furnace, the assembling machine 2 and the bulk inserter too. Two designs: `new` is a force that has researched
--- everything (the design with one belt of each material), `old` is no force at all (the original design).
+-- the belt tracer of spec/support/. Three environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
+-- `b` has the fast belts, the steel furnace, the assembling machine 2 and the bulk inserter too; `c` is `b` with the first tier of
+-- the modules. Two designs: `new` is a force that has researched everything (the design with one belt of each material), `old` is no
+-- force at all (the original design).
 
 -- The game's constants, which the modules read when they load (spec/helper.lua does the same for busted).
 rawset(_G, "defines", {
   direction = {north = "north", east = "east", south = "south", west = "west"},
   wire_connector_id = {pole_copper = "pole_copper"},
+  inventory = {crafter_modules = "crafter_modules"},
 })
 
 local builders = require("spec.support.builders")
@@ -20,10 +22,19 @@ local harness = {}
 local ENVIRONMENTS = {
   a = {fast = false, steel = false, assembler2 = false},
   b = {fast = true, steel = true, assembler2 = true, bulk = true},
+  c = {fast = true, steel = true, assembler2 = true, bulk = true, module_tiers = 1},
 }
 
--- What the bulk inserter capacity bonus of environment `b` is: a hand of five items.
+-- What the bulk inserter capacity bonus of environments `b` and `c` is: a hand of five items.
 local BULK_BONUS = 4
+
+-- The recipes of verify/recipes.lua that the game lets productivity modules go in (their `allow_productivity`).
+local ALLOWS_PRODUCTIVITY = {
+  ["advanced-circuit"] = true, ["automation-science-pack"] = true, ["barrel"] = true, ["copper-cable"] = true,
+  ["copper-plate"] = true, ["electronic-circuit"] = true, ["engine-unit"] = true, ["iron-gear-wheel"] = true,
+  ["iron-plate"] = true, ["iron-stick"] = true, ["logistic-science-pack"] = true, ["military-science-pack"] = true,
+  ["steel-plate"] = true, ["stone-brick"] = true,
+}
 
 -- The fake game's recipes, items and machines for an environment.
 ---@param environment table
@@ -44,13 +55,15 @@ local function fake_game(environment)
       products[#products + 1] = builders.amount_of(result[2], result[1])
       items[#items + 1] = result[1]
     end
-    recipes[name] = builders.a_recipe{energy = recipe.energy, ingredients = ingredients, products = products, categories = recipe.categories}
+    recipes[name] = builders.a_recipe{
+      energy = recipe.energy, ingredients = ingredients, products = products, categories = recipe.categories, productivity = ALLOWS_PRODUCTIVITY[name],
+    }
   end
   return builders.fake_prototypes{
-    items = items, recipes = recipes, fast_belts = environment.fast, bulk_inserter = environment.bulk,
+    items = items, recipes = recipes, fast_belts = environment.fast, bulk_inserter = environment.bulk, module_tiers = environment.module_tiers,
     machines = {
       ["assembling-machine-1"] = {crafting_speed = 0.5, width = 3, height = 3},
-      ["assembling-machine-2"] = {crafting_speed = 0.75, width = 3, height = 3, fluid_input = true},
+      ["assembling-machine-2"] = {crafting_speed = 0.75, width = 3, height = 3, fluid_input = true, module_slots = 2},
       ["steel-furnace"] = environment.steel and {type = "furnace", crafting_speed = 2, width = 2, height = 2, burns = {"chemical"}, energy_usage = 1500} or nil,
     },
   }
@@ -175,7 +188,7 @@ function harness.problems(result, environment, design)
 end
 
 -- The generators of an environment, one for each design: sets the fake game too.
----@param letter "a"|"b"
+---@param letter "a"|"b"|"c"
 ---@return table  {new = inst, old = inst}
 function harness.environment(letter)
   local environment = assert(ENVIRONMENTS[letter], "verify: no environment " .. tostring(letter))

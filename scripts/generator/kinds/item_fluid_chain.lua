@@ -23,6 +23,7 @@ local stage_checks = require("scripts.generator.stage_checks")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 local belts_kind = require("scripts.generator.kinds.belts")
+local module_data = require("scripts.generator.module_data")
 
 local item_fluid_chain_kind = {}
 
@@ -95,6 +96,7 @@ function item_fluid_chain_kind.item_fluid_request(job, fit)
   local stage, inserter = job.root, job.inserter
   return {
     product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, rate_per_minute = job.rate_per_minute,
+    slower_speeds = stage.slower_speeds, faster_inserters = fluid_plant_kind.faster_inserters(job, stage),
     inserter_rotation_speed = inserter.rotation_speed, inserter_stack_size = inserter.stack_size, belt_speed = job.belt_speed,
     plants_that_fit = fit, lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed), output_inserters_max = fluid_plant_kind.output_inserters_max(stage),
   }
@@ -156,7 +158,7 @@ end
 ---@return bpgen.PlanReason|nil reason
 local function most_item_fluid_plants(job)
   local request = item_fluid_chain_kind.item_fluid_request(job, 1)
-  request.rate_per_minute = 0
+  request.rate_per_minute, request.slower_speeds = 0, nil -- the most a plant makes, with a speed module in every slot
   local one, reason = planner.plan_item_fluid_plants(request)
   if not one then
     return nil, reason
@@ -247,8 +249,12 @@ end
 ---@return bpgen.ItemFluidPlantsBuild
 function item_fluid_chain_kind.item_fluid_plants_request(job, plan)
   local names = job.names
+  local plants = plants_of(job.root, plan.plants, plan.output_inserters, plan.output_winds)
+  plants.modules = module_data.requests(job.root, plan.plants, plan.speed_modules)
   return {
-    plants = plants_of(job.root, plan.plants, plan.output_inserters, plan.output_winds), inserter = names.inserter, belt = names.belt, pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
+    plants = plants, inserter = names.inserter, belt = names.belt, pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
+    output_inserter = fluid_plant_kind.inserter_name(names, plan.output_tier),
+    item_inserter = fluid_plant_kind.inserter_name(names, plan.input_tier),
     pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
     underground_reach = config.pipe_to_ground_reach,
   }

@@ -1,0 +1,232 @@
+-- scripts/generator/module_data.lua
+-- What the game says of modules: those the force has researched, what the machines of a step may take of them and what that
+-- changes in the numbers of the step, and the request a blueprint makes for the modules of a machine. Part of the generator
+-- (scripts/generator.lua).
+
+local config = require("scripts.config")
+local planner = require("scripts.planner")
+
+local module_data = {}
+
+-- The effect each kind of module is for, which the machine and the recipe have to allow (a speed module also lowers
+-- quality, which a machine that does not take quality still allows).
+local MAIN_EFFECT = {speed = "speed", efficiency = "consumption", productivity = "productivity"}
+
+-- The game lets no module effect take a machine below a fifth of its speed.
+local LOWEST_SPEED = 0.2
+
+-- The game counts a module effect to four decimals (a speed bonus of 0.2 can arrive as 0.20000000298).
+local DECIMALS = 10000
+
+---@class bpgen.Module  a module the force has researched
+---@field name string
+---@field category string
+---@field speed? number  what a speed module adds to the speed of a machine, and what a productivity module takes (negative)
+---@field productivity? number  what a productivity module adds to what a craft makes
+
+---@class bpgen.AvailableModules  the best researched module of each kind there is one of
+---@field speed? bpgen.Module
+---@field efficiency? bpgen.Module
+---@field productivity? bpgen.Module
+
+-- An effect of a module. A module that does not say what it is for is a bug, not a case to fall back from.
+---@param prototype LuaItemPrototype
+---@param name string
+---@param effect "speed"|"productivity"
+---@return number
+local function effect_of(prototype, name, effect)
+  local value = prototype.module_effects and prototype.module_effects[effect]
+  assert(value, "generator: the game does not give the " .. effect .. " effect of " .. name)
+  return math.floor(value * DECIMALS + 0.5) / DECIMALS
+end
+
+---@param kind "speed"|"efficiency"|"productivity"
+---@param name string
+---@return bpgen.Module
+local function read_module(kind, name)
+  local prototype = prototypes.item[name]
+  local module = {name = name, category = assert(prototype.category, "generator: the game does not give the category of " .. name)}
+  if kind ~= "efficiency" then
+    module.speed = effect_of(prototype, name, "speed")
+  end
+  if kind == "productivity" then
+    module.productivity = effect_of(prototype, name, "productivity")
+  end
+  return module
+end
+
+-- The last of the tiers the force has researched and the game has, or nil.
+---@param force LuaForce
+---@param tiers string[]  module names, from the first tier to the best
+---@return string|nil
+local function best_researched(force, tiers)
+  for index = #tiers, 1, -1 do
+    local recipe = force.recipes[tiers[index]]
+    if recipe and recipe.enabled and prototypes.item[tiers[index]] then
+      return tiers[index]
+    end
+  end
+  return nil
+end
+
+-- The modules the force has researched, nil when none (nothing is known without a force).
+---@param force LuaForce|nil
+---@return bpgen.AvailableModules|nil
+function module_data.available(force)
+  if not force then
+    return nil
+  end
+  local available = {}
+  for kind, tiers in pairs(config.modules) do
+    local name = best_researched(force, tiers)
+    available[kind] = name and read_module(kind, name) or nil
+  end
+  return next(available) and available or nil
+end
+
+-- Whether a machine or a recipe lets a module in: it lists the effects it allows (none without a list), and the categories
+-- of module it allows (all without a list).
+---@param holder LuaEntityPrototype|LuaRecipePrototype
+---@param kind "speed"|"efficiency"|"productivity"
+---@param module bpgen.Module
+---@return boolean
+local function allows(holder, kind, module)
+  local effects, categories = holder.allowed_effects, holder.allowed_module_categories
+  return effects ~= nil and effects[MAIN_EFFECT[kind]] == true and (categories == nil or categories[module.category] == true)
+end
+
+---@param base number  the speed of the machine without modules
+---@param count integer  modules that change it
+---@param change number  what each adds (negative: takes)
+---@return number
+local function speed_with(base, count, change)
+  return base * math.max(LOWEST_SPEED, 1 + count * change)
+end
+
+-- A product with what productivity adds to it: the bonus on the part of it that productivity does not leave out. It keeps
+-- what a craft made before as its `batch`.
+---@param product bpgen.RecipeItem
+---@param ignored number  how much of it productivity leaves out
+---@param bonus number
+---@return bpgen.RecipeItem
+local function boosted_product(product, ignored, bonus)
+  local boosted = {}
+  for key, value in pairs(product) do
+    boosted[key] = value
+  end
+  boosted.batch = product.amount
+  boosted.amount = product.amount + math.max(0, product.amount - ignored) * bonus
+  return boosted
+end
+
+-- Fills every slot of the machines of a step with productivity modules: each craft makes more, up to the most the recipe
+-- allows, and the machine is slower. The step gets a recipe of its own with those amounts, which everything after counts with.
+---@param stage bpgen.StageData
+---@param recipe LuaRecipePrototype
+---@param slots integer
+---@param module bpgen.Module
+local function add_productivity(stage, recipe, slots, module)
+  local most = assert(recipe.maximum_productivity, "generator: the game does not give the most productivity of " .. stage.recipe.name)
+  local bonus = math.min(slots * module.productivity, most)
+  local boosted = {}
+  for key, value in pairs(stage.recipe) do
+    boosted[key] = value
+  end
+  boosted.products = {}
+  for index, product in ipairs(stage.recipe.products) do
+    -- the game leaves the field out of a product it ignores nothing of
+    boosted.products[index] = boosted_product(product, recipe.products[index].ignored_by_productivity or 0, bonus)
+  end
+  stage.recipe = boosted
+  stage.machine_speed = speed_with(stage.machine_speed, slots, module.speed)
+  stage.modules = {slots = slots, productivity = module.name}
+end
+
+-- Gives a step the speed of its machines with a speed module in every slot, and their speeds with fewer.
+---@param stage bpgen.StageData
+---@param slots integer
+---@param module bpgen.Module
+local function add_speeds(stage, slots, module)
+  local base, slower = stage.machine_speed, {}
+  for count = 0, slots - 1 do
+    slower[#slower + 1] = speed_with(base, count, module.speed)
+  end
+  stage.slower_speeds = slower
+  stage.machine_speed = speed_with(base, slots, module.speed)
+end
+
+-- Gives a step that takes no productivity modules its speed and efficiency modules, those there are.
+---@param stage bpgen.StageData
+---@param slots integer
+---@param speed bpgen.Module|nil
+---@param efficiency bpgen.Module|nil
+local function add_speed_and_efficiency(stage, slots, speed, efficiency)
+  if speed then
+    add_speeds(stage, slots, speed)
+  end
+  if speed or efficiency then
+    stage.modules = {slots = slots, speed = speed and speed.name or nil, efficiency = efficiency and efficiency.name or nil}
+  end
+end
+
+-- The researched module of each kind that both the machine and the recipe let in.
+---@param available bpgen.AvailableModules
+---@param machine LuaEntityPrototype
+---@param recipe LuaRecipePrototype
+---@return bpgen.AvailableModules
+local function let_in(available, machine, recipe)
+  local taken = {}
+  for kind, module in pairs(available) do
+    taken[kind] = allows(machine, kind, module) and allows(recipe, kind, module) and module or nil
+  end
+  return taken
+end
+
+-- Gives a step the modules its machines may take, and what they change in its numbers: with productivity modules, what a
+-- craft makes and the speed of the machines; with speed modules, that speed with all of them and with fewer.
+---@param stage bpgen.StageData  with the numbers of its recipe and machine without modules
+---@param machine LuaEntityPrototype
+---@param available bpgen.AvailableModules|nil
+function module_data.apply(stage, machine, available)
+  local slots = machine.module_inventory_size or 0 -- the game gives none for a machine that holds no modules
+  if not available or slots == 0 then
+    return
+  end
+  local recipe = assert(prototypes.recipe[stage.recipe.name], "generator: the game has no recipe " .. tostring(stage.recipe.name))
+  local taken = let_in(available, machine, recipe)
+  if taken.productivity then
+    add_productivity(stage, recipe, slots, taken.productivity)
+    return
+  end
+  add_speed_and_efficiency(stage, slots, taken.speed, taken.efficiency)
+end
+
+-- The request a blueprint entity makes for its modules, one in each slot of its module inventory from the first, or nil.
+---@param filled bpgen.FilledModules[]|nil
+---@return bpgen.InsertPlan[]|nil
+function module_data.items(filled)
+  if not filled then
+    return nil
+  end
+  local items, stack = {}, 0
+  for index, entry in ipairs(filled) do
+    local positions = {}
+    for slot = 1, entry.count do
+      positions[slot] = {inventory = defines.inventory.crafter_modules, stack = stack}
+      stack = stack + 1
+    end
+    items[index] = {id = {name = entry.name}, items = {in_inventory = positions}}
+  end
+  return items
+end
+
+-- What each of the `machines` machines of a step asks for (see `planner.fill_modules`), as a blueprint entity asks.
+---@param stage bpgen.StageData
+---@param machines integer
+---@param speed_modules integer|nil  of a lone machine, as its plan says
+---@return bpgen.InsertPlan[]|nil
+function module_data.requests(stage, machines, speed_modules)
+  return module_data.items(planner.fill_modules(stage.modules, machines, speed_modules))
+end
+
+return module_data

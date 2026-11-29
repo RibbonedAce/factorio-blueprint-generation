@@ -87,6 +87,7 @@
 ---@field amount number
 ---@field type? "item"|"fluid"  of a product, as the game gives it (the ingredients are in two lists by type)
 ---@field fluidbox_index? integer  of a fluid ingredient, the input fluid box it goes in when the recipe says (1-based among the input boxes)
+---@field batch? number  of a product that productivity adds to: what a craft makes of it before productivity, which the inserters of a plant take away at once (nil: its `amount`)
 
 ---@class bpgen.Recipe  the numbers the planner needs, copied from a recipe prototype
 ---@field name? string  the name of the recipe prototype, which a blueprint uses to set the recipe of an assembling machine
@@ -111,7 +112,8 @@
 ---@class bpgen.StageRequest  one stage of a chain: a recipe made by one column of machines
 ---@field product string  item name this stage makes
 ---@field recipe bpgen.Recipe
----@field machine_speed number  the machine's crafting speed
+---@field machine_speed number  the machine's crafting speed, with its modules (a speed module in every slot, when it takes them)
+---@field slower_speeds? number[]  of machines that take speed modules: their speeds with fewer of them than they have slots, from none up, which a machine that stands alone may do with (see scripts/planner/modules.lua)
 ---@field fuel? string  item the machine burns; it takes one of the two input lanes (a stage fed raw items, or one that eats one made ingredient)
 ---@field inserters? bpgen.InserterLimits  nil means no limit: one inserter a side, full speed
 ---@field block? {max_output: number}  the stage is a block made apart (see `bpgen.PlantsBlock`), not a column of machines: it makes at most `max_output` of its product a minute, as many as are asked for up to that, and what it takes it brings in itself, so it has no suppliers in the tree and takes no inserters or belts of it
@@ -172,6 +174,7 @@
 ---@field output_inserters integer  per machine
 ---@field output_tier bpgen.InserterTier  the tier of those
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`): `lanes` then has the four lanes of its two input belts, and each machine has two plain input inserters, one for each belt
+---@field speed_modules? integer  of a stage whose lone machine does with fewer speed modules than it has slots: how many it takes; nil for a speed module in every slot (and for machines that take none)
 
 ---@class bpgen.Position  the centre of an entity, in tiles
 ---@field x number
@@ -197,6 +200,7 @@
 ---@field fuel_belt? boolean  the stage burns fuel and eats what the stage before it makes, which that stage puts on both lanes of the belt between them (it is built wide too): the fuel has a belt of its own, in a column beside the inserters (one column further east than usual) that goes under for two rows while the belt between the two stages detours through that column, so that two plain input inserters on every machine reach both (see `Builder:add_fuel_weave`); needs `output_paired` and `powered_from_output`
 ---@field fluid_input? boolean  the machines take a fluid in, through the side they face: the column faces them west, has a pipe in the row of each connection of its input side (an underground pipe from a trunk of pipes under the belts), and so its inserters stand in the rows that have none (see scripts/layout.lua); for a 3x3 machine, and the first column of a chain; `input_belts` is nil or two belts with one inserter each
 ---@field fluid_connections? integer[]  of a machine that takes a fluid: the rows from the top of a machine of the connections of what it takes, as it faces west (see `input_side.connection_rows`); the middle row, {1}, of an assembling machine when nil. A machine with a connection in its top and its bottom row (the chemical plant) has one row left for its inserter, so one input belt
+---@field modules? bpgen.InsertPlan[]  the modules each machine asks for (nil: none)
 ---@field second_input_belt? boolean  the column draws its two input belts itself, woven (belt a goes under for two rows in the column beside the inserters while belt b, one column west, comes into it and goes back; `input_inserters` is 2), since they come down from the band: for a stage fed raw items that takes its second belt from there; the first column of a chain only
 
 -- One column of machines in a chain.
@@ -272,6 +276,11 @@
 ---@field recipe? string  the recipe of an assembling machine
 ---@field type? "input"|"output"  of an underground belt: the entrance or the exit
 ---@field mirror? boolean  the machine is flipped across the way it faces (the fluid connections of a chemical plant swap sides)
+---@field items? bpgen.InsertPlan[]  the items a machine asks for when it is built: its modules
+
+---@class bpgen.InsertPlan  one item a blueprint entity asks for and the slots it goes in, as the game's `BlueprintInsertPlan`
+---@field id {name: string}
+---@field items {in_inventory: {inventory: defines.inventory, stack: integer}[]}  `stack` counts from 0
 
 ---@class bpgen.Entity : bpgen.NewEntity  one entity of a blueprint, as Factorio's set_blueprint_entities wants it
 ---@field entity_number integer
@@ -445,6 +454,7 @@
 ---@field machine_speed number
 ---@field rate_per_minute number  units of the fluid a minute
 ---@field machines_that_fit integer  how many machines stand one under the other in the length a run of pipes may have
+---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
 
 -- What `planner.plan_fluid_plant` is asked for: machines that make an item from one fluid, and the row of machines that make that fluid.
 ---@class bpgen.FluidPlantRequest
@@ -461,6 +471,9 @@
 ---@field input_inserter_items_per_minute? number  what the input inserter of a machine moves, for a recipe that takes an item
 ---@field item_belt_items_per_minute? number  what the belt that brings the item in carries (both lanes), for a recipe that takes an item
 ---@field output_inserters_max? integer  how many output inserters a machine may get: 2 for the machines of 3 x 3 that the winding output belt serves (see scripts/output_side.lua), 1 (or nil) for the others
+---@field slower_speeds? number[]  of the plants: see `bpgen.StageRequest.slower_speeds`
+---@field maker_slower_speeds? number[]  the same for the machines that make the fluid
+---@field faster_inserters? {fast?: number, bulk?: number}  what a fast and a bulk inserter move a minute, for plants that may take one (they take speed modules, which can make them outpace the plain one)
 
 ---@class bpgen.FluidPlantPlan
 ---@field plants integer  machines that make the item
@@ -472,6 +485,10 @@
 ---@field supplied bpgen.RawAmount[]  the other fluids the plants take, which come in by a pipe: what all of them take a minute
 ---@field output_inserters integer  how many output inserters each plant has
 ---@field output_winds boolean  the output belt winds, so that both lanes carry the item
+---@field output_tier bpgen.InserterTier  the tier of the output inserters
+---@field input_tier bpgen.InserterTier  of the inserter that takes the item in (plain without one)
+---@field speed_modules? integer  of a lone plant: see `bpgen.Plan.speed_modules`
+---@field maker_speed_modules? integer  the same for a lone machine that makes the fluid
 ---@field items bpgen.RawAmount[]  the item the plants take, which comes in by a belt, if they take one: what all of them take a minute
 
 -- What `planner.plan_item_fluid_plants` is asked: plants that make a fluid from two items and a fluid, each fed by one inserter from a belt that
@@ -487,6 +504,11 @@
 ---@field plants_that_fit integer  how many machines stand one under the other in the length a run of pipes may have
 ---@field lane_items_per_minute? number  of a recipe that makes an item: what a lane of the belt it leaves on carries, which limits the plants (two lanes with two output inserters)
 ---@field output_inserters_max? integer  how many output inserters a plant that makes an item may get: 2 for plants of 3 x 3, which the winding output belt serves
+---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
+---@field faster_inserters? bpgen.HandInserter[]  the faster inserters the plants may take, slowest first, for plants that take speed modules
+
+---@class bpgen.HandInserter : bpgen.InserterData  an inserter of a tier
+---@field tier bpgen.InserterTier
 
 ---@class bpgen.ItemFluidPlantsPlan
 ---@field plants integer
@@ -497,11 +519,15 @@
 ---@field fluids bpgen.RawAmount[]  what all the plants take of the fluids of the recipe, making `output_per_minute`
 ---@field output_inserters integer  how many output inserters each plant has (1 for a recipe that makes a fluid)
 ---@field output_winds boolean  the output belt winds, so that both lanes carry the item (never for a fluid)
+---@field output_tier bpgen.InserterTier  the tier of the output inserters (plain for a fluid)
+---@field input_tier bpgen.InserterTier  of the inserter that takes the two items in
+---@field speed_modules? integer  of a lone plant: see `bpgen.Plan.speed_modules`
 
 ---@class bpgen.FluidRowPlan
 ---@field machines integer
 ---@field output_per_minute number  what all the machines make
 ---@field per_machine number  what one machine makes
+---@field speed_modules? integer  of a lone machine: see `bpgen.Plan.speed_modules`
 
 -- What `fluid_row.build` is asked for.
 ---@class bpgen.FluidRowBuild
@@ -515,12 +541,15 @@
 ---@field pole string
 ---@field pole_supply_distance number
 ---@field pole_wire_distance number
+---@field modules? bpgen.InsertPlan[]  the modules each machine asks for
 
 -- What `fluid_plant.build` is asked for: the machines that make a fluid, and the machines that make an item from it.
 ---@class bpgen.FluidPlantBuild
 ---@field makers bpgen.FluidRowBuild  the machines that make the fluid, which stand turned (see `fluid_row.turn`)
 ---@field pump? string  prototype name of the pump each pipe entry starts with (none without it)
----@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, fluid_boxes?: {source: integer, supplied: integer}}  the machines that make the item from it, with the pipe connections they have as they face north; `fluid_boxes` for a recipe that takes a second fluid too: the input boxes (1-based among the input ones) that take the fluid the machines make and the one that comes in
+---@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, fluid_boxes?: {source: integer, supplied: integer}, modules?: bpgen.InsertPlan[]}  the machines that make the item from it, with the pipe connections they have as they face north; `fluid_boxes` for a recipe that takes a second fluid too: the input boxes (1-based among the input ones) that take the fluid the machines make and the one that comes in; `modules` what each asks for
+---@field output_inserter? string  prototype name of the output inserters, when not `inserter`
+---@field item_inserter? string  prototype name of the inserter that takes the item in, when not `inserter`
 ---@field output_inserters? integer  how many output inserters each plant has, 1 or 2
 ---@field output_winds? boolean  the belt the inserters drop on winds (scripts/output_side.lua): two inserters for each plant, or one for each, the plants in twos; else a plain belt
 ---@field item_input? boolean  the plants take an item too, which comes in by a belt on their west side, with the pipes going under it (needs `pipe_to_ground`)
@@ -532,8 +561,10 @@
 -- What `item_fluid_plants.build` is asked for: plants that make a fluid from two items and a fluid, with the belt, the pipes and the poles
 -- beside them (see scripts/item_fluid_plants.lua).
 ---@class bpgen.ItemFluidPlantsBuild
----@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, item_output?: boolean, output_inserters?: integer, output_winds?: boolean}  the plants, with the pipe connections they have as they face north; `item_output` when they make an item, which leaves each by an inserter onto a belt on their east side instead of by a pipe, and `output_winds` when that belt winds (scripts/output_side.lua), with `output_inserters` for each plant
+---@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, item_output?: boolean, output_inserters?: integer, output_winds?: boolean, modules?: bpgen.InsertPlan[]}  the plants, with the pipe connections they have as they face north; `item_output` when they make an item, which leaves each by an inserter onto a belt on their east side instead of by a pipe, and `output_winds` when that belt winds (scripts/output_side.lua), with `output_inserters` for each plant; `modules` what each asks for
 ---@field inserter string  prototype name of the inserter that takes the items from the belt into each plant (and the made item out)
+---@field output_inserter? string  prototype name of the output inserters, when not `inserter`
+---@field item_inserter? string  prototype name of the inserter that takes the items in, when not `inserter`
 ---@field belt string  prototype name of the belt of the two items
 ---@field pipe string
 ---@field pipe_to_ground string

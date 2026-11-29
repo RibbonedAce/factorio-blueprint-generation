@@ -88,7 +88,7 @@ end
 ---@return bpgen.PlanReason|nil reason
 local function most_nested_plants(job)
   local request = item_fluid_chain_kind.item_fluid_request(job, 1)
-  request.rate_per_minute = 0
+  request.rate_per_minute, request.slower_speeds = 0, nil -- the most a plant makes, with a speed module in every slot
   local one, reason = planner.plan_item_fluid_plants(request)
   local most = one and nested_most(job)
   if not (one and most) then

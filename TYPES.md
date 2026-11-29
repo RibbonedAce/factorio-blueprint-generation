@@ -116,7 +116,14 @@ flowchart TD
   recipe_tree["generator/recipe_tree"] --> chain
   recipe_tree --> config
   recipe_tree --> game_data
+  recipe_tree --> module_data["generator/module_data"]
   recipe_tree --> messages
+  module_data --> config
+  module_data --> planner
+  kinds_belts --> module_data
+  kinds_fluid_row --> module_data
+  kinds_fluid_plant --> module_data
+  kinds_item_fluid_chain --> module_data
   job_reader --> accounting
   job_reader --> config
   job_reader --> game_data
@@ -220,9 +227,14 @@ flowchart TD
   belt_lanes --> throughput
   belt_lanes --> inserter_flow
   fluid_blocks --> throughput
+  fluid_blocks --> inserter_flow
   stage_tree --> throughput
   stage_tree --> inserter_flow
   stage_tree --> belt_lanes
+  planner --> modules["planner/modules"]
+  stage_tree --> modules
+  fluid_blocks --> modules
+  modules --> constants
   throughput --> constants
   inserter_flow --> constants
   belt_lanes --> constants
@@ -253,12 +265,22 @@ classDiagram
   class StageData {
     item
     machine
+    machine_speed
+    slower_speeds
+    modules
     machine_size
     fluid_input
     fuel_use
     plants
     fluid_supplier
   }
+  class StepModules {
+    slots
+    productivity
+    speed
+    efficiency
+  }
+  StageData *-- StepModules : modules
   class EnergySource {
     kind
   }
@@ -283,6 +305,7 @@ classDiagram
   class StageRequest {
     product
     machine_speed
+    slower_speeds
     fuel
     wide
   }
@@ -327,6 +350,7 @@ classDiagram
     output_inserters
     output_tier
     wide
+    speed_modules
   }
   class PlanInput {
     name
@@ -687,6 +711,7 @@ classDiagram
     machines
     output_per_minute
     per_machine
+    speed_modules
   }
   class FluidRowBuild {
     machine
@@ -717,6 +742,10 @@ classDiagram
     source_per_minute
     supplied
     items
+    speed_modules
+    maker_speed_modules
+    input_tier
+    output_tier
   }
   class FluidPlantBuild {
     inserter
@@ -742,6 +771,9 @@ classDiagram
     output_per_minute
     items
     fluids
+    speed_modules
+    input_tier
+    output_tier
   }
   class ItemFluidPlantsBuild {
     inserter
@@ -830,13 +862,15 @@ classDiagram
 
 | Where | Types |
 |---|---|
-| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, ItemFluidPlantsRequest, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
+| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
 | `scripts/config.lua` | Config |
 | `scripts/generator/dispatch.lua` | Kind, PlannedBlock |
 | `scripts/generator/kinds/belts.lua` | PlannedStage |
 | `scripts/generator/kinds/item_fluid_chain.lua` | ItemFluidChainPlans |
 | `scripts/generator/kinds/nested_chain.lua` | NestedChainPlans, NestedPart |
 | `scripts/generator/game_data.lua` | EnergySource, InserterData |
+| `scripts/generator/module_data.lua` | Module, AvailableModules |
+| `scripts/planner/modules.lua` | StepModules, FilledModules |
 | `scripts/generator/recipe_tree.lua` | Candidate, StageData |
 | `scripts/generator/job_reader.lua` | Job, Arrangement, ChainParts, NestedParts |
 | `scripts/generator/accounting.lua` | Demand, DemandTotals |

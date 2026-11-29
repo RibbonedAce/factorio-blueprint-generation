@@ -99,7 +99,10 @@ function Builder:add_machine_row(index)
   local size = geometry.size
 
   local direction = geometry.fluid and west or nil -- its fluid connection is on the side it faces
-  self:add({name = self.names.machine, position = grid.position(geometry.machine_column, self:machine_top(index), size, size), recipe = self.names.recipe, direction = direction})
+  self:add({
+    name = self.names.machine, position = grid.position(geometry.machine_column, self:machine_top(index), size, size),
+    recipe = self.names.recipe, direction = direction, items = geometry.modules,
+  })
   self:add_input_inserters(index)
   self:add_inserters(self:inserter_name(geometry.output_tier), geometry.output_inserter_column, self:output_inserter_row(index), geometry.output_count)
 

@@ -2,14 +2,17 @@
 -- Pure maths: how many machines does a product rate need? It never touches the game (no `game`, no `prototypes`), so it can be tested outside
 -- Factorio. The caller passes in plain tables with the numbers. These are the planner's public functions; the work is in the modules of
 -- scripts/planner/: throughput (belts, inserters, machine counts), inserter_flow (the inserters of a machine), belt_lanes (the belts of a stage),
--- fluid_blocks (the recipes with fluids) and stage_tree (the plans of a tree of stages on belts).
+-- fluid_blocks (the recipes with fluids), stage_tree (the plans of a tree of stages on belts) and modules (the modules of the machines).
 
 local throughput = require("scripts.planner.throughput")
 local belt_lanes = require("scripts.planner.belt_lanes")
 local fluid_blocks = require("scripts.planner.fluid_blocks")
 local stage_tree = require("scripts.planner.stage_tree")
+local modules = require("scripts.planner.modules")
 
 local planner = {}
+
+planner.fill_modules = modules.fill
 
 planner.amount_made = throughput.amount_made
 planner.taken_per_product = throughput.taken_per_product

@@ -1,7 +1,7 @@
 -- verify/run.lua
 -- Runs the cases of verify/cases.txt (see .agents/verification.md): each one generates a blueprint from the game's recipes with the
 -- repo's own modules and checks it with the validator and the belt tracer; a case marked `refused` has to be refused. Run it from the
--- repo root with Lua 5.2:   lua52 verify/run.lua [environment]   (the environment `a` or `b`; both by default)
+-- repo root with Lua 5.2:   lua52 verify/run.lua [environment]   (the environment `a`, `b` or `c`; all by default)
 -- Exit code 0 when every case is as expected.
 
 package.path = "./?.lua;./?/init.lua;" .. package.path
@@ -12,7 +12,7 @@ local only = arg[1]
 -- The cases of the file, by environment, in the order of the file.
 ---@return table<string, table[]>
 local function read_cases()
-  local by_environment = {a = {}, b = {}}
+  local by_environment = {a = {}, b = {}, c = {}}
   for line in io.lines("verify/cases.txt") do
     local letter, design, recipe, rate, expected = line:match("^(%S+) (%S+) (%S+) (%d+) (%S+)$")
     if letter then
@@ -43,7 +43,7 @@ end
 
 local started, total, failed = os.clock(), 0, 0
 local cases = read_cases()
-for _, letter in ipairs({"a", "b"}) do
+for _, letter in ipairs({"a", "b", "c"}) do
   if not only or only == letter then
     local insts = harness.environment(letter)
     for _, case in ipairs(cases[letter]) do

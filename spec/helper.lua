@@ -15,6 +15,7 @@
 rawset(_G, "defines", {
   direction = {north = "north", east = "east", south = "south", west = "west"},
   wire_connector_id = {pole_copper = "pole_copper"},
+  inventory = {crafter_modules = "crafter_modules"},
 })
 
 require("spec.support.assertions")

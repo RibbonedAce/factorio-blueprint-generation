@@ -4,10 +4,30 @@
 
 local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
+local inserter_flow = require("scripts.planner.inserter_flow")
+local modules = require("scripts.planner.modules")
 
 local fluid_blocks = {}
 
 local EPSILON = constants.EPSILON
+
+-- Gives machines that one with fewer speed modules than it has slots is enough for (see `modules.fewest_for_one`) that one's
+-- speed: the request at it and how many speed modules it takes, or the request as it is and nil for every slot.
+---@generic T: table
+---@param request T
+---@param speed_field string  the field of the request with the speed of these machines
+---@param slower_speeds number[]|nil  their speeds with fewer speed modules
+---@param makes fun(request: T): number  what one of them makes a minute, in a request
+---@param wanted number  a minute
+---@return T
+---@return integer|nil speed_modules
+local function slow_lone_machine(request, speed_field, slower_speeds, makes, wanted)
+  local count, speed = modules.fewest_for_one(slower_speeds, function(speed) return makes(modules.at_speed(request, speed_field, speed)) end, wanted)
+  if not count then
+    return request, nil
+  end
+  return modules.at_speed(request, speed_field, speed --[[@as number]]), count
+end
 
 -- Whether the recipe takes one fluid and nothing else and makes the product (see `throughput.is_supported`): a row of machines makes a fluid
 -- from it, or a plant of machines an item.
@@ -76,12 +96,14 @@ function fluid_blocks.plan_fluid_row(request)
   if not max_rate then
     return nil, reason
   end
+  local speed_modules
+  request, speed_modules = slow_lone_machine(request, "machine_speed", request.slower_speeds, fluid_output_per_machine, request.rate_per_minute)
   local per_machine = fluid_output_per_machine(request)
   local machines = throughput.whole_machines(request.rate_per_minute / per_machine)
   if machines > most_fluid_machines(request) then
     return nil, "rate-too-high", max_rate
   end
-  return {machines = machines, output_per_minute = machines * per_machine, per_machine = per_machine}
+  return {machines = machines, output_per_minute = machines * per_machine, per_machine = per_machine, speed_modules = speed_modules}
 end
 
 -- How many output inserters a machine of a plant gets: as many as it takes to move what it makes at full speed, at most the
@@ -106,25 +128,67 @@ local function output_winds(inserters, most, plants)
   return kind == "double" or (kind == "paired" and plants >= 2)
 end
 
+-- The tier of an inserter of a plant that moves `flow` items a minute, with what it moves: of the slowest of which one
+-- moves it, of the plain one (`plain_rate`) and the faster ones the request gives, else of the best.
+---@param request bpgen.FluidPlantRequest
+---@param flow number
+---@param plain_rate number
+---@return bpgen.TierRate
+local function plant_inserter(request, flow, plain_rate)
+  local faster = request.faster_inserters or {}
+  local limits = {items_per_minute = plain_rate, fast_items_per_minute = faster.fast, bulk_items_per_minute = faster.bulk}
+  return inserter_flow.tier_for(flow, limits --[[@as bpgen.InserterLimits]])
+end
+
+-- What a machine of a plant takes or makes of `amount` a craft, a minute at full speed.
+---@param request bpgen.FluidPlantRequest
+---@param amount number
+---@return number
+local function plant_flow(request, amount)
+  return 60 * request.machine_speed / request.recipe.energy * amount
+end
+
+-- The output inserters of each machine of a plant, of one tier: as many as take what it makes at full speed.
+---@param request bpgen.FluidPlantRequest
+---@return integer count
+---@return bpgen.TierRate inserter
+local function plant_output(request)
+  local flow = plant_flow(request, throughput.amount_made(request.recipe, request.product))
+  local inserter = plant_inserter(request, flow, request.inserter_items_per_minute)
+  return output_inserter_count(flow, inserter.rate, request.output_inserters_max), inserter
+end
+
 ---@param request bpgen.FluidPlantRequest
 ---@return integer
 local function plant_output_inserters(request)
-  local made = throughput.amount_made(request.recipe, request.product)
-  return output_inserter_count(60 * request.machine_speed / request.recipe.energy * made, request.inserter_items_per_minute, request.output_inserters_max)
+  return (plant_output(request))
 end
 
--- What one machine of a plant makes a minute: what it makes at full speed, held down to what its output inserter moves and, when it
--- takes an item, to what its input inserter brings (`request.input_inserter_items_per_minute`, of that item).
+-- The input inserter of each machine of a plant that takes an item, for what it takes of it at full speed; nil without one.
+---@param request bpgen.FluidPlantRequest
+---@return bpgen.TierRate|nil
+local function plant_input(request)
+  local item = request.recipe.ingredients[1]
+  if not item then
+    return nil
+  end
+  local plain = assert(request.input_inserter_items_per_minute, "planner: no input inserter for the item of the plant")
+  return plant_inserter(request, plant_flow(request, item.amount), plain)
+end
+
+-- What one machine of a plant makes a minute: what it makes at full speed, held down to what its output inserters move and,
+-- when it takes an item, to what its input inserter brings of it.
 ---@param request bpgen.FluidPlantRequest
 ---@return number
 local function plant_output_each(request)
   local made = throughput.amount_made(request.recipe, request.product)
-  local output = math.min(60 * request.machine_speed / request.recipe.energy * made, plant_output_inserters(request) * request.inserter_items_per_minute)
-  local item = request.recipe.ingredients[1]
-  if not item then
+  local count, inserter = plant_output(request)
+  local output = math.min(plant_flow(request, made), count * inserter.rate)
+  local input = plant_input(request)
+  if not input then
     return output
   end
-  return math.min(output, assert(request.input_inserter_items_per_minute, "planner: no input inserter for the item of the plant") / item.amount * made)
+  return math.min(output, input.rate / request.recipe.ingredients[1].amount * made)
 end
 
 -- How many crafts one machine of a plant makes in a minute, making `plant_output_each`.
@@ -225,18 +289,46 @@ local function item_amounts(request, crafts)
   return {item and {name = item.name, amount = crafts * item.amount} or nil}
 end
 
--- How many machines of the row make the fluid the rate asks for (not what the whole machines of the plant could take), and what the
--- blueprint then makes of the item a minute: what its `plants` machines make, or what the fluid of those machines allows, if less.
+-- How many items of the plants one machine that makes their fluid feeds a minute.
+---@param request bpgen.FluidPlantRequest
+---@return number
+local function items_per_maker(request)
+  local fluid_per_item = assert(source_ingredient(request)).amount / throughput.amount_made(request.recipe, request.product)
+  return fluid_output_per_machine(fluid_source_request(request)) / fluid_per_item
+end
+
+-- How many machines of the row make the fluid the rate asks for (not what the whole machines of the plant could take), what
+-- the blueprint then makes of the item a minute (what its `plants` machines make, or what the fluid of those machines
+-- allows, if less) and the speed modules of a lone one of them (nil for every slot).
 ---@param request bpgen.FluidPlantRequest
 ---@param plants integer
 ---@return integer makers
 ---@return number output_per_minute
+---@return integer|nil maker_speed_modules
 local function fed_by_makers(request, plants)
-  local source = fluid_source_request(request)
-  local fluid_per_item = assert(source_ingredient(request)).amount / throughput.amount_made(request.recipe, request.product)
-  local items_per_maker = fluid_output_per_machine(source) / fluid_per_item
-  local makers = throughput.whole_machines(request.rate_per_minute / items_per_maker)
-  return makers, math.min(plants * plant_output_each(request), makers * items_per_maker)
+  local fed, speed_modules = slow_lone_machine(request, "maker_speed", request.maker_slower_speeds, items_per_maker, request.rate_per_minute)
+  local each = items_per_maker(fed)
+  local makers = throughput.whole_machines(request.rate_per_minute / each)
+  return makers, math.min(plants * plant_output_each(request), makers * each), speed_modules
+end
+
+-- The plan of `plants` plants and of the machines that make their fluid, without what one plant makes and its speed modules.
+---@param request bpgen.FluidPlantRequest  with the speed of the plants as they are built
+---@param plants integer
+---@return bpgen.FluidPlantPlan
+local function plants_plan(request, plants)
+  local makers, output, maker_speed_modules = fed_by_makers(request, plants)
+  local crafts = output / throughput.amount_made(request.recipe, request.product)
+  local fluid = crafts * assert(source_ingredient(request)).amount
+  local maker, input = request.maker_recipe, plant_input(request)
+  local count, inserter = plant_output(request)
+  return {
+    plants = plants, makers = makers, output_per_minute = output, maker_speed_modules = maker_speed_modules,
+    fluid_per_minute = fluid, output_inserters = count, output_tier = inserter.tier, input_tier = input and input.tier or "plain",
+    output_winds = output_winds(count, request.output_inserters_max, plants),
+    source_per_minute = fluid / throughput.amount_made(maker, maker.products[1].name) * maker.fluids[1].amount,
+    supplied = supplied_amounts(request, crafts), items = item_amounts(request, crafts),
+  }
 end
 
 -- How many machines a plant needs for `request.rate_per_minute` of the item (a whole number makes a little more than asked), and
@@ -251,22 +343,16 @@ function fluid_blocks.plan_fluid_plant(request)
   if not max_rate then
     return nil, reason
   end
+  local speed_modules
+  request, speed_modules = slow_lone_machine(request, "machine_speed", request.slower_speeds, plant_output_each, request.rate_per_minute)
   local each = plant_output_each(request)
   local plants = throughput.whole_machines(request.rate_per_minute / each)
   if plants > most_plants(request) then
     return nil, "rate-too-high", max_rate
   end
-  local makers, output = fed_by_makers(request, plants)
-  local crafts = output / throughput.amount_made(request.recipe, request.product)
-  local fluid = crafts * assert(source_ingredient(request)).amount
-  local maker = request.maker_recipe
-  return {
-    plants = plants, makers = makers, output_per_minute = output,
-    per_plant = each, fluid_per_minute = fluid, output_inserters = plant_output_inserters(request),
-    output_winds = output_winds(plant_output_inserters(request), request.output_inserters_max, plants),
-    source_per_minute = fluid / throughput.amount_made(maker, maker.products[1].name) * maker.fluids[1].amount,
-    supplied = supplied_amounts(request, crafts), items = item_amounts(request, crafts),
-  }
+  local plan = plants_plan(request, plants)
+  plan.per_plant, plan.speed_modules = each, speed_modules
+  return plan
 end
 
 -- Whether the recipe of plants that make a fluid or an item from two items and a fluid is one the planner handles: two items, one fluid,
@@ -285,36 +371,105 @@ local function makes_item(recipe)
   return recipe.products[1].type ~= "fluid"
 end
 
--- How many output inserters a plant of `request` gets: one for a fluid, which leaves by a pipe (and the field says it takes none), else as
--- many as it takes to move what the machine makes, up to what the request allows (see `output_inserter_count`).
+-- The inserters a plant of two items may take its items with and give its product with, slowest first: the plain one, then
+-- the faster ones the request gives.
+---@param request bpgen.ItemFluidPlantsRequest
+---@return bpgen.HandInserter[]
+local function hand_inserters(request)
+  local inserters = {{tier = "plain", rotation_speed = request.inserter_rotation_speed, stack_size = request.inserter_stack_size}}
+  for _, faster in ipairs(request.faster_inserters or {}) do
+    inserters[#inserters + 1] = faster
+  end
+  return inserters
+end
+
+-- How many crafts a minute one inserter keeps up with, when a craft takes it the swings for `amounts` of each item.
+---@param request bpgen.ItemFluidPlantsRequest
+---@param inserter bpgen.HandInserter
+---@param amounts number[]
+---@return number
+local function crafts_moved(request, inserter, amounts)
+  local ticks = throughput.inserter_ticks_for(inserter.rotation_speed, inserter.stack_size, request.belt_speed, amounts)
+  return throughput.TICKS_PER_SECOND * throughput.SECONDS_PER_MINUTE / ticks
+end
+
+-- The inserter that brings the two items into a plant: the slowest that brings them as fast as its machine crafts, else the
+-- one that brings them fastest. Gives the crafts a minute it brings them for.
+---@param request bpgen.ItemFluidPlantsRequest
+---@return bpgen.HandInserter inserter
+---@return number crafts
+local function item_fluid_input(request)
+  local amounts = {}
+  for _, item in ipairs(request.recipe.ingredients) do
+    amounts[#amounts + 1] = item.amount
+  end
+  local machine = 60 * request.machine_speed / request.recipe.energy
+  local best, most
+  for _, inserter in ipairs(hand_inserters(request)) do
+    local moved = crafts_moved(request, inserter, amounts)
+    if not most or (most < machine - EPSILON and moved > most) then
+      best, most = inserter, moved
+    end
+  end
+  return best, most
+end
+
+-- The inserters that take the product out of a plant that makes an item: how many of which tier, as many as it takes to move
+-- what the machine makes, up to what the request allows (see `output_inserter_count`).
+---@param request bpgen.ItemFluidPlantsRequest
+---@return integer count
+---@return bpgen.HandInserter inserter
+local function item_fluid_output(request)
+  local made = 60 * request.machine_speed / request.recipe.energy * throughput.amount_made(request.recipe, request.product)
+  local rates, by_tier = {}, {}
+  for _, inserter in ipairs(hand_inserters(request)) do
+    rates[inserter.tier] = throughput.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, request.belt_speed)
+    by_tier[inserter.tier] = inserter
+  end
+  local limits = {items_per_minute = rates.plain, fast_items_per_minute = rates.fast, bulk_items_per_minute = rates.bulk}
+  local chosen = inserter_flow.tier_for(made, limits --[[@as bpgen.InserterLimits]])
+  return output_inserter_count(made, chosen.rate, request.output_inserters_max), by_tier[chosen.tier]
+end
+
+-- How many output inserters a plant of `request` gets: one for a fluid, which leaves by a pipe (and the field says it takes none).
 ---@param request bpgen.ItemFluidPlantsRequest
 ---@return integer
 local function item_fluid_output_inserters(request)
   if not makes_item(request.recipe) then
     return 1
   end
-  local made = 60 * request.machine_speed / request.recipe.energy * throughput.amount_made(request.recipe, request.product)
-  local one = throughput.inserter_items_per_minute(request.inserter_rotation_speed, request.inserter_stack_size, request.belt_speed)
-  return output_inserter_count(made, one, request.output_inserters_max)
+  return (item_fluid_output(request))
 end
 
--- How many crafts one plant of `request` makes a minute: what its machine does at full speed, held down to what its one inserter brings
--- of the two items of a craft and, when it makes an item, to what its output inserters take away.
+-- How many crafts a minute the output inserters of a plant that makes an item keep up with. They take the product away as
+-- many at once as a craft makes before productivity, which adds crafts' worth of it (`batch` of `bpgen.RecipeItem`).
+---@param request bpgen.ItemFluidPlantsRequest
+---@return number
+local function crafts_taken_away(request)
+  local made = request.recipe.products[1]
+  local batch = made.batch or made.amount -- a product productivity adds nothing to has no batch of its own
+  local count, inserter = item_fluid_output(request)
+  return count * crafts_moved(request, inserter, {batch}) * batch / made.amount
+end
+
+-- How many crafts one plant of `request` makes a minute: what its machine does at full speed, held down to what its input
+-- inserter brings of the two items of a craft and, when it makes an item, to what its output inserters take away.
 ---@param request bpgen.ItemFluidPlantsRequest
 ---@return number
 local function item_fluid_crafts_each(request)
-  local machine = 60 * request.machine_speed / request.recipe.energy
-  local amounts = {}
-  for _, item in ipairs(request.recipe.ingredients) do
-    amounts[#amounts + 1] = item.amount
-  end
-  local rotation, stack, belt = request.inserter_rotation_speed, request.inserter_stack_size, request.belt_speed
-  local crafts = math.min(machine, throughput.TICKS_PER_SECOND * throughput.SECONDS_PER_MINUTE / throughput.inserter_ticks_for(rotation, stack, belt, amounts))
+  local _, brought = item_fluid_input(request)
+  local crafts = math.min(60 * request.machine_speed / request.recipe.energy, brought)
   if makes_item(request.recipe) then
-    local out_ticks = throughput.inserter_ticks_for(rotation, stack, belt, {throughput.amount_made(request.recipe, request.product)})
-    crafts = math.min(crafts, item_fluid_output_inserters(request) * throughput.TICKS_PER_SECOND * throughput.SECONDS_PER_MINUTE / out_ticks)
+    crafts = math.min(crafts, crafts_taken_away(request))
   end
   return crafts
+end
+
+-- What one plant of `request` makes a minute.
+---@param request bpgen.ItemFluidPlantsRequest
+---@return number
+local function item_fluid_output_each(request)
+  return item_fluid_crafts_each(request) * throughput.amount_made(request.recipe, request.product)
 end
 
 -- How many plants of `request` there can be at most: as many as stand in the length a run of pipes may have and, when they make an item,
@@ -374,15 +529,18 @@ function fluid_blocks.plan_item_fluid_plants(request)
   if not max_rate then
     return nil, reason
   end
-  local crafts = item_fluid_crafts_each(request)
-  local each = crafts * throughput.amount_made(request.recipe, request.product)
+  local speed_modules
+  request, speed_modules = slow_lone_machine(request, "machine_speed", request.slower_speeds, item_fluid_output_each, request.rate_per_minute)
+  local each = item_fluid_output_each(request)
   local plants = throughput.whole_machines(request.rate_per_minute / each)
   if plants > item_fluid_most_plants(request) then
     return nil, "rate-too-high", max_rate
   end
   local items, fluids = item_fluid_amounts(request, plants)
+  local output_tier = makes_item(request.recipe) and select(2, item_fluid_output(request)).tier or "plain"
   return {
-    plants = plants, crafts_each = crafts, per_plant = each, output_per_minute = plants * each, items = items, fluids = fluids,
+    plants = plants, crafts_each = item_fluid_crafts_each(request), per_plant = each, output_per_minute = plants * each, items = items, fluids = fluids,
+    speed_modules = speed_modules, input_tier = item_fluid_input(request).tier, output_tier = output_tier,
     output_inserters = item_fluid_output_inserters(request),
     output_winds = makes_item(request.recipe) and output_winds(item_fluid_output_inserters(request), request.output_inserters_max, plants),
   }
