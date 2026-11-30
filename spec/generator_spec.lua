@@ -70,14 +70,10 @@ describe("generator", function()
   end)
 
   describe("a recipe that makes several things", function()
-    -- No layout builds advanced oil processing yet, so each request is refused with a message that names the product asked for.
-    local advanced = a_recipe{
-      energy = 5, ingredients = {fluid_of(50, "water"), fluid_of(100, "crude-oil")},
-      products = {fluid_of(25, "heavy-oil"), fluid_of(45, "light-oil"), fluid_of(55, "petroleum-gas")}, category = "oil-processing",
-    }
-
+    -- Advanced oil processing is built for its petroleum gas (see spec/generator/kinds/cracking_spec.lua). No layout builds its other
+    -- products yet, so a request for one of them is refused with a message that names it.
     local function game()
-      return oil_game.the_game{recipes = builders.merged(oil_game.RECIPES, {["advanced-oil-processing"] = advanced})}
+      return oil_game.the_cracking_game()
     end
 
     local function refusal_of(fluid_name)
@@ -87,9 +83,9 @@ describe("generator", function()
     it("is asked for the product the window starts with when no product is named", function()
       _G.prototypes = game()
 
-      local result, message = generator.generate("advanced-oil-processing", 10)
+      local result = generator.generate("advanced-oil-processing", 10)
 
-      assert.are.same({nil, refusal_of("petroleum-gas")}, {result, message})
+      assert.are.equal("petroleum-gas: ", result.description:sub(1, 15))
     end)
 
     it("is asked for the product named", function()

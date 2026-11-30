@@ -17,6 +17,7 @@
 ---@field modules {speed: string[], efficiency: string[], productivity: string[]}  the tiers of each kind of module
 ---@field default_recipe string  the recipe the window starts with; must be a key of `recipes`
 ---@field default_products table<string, string>  the recipes of `recipes` that make several things, of which the player picks one in the window, each with the product picked at the start
+---@field cracking table<string, table<string, string[]>>  by recipe and product asked for, the recipes that crack the recipe's other products into it, in order
 
 ---@type bpgen.Config
 local config = {
@@ -155,7 +156,8 @@ local config = {
     -- fluid a minute. Advanced oil processing and coal liquefaction make petroleum gas too, with other inputs and other products,
     -- which that row does not take.
     ["basic-oil-processing"] = true,
-    -- Makes three fluids, of which the player picks one in the window; no layout builds it yet.
+    -- Makes three fluids, of which the player picks one in the window: petroleum gas is built with the other two cracked into it (see
+    -- `cracking`); no layout builds the others yet.
     ["advanced-oil-processing"] = true,
     -- A recipe that takes one fluid and nothing else and makes an item: chemical plants with the machines that make the fluid ahead
     -- of them (see `fluid_makers`), a pipe that is the one the fluid goes out of the one and comes in to the other, and the item on a
@@ -282,6 +284,13 @@ local config = {
   -- The recipes that make several things, of which the player picks one, each with the one already picked once the recipe is.
   default_products = {
     ["advanced-oil-processing"] = "petroleum-gas",
+  },
+
+  -- The recipes that crack the other products of a recipe into the one asked for, in the order the fluids pass them, by the recipe and
+  -- the product (see scripts/cracking.lua): the heavy oil of advanced oil processing is cracked into light oil, and all the light oil
+  -- into petroleum gas.
+  cracking = {
+    ["advanced-oil-processing"] = {["petroleum-gas"] = {"heavy-oil-cracking", "light-oil-cracking"}},
   },
 }
 

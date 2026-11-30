@@ -14,7 +14,7 @@ local SPEED, FLOW = 0.5, 1800
 
 describe("the most a blueprint makes with the fluids its pumps bring in", function()
   local function game(speed)
-    return oil_game.the_game{pumping_speed = speed}
+    return oil_game.the_cracking_game{pumping_speed = speed}
   end
 
   -- The most the line under the rate field names, as a number.
@@ -32,6 +32,7 @@ describe("the most a blueprint makes with the fluids its pumps bring in", functi
     {kind = "a chain with a chain in it", recipe = "battery"},
     {kind = "belts with a part that makes a fluid", recipe = "gas-flask"},
     {kind = "belts that take water from a pump", recipe = "water-barrel"},
+    {kind = "oil that is cracked", recipe = "advanced-oil-processing"},
   }
 
   for _, case in ipairs(CASES) do

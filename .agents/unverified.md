@@ -261,3 +261,10 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 
 - That `LuaEntityPrototype.get_pumping_speed()` gives the pump's flow a tick (the data's `pumping_speed` of 20, 1,200 a second).
 - That a pump of normal quality feeding a row of 60 refineries keeps them all working.
+
+## Unverified in the petroleum gas of advanced oil processing (5bp)
+
+- That the five fluids stay apart and every machine gets what it takes. The specs check the layout against the owner's blueprint and the rules of underground pipes as understood: an end joins only the tile it opens to and its partner along its own line (ends crossing the line between them do not break the pair), and an end with no partner joins nothing else.
+- That the oil refinery and the chemical plant take and give each fluid at the connections the layout uses, in the order of the recipes' fluids (the data gives no `fluidbox_index` for them), mirrored machines included.
+- That the base game's `heavy-oil-cracking` and `light-oil-cracking` are in the category `chemistry` the mod makes in the chemical plant (the data dump at hand is of the expansion, which puts them in another).
+- That a network of pipes some 315 tiles long, of 62 refineries with the pipes above and below them, works as one (the game's limit is 320 x 320 tiles).

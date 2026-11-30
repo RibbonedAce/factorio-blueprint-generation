@@ -13,7 +13,7 @@ local recipe_tree = {}
 
 -- Copy a recipe prototype into a plain table for the planner: the items it takes in `ingredients`, the fluids in `fluids` (the
 -- layout brings them in through pipes, which only a step with two or more inputs can have: see `fluid_problem` in scripts/generator/stage_checks.lua). Each product
--- says whether it is an item or a fluid (the planner refuses a recipe with more than one product).
+-- says whether it is an item or a fluid (only the planner of cracking, scripts/planner/cracking.lua, takes a recipe with more than one).
 ---@param prototype LuaRecipePrototype
 ---@return bpgen.Recipe
 local function read_recipe(prototype)
@@ -26,7 +26,9 @@ local function read_recipe(prototype)
   for index, product in ipairs(prototype.products) do
     -- get_product_amount gives the average amount per craft, which also covers
     -- products with a random or ranged amount.
-    recipe.products[#recipe.products + 1] = {name = product.name, amount = prototype.get_product_amount(index), type = product.type}
+    recipe.products[#recipe.products + 1] = {
+      name = product.name, amount = prototype.get_product_amount(index), type = product.type, fluidbox_index = product.fluidbox_index,
+    }
   end
   return recipe
 end

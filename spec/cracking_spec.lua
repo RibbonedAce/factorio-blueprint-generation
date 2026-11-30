@@ -1,0 +1,243 @@
+-- spec/cracking_spec.lua
+-- The layout of a source of fluids and of the crackings of its other fluids (scripts/cracking.lua), drawn for a source of the size and the pipe
+-- connections of the oil refinery and plants of those of the chemical plant, as the owner's hand-built blueprint of advanced oil processing does it.
+-- Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/grid.lua).
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+
+local builders = require("spec.support.builders")
+local cracking = require("scripts.cracking")
+local grid = require("scripts.grid")
+local oil_game = require("spec.support.oil_game")
+local picture = require("spec.support.picture")
+local poles = require("scripts.poles")
+local validator = require("spec.support.blueprint_validator")
+
+local NAMES = builders.NAMES
+local east, west = defines.direction.east, defines.direction.west
+
+local SIZES = {["oil-refinery"] = 5, ["chemical-plant"] = 3}
+
+-- What the machines are drawn as, by the recipe, in small letters when they are mirrored.
+local MACHINES = {
+  ["advanced-oil-processing"] = {size = 5, glyph = "R"}, ["advanced-oil-processing mirrored"] = {size = 5, glyph = "r"},
+  ["heavy-oil-cracking"] = {size = 3, glyph = "H"}, ["heavy-oil-cracking mirrored"] = {size = 3, glyph = "h"},
+  ["light-oil-cracking"] = {size = 3, glyph = "L"}, ["light-oil-cracking mirrored"] = {size = 3, glyph = "l"},
+}
+
+-- What `cracking.build` is asked for so many refineries, plants that crack heavy oil and plants that crack light oil.
+local function request(refineries, heavy, light, changes)
+  return builders.merged({
+    source = {machine = "oil-refinery", recipe = "advanced-oil-processing", count = refineries},
+    steps = {
+      {machine = "chemical-plant", recipe = "heavy-oil-cracking", count = heavy},
+      {machine = "chemical-plant", recipe = "light-oil-cracking", count = light},
+    },
+    pipe = NAMES.pipe, pipe_to_ground = NAMES.pipe_to_ground, pole = NAMES.pole, pole_wire_distance = NAMES.pole_wire_distance,
+  }, changes)
+end
+
+-- The picture of the entities, the machines drawn by their recipes.
+local function drawn(entities, width, height)
+  local copies = {}
+  for index, entity in ipairs(entities) do
+    local copy = builders.merged(entity, {})
+    if entity.recipe then
+      copy.name = entity.mirror and entity.recipe .. " mirrored" or entity.recipe
+    end
+    copies[index] = copy
+  end
+  return picture.draw(copies, MACHINES, 0, 0, width - 1, height - 1)
+end
+
+-- The top-left tiles of entities of one tile, as {x, y}.
+local function tiles_of(entities)
+  local tiles = {}
+  for index, entity in ipairs(entities) do
+    local tile = grid.top_left_tile(entity.position, 1, 1)
+    tiles[index] = {tile.x, tile.y}
+  end
+  return tiles
+end
+
+-- The tiles of the poles of each group, as {x, y}.
+local function tiles_by_group(groups)
+  local found = {}
+  for index, group in ipairs(groups) do
+    found[index] = tiles_of(group)
+  end
+  return found
+end
+
+-- What the validator finds wrong with the layout, its poles wired as the generator wires them.
+local function problems_of(refineries, heavy, light, pole)
+  local entities, _, groups = cracking.build(request(refineries, heavy, light, {pole = pole.name, pole_wire_distance = pole.wire_distance}))
+  local function footprint(entity)
+    local size = SIZES[entity.name] or 1
+    return size, size
+  end
+  poles.join(groups, {entities = entities, taken = grid.taken_tiles(entities, footprint), pole = pole.name, wire_distance = pole.wire_distance})
+  return validator.validate(oil_game.named(entities), oil_game.cracking_catalog())
+end
+
+describe("cracking, the layout of a source of fluids and the crackings of its other fluids", function()
+  it("draws the owner's blueprint for two refineries and four plants of each cracking", function()
+    local entities = cracking.build(request(2, 4, 4))
+
+    assert.are.same({
+      "=wt...e=============....",
+      "=............t.....t....",
+      "=.....+....===HHH===LLL=",
+      "=..RRRRR====.bHHH=.bLLL=",
+      "===RRRRR.b.=.=HHH=.=LLL=",
+      "=.bRRRRR==.=.=hhh=.=lll=",
+      "=.=RRRRRbt.=+thhh=+tlll=",
+      "=.=RRRRR=..===hhh===lll=",
+      "=.=rrrrr=..===HHH===LLL=",
+      "=+=rrrrrtb.=.bHHH=.bLLL=",
+      "=.trrrrr==.=.=HHH=.=LLL=",
+      "===rrrrr.t.=.=hhh=.=lll=",
+      "...rrrrr====+thhh=+tlll=",
+      "...........===hhh===lll=",
+      ".........b.......=.....=",
+      ".........=========.....=",
+      "........b..............=",
+      "........================",
+    }, drawn(entities, 24, 18))
+  end)
+
+  it("draws one machine of each column, with the runs of pipes that nothing follows capped by an end of an underground pipe", function()
+    local entities = cracking.build(request(1, 1, 1))
+
+    assert.are.same({
+      "=wt...e=============....",
+      "=............t.....t....",
+      "=.....+....===HHH===LLL=",
+      "=..RRRRR====.bHHH=.bLLL=",
+      "===RRRRR.b..+=HHH=+=LLL=",
+      "..bRRRRR==...t...=.t...=",
+      "..=RRRRRbt.......=.....=",
+      "..tRRRRR=........=.....=",
+      "........tb.......=.....=",
+      ".+.......=========.....=",
+      "........b..............=",
+      "........================",
+    }, drawn(entities, 24, 12))
+  end)
+
+  it("faces the refineries east and the plants west, each column from the top with every second machine mirrored", function()
+    local entities = cracking.build(request(3, 1, 2))
+
+    local found = {}
+    for _, entity in ipairs(entities) do
+      if entity.recipe then
+        found[#found + 1] = {entity.recipe, entity.direction, entity.mirror == true}
+      end
+    end
+    assert.are.same({
+      {"advanced-oil-processing", east, false}, {"advanced-oil-processing", east, true}, {"advanced-oil-processing", east, false},
+      {"heavy-oil-cracking", west, false}, {"light-oil-cracking", west, false}, {"light-oil-cracking", west, true},
+    }, found)
+  end)
+
+  it("gives the machines of each column the modules it asks for", function()
+    local productive, quick = {{name = "productivity-module"}}, {{name = "speed-module"}}
+    local build = request(1, 1, 1)
+    build.source.modules, build.steps[2].modules = productive, quick
+
+    local entities = cracking.build(build)
+
+    local found = {}
+    for _, entity in ipairs(entities) do
+      if entity.recipe then
+        found[entity.recipe] = entity.items or false
+      end
+    end
+    assert.are.same({["advanced-oil-processing"] = productive, ["heavy-oil-cracking"] = false, ["light-oil-cracking"] = quick}, found)
+  end)
+
+  it("gives the tiles where the water and the crude oil come in", function()
+    local _, entries = cracking.build(request(2, 4, 4))
+
+    assert.are.same({first = {x = 0, y = 0}, second = {x = 2, y = 0}}, entries)
+  end)
+
+  it("gives the poles to wire, beside the pairs of each column of machines, each on its own for a pole with a short wire", function()
+    local _, _, groups = cracking.build(request(3, 1, 4))
+
+    assert.are.same({{{6, 2}}, {{1, 9}}, {{1, 19}}, {{12, 4}}, {{18, 6}}, {{18, 12}}}, tiles_by_group(groups))
+  end)
+
+  it("wires the pole above the first refinery to the one beside the first refineries when a wire reaches that far", function()
+    local medium = builders.POLES.medium
+    local _, _, groups = cracking.build(request(2, 4, 4, {pole = medium.name, pole_wire_distance = medium.wire_distance}))
+
+    assert.are.same({{{6, 2}, {1, 9}}, {{12, 6}}, {{12, 12}}, {{18, 6}}, {{18, 12}}}, tiles_by_group(groups))
+    local above, beside = groups[1][1], groups[1][2]
+    assert.are.same({{above.entity_number, "pole_copper", beside.entity_number, "pole_copper"}}, above.wires)
+  end)
+
+  for _, pole in ipairs({builders.POLES.small, builders.POLES.medium}) do
+    it("passes the validator with odd and even numbers of machines in every column, for the " .. pole.name, function()
+      local found = {}
+      for refineries = 1, 4 do
+        for _, heavy in ipairs({1, 2, 5}) do
+          for _, light in ipairs({1, 4, 9}) do
+            for _, problem in ipairs(problems_of(refineries, heavy, light, pole)) do
+              found[#found + 1] = string.format("%d %d %d: %s", refineries, heavy, light, problem)
+            end
+          end
+        end
+      end
+
+      assert.are.same({}, found)
+    end)
+  end
+
+  it("brings the light oil and the petroleum gas of a few refineries down past many more plants, coming up on the way", function()
+    local entities = cracking.build(request(1, 2, 12))
+
+    -- The pipes that come up below the refinery's rows, in the column of the gas (8) and in that of the light oil (9), never side by side.
+    local up = {}
+    for _, entity in ipairs(entities) do
+      local tile = grid.top_left_tile(entity.position, 1, 1)
+      if entity.name == NAMES.pipe and (tile.x == 8 or tile.x == 9) and tile.y > 10 and tile.y < 38 then
+        up[#up + 1] = {tile.x, tile.y}
+      end
+    end
+    assert.are.same({{8, 17}, {8, 27}, {8, 37}, {9, 15}, {9, 25}, {9, 35}}, up)
+    assert.are.same({}, problems_of(1, 2, 12, builders.POLES.small))
+  end)
+
+  it("stops for another number of crackings", function()
+    local build = request(1, 1, 1)
+    build.steps[2] = nil
+
+    assert.has_error(function() cracking.build(build) end, "cracking: the layout cracks twice, from a source of at least one machine")
+  end)
+
+  describe("fits, whether a machine has the size and the connections the layout draws", function()
+    local function boxes(tiles)
+      local found = {}
+      for index, box in ipairs(tiles) do
+        found[index] = {production_type = box[1], tiles = {{x = box[2], y = box[3]}}}
+      end
+      return found
+    end
+    local refinery = boxes({{"input", 1, 5}, {"input", 3, 5}, {"output", 0, -1}, {"output", 2, -1}, {"output", 4, -1}})
+    local plant = boxes({{"input", 0, -1}, {"input", 2, -1}, {"output", 0, 3}, {"output", 2, 3}})
+
+    it("is so for the oil refinery as the source and for the chemical plant as a cracking", function()
+      assert.are.same({true, true}, {cracking.fits("source", 5, refinery), cracking.fits("plant", 3, plant)})
+    end)
+
+    it("is not so for a machine of another size", function()
+      assert.is_false(cracking.fits("source", 7, refinery))
+    end)
+
+    it("is not so for a machine with other connections", function()
+      local swapped = boxes({{"input", 3, 5}, {"input", 1, 5}, {"output", 0, -1}, {"output", 2, -1}, {"output", 4, -1}})
+
+      assert.are.same({false, false}, {cracking.fits("source", 5, swapped), cracking.fits("plant", 3, refinery)})
+    end)
+  end)
+end)

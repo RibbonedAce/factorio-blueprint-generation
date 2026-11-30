@@ -16,6 +16,7 @@ dispatch.kinds.fluid_row = require("scripts.generator.kinds.fluid_row")
 dispatch.kinds.fluid_plant = require("scripts.generator.kinds.fluid_plant")
 dispatch.kinds.item_fluid_chain = require("scripts.generator.kinds.item_fluid_chain")
 dispatch.kinds.nested_chain = require("scripts.generator.kinds.nested_chain")
+dispatch.kinds.cracking = require("scripts.generator.kinds.cracking")
 
 local generator = {}
 

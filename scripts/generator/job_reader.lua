@@ -17,8 +17,9 @@ local in_order = accounting.in_order
 -- The steps of the generator take it instead of the same values each: what the player asked
 -- for, the tree of steps that makes it with their machines, and the game's numbers.
 ---@class bpgen.Job
----@field item_name string  the product of the recipe the player picked (the first, when it makes several, which the planner refuses)
----@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"  how it is laid out (a nested chain is the blueprint of `item_fluid_chain.build_nested`: an item made from two items on belts and a fluid that a chain of its own makes; an item fluid chain is the blueprint of scripts/item_fluid_chain.lua, a fluid made from two items and a fluid, one item made in plants and the other on belts); the others: columns of machines with belts, a row of machines that make a fluid from a fluid (see scripts/fluid_row.lua), or plants that make an item from a fluid with the machines that make the fluid (see scripts/fluid_plant.lua)
+---@field item_name string  the product of the recipe the player picked, or the one of its products picked (of a recipe that makes several)
+---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"  how it is laid out (a nested chain is the blueprint of `item_fluid_chain.build_nested`: an item made from two items on belts and a fluid that a chain of its own makes; an item fluid chain is the blueprint of scripts/item_fluid_chain.lua, a fluid made from two items and a fluid, one item made in plants and the other on belts; cracking is the blueprint of scripts/cracking.lua, a recipe whose other products are cracked into the one asked for); the others: columns of machines with belts, a row of machines that make a fluid from a fluid (see scripts/fluid_row.lua), or plants that make an item from a fluid with the machines that make the fluid (see scripts/fluid_plant.lua)
+---@field cracking? bpgen.StageData[]  of cracking: the steps that crack, in the order the fluids pass them (see `config.cracking`)
 ---@field maker? bpgen.StageData  of a fluid plant: the step that makes the fluid the recipe takes
 ---@field made_fluid? string  of a fluid plant: the fluid of its recipe that the step makes (the other one, if it takes two, comes in by a pipe)
 ---@field parts? bpgen.ChainParts  of an item fluid chain: the step that makes the item made in plants (with `maker` and `made_fluid` for the machines that make its fluid) and the steps that make the other item on belts
@@ -173,8 +174,9 @@ end
 
 -- How a recipe is laid out, and what its layout needs of the game.
 ---@class bpgen.Arrangement
----@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"
+---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"
 ---@field root bpgen.StageData  the step of the recipe the player picked, with the steps below it
+---@field cracking? bpgen.StageData[]
 ---@field maker? bpgen.StageData  the step that makes the fluid the plants take
 ---@field nested? bpgen.NestedParts
 ---@field made_fluid? string
@@ -236,6 +238,36 @@ local function read_layout(root, force)
   return read_plants_layout(root, "fluid_plant", nil, force)
 end
 
+-- The recipes that crack the other products of a step's recipe into the product it is asked for (see `config.cracking`), or nil.
+---@param stage bpgen.StageData
+---@return string[]|nil
+local function cracking_recipes_of(stage)
+  local by_product = config.cracking[stage.recipe.name]
+  return by_product and by_product[stage.item]
+end
+
+-- The arrangement of a recipe whose other products are cracked: each of those recipes read as a step. Nil and the message for the
+-- player when the game lacks one, or one cannot be read.
+---@param root bpgen.StageData  with recipes that crack
+---@param force LuaForce|nil
+---@return bpgen.Arrangement|nil
+---@return LocalisedString|nil error_message
+local function read_cracking_layout(root, force)
+  local steps = {}
+  for index, name in ipairs(cracking_recipes_of(root) --[[@as string[] ]]) do
+    local prototype = prototypes.recipe[name]
+    if not prototype then
+      return nil, messages.missing_prototype()
+    end
+    local stage, problem = recipe_tree.read_root(prototype, force)
+    if not stage then
+      return nil, problem
+    end
+    steps[index] = stage
+  end
+  return {kind = "cracking", cracking = steps}
+end
+
 ---@type fun(recipe_name: string, rate_per_minute: number, force: LuaForce|nil, product_name?: string): bpgen.Job|nil, LocalisedString|nil
 local read_job
 
@@ -251,7 +283,8 @@ local function read_arrangement(prototype, force, product_name)
   if not root then
     return nil, problem
   end
-  local arrangement, layout_problem = read_layout(root, force)
+  local read = cracking_recipes_of(root) and read_cracking_layout or read_layout
+  local arrangement, layout_problem = read(root, force)
   if arrangement then
     arrangement.root = root
   end
@@ -289,6 +322,7 @@ end
 local function arranged(job, rate_per_minute, arrangement, force)
   job.item_name, job.rate_per_minute, job.root, job.kind = arrangement.root.item, rate_per_minute, arrangement.root, arrangement.kind
   job.maker, job.made_fluid, job.parts, job.nested = arrangement.maker, arrangement.made_fluid, arrangement.parts, arrangement.nested
+  job.cracking = arrangement.cracking
   if not arrangement.nested then
     return job
   end

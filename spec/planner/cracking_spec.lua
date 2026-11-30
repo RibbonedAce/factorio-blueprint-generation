@@ -1,0 +1,164 @@
+-- spec/planner/cracking_spec.lua
+-- The machines of a source of fluids and of the crackings that turn them into one (scripts/planner/cracking.lua).
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
+
+local planner = require("scripts.planner")
+local builders = require("spec.support.builders")
+
+local fluid = builders.fluid_of
+
+describe("planner of cracking", function()
+  -- The numbers of the base game. At speed 1 the source takes 1200 crude and 600 water a minute and makes 300 heavy oil, 540 light oil and
+  -- 660 gas. A cracking plant of speed 1 makes 30 crafts a minute: the heavy cracking takes 300 heavy oil in 7.5 crafts and makes 225 light
+  -- oil, and the light cracking takes the 765 light oil in 25.5 crafts and makes 510 gas. So a source's worth is 1170 gas, from 1590 water
+  -- and 1200 crude, a quarter of a heavy plant and 0.85 of a light plant.
+  local advanced = {
+    energy = 5, ingredients = {}, fluids = {fluid(50, "water"), fluid(100, "crude")},
+    products = {fluid(25, "heavy"), fluid(45, "light"), fluid(55, "gas")},
+  }
+  local heavy_cracking = {energy = 2, ingredients = {}, fluids = {fluid(30, "water"), fluid(40, "heavy")}, products = {fluid(30, "light")}}
+  local light_cracking = {energy = 2, ingredients = {}, fluids = {fluid(30, "water"), fluid(30, "light")}, products = {fluid(20, "gas")}}
+
+  local function step(recipe, speed, fits, changes)
+    return builders.merged({recipe = recipe, machine_speed = speed, machines_that_fit = fits}, changes)
+  end
+
+  local function request(rate, changes)
+    return builders.merged({
+      product = "gas", rate_per_minute = rate, source = step(advanced, 1, 62),
+      steps = {step(heavy_cracking, 1, 104), step(light_cracking, 1, 104)},
+    }, changes)
+  end
+
+  -- The plan's machines (the source's, then each cracking's) and what it makes.
+  local function counts(plan)
+    return {plan.source.machines, plan.steps[1].machines, plan.steps[2].machines}
+  end
+
+  describe("the machines for a rate", function()
+    it("is one of each column for a rate that one source makes", function()
+      local plan = planner.plan_cracking(request(1000))
+
+      assert.are.same({{1, 1, 1}, 1170}, {counts(plan), plan.output_per_minute})
+    end)
+
+    it("gives each column the machines its share of the rate takes", function()
+      local plan = planner.plan_cracking(request(2340))
+
+      assert.are.same({{2, 1, 2}, 2340}, {counts(plan), plan.output_per_minute})
+    end)
+
+    it("makes what the tightest column lets through", function()
+      local plan = planner.plan_cracking(request(1200)) -- two sources make 2340, but one light plant lets 2340 * 30 / 51 through
+
+      assert.are.same({2, 1, 1}, counts(plan))
+      assert.is_true(math.abs(plan.output_per_minute - 2340 * 30 / 51) < 1e-6)
+    end)
+
+    it("takes the fluids brought in at what it makes", function()
+      local plan = planner.plan_cracking(request(2340))
+
+      assert.are.same({{name = "water", amount = 3180}, {name = "crude", amount = 2400}}, plan.taken)
+    end)
+
+    it("brings in only what the tightest column lets through", function()
+      -- With a source of speed 2, one light plant lets through 30 / 51 of a source's work: 2340 / 1.7 of gas.
+      local plan = planner.plan_cracking(request(100, {source = step(advanced, 2, 62)}))
+
+      assert.is_true(math.abs(plan.output_per_minute - 2340 * 30 / 51) < 1e-6)
+      assert.is_true(math.abs(plan.taken[2].amount - 2400 * 30 / 51) < 1e-6)
+    end)
+  end)
+
+  describe("a lone machine", function()
+    -- With the speeds of two slots, none filled to one, a lone machine takes the fewest speed modules that meet the rate.
+    local function with_speeds(recipe, fits)
+      return step(recipe, 1.4, fits, {slower_speeds = {1, 1.2}})
+    end
+
+    it("takes no speed module when it meets the rate without", function()
+      local plan = planner.plan_cracking(request(500, {source = with_speeds(advanced, 62)}))
+
+      assert.are.equal(0, plan.source.speed_modules)
+    end)
+
+    it("takes the fewest speed modules that meet the rate", function()
+      local plan = planner.plan_cracking(request(1200, {source = with_speeds(advanced, 62), steps = {
+        step(heavy_cracking, 2, 104), step(light_cracking, 2, 104),
+      }}))
+
+      assert.are.same({1, 1}, {plan.source.machines, plan.source.speed_modules})
+    end)
+
+    it("is one of several once the rate takes more than it makes with every speed module", function()
+      local plan = planner.plan_cracking(request(1700, {source = with_speeds(advanced, 62)})) -- one source makes 1638 at the most
+
+      assert.are.same({2, nil}, {plan.source.machines, plan.source.speed_modules})
+    end)
+  end)
+
+  describe("the most it makes", function()
+    it("is what the column with the least room for the rate makes", function()
+      assert.are.equal(62 * 1170, planner.max_cracking_rate(request(1)))
+    end)
+
+    it("counts the machines of a cracking that has less room than the source", function()
+      local limited = request(1, {steps = {step(heavy_cracking, 1, 104), step(light_cracking, 1, 17)}})
+
+      assert.is_true(math.abs(planner.max_cracking_rate(limited) - 17 / 0.85 * 1170) < 1e-6)
+    end)
+
+    it("is refused above it", function()
+      local plan, reason, most = planner.plan_cracking(request(62 * 1170 + 1))
+
+      assert.are.same({"rate-too-high", 62 * 1170}, {reason, most})
+      assert.is_nil(plan)
+    end)
+
+    it("is the machines that fit when it is asked for", function()
+      local plan = planner.plan_cracking(request(62 * 1170))
+
+      assert.are.same({62, 16, 53}, counts(plan))
+    end)
+  end)
+
+  describe("recipes it cannot turn into one fluid", function()
+    local function refused(changes)
+      local plan, reason = planner.plan_cracking(request(100, changes))
+      return plan == nil and reason
+    end
+
+    it("is a cracking that leaves a fluid of the source", function()
+      assert.are.equal("unsupported-recipe", refused({steps = {step(light_cracking, 1, 104)}}))
+    end)
+
+    it("is a cracking that takes no fluid of the source", function()
+      local steps = {step(heavy_cracking, 1, 104), step(heavy_cracking, 1, 104), step(light_cracking, 1, 104)}
+
+      assert.are.equal("unsupported-recipe", refused({steps = steps}))
+    end)
+
+    it("is a cracking that takes two fluids of the source", function()
+      local both = {energy = 2, ingredients = {}, fluids = {fluid(30, "heavy"), fluid(30, "light")}, products = {fluid(20, "gas")}}
+
+      assert.are.equal("unsupported-recipe", refused({steps = {step(both, 1, 104)}}))
+    end)
+
+    it("is a cracking that takes an item", function()
+      local with_item = builders.merged(light_cracking, {ingredients = {builders.amount_of(1, "coal")}})
+
+      assert.are.equal("unsupported-recipe", refused({steps = {step(heavy_cracking, 1, 104), step(with_item, 1, 104)}}))
+    end)
+
+    it("is a product the source and crackings do not make", function()
+      assert.are.equal("unsupported-recipe", refused({product = "lubricant"}))
+    end)
+
+    it("gives no most either", function()
+      local most, reason = planner.max_cracking_rate(request(1, {product = "lubricant"}))
+
+      assert.are.same({nil, "unsupported-recipe"}, {most, reason})
+    end)
+  end)
+end)

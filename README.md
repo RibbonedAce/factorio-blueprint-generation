@@ -16,6 +16,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 
 - Accumulator
 - Advanced circuit
+- Advanced oil processing (its petroleum gas)
 - Arithmetic combinator
 - Assembling machine 1
 - Assembling machine 2
@@ -160,6 +161,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - You supply the inputs (raw items on belts, crude oil and water by pipe) and the power: the blueprint contains no mining and no power plant, and its poles are not connected to your network.
 - Machines are 2 x 2 or 3 x 3, and run on electricity or burn fuel. A machine that runs on heat or a fluid is refused.
 - Only the recipes in the list above, and only those you have unlocked.
+- Advanced oil processing is built for its petroleum gas only so far, with the heavy oil and light oil cracked into it. Asking for its heavy oil or light oil is refused.
 - Machines are chosen for each recipe category, not for each item.
 - Most layouts are checked by the tests, not yet in the game.
 

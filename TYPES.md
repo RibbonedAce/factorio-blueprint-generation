@@ -49,6 +49,10 @@ flowchart LR
   planner -->|"FluidRowPlan"| generator
   generator -->|"FluidRowBuild: FluidBox list, FluidRows, SharedNames"| fluid_row["fluid_row.lua"]
   fluid_row -->|"Entity list"| generator
+  generator -->|"CrackingRequest"| planner
+  planner -->|"CrackingPlan"| generator
+  generator -->|"CrackingBuild"| cracking["cracking.lua"]
+  cracking -->|"Entity list, where the fluids come in, pole groups"| generator
   generator -->|"FluidPlantRequest"| planner
   planner -->|"FluidPlantPlan"| generator
   generator -->|"EntryStart list"| corner_entries["corner_entries.lua"]
@@ -100,6 +104,9 @@ flowchart TD
   generator --> dispatch["generator/dispatch"]
   generator --> kinds_belts["generator/kinds/belts"] & kinds_fluid_row["generator/kinds/fluid_row"] & kinds_fluid_plant["generator/kinds/fluid_plant"]
   generator --> kinds_item_fluid_chain["generator/kinds/item_fluid_chain"] & kinds_nested_chain["generator/kinds/nested_chain"]
+  generator --> kinds_cracking["generator/kinds/cracking"]
+  kinds_cracking --> config & corner_entries & cracking & finishing & game_data & grid & inputs & layout & messages & module_data & planner & poles & recipe_tree & kinds_fluid_row
+  cracking --> constants & entity_list & grid & layout
   stage_checks["generator/stage_checks"] --> chain & constants & game_data & input_side & layout & messages
   kinds_belts --> accounting & dispatch & finishing & job_reader & layout & messages & planner & recipe_tree & rows & stage_checks
   kinds_fluid_row --> config & corner_entries & finishing & fluid_row & game_data & grid & inputs & layout & messages & planner & plants_block & poles & recipe_tree
@@ -230,6 +237,8 @@ flowchart TD
   planner --> belt_lanes["planner/belt_lanes"]
   planner --> fluid_blocks["planner/fluid_blocks"]
   planner --> item_fluid_blocks["planner/item_fluid_blocks"]
+  planner --> planner_cracking["planner/cracking"]
+  planner_cracking --> constants & modules & throughput
   fluid_blocks --> fluid_shared["planner/fluid_shared"]
   item_fluid_blocks --> fluid_shared
   item_fluid_blocks --> throughput
@@ -699,9 +708,9 @@ classDiagram
 
 The order of the work in `rows.build_pure` is: columns are made (`Column`), the leaves are handed to `feeds.plan` (`FeedPlan`), the columns are placed after the band, `inputs.lay` draws the band (`Band`) and says where each leaf's belt ends, the columns get their rows from that, and `poles.join` wires the poles with a `PoleBridge` for the gaps.
 
-### 3d. A row of machines that make a fluid, plants that make an item from it, and a chain of them (generator, planner, fluid_row, fluid_plant, item_fluid_plants, item_fluid_chain)
+### 3d. A row of machines that make a fluid, plants that make an item from it, a chain of them, and cracked oil (generator, planner, fluid_row, fluid_plant, item_fluid_plants, item_fluid_chain, cracking)
 
-A fluid that is made from a fluid (petroleum gas from crude oil in the oil refinery) has no belts and no inserters: the generator reads where the pipes of the machine connect from the game (`FluidBox`), the planner says how many machines the rate needs, and `fluid_row` draws the row.
+A fluid that is made from a fluid (petroleum gas from crude oil in the oil refinery) has no belts and no inserters: the generator reads where the pipes of the machine connect from the game (`FluidBox`), the planner says how many machines the rate needs, and `fluid_row` draws the row. A fluid that the other products of a recipe are cracked into (the petroleum gas of advanced oil processing) is a column of the machines of that recipe and a column for each recipe that cracks one of its products: `planner.plan_cracking` says how many machines each column takes, and `cracking` draws them.
 
 ```mermaid
 classDiagram
@@ -734,6 +743,37 @@ classDiagram
     count
     pipe
     pole
+  }
+
+  class CrackingStep {
+    recipe
+    machine_speed
+    slower_speeds
+    machines_that_fit
+  }
+  class CrackingRequest {
+    product
+    rate_per_minute
+  }
+  class CrackingColumn {
+    machines
+    speed_modules
+  }
+  class CrackingPlan {
+    output_per_minute
+    taken
+  }
+  class CrackingMachines {
+    machine
+    recipe
+    count
+    modules
+  }
+  class CrackingBuild {
+    pipe
+    pipe_to_ground
+    pole
+    pole_wire_distance
   }
 
   class FluidPlantRequest {
@@ -870,13 +910,19 @@ classDiagram
   FluidRowBuild o-- FluidBox : boxes
   FluidRowBuild *-- FluidRows : rows
   FluidRowBuild ..> Entity : fluid_row.build
+  CrackingRequest *-- CrackingStep : source and steps
+  CrackingStep *-- Recipe : recipe
+  CrackingRequest ..> CrackingPlan : planner.plan_cracking
+  CrackingPlan *-- CrackingColumn : source and steps
+  CrackingBuild *-- CrackingMachines : source and steps
+  CrackingBuild ..> Entity : cracking.build
 ```
 
 ## 4. Where each type is defined
 
 | Where | Types |
 |---|---|
-| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
+| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, CrackingStep, CrackingRequest, CrackingColumn, CrackingPlan, CrackingMachines, CrackingBuild, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
 | `scripts/config.lua` | Config |
 | `scripts/generator/dispatch.lua` | Kind, PlannedBlock |
 | `scripts/generator/kinds/belts.lua` | PlannedStage |
@@ -890,6 +936,8 @@ classDiagram
 | `scripts/generator/accounting.lua` | Demand, DemandTotals |
 | `scripts/planner/inserter_flow.lua` | InputInserters, MachineRates |
 | `scripts/planner/stage_tree.lua` | StageContext, Sizes |
+| `scripts/planner/cracking.lua` | CrackingFlows |
+| `scripts/cracking.lua` | CrackingDraw |
 | `scripts/chain.lua` | MadeIngredient |
 | `scripts/layout/builder.lua` | Geometry, Place, Poles, SharedBelt, Builder |
 | `scripts/layout/rows/column_tree.lua` | Column |

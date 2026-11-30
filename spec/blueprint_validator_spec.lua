@@ -441,6 +441,33 @@ describe("blueprint validator", function()
       assert.has_item_containing("no other end behind it within reach", problems)
     end)
 
+    it("joins two ends of an underground pipe past an end that faces across their line", function()
+      local entities = blueprint_of(
+        machine(5, 0), pipe_to_ground(4, 1, east), pipe_to_ground(2, 1, north), pipe(2, 0), pipe(1, 0), pipe(0, 0), pipe(0, 1), pipe_to_ground(1, 1, west))
+      local catalog = catalog_with_machine()
+      catalog["pipe-to-ground"].caps = true -- the end that faces across closes the run of pipes above it
+
+      assert.are.same({}, validator.validate(entities, catalog))
+    end)
+
+    it("accepts an end of an underground pipe with no other end that closes a run of pipes, for underground pipes that cap runs", function()
+      local catalog = catalog_with_machine()
+      catalog["pipe-to-ground"].caps = true
+      local entities = blueprint_of(machine(5, 0), pipe(4, 1), pipe(3, 1), pipe_to_ground(2, 1, east))
+
+      assert.are.same({}, validator.validate(entities, catalog))
+    end)
+
+    it("still reports an end with no other end that opens onto nothing, for underground pipes that cap runs", function()
+      local catalog = catalog_with_machine()
+      catalog["pipe-to-ground"].caps = true
+      local entities = blueprint_of(machine(5, 0), pipe(4, 1), pipe(3, 1), pipe_to_ground(1, 1, west))
+
+      local problems = validator.validate(entities, catalog)
+
+      assert.has_item_containing("no other end behind it within reach", problems)
+    end)
+
     it("reports an end of an underground pipe when the other end is further away than it reaches", function()
       local catalog = catalog_with_machine()
       catalog["pipe-to-ground"].reach = 2

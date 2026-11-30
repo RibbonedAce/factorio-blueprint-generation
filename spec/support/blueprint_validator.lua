@@ -32,6 +32,8 @@
 --    needs_power = true,          -- optional, for things a pole must reach
 --    reach = tiles,               -- inserters only: how far away it picks up and drops, default 1; underground pipes: how far
 --                                 -- apart their two ends may be, default 10
+--    caps = true,                 -- underground pipes only: an end with no other end may close a run of pipes it opens to (a
+--                                 -- layout that keeps a fluid apart from the tile next to it so)
 --    fluid_input = true,          -- machines only: it takes a fluid in, in the middle of the side it faces (its `direction`); a
 --                                 -- table {[recipe name] = true} instead of true when only some recipes take one (an assembling
 --                                 -- machine 2 takes water for concrete and nothing for a recipe of items)
@@ -394,13 +396,13 @@ local function joins_on_side(index, entity, other, direction)
 end
 
 -- The end of an underground pipe at the other end of the one `entity` is the end of, or nil: the first end in line behind
--- it, within reach, which faces away from it.
+-- it, within reach, which faces away from it. An end that faces across that line lets it pass.
 local function underground_partner(index, entity)
   local direction = opposite(entity.direction)
   local reach = index.catalog[entity.name].reach or UNDERGROUND_PIPE_REACH
   for distance = 1, reach do
     local piece = index.by_tile[tile_beyond(index, entity, direction, distance)]
-    if piece and kind_of(index, piece) == "pipe_to_ground" then
+    if piece and kind_of(index, piece) == "pipe_to_ground" and (piece.direction == direction or piece.direction == entity.direction) then
       return piece.direction == direction and piece or nil
     end
   end
@@ -420,7 +422,7 @@ local function joined_to(index, entity, problems)
     local partner = underground_partner(index, entity)
     if partner then
       joined[#joined + 1] = partner
-    else
+    elseif not (index.catalog[entity.name].caps and #joined > 0) then -- a cap closes the run of pipes it opens to
       add_problem(problems, entity, "is an end of an underground pipe with no other end behind it within reach")
     end
   end
@@ -687,6 +689,7 @@ end
 ---@field fluid_input? boolean|table<string, true>  machines only: it takes a fluid in, in the middle of the side it faces, for every recipe (true) or for the recipes named
 ---@field fluid_connections? table<string, {x: integer, y: integer}[]>  machines only: the tiles of its pipe connections, from its top-left tile as it faces north (it has to), by flow: those of the fluids it takes (`input`) and those of the fluids it gives (`output`), or a name for each box (a machine that takes two fluids)
 ---@field networks? table<string, string>  machines with `fluid_connections` only: the name of the network of pipes that the connections of each flow are in, the name of the flow unless said (a machine that takes what another gives names the same network)
+---@field caps? boolean  underground pipes only: an end with no other end may close a run of pipes it opens to
 ---@field supply_radius? number  poles only
 ---@field wire_reach? number  poles only
 

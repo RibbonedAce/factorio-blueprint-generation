@@ -212,6 +212,14 @@ function messages.made_fluid(item_name, fluid_name)
   return text("error-made-fluid", messages.item(item_name), messages.item(fluid_name))
 end
 
+-- Why a product that cracking makes cannot be built: a machine that makes or cracks it, or the fluids a recipe takes and gives and the
+-- boxes it puts them in, are not as in the base game, which the layout draws its pipes for.
+---@param item_name string  the product
+---@return LocalisedString
+function messages.cracking_shapes(item_name)
+  return text("error-cracking-shapes", messages.item(item_name))
+end
+
 -- Why a step that takes a fluid cannot be made with the machine it has: its recipe takes more than one fluid or more than four
 -- items, or the machine is not a 3 x 3 machine with a fluid input.
 ---@param item_name string  the item the step makes

@@ -54,6 +54,7 @@ local function every_message()
     fluid_single_input = messages.fluid_single_input("concrete"),
     made_fluid = messages.made_fluid("petroleum-gas-barrel", "petroleum-gas"),
     fluid_unsupported = messages.fluid_unsupported("concrete"),
+    cracking_shapes = messages.cracking_shapes("petroleum-gas"),
     fluid_needs_weave = messages.fluid_needs_weave("concrete"),
     fluid_row_recipe = messages.fluid_row_recipe("petroleum-gas"),
     fluid_row_pipes = messages.fluid_row_pipes("petroleum-gas"),

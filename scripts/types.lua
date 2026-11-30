@@ -91,7 +91,7 @@
 ---@field name string
 ---@field amount number
 ---@field type? "item"|"fluid"  of a product, as the game gives it (the ingredients are in two lists by type)
----@field fluidbox_index? integer  of a fluid ingredient, the input fluid box it goes in when the recipe says (1-based among the input boxes)
+---@field fluidbox_index? integer  of a fluid ingredient or product, the fluid box it goes in or comes out of when the recipe says (1-based among the input boxes, or the output boxes)
 ---@field batch? number  of a product that productivity adds to: what a craft makes of it before productivity, which the inserters of a plant take away at once (nil: its `amount`)
 
 ---@class bpgen.Recipe  the numbers the planner needs, copied from a recipe prototype
@@ -533,6 +533,44 @@
 ---@field output_per_minute number  what all the machines make
 ---@field per_machine number  what one machine makes
 ---@field speed_modules? integer  of a lone machine: see `bpgen.Plan.speed_modules`
+
+---@class bpgen.CrackingStep  one column of machines of `planner.plan_cracking`: the source, or a cracking
+---@field recipe bpgen.Recipe
+---@field machine_speed number
+---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
+---@field machines_that_fit integer  how many of its machines stand one under the other in the length a run of pipes may have
+
+-- What `planner.plan_cracking` is asked for: a source whose recipe makes several fluids, and the crackings that turn them into one.
+---@class bpgen.CrackingRequest
+---@field product string  the fluid asked for
+---@field source bpgen.CrackingStep
+---@field steps bpgen.CrackingStep[]  the crackings, in the order the fluids pass them: each takes one fluid of the source or of one before it
+---@field rate_per_minute number  units of the fluid a minute
+
+---@class bpgen.CrackingColumn  the machines of a column
+---@field machines integer
+---@field speed_modules? integer  of a lone machine: see `bpgen.Plan.speed_modules`
+
+---@class bpgen.CrackingPlan
+---@field output_per_minute number  what the tightest column lets through, at least the rate asked
+---@field source bpgen.CrackingColumn
+---@field steps bpgen.CrackingColumn[]  in the order of the request's
+---@field taken bpgen.RawAmount[]  the fluids brought in a minute at that output
+
+---@class bpgen.CrackingMachines  one column of machines of `cracking.build`
+---@field machine string  prototype name of the machines
+---@field recipe string  the recipe they are set to
+---@field count integer
+---@field modules? bpgen.InsertPlan[]  what each machine asks for
+
+-- What `cracking.build` is asked for.
+---@class bpgen.CrackingBuild
+---@field source bpgen.CrackingMachines  5 x 5, as the oil refinery
+---@field steps bpgen.CrackingMachines[]  two columns of 3 x 3, as the chemical plant: the first cracks the source's first fluid into its second, the second that one
+---@field pipe string
+---@field pipe_to_ground string
+---@field pole string
+---@field pole_wire_distance number
 
 -- What `fluid_row.build` is asked for.
 ---@class bpgen.FluidRowBuild
