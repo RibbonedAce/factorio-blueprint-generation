@@ -2,6 +2,7 @@
 -- The original way a row brings in its raw items, a belt for each chain with the ore on one lane and the fuel on the other (`rows.build`). Part of
 -- the rows (scripts/layout/rows.lua).
 
+local constants = require("scripts.constants")
 local column_tree = require("scripts.layout.rows.column_tree")
 local arcs = require("scripts.layout.rows.arcs")
 local pipes_and_poles = require("scripts.layout.rows.pipes_and_poles")
@@ -10,17 +11,21 @@ local mixed_belts = {}
 
 local south, west = defines.direction.south, defines.direction.west
 
+-- The most belts of raw items side by side that a pipe passes under with one underground pipe, whose ends stand on the free rows before and after them,
+-- and the free rows left after that many when a pipe has to pass under more: one where it comes out of the ground, one where it goes back in.
+local MOST_BELTS_UNDER = constants.PIPE_REACH - 2
+local ROWS_FOR_PIPES = 2
+
 -- A belt of raw items: from the west edge along its row, then down a column.
 ---@class bpgen.RawRun
 ---@field column bpgen.Column
 ---@field x integer  tile column it comes down
 ---@field row integer
 
--- The belts of raw items, in the order of their rows: the one that comes down furthest east has the top row. A block made apart has one for each
--- belt that comes into it.
+-- The belts of raw items, from the one that comes down furthest east. A block made apart has one for each belt that comes into it.
 ---@param columns bpgen.Column[]
----@return bpgen.RawRun[]
-local function raw_runs_of(columns)
+---@return {column: bpgen.Column, x: integer, start?: bpgen.EntryStart}[]
+local function runs_from_east(columns)
   local runs = {}
   for _, column in ipairs(columns) do
     if column.kind == "plants" then
@@ -32,11 +37,83 @@ local function raw_runs_of(columns)
     end
   end
   table.sort(runs, function(first, second) return first.x > second.x end)
+  return runs
+end
+
+-- How many belts of raw items pass over the tile column `x`: those that come down at it or east of it.
+---@param runs {x: integer}[]
+---@param x integer
+---@return integer
+local function belts_over(runs, x)
+  local over = 0
+  for _, run in ipairs(runs) do
+    over = over + (run.x >= x and 1 or 0)
+  end
+  return over
+end
+
+-- The tile columns where the pipes of a block made apart start, added to `found`.
+---@param found integer[]
+---@param column bpgen.Column
+local function add_start_columns(found, column)
+  for _, start in ipairs(column.kind == "plants" and column.starts or {}) do
+    found[#found + 1] = not start.belt and column.x0 + start.x or nil
+  end
+end
+
+-- The tile columns of the pipes that come down from above the blueprint, under the belts of raw items: to where the pipes of the blocks made apart
+-- start, and to the trunks of the columns that take a fluid from the pump.
+---@param columns bpgen.Column[]  placed
+---@return integer[]
+local function pipe_columns_of(columns)
+  local found = {}
+  for _, column in ipairs(columns) do
+    add_start_columns(found, column)
+    local trunk = pipes_and_poles.pumped_trunk(column)
+    found[#found + 1] = trunk and column.x0 + trunk.column or nil
+  end
+  return found
+end
+
+-- Whether more belts of raw items pass over one of those pipes than one underground pipe passes under.
+---@param columns bpgen.Column[]
+---@param runs {x: integer}[]
+---@return boolean
+local function has_pipe_under_too_many(columns, runs)
+  for _, x in ipairs(pipe_columns_of(columns)) do
+    if belts_over(runs, x) > MOST_BELTS_UNDER then
+      return true
+    end
+  end
+  return false
+end
+
+-- The belts of raw items, in the order of their rows: the one that comes down furthest east has the top row. The rows are side by side, but where a
+-- pipe would have more of them to pass under than it can (see `has_pipe_under_too_many`), free rows follow every `MOST_BELTS_UNDER` belts.
+---@param columns bpgen.Column[]
+---@return bpgen.RawRun[]
+local function raw_runs_of(columns)
+  local runs = runs_from_east(columns)
+  local free = has_pipe_under_too_many(columns, runs) and ROWS_FOR_PIPES or 0
   for index, run in ipairs(runs) do
-    run.row = index - 1
+    run.row = index - 1 + free * math.floor((index - 1) / MOST_BELTS_UNDER)
     run.column.raw_row = run.row
   end
-  return runs
+  return runs --[[@as bpgen.RawRun[] ]]
+end
+
+-- The first row under the belts of raw items that come down at or east of the tile column `from`, which pass over it: 0 when there are none.
+---@param runs bpgen.RawRun[]
+---@param from integer
+---@return integer
+local function row_under(runs, from)
+  local under = 0
+  for _, run in ipairs(runs) do
+    if run.x >= from then
+      under = math.max(under, run.row + 1)
+    end
+  end
+  return under
 end
 
 -- The first row of a block made apart: under every belt of raw items that comes down at or east of its west edge, its own included: they run
@@ -46,14 +123,11 @@ end
 ---@param runs bpgen.RawRun[]
 ---@return integer
 local function plants_first_row(column, runs)
-  local under, has_pipe = 0, false
-  for _, run in ipairs(runs) do
-    under = under + (run.x >= column.x0 and 1 or 0)
-  end
+  local has_pipe = false
   for _, start in ipairs(column.starts) do
     has_pipe = has_pipe or not start.belt
   end
-  return under + (has_pipe and 1 or 0)
+  return row_under(runs, column.x0) + (has_pipe and 1 or 0)
 end
 
 -- The first row of a column: under the belts of raw items that pass over it, which are those that come
@@ -68,13 +142,8 @@ local function first_row_of(column, runs)
   if column.kind == "plants" then
     return plants_first_row(column, runs)
   end
-  local over = 0
-  for _, run in ipairs(runs) do
-    if run.x > column.x_source then
-      over = over + 1
-    end
-  end
-  return over > 0 and over + 1 or 0
+  local under = row_under(runs, column.x_source + 1)
+  return under > 0 and under + 1 or 0
 end
 
 ---@param columns bpgen.Column[]

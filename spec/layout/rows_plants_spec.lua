@@ -175,6 +175,56 @@ describe("a block made apart, as a column of the row", function()
       -- the belt of the block (x 1) is in row 1 and the plant starts in row 2, right under it
       assert.are.same({">>>>>>>>v.....^}GGG}v", ">v......v}ii}v^}GGG+v", ".v.PPP.v.+ii+v^+GGG.v"}, drawn(result, 20, 2, 0))
     end)
+
+    describe("with many belts of raw items over the pipe of the block", function()
+      -- The block is the westmost column, so that every belt of raw items runs over its pipe. The rest of the recipe is a tree of assemblers that each eat
+      -- what two others make, down to chains of one furnace each; `furnaces_in` says how many chains the last assembler of the tree eats from.
+      local function pair(name, first, second)
+        return {machine_count = 1, machine = name, shape = {machine_size = 3, input_inserters = 2, output_inserters = 1}, suppliers = {first, second}}
+      end
+
+      local function tree(block, furnaces_in)
+        local last = {furnaces(1), furnaces_in > 1 and furnaces(1) or nil}
+        local west = pair("west", pair("west-first", furnaces(1), furnaces(1)), pair("west-second", furnaces(1), furnaces(1)))
+        local east = pair("east", pair("east-first", furnaces(1), furnaces(1)), pair("east-second", last[1], last[2]))
+        return pair("last", {plants = block}, pair("middle", west, east))
+      end
+
+      local function entries_for_tree()
+        local entries = catalog()
+        for _, name in ipairs({"west", "west-first", "west-second", "east", "east-first", "east-second", "last", "middle"}) do
+          entries[name] = entries.gadget
+        end
+        return entries
+      end
+
+      -- The rows of the belts in the westmost tile column, which every belt of raw items runs along.
+      local function raw_rows(root)
+        local entities = rows.build(root, NAMES)
+        return builders.belt_rows(entities, 0), entities
+      end
+
+      it("leaves free rows after every run of belts that an underground pipe spans, for the pipe to come out of the ground and go back in", function()
+        local found, entities = raw_rows(tree(a_block(), 2))
+
+        assert.are.same({0, 1, 2, 3, 4, 5, 6, 7, 10}, found)
+        assert.are.same({}, validator.validate(entities, entries_for_tree()))
+        assert.has_consecutive_numbers(entities)
+      end)
+
+      it("keeps the belts side by side when the pipe passes under no more than one underground pipe spans", function()
+        local found, entities = raw_rows(tree(a_block(), 1))
+
+        assert.are.same({0, 1, 2, 3, 4, 5, 6, 7}, found)
+        assert.are.same({}, validator.validate(entities, entries_for_tree()))
+      end)
+
+      it("keeps the belts side by side when the block has no pipe", function()
+        local found = raw_rows(tree(a_block{pipe = false}, 2))
+
+        assert.are.same({0, 1, 2, 3, 4, 5, 6, 7, 8}, found)
+      end)
+    end)
   end)
 
   describe("in the design that brings in one belt of each material", function()
@@ -282,6 +332,27 @@ describe("a block made apart, as a column of the row", function()
         "=v}PPP}v.....v..^........", "=v+PPP+v.....v..^........", ".......v>>>>>>>>^........",
       }, picture.draw(result, GLYPHS, 0, -6, 24, 6))
       assert.are.same({{x = -2, y = -4, item = "crude-oil", type = "fluid"}}, entries)
+    end)
+
+    it("does not count the pipes of the block against what the pump of the column serves", function()
+      local block = a_block()
+      for row = 3, 340 do -- more pipes than one pump serves
+        entity_list.append(block.entities, {name = NAMES.pipe, position = grid.position(0, row)})
+      end
+      block.height = 341
+
+      local run = function() rows.build(fluid_root_of(block), NAMES) end
+
+      assert.has_no.errors(run)
+    end)
+
+    it("stops when the pipes of the column are more than its pump serves", function()
+      local root = fluid_root_of(a_block())
+      root.machine_count = 120
+
+      local run = function() rows.build(root, NAMES) end
+
+      assert.has_error(run, "rows: the pipes of the columns that take a fluid are more than one pump serves")
     end)
   end)
 

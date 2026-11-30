@@ -172,6 +172,7 @@ flowchart TD
   mixed_belts --> column_tree["layout/rows/column_tree"]
   mixed_belts --> arcs["layout/rows/arcs"]
   mixed_belts --> pipes_and_poles["layout/rows/pipes_and_poles"]
+  mixed_belts --> constants
   pure_belts --> column_tree
   pure_belts --> arcs
   pure_belts --> pipes_and_poles
@@ -409,7 +410,7 @@ classDiagram
   PlannedStage *-- Demand : demand
   PlannedStage o-- PlannedStage : suppliers
   PlannedStage *-- PlannedBlock : block, a step made in plants
-  PlannedStage *-- PlannedBlock : fluid_block, the part that makes the fluid the root takes
+  PlannedStage *-- PlannedBlock : fluid_block, the part that makes the fluid the step takes
   Job *-- StageData : root
   Job *-- InputOptions : inputs, only for the new design
   TreeRequest ..> PlanTree : planner.plan_tree

@@ -37,7 +37,7 @@ end
 ---@field plan bpgen.Plan
 ---@field suppliers bpgen.PlannedStage[]  in the order of `stage.suppliers`
 ---@field demand? bpgen.Demand[]  what the step takes itself of raw items, fuel and fluids a minute, once `raw_amounts` has run
----@field fluid_block? bpgen.PlannedBlock  of the root, when machines make the fluid it takes: the part that makes it, planned for what the rate asks of it
+---@field fluid_block? bpgen.PlannedBlock  of a step that takes a fluid that machines make: the part that makes it, planned for what the rate asks of it
 ---@field block? bpgen.PlannedBlock  of a step made in plants, the part planned for the share of the rate the recipe asks of it
 
 -- Whether the planner may build a step wide (see `bpgen.StageRequest.wide`): the blueprint is of the design with one belt of
@@ -133,17 +133,35 @@ local function stage_tree(job, stage)
   return {stage = stage_request(job, stage), suppliers = suppliers}
 end
 
--- The most the root makes a minute that the part that makes the fluid it takes can supply: what the part makes at the most (the planner is asked once, and the
--- answer is kept) over the fluid one item of the root takes. Nil when no part makes the fluid of the root.
----@param job bpgen.Job
+-- The most the root makes a minute that the part that makes the fluid of a step can supply, `per_root` being how many of the step's item go into one of
+-- the root's: what the part makes at the most (the planner is asked once, and the answer is kept) over the fluid that one item of the root takes of it
+-- there. Nil when no part makes a fluid of the step.
+---@param stage bpgen.StageData
+---@param per_root number
 ---@return number|nil
-local function fluid_limit(job)
-  local supplier = job.root.fluid_supplier
+local function step_fluid_limit(stage, per_root)
+  local supplier = stage.fluid_supplier
   if not supplier then
     return nil
   end
   supplier.max_output = supplier.max_output or assert(dispatch.max_rate_of(supplier.job), "generator: a part that makes a fluid says no most that it makes")
-  return supplier.max_output / (supplier.amount / planner.amount_made(job.root.recipe, job.root.item))
+  return supplier.max_output / (per_root * supplier.amount / planner.amount_made(stage.recipe, stage.item))
+end
+
+-- The most the root makes a minute that the parts that make fluids can supply, the least that any of them allows, for a step and the steps below it. Nil
+-- when no part makes a fluid of any of them.
+---@param stage bpgen.StageData
+---@param per_root number  how many of the step's item go into one of the root's
+---@return number|nil
+local function fluid_limit(stage, per_root)
+  local most = step_fluid_limit(stage, per_root)
+  for _, supplier in ipairs(stage.suppliers) do
+    local below = fluid_limit(supplier, per_root * planner.taken_per_product(stage.recipe, stage.item, supplier.item))
+    if below then
+      most = math.min(most or below, below)
+    end
+  end
+  return most
 end
 
 -- What the planner is asked for this job: the belt lane, and the inserters of each step.
@@ -154,7 +172,7 @@ function belts_kind.tree_request(job)
     rate_per_minute = job.rate_per_minute,
     lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed),
     root = stage_tree(job, job.root),
-    most_per_minute = fluid_limit(job),
+    most_per_minute = fluid_limit(job.root, 1),
   }
 end
 
@@ -181,15 +199,19 @@ local function plan_blocks(planned)
   end
 end
 
--- Plans the part that makes the fluid the root takes, for what the rate asked takes of it (not for what the whole machines of the root
--- could take).
----@param planned bpgen.PlannedStage  the root
----@param rate_per_minute number  of the root's product
-local function plan_fluid_block(planned, rate_per_minute)
-  local supplier = planned.stage.fluid_supplier
+-- Plans the part that makes the fluid of a step and of each step below it, for what the rate asked takes of it (not for what the whole machines of
+-- the step could take).
+---@param planned bpgen.PlannedStage
+---@param rate_per_minute number  what the rate asked takes of the step's item
+local function plan_fluid_blocks(planned, rate_per_minute)
+  local stage = planned.stage
+  local supplier = stage.fluid_supplier
   if supplier then
-    local crafts = rate_per_minute / planner.amount_made(planned.stage.recipe, planned.stage.item)
+    local crafts = rate_per_minute / planner.amount_made(stage.recipe, stage.item)
     planned.fluid_block = dispatch.plan_block(job_reader.part_of(supplier.job, {rate_per_minute = crafts * supplier.amount}))
+  end
+  for _, below in ipairs(planned.suppliers) do
+    plan_fluid_blocks(below, rate_per_minute * planner.taken_per_product(stage.recipe, stage.item, below.stage.item))
   end
 end
 
@@ -225,7 +247,7 @@ function belts_kind.make_plans(job)
   end
   local planned = planned_tree(job.root, plans)
   plan_blocks(planned)
-  plan_fluid_block(planned, job.rate_per_minute)
+  plan_fluid_blocks(planned, job.rate_per_minute)
   planned.plan.output_per_minute = math.min(planned.plan.output_per_minute, most_from_parts(planned))
   return planned, nil
 end

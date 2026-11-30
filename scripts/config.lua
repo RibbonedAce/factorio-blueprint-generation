@@ -9,8 +9,8 @@
 ---@class bpgen.Config
 ---@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, poles: string[], belts: bpgen.BeltTier[]}
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
----@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of the last step of a recipe on belts that takes the fluid (a barrel of it)
----@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of the last step of a recipe on belts that takes the fluid (a barrel of it); a step lower in such a recipe that takes one of these fluids is refused
+---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
+---@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field pipe_to_ground_reach integer  the most tiles an underground pipe spans, from one end to the other
 ---@field fluid_pipeline_tiles integer  how many tiles a run of pipes may span along a side, the machines that are fed from it with it
 ---@field machines table<string, bpgen.MachineChoice|nil>  the machine for each recipe category, nil for a category with none
@@ -172,7 +172,7 @@ local config = {
     -- An item made in plants from two items that are made on belts (iron plate, copper plate) and a fluid that a chain of its own makes (the
     -- sulfuric acid, see `fluid_chains`): the blueprint is all of it, from the raw ores and fluids (see scripts/item_fluid_chain.lua).
     ["battery"] = true,
-    -- Recipes that take an item made in plants (plastic bar, explosives, battery) or, for the last step, a fluid that machines make (petroleum gas,
+    -- Recipes that take an item made in plants (plastic bar, explosives, battery) or, in any step, a fluid that machines make (petroleum gas,
     -- sulfuric acid): the part that makes it stands beside the columns of the recipe (see scripts/plants_block.lua and scripts/layout/rows.lua). The barrels are
     -- made of steel, so only the design that brings in one belt of each material builds them.
     ["bulk-inserter"] = true,

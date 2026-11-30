@@ -176,8 +176,8 @@ function messages.fluid_single_input(item_name)
   return text("error-fluid-single-input", messages.item(item_name))
 end
 
--- Why a step that takes a fluid that machines make cannot be made: the blueprint builds the machines that make the fluid for the last step of a recipe
--- only (the barrel of petroleum gas), and this step is not the last, or the machines that make the fluid are not laid out in a way it can use.
+-- Why a step that takes a fluid that machines make cannot be made: the recipe that the config names for the fluid is not laid out as machines the
+-- blueprint can join to the pipes of the step.
 ---@param item_name string  the item the step makes
 ---@param fluid_name string  the fluid that machines make
 ---@return LocalisedString

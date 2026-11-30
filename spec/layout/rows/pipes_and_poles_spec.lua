@@ -6,6 +6,7 @@ local builders = require("spec.support.builders")
 local picture = require("spec.support.picture")
 local rows = require("scripts.layout.rows")
 local helpers = require("spec.support.rows_helpers")
+local validator = require("spec.support.blueprint_validator")
 
 local NAMES = builders.NAMES
 local north, east, south = defines.direction.north, defines.direction.east, defines.direction.south
@@ -177,6 +178,44 @@ describe("rows", function()
           end
 
           assert.are.same({[south] = 1, [north] = 1}, {[south] = opens[south], [north] = opens[north]})
+        end)
+      end
+    end)
+
+    describe("a column that takes a fluid with more belts over it than one underground pipe spans", function()
+      -- The column that takes the fluid is the westmost, under the belts of every furnace and every raw item of the tree that stands after it.
+      local function pair(name, first, second)
+        return assemblers(name .. "-assembler", 1, 2, 1, {first, second})
+      end
+
+      local function with_raw(item)
+        return pair(item, {raw_item = item, feed = {items = {{name = item, amount = 30}}}}, furnaces("iron-furnace", 1))
+      end
+
+      local function deep_tree()
+        local function two() return pair("pair", furnaces("iron-furnace", 1), furnaces("copper-furnace", 1)) end
+        local eight = pair("eight", pair("four", two(), two()), pair("other-four", two(), two()))
+        local wet = fluid_assembler("ore-concrete-assembler", 1, 1, nil, {furnaces("brick-furnace", 1), wood_supplier()})
+        return pair("last", wet, pair("most", eight, pair("raws", with_raw("plank"), with_raw("resin"))))
+      end
+
+      local function entries()
+        local found = builders.a_catalog{}
+        for _, name in ipairs({"pair", "four", "other-four", "eight", "most", "raws", "plank", "resin", "last", "ore-concrete"}) do
+          found[name .. "-assembler"] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_input = name == "ore-concrete"}
+        end
+        for _, name in ipairs({"iron", "copper", "brick"}) do
+          found[name .. "-furnace"] = {kind = "machine", width = 2, height = 2, needs_power = false}
+        end
+        return found
+      end
+
+      for _, design in ipairs(designs) do
+        it("takes the pipe up under each run of belts in turn, in " .. design.label, function()
+          local entities = design.build(deep_tree())
+
+          assert.is_true(count_named(entities, NAMES.pipe_to_ground) >= 6) -- the pair beside the machine, and two pairs or more on the way up
+          assert.are.same({}, validator.validate(entities, entries()))
         end)
       end
     end)

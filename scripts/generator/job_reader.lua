@@ -397,17 +397,14 @@ local function fluid_supplier_of(job, stage, fluid, force)
   return {job = part, fluid = fluid.name, amount = fluid.amount}, nil
 end
 
--- Gives the root of a recipe on belts the part that makes the fluid it takes, when machines make that fluid, and refuses a step lower in the tree that
--- takes such a fluid (the machines that make it are built for the last step only). Gives the message for the player when it cannot.
+-- Gives every step of a recipe on belts that takes a fluid that machines make a part of its own that makes it (the steps made in plants, whose parts
+-- take care of their fluids, aside). Gives the message for the player when a part cannot be read.
 ---@param job bpgen.Job
 ---@param force LuaForce|nil
 ---@return LocalisedString|nil error_message
 local function split_fluid(job, force)
   for _, stage in ipairs(in_order(job.root, {})) do
     local fluid = not stage.plants and made_fluid_taken_by(stage)
-    if fluid and stage ~= job.root then
-      return messages.made_fluid(stage.item, fluid.name)
-    end
     if fluid then
       local supplier, problem = fluid_supplier_of(job, stage, fluid, force)
       if not supplier then
@@ -419,8 +416,8 @@ local function split_fluid(job, force)
   return nil
 end
 
--- The job with its arrangement set (see `arranged`) and, for a recipe on belts, the steps made in plants split off (see `split_plants`) and the part
--- that makes the fluid of its last step (see `split_fluid`).
+-- The job with its arrangement set (see `arranged`) and, for a recipe on belts, the steps made in plants split off (see `split_plants`) and the parts
+-- that make the fluids its steps take (see `split_fluid`).
 ---@param job bpgen.Job  with what the game says
 ---@param prototype LuaRecipePrototype
 ---@param rate_per_minute number

@@ -100,6 +100,10 @@ oil_game.RECIPES = {
   },
   -- A crate of flasks: the step that makes the flasks is not the last one, so the gas it takes cannot come from a part of the blueprint.
   ["gas-crate"] = a_recipe{energy = 1, ingredients = {item("gas-flask", 3), item("iron-plate", 1)}, products = {item("gas-crate", 1)}},
+  -- A stack of crates: the flasks, which take the gas, are two steps below the last one.
+  ["crate-stack"] = a_recipe{energy = 1, ingredients = {item("gas-crate", 2), item("iron-plate", 1)}, products = {item("crate-stack", 1)}},
+  -- A pair of flasks, one of each fluid: two steps below the last one take fluids that machines make, each its own.
+  ["flask-pair"] = a_recipe{energy = 1, ingredients = {item("gas-flask", 1), item("acid-flask", 1)}, products = {item("flask-pair", 1)}},
 }
 for name in pairs(oil_game.RECIPES) do
   config.recipes[name] = true
@@ -108,7 +112,7 @@ end
 oil_game.ITEMS = {
   "iron-ore", "iron-plate", "copper-ore", "copper-plate", "steel-plate", "copper-cable", "electronic-circuit", "coal", "plastic-bar", "advanced-circuit", "sulfur",
   "explosives", "rocket", "battery", "accumulator", "barrel", "water-barrel", "petroleum-gas-barrel", "sulfuric-acid-barrel", "gas-flask", "acid-flask", "gas-crate", "gas-gadget", "twin-flask", "circuit-box", "sulfur-pack",
-  "iron-gear-wheel", "pipe", "engine-unit", "chemical-science-pack",
+  "iron-gear-wheel", "pipe", "engine-unit", "chemical-science-pack", "crate-stack", "flask-pair",
 }
 
 -- The machines of the game: the assembling machines, the refinery (with the fluid boxes given) and the chemical plant.

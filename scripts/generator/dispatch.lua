@@ -37,7 +37,7 @@ function dispatch.max_rate_of(job)
 end
 
 -- A part of a recipe on belts, planned for the rate of the job: the part made in plants (whichever of the three ways to make an item in plants it is) or
--- the part that makes the fluid of the last step (a row of machines or a chain).
+-- the part that makes the fluid a step takes (a row of machines or a chain).
 ---@param job bpgen.Job
 ---@return bpgen.PlannedBlock
 function dispatch.plan_block(job)

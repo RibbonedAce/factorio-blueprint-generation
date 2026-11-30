@@ -91,14 +91,14 @@ end
 ---@field pump? string  the prototype name of a pump: each pipe entry then starts with a pump facing east, in the two tiles west of the west edge, which the player's pipe feeds, so that the long pipe that brings the fluid in has its flow divided from the others'; needs `pole`
 ---@field pole? string  the prototype name of the pole that powers the pump of each entry, in the row under it (the panel that tells what the entry is goes above)
 
--- A pipe down a column, from row `first` to row `last`: plain pipes, and where tiles are taken an underground pipe from the tile before them to
--- the tile after them.
+-- A pipe down the tile column of `start`, from row `first` to row `last`: plain pipes, and where tiles are taken an underground pipe from the tile
+-- before them to the tile after them.
 ---@param entities bpgen.Entity[]
----@param start bpgen.EntryStart
+---@param start {x: integer, name: string}  the column, and the prototype name of the pipe
 ---@param first integer
 ---@param last integer
 ---@param options bpgen.EntryOptions
-local function add_pipe_column(entities, start, first, last, options)
+function corner_entries.add_pipe_column(entities, start, first, last, options)
   local taken, row = options.taken or {}, first
   local function add(name, at, direction)
     assert(not taken[grid.key(start.x, at)] and at >= first and at <= last, "corner_entries: a pipe has no free tile to come out of the ground at")
@@ -130,7 +130,7 @@ local function add_line(entities, start, row, options)
   if start.belt then
     add_run(entities, start, {along = "column", across = start.x, first = row, last = start.y - 1, direction = south})
   else
-    add_pipe_column(entities, start, row, start.y - 1, options)
+    corner_entries.add_pipe_column(entities, start, row, start.y - 1, options)
   end
   local west, pole = options.west or 0, nil
   if options.pump and not start.belt then
@@ -240,7 +240,7 @@ function corner_entries.add(entities, starts, options)
     local pole = add_line(entities, entry.far, row, options)
     for _, start in ipairs(entry.starts) do
       if start ~= entry.far then
-        add_pipe_column(entities, start, row + 1, start.y - 1, under_crossed_rows(ordered, index, start, options, row_of))
+        corner_entries.add_pipe_column(entities, start, row + 1, start.y - 1, under_crossed_rows(ordered, index, start, options, row_of))
       end
     end
     entries[index] = {key = entry.starts[1].key, x = pole and (options.west or 0) - 2 or 0, y = row, pole = pole}

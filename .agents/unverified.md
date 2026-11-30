@@ -241,3 +241,9 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - The blueprint in game: two blocks made in plants among the columns, two networks of petroleum gas fed by one pipe of crude oil, and the belts of coal of both.
 - That the underground pipe that takes the crude oil under the row of the water carries it, with the two fluids apart.
 - That the game's recipe takes what the data dump says (2 engine units, 3 advanced circuits and 1 sulfur for 2 packs, 24 s); the mod reads the game's recipe, so a difference changes the amounts and the most, not the layout checked.
+
+## Unverified in made fluids below the last step (5bk)
+
+- The blueprint in game of a recipe whose ingredient takes sulfuric acid (a speed module 2): the acid's machines beside the column of the processing units, in the middle of the blueprint, and several such blocks in one blueprint, each fluid brought in once.
+- That the processing unit's recipe is of a category the mod has a machine for (`crafting-with-fluid` in the base game; the data dump is Space Age's, which names it otherwise).
+- The original design with free rows after every 8 belts of raw items, and a water pipe that goes under several runs of belts in turn.

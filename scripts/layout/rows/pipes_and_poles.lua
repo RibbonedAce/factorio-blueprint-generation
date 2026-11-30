@@ -124,13 +124,21 @@ local PIPE_REACH = constants.PIPE_REACH
 -- belt that comes in at its first row has room (see scripts/labels.lua).
 local ENTRY_TOP = -2
 
--- The tops of the trunks of pipes of the columns that take a fluid, as tiles.
----@param columns bpgen.Column[]
+-- The trunk of the pipes of a column that takes its fluid from the pump of the water inlet, in the frame of its block; nil for a column that takes no
+-- fluid, or takes it from a block.
+---@param column bpgen.Column
+---@return {column: integer, row: integer}|nil
+function pipes_and_poles.pumped_trunk(column)
+  return column.block and not column.supplier_column and column.block.pipe_trunk or nil
+end
+
+-- The tops of those trunks, as tiles.
+---@param columns bpgen.Column[]  with their places
 ---@return {x: integer, y: integer}[]
 function pipes_and_poles.pipe_trunks_of(columns)
   local trunks = {}
   for _, column in ipairs(columns) do
-    local trunk = column.block and not column.supplier_column and column.block.pipe_trunk
+    local trunk = pipes_and_poles.pumped_trunk(column)
     if trunk then
       trunks[#trunks + 1] = {x = column.x0 + trunk.column, y = column.top + trunk.row}
     end
@@ -172,24 +180,31 @@ end
 
 -- The pipe from the top of a trunk up to the pipe along the top of the blueprint (the row `row`): plain pipes when the tiles
 -- between are free, else an underground pipe from the tile above the trunk to the row under the pipe along the top, under the
--- belts that run over the column (the trunks of the belts that come in, or the belts of raw items).
----@param add fun(entity: table)
+-- belts that run over the column (the trunks of the belts that come in, or the belts of raw items). Where that is further
+-- than an underground pipe spans, one goes under each run of belts in turn (see `corner_entries.add_pipe_column`).
+---@param entities bpgen.Entity[]
 ---@param taken table<string, true>
 ---@param names bpgen.SharedNames
 ---@param trunk {x: integer, y: integer}
 ---@param row integer
-local function add_pipe_up(add, taken, names, trunk, row)
-  if is_free_between(taken, trunk.x, row + 1, trunk.y - 1) then
-    for y = row + 1, trunk.y - 1 do
-      add({name = names.pipe, position = grid.position(trunk.x, y), direction = north})
+local function add_pipe_up(entities, taken, names, trunk, row)
+  local function add(name, y, direction)
+    entity_list.append(entities, {name = name, position = grid.position(trunk.x, y), direction = direction})
+  end
+  local exit, entrance = row + 1, trunk.y - 1
+  if is_free_between(taken, trunk.x, exit, entrance) then
+    for y = exit, entrance do
+      add(names.pipe, y, north)
     end
     return
   end
-  local exit = row + 1
-  assert(trunk.y - 1 - exit < PIPE_REACH and not taken[grid.key(trunk.x, exit)] and not taken[grid.key(trunk.x, trunk.y - 1)],
-    "rows: the pipe of a column that takes a fluid has to pass under more belts than an underground pipe spans")
-  add({name = names.pipe_to_ground, position = grid.position(trunk.x, trunk.y - 1), direction = south})
-  add({name = names.pipe_to_ground, position = grid.position(trunk.x, exit), direction = north})
+  if entrance - exit >= PIPE_REACH then
+    corner_entries.add_pipe_column(entities, {x = trunk.x, name = names.pipe}, exit, entrance, {taken = taken, pipe_to_ground = names.pipe_to_ground})
+    return
+  end
+  assert(not taken[grid.key(trunk.x, exit)] and not taken[grid.key(trunk.x, entrance)], "rows: the pipe of a column that takes a fluid has no free tile to go under the belts from")
+  add(names.pipe_to_ground, entrance, south)
+  add(names.pipe_to_ground, exit, north)
 end
 
 -- The column of the last trunk of pipes, or `left` (the first column of the blueprint) when there are none: the pump stands west
@@ -221,15 +236,31 @@ local function pipe_row_of(taken, trunks, top)
   return top - 1
 end
 
--- Stops when the pipes of the blueprint are more than one pump serves.
+-- How many pipes there are among some entities, the underground ones included.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
-local function assert_one_pump_serves(entities, names)
+---@return integer
+local function pipes_among(entities, names)
   local pipes = 0
   for _, entity in ipairs(entities) do
     pipes = pipes + ((entity.name == names.pipe or entity.name == names.pipe_to_ground) and 1 or 0)
   end
-  assert(pipes <= MOST_PIPES_OF_A_PUMP, "rows: the pipes of the blueprint are more than one pump serves")
+  return pipes
+end
+
+-- Stops when the pipes of the pump of the water inlet are more than one pump serves: `brought` of them bring the water to the columns that take it, and
+-- the others are in those columns. The pipes of the blocks made apart are not the pump's.
+---@param brought integer
+---@param columns bpgen.Column[]
+---@param names bpgen.SharedNames
+local function assert_one_pump_serves(brought, columns, names)
+  local pipes = brought
+  for _, column in ipairs(columns) do
+    if pipes_and_poles.pumped_trunk(column) then
+      pipes = pipes + pipes_among(column.block.entities, names)
+    end
+  end
+  assert(pipes <= MOST_PIPES_OF_A_PUMP, "rows: the pipes of the columns that take a fluid are more than one pump serves")
 end
 
 -- The water inlet of a blueprint with columns that take a fluid, in the corner where the belts come in (the top left): a pipe
@@ -248,14 +279,15 @@ function pipes_and_poles.add_water_inlet(entities, columns, names)
   local function add(entity)
     return entity_list.append(entities, entity)
   end
+  local before = pipes_among(entities, names)
   for _, trunk in ipairs(trunks) do
-    add_pipe_up(add, taken, names, trunk, row)
+    add_pipe_up(entities, taken, names, trunk, row)
   end
   for x = left + 2, last do
     add({name = names.pipe, position = grid.position(x, row), direction = north})
   end
   add({name = names.pump, position = grid.position(left, row, 2, 1), direction = east})
-  assert_one_pump_serves(entities, names)
+  assert_one_pump_serves(pipes_among(entities, names) - before, columns, names)
   return add({name = names.pole, position = grid.position(left, row - 1)})
 end
 
