@@ -33,6 +33,26 @@ function recipes.unlocked(force)
   return names
 end
 
+-- The products the player picks one of, for a recipe the config names a product to start with (`config.default_products`: advanced
+-- oil processing) that makes more than one; nil for any other recipe, which makes its first product, and for one that the game does
+-- not have. One picker shows them, so they have to be all items or all fluids, and the product to start with has to be one of them.
+---@param recipe_name string
+---@return bpgen.ProductChoice|nil
+function recipes.product_choice(recipe_name)
+  local default = config.default_products[recipe_name]
+  local prototype = default and prototypes.recipe[recipe_name]
+  if not prototype or #prototype.products < 2 then
+    return nil
+  end
+  local kind, names, made = prototype.products[1].type, {}, {}
+  for _, product in ipairs(prototype.products) do
+    assert(product.type == kind, "recipes: one picker cannot show both the items and the fluids that this recipe makes: " .. recipe_name)
+    names[#names + 1], made[product.name] = product.name, true
+  end
+  assert(made[default], "recipes: the recipe " .. recipe_name .. " does not make the product the config starts with, " .. default)
+  return {type = kind, names = names, default = default}
+end
+
 -- The names in a set, sorted.
 ---@param set table<string, true>
 ---@return string[]

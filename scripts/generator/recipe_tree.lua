@@ -7,6 +7,7 @@ local chain = require("scripts.chain")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
 local module_data = require("scripts.generator.module_data")
+local recipes = require("scripts.recipes")
 
 local recipe_tree = {}
 
@@ -168,15 +169,35 @@ local function read_stage(stage, modules)
   return read
 end
 
+-- The product of a recipe that is asked for: the one named, which the recipe has to make, or else the one picked at the start for a
+-- recipe whose product the player picks (see `recipes.product_choice`), or else its first. Nil for a recipe that makes nothing.
+---@param prototype LuaRecipePrototype
+---@param product_name string|nil
+---@return Product|nil
+local function product_of(prototype, product_name)
+  local choice = recipes.product_choice(prototype.name)
+  local wanted = product_name or (choice and choice.default)
+  if not wanted then
+    return prototype.products[1]
+  end
+  for _, product in ipairs(prototype.products) do
+    if product.name == wanted then
+      return product
+    end
+  end
+  error("generator: the recipe " .. prototype.name .. " does not make " .. wanted)
+end
+
 -- The steps for the recipe the player picked with the data of their machines: the step that makes its product, with the steps that
 -- make what it takes. Nil and the message for the player when it cannot be made from steps we can build or the game lacks a
 -- machine.
 ---@param prototype LuaRecipePrototype  the recipe picked
 ---@param force LuaForce|nil  whose research decides the machines
+---@param product_name? string  the product asked for, of a recipe that makes several (see `product_of`)
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
-function recipe_tree.read_root(prototype, force)
-  local product = prototype.products[1]
+function recipe_tree.read_root(prototype, force, product_name)
+  local product = product_of(prototype, product_name)
   if not product then
     return nil, messages.unsupported_recipe()
   end

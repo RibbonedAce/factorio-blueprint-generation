@@ -7,7 +7,7 @@ Status: early development.
 ## How to use it
 
 1. Click the "Generate blueprint" button in the shortcut bar.
-2. Choose a recipe in the game's own picker, which offers the recipes you have unlocked that the mod builds, and enter a rate: items per minute, or units of the fluid per minute.
+2. Choose a recipe in the game's own picker, which offers the recipes you have unlocked that the mod builds, and enter a rate: items per minute, or units of the fluid per minute. For a recipe that makes several things (advanced oil processing), a second picker under it chooses which one you want, and the rate is of that one.
 3. Click Generate. The blueprint appears on your cursor. It is temporary, like a blueprint taken from the library: it takes no inventory space, and it disappears if you put it away without placing it. Place it, put the raw items on the input belts (and connect the pipes for any fluid), and connect its poles to your power network.
 
 The message tells you what the blueprint makes a minute and how much of each raw item it uses. With the splitter and the underground belt researched, it also names the belts to bring in, from the top of the blueprint down.

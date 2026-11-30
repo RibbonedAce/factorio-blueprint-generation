@@ -6,12 +6,14 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
+local oil_game = require("spec.support.oil_game")
 
 local fake_prototypes = builders.fake_prototypes
 local a_recipe = builders.a_recipe
 local a_machine = builders.a_machine
 local fake_force = builders.fake_force
 local amount_of = builders.amount_of
+local fluid_of = builders.fluid_of
 
 describe("generator", function()
   describe("the most one blueprint can make, shown under the rate field", function()
@@ -64,6 +66,51 @@ describe("generator", function()
       local _, refusal = generator.generate("iron-gear-wheel", 10)
 
       assert.are.same(refusal, generator.max_rate_message("iron-gear-wheel"))
+    end)
+  end)
+
+  describe("a recipe that makes several things", function()
+    -- No layout builds advanced oil processing yet, so each request is refused with a message that names the product asked for.
+    local advanced = a_recipe{
+      energy = 5, ingredients = {fluid_of(50, "water"), fluid_of(100, "crude-oil")},
+      products = {fluid_of(25, "heavy-oil"), fluid_of(45, "light-oil"), fluid_of(55, "petroleum-gas")}, category = "oil-processing",
+    }
+
+    local function game()
+      return oil_game.the_game{recipes = builders.merged(oil_game.RECIPES, {["advanced-oil-processing"] = advanced})}
+    end
+
+    local function refusal_of(fluid_name)
+      return {"blueprint-generation.error-fluid-row-recipe", {"fluid-name." .. fluid_name}}
+    end
+
+    it("is asked for the product the window starts with when no product is named", function()
+      _G.prototypes = game()
+
+      local result, message = generator.generate("advanced-oil-processing", 10)
+
+      assert.are.same({nil, refusal_of("petroleum-gas")}, {result, message})
+    end)
+
+    it("is asked for the product named", function()
+      _G.prototypes = game()
+
+      local result, message = generator.generate("advanced-oil-processing", 10, nil, "light-oil")
+
+      assert.are.same({nil, refusal_of("light-oil")}, {result, message})
+    end)
+
+    it("shows the most of the product named under the rate field", function()
+      _G.prototypes = game()
+
+      assert.are.same(refusal_of("heavy-oil"), generator.max_rate_message("advanced-oil-processing", nil, "heavy-oil"))
+    end)
+
+    it("stops for a product the recipe does not make", function()
+      _G.prototypes = game()
+
+      assert.has_error(function() generator.generate("advanced-oil-processing", 10, nil, "lubricant") end,
+        "generator: the recipe advanced-oil-processing does not make lubricant")
     end)
   end)
 

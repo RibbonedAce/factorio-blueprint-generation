@@ -125,8 +125,24 @@ describe("config", function()
       assert.are.same({nil, nil}, {config.recipes["solid-fuel-from-light-oil"], config.recipes["solid-fuel-from-heavy-oil"]})
     end)
 
-    it("has no recipe that makes petroleum gas from other inputs and makes other products too", function()
-      assert.are.same({nil, nil}, {config.recipes["advanced-oil-processing"], config.recipes["coal-liquefaction"]})
+    it("has advanced oil processing, which makes three fluids", function()
+      assert.is_true(config.recipes["advanced-oil-processing"])
+    end)
+
+    it("has no recipe of coal liquefaction, which the mod does not make", function()
+      assert.is_nil(config.recipes["coal-liquefaction"])
+    end)
+  end)
+
+  describe("the product the window starts with for a recipe that makes several", function()
+    it("is petroleum gas for advanced oil processing", function()
+      assert.are.same({["advanced-oil-processing"] = "petroleum-gas"}, config.default_products)
+    end)
+
+    it("belongs to a recipe that a player can ask for", function()
+      for name in pairs(config.default_products) do
+        assert.is_true(config.recipes[name], name)
+      end
     end)
   end)
 

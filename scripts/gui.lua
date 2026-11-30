@@ -18,6 +18,8 @@ local gui = {}
 local SHORTCUT_NAME = "blueprint-generation-open"
 local FRAME_NAME = "blueprint-generation-frame"
 local RECIPE_BUTTON_NAME = "blueprint-generation-recipe"
+local PRODUCT_ROW_NAME = "blueprint-generation-product-row" -- under the recipe: the picker of the product, for a recipe that makes several
+local PRODUCT_BUTTON_NAME = "blueprint-generation-product"
 local RATE_FIELD_NAME = "blueprint-generation-rate"
 local MAX_RATE_LABEL_NAME = "blueprint-generation-max-rate"
 local GENERATE_BUTTON_NAME = "blueprint-generation-generate"
@@ -41,6 +43,45 @@ local function picked_name(frame)
   return frame[RECIPE_BUTTON_NAME].elem_value --[[@as string|nil]]
 end
 
+-- The name of the product the player picked of a recipe that makes several, or nil when there is no picker of one or nothing is
+-- picked in it. The picker is a picker of items or of fluids, whose value is the name.
+---@param frame LuaGuiElement  our window
+---@return string|nil
+local function picked_product(frame)
+  local button = frame[PRODUCT_ROW_NAME][PRODUCT_BUTTON_NAME]
+  return button and button.elem_value --[[@as string|nil]]
+end
+
+-- Whether the recipe makes several things and the player has picked none of them.
+---@param frame LuaGuiElement  our window
+---@param recipe_name string
+---@return boolean
+local function lacks_product(frame, recipe_name)
+  return recipes.product_choice(recipe_name) ~= nil and picked_product(frame) == nil
+end
+
+-- Put in the row under the recipe the picker of the product, with the product the config names picked, for a recipe picked that
+-- makes several (see `recipes.product_choice`); leave the row empty and out of sight for any other.
+---@param frame LuaGuiElement  our window
+local function show_product_picker(frame)
+  local row = frame[PRODUCT_ROW_NAME]
+  row.clear()
+  local recipe_name = picked_name(frame)
+  local choice = recipe_name and recipes.product_choice(recipe_name)
+  row.visible = choice ~= nil
+  if not choice then
+    return
+  end
+  row.add{type = "label", caption = messages.product_label()}
+  local button = row.add{
+    type = "choose-elem-button",
+    name = PRODUCT_BUTTON_NAME,
+    elem_type = choice.type,
+    elem_filters = {{filter = "name", name = choice.names}},
+  }
+  button.elem_value = choice.default
+end
+
 -- Show, under the rate field, the most one blueprint of the picked recipe can make
 -- per minute (or why that cannot be made). The text is read from the game's
 -- data each time, so it follows the belt, inserters and recipe in the current game.
@@ -49,16 +90,19 @@ end
 local function update_max_rate(frame, force)
   local recipe_name = picked_name(frame) -- nil if nothing picked
   local label = frame[MAX_RATE_LABEL_NAME]
-  if recipe_name then
-    label.caption = generator.max_rate_message(recipe_name, force)
-  else
+  if not recipe_name then
     label.caption = messages.max_rate_no_pick()
+  elseif lacks_product(frame, recipe_name) then
+    label.caption = messages.max_rate_no_product()
+  else
+    label.caption = generator.max_rate_message(recipe_name, force, picked_product(frame))
   end
 end
 
--- Build the window. Everything the player can type or pick is a direct child
--- of `frame`, so Generate can find it again by name later. That means the GUI
--- itself remembers its state and we never need Factorio's `storage` table.
+-- Build the window. Everything the player can type or pick is a child of
+-- `frame` (the picker of the product in a row of its own), so Generate can find it
+-- again by name later. That means the GUI itself remembers its state and we never
+-- need Factorio's `storage` table.
 ---@param player LuaPlayer
 local function open_window(player)
   close_window(player) -- never end up with two windows
@@ -88,6 +132,8 @@ local function open_window(player)
       recipe_button.elem_value = name
     end
   end
+  frame.add{type = "flow", name = PRODUCT_ROW_NAME, direction = "vertical"}
+  show_product_picker(frame)
 
   frame.add{type = "label", caption = messages.rate_label()}
   frame.add{type = "label", name = MAX_RATE_LABEL_NAME}
@@ -124,13 +170,17 @@ local function generate_blueprint(player)
     player.print(messages.no_pick())
     return
   end
+  if lacks_product(frame, recipe_name) then
+    player.print(messages.no_product())
+    return
+  end
   if not rate or rate <= 0 then
     player.print(messages.bad_rate())
     return
   end
 
   -- Generate first, so a failure leaves the player's cursor untouched.
-  local result, error_message = generator.generate(recipe_name, rate, player.force)
+  local result, error_message = generator.generate(recipe_name, rate, player.force, picked_product(frame))
   if not result then
     player.print(error_message)
     return
@@ -195,18 +245,32 @@ function gui.on_click(event)
   end
 end
 
--- The player picked another recipe, or cleared it: show its maximum rate.
+-- Our window, when the element is one of its two pickers (the one of the product stands in a row of its own), else nil.
+---@param element LuaGuiElement
+---@return LuaGuiElement|nil
+local function window_of_picker(element)
+  local parent = element.parent
+  if element.name == PRODUCT_BUTTON_NAME then
+    parent = parent and parent.parent
+  elseif element.name ~= RECIPE_BUTTON_NAME then
+    return nil
+  end
+  return parent and parent.name == FRAME_NAME and parent or nil
+end
+
+-- The player picked another recipe or product, or cleared it: show the picker of the product that goes with the recipe, and the
+-- maximum rate.
 ---@param event EventData.on_gui_elem_changed
 function gui.on_elem_changed(event)
-  local element = event.element
-  if element.name ~= RECIPE_BUTTON_NAME then
-    return -- some other mod's button
-  end
-  local frame = element.parent
+  local frame = window_of_picker(event.element) -- nil for some other mod's button
   local player = game.get_player(event.player_index)
-  if frame and frame.name == FRAME_NAME and player then
-    update_max_rate(frame, player.force)
+  if not (frame and player) then
+    return
   end
+  if event.element.name == RECIPE_BUTTON_NAME then
+    show_product_picker(frame)
+  end
+  update_max_rate(frame, player.force)
 end
 
 -- The player pressed Esc or E while our window was open.

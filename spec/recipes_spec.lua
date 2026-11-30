@@ -82,6 +82,63 @@ describe("recipes", function()
     end)
   end)
 
+  describe("the products a player picks one of", function()
+    local advanced = a_recipe{
+      energy = 5, ingredients = {fluid_of(50, "water"), fluid_of(100, "crude-oil")},
+      products = {fluid_of(25, "heavy-oil"), fluid_of(45, "light-oil"), fluid_of(55, "petroleum-gas")}, category = "oil-processing",
+    }
+
+    it("gives the products of a recipe that makes several, with the one the config names to start with", function()
+      _G.prototypes = fake_prototypes{recipes = {["advanced-oil-processing"] = advanced}}
+
+      local choice = recipes.product_choice("advanced-oil-processing")
+
+      assert.are.same({type = "fluid", names = {"heavy-oil", "light-oil", "petroleum-gas"}, default = "petroleum-gas"}, choice)
+    end)
+
+    it("gives none for a recipe that makes one thing", function()
+      _G.prototypes = game()
+
+      assert.is_nil(recipes.product_choice("iron-plate"))
+    end)
+
+    it("gives none for a recipe the config names no product to start with, whatever it makes", function()
+      _G.prototypes = fake_prototypes{recipes = {["basic-oil-processing"] = advanced}}
+
+      assert.is_nil(recipes.product_choice("basic-oil-processing"))
+    end)
+
+    it("gives none for a recipe the game does not have", function()
+      _G.prototypes = game()
+
+      assert.is_nil(recipes.product_choice("advanced-oil-processing"))
+    end)
+
+    -- The refusal of a recipe the config starts with `default`, added to it for one test.
+    local function problem_of_added(name, recipe, default)
+      config.default_products[name] = default
+      _G.prototypes = fake_prototypes{recipes = {[name] = recipe}}
+      local ok, problem = pcall(recipes.product_choice, name)
+      config.default_products[name] = nil
+      assert.is_false(ok)
+      return problem
+    end
+
+    it("stops for a recipe that makes items and fluids, which one picker cannot show", function()
+      local mixed = a_recipe{energy = 1, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "iron-stick"), fluid_of(1, "water")}}
+
+      local problem = problem_of_added("mixed-thing", mixed, "iron-stick")
+
+      assert.is_truthy(problem:find("one picker cannot show both the items and the fluids that this recipe makes: mixed-thing", 1, true))
+    end)
+
+    it("stops for a recipe that does not make the product the config starts with", function()
+      local problem = problem_of_added("other-oil", advanced, "lubricant")
+
+      assert.is_truthy(problem:find("the recipe other-oil does not make the product the config starts with, lubricant", 1, true))
+    end)
+  end)
+
   describe("the filters of the picker of recipes, which cannot name a recipe", function()
     -- The picker is a list of the game's recipes, and a filter of recipes cannot ask for a recipe by its name. So the filters
     -- ask for what the recipes on offer make: the ones that make one of their items and no fluid, or one of their fluids, and

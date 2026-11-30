@@ -252,3 +252,7 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 
 - Every one of them in game.
 - That the game's recipes take what the data dump says (Space Age 2.0.65, whose categories the checks named as the base game's): a recipe with other amounts changes the most and the amounts, one with another category the machine, or a refusal for want of one.
+
+## Unverified in the picker of the product (5bn)
+
+- That the second picker appears under the recipe for advanced oil processing, offers its three fluids only, starts on petroleum gas and goes away for another recipe; that the line under the rate field follows it. The stand-ins of the window follow the runtime API's notes (`add`, `clear`, `elem_filters`, `elem_value`, `visible`).

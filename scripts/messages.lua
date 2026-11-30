@@ -66,6 +66,12 @@ function messages.rate_label()
   return text("rate-label")
 end
 
+-- Above the picker of the product of a recipe that makes several.
+---@return LocalisedString
+function messages.product_label()
+  return text("product-label")
+end
+
 ---@return LocalisedString
 function messages.close()
   return text("close")
@@ -82,6 +88,12 @@ function messages.max_rate_no_pick()
   return text("max-rate-no-pick")
 end
 
+-- The line under the rate field when the recipe makes several things and no product is picked.
+---@return LocalisedString
+function messages.max_rate_no_product()
+  return text("max-rate-no-product")
+end
+
 -- The line under the rate field: the most one blueprint can make a minute.
 ---@param max_rate number
 ---@return LocalisedString
@@ -94,6 +106,11 @@ end
 ---@return LocalisedString
 function messages.no_pick()
   return text("error-no-pick")
+end
+
+---@return LocalisedString
+function messages.no_product()
+  return text("error-no-product")
 end
 
 ---@return LocalisedString

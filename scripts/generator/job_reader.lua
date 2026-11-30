@@ -236,17 +236,18 @@ local function read_layout(root, force)
   return read_plants_layout(root, "fluid_plant", nil, force)
 end
 
----@type fun(recipe_name: string, rate_per_minute: number, force: LuaForce|nil): bpgen.Job|nil, LocalisedString|nil
+---@type fun(recipe_name: string, rate_per_minute: number, force: LuaForce|nil, product_name?: string): bpgen.Job|nil, LocalisedString|nil
 local read_job
 
 -- The step of the recipe the player picked, with the steps below it, and how the recipe is laid out (the arrangement has the step as its
 -- `root`), or nil and the message for the player.
 ---@param prototype LuaRecipePrototype
 ---@param force LuaForce|nil
+---@param product_name? string  the product picked, of a recipe that makes several
 ---@return bpgen.Arrangement|nil
 ---@return LocalisedString|nil error_message
-local function read_arrangement(prototype, force)
-  local root, problem = recipe_tree.read_root(prototype, force)
+local function read_arrangement(prototype, force, product_name)
+  local root, problem = recipe_tree.read_root(prototype, force, product_name)
   if not root then
     return nil, problem
   end
@@ -422,10 +423,11 @@ end
 ---@param prototype LuaRecipePrototype
 ---@param rate_per_minute number
 ---@param force LuaForce|nil
+---@param product_name? string  the product picked, of a recipe that makes several
 ---@return bpgen.Job|nil
 ---@return LocalisedString|nil error_message
-local function arranged_job(job, prototype, rate_per_minute, force)
-  local arrangement, problem = read_arrangement(prototype, force)
+local function arranged_job(job, prototype, rate_per_minute, force, product_name)
+  local arrangement, problem = read_arrangement(prototype, force, product_name)
   if not arrangement then
     return nil, problem
   end
@@ -443,13 +445,14 @@ end
 
 -- The job for this request, or nil and the message for the player when the recipe is
 -- not supported or something it needs is missing from the game. The rate is of the
--- product of the recipe.
+-- product of the recipe, or of the one picked of a recipe that makes several.
 ---@param recipe_name string  the recipe the player picked
 ---@param rate_per_minute number
 ---@param force LuaForce|nil  whose research decides the design of the inputs; nil takes the original
+---@param product_name? string  the product picked, of a recipe that makes several; the one picked at the start when nil
 ---@return bpgen.Job|nil
 ---@return LocalisedString|nil error_message
-function read_job(recipe_name, rate_per_minute, force)
+function read_job(recipe_name, rate_per_minute, force, product_name)
   local prototype, problem = recipe_tree.picked_recipe(recipe_name)
   if not prototype then
     return nil, problem
@@ -459,7 +462,7 @@ function read_job(recipe_name, rate_per_minute, force)
   if not job then
     return nil, problem
   end
-  job, problem = arranged_job(job --[[@as bpgen.Job]], prototype, rate_per_minute, force)
+  job, problem = arranged_job(job --[[@as bpgen.Job]], prototype, rate_per_minute, force, product_name)
   if not job then
     return nil, problem
   end

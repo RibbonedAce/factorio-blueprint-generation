@@ -16,6 +16,7 @@
 ---@field machines table<string, bpgen.MachineChoice|nil>  the machine for each recipe category, nil for a category with none
 ---@field modules {speed: string[], efficiency: string[], productivity: string[]}  the tiers of each kind of module
 ---@field default_recipe string  the recipe the window starts with; must be a key of `recipes`
+---@field default_products table<string, string>  the recipes of `recipes` that make several things, of which the player picks one in the window, each with the product picked at the start
 
 ---@type bpgen.Config
 local config = {
@@ -47,10 +48,10 @@ local config = {
     },
   },
 
-  -- The recipes a player can ask for, which the window offers (the rate is of the product of the recipe). The recipe is built in
-  -- the machine of its category (see `machines`), and how the items it takes are made comes from the game's recipes: the generator
-  -- follows them back through the intermediate products until it reaches raw items (see scripts/chain.lua). Each is named for the
-  -- item it makes but one, basic oil processing, which makes a fluid.
+  -- The recipes a player can ask for, which the window offers (the rate is of the product of the recipe, or of the one the player picks
+  -- of a recipe that makes several: see `default_products`). The recipe is built in the machine of its category (see `machines`), and how
+  -- the items it takes are made comes from the game's recipes: the generator follows them back through the intermediate products until it
+  -- reaches raw items (see scripts/chain.lua). Each is named for the item it makes but the two oil processing recipes, which make fluids.
   recipes = {
     ["iron-plate"] = true,
     ["copper-plate"] = true,
@@ -154,6 +155,8 @@ local config = {
     -- fluid a minute. Advanced oil processing and coal liquefaction make petroleum gas too, with other inputs and other products,
     -- which that row does not take.
     ["basic-oil-processing"] = true,
+    -- Makes three fluids, of which the player picks one in the window; no layout builds it yet.
+    ["advanced-oil-processing"] = true,
     -- A recipe that takes one fluid and nothing else and makes an item: chemical plants with the machines that make the fluid ahead
     -- of them (see `fluid_makers`), a pipe that is the one the fluid goes out of the one and comes in to the other, and the item on a
     -- belt (see scripts/fluid_plant.lua). The rate is of the item. The other recipes of solid fuel take light oil and heavy oil.
@@ -275,6 +278,11 @@ local config = {
 
   -- The recipe already picked when the window opens.
   default_recipe = "iron-plate",
+
+  -- The recipes that make several things, of which the player picks one, each with the one already picked once the recipe is.
+  default_products = {
+    ["advanced-oil-processing"] = "petroleum-gas",
+  },
 }
 
 return config

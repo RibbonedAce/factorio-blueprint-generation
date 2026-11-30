@@ -54,6 +54,11 @@
 ---@field splitter string
 ---@field underground string
 
+---@class bpgen.ProductChoice  the products of a recipe that the player picks one of (see scripts/recipes.lua)
+---@field type "item"|"fluid"  what the products all are, which says the kind of picker
+---@field names string[]  the products, in the recipe's order
+---@field default string  the one picked at the start
+
 ---@class bpgen.Production  one way to make an item: its recipe and the machine the config picks for it
 ---@field recipe bpgen.Recipe
 ---@field machine string  machine prototype name

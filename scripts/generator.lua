@@ -38,10 +38,11 @@ end
 ---@param recipe_name string
 ---@param rate_per_minute number
 ---@param force LuaForce|nil
+---@param product_name string|nil
 ---@return bpgen.Job|nil
 ---@return LocalisedString|nil error_message
-local function read_buildable_job(recipe_name, rate_per_minute, force)
-  local job, problem = job_reader.read_job(recipe_name, rate_per_minute, force)
+local function read_buildable_job(recipe_name, rate_per_minute, force, product_name)
+  local job, problem = job_reader.read_job(recipe_name, rate_per_minute, force, product_name)
   if not job then
     return nil, problem
   end
@@ -60,9 +61,10 @@ end
 -- `recipe_name` can make per minute, or the message for why it cannot be made.
 ---@param recipe_name string
 ---@param force LuaForce|nil  whose unlocked recipes count; nil counts them all
+---@param product_name? string  the product picked, of a recipe that makes several; the one picked at the start when nil
 ---@return LocalisedString
-function generator.max_rate_message(recipe_name, force)
-  local job, problem = read_buildable_job(recipe_name, 1, force) -- the rate is not used
+function generator.max_rate_message(recipe_name, force, product_name)
+  local job, problem = read_buildable_job(recipe_name, 1, force, product_name) -- the rate is not used
   if not job then
     ---@cast problem LocalisedString -- there is always a message when there is no job
     return problem
@@ -75,7 +77,7 @@ function generator.max_rate_message(recipe_name, force)
   return messages.max_rate(max_rate)
 end
 
--- Make the blueprint for `rate_per_minute` of what the recipe `recipe_name` makes.
+-- Make the blueprint for `rate_per_minute` of what the recipe `recipe_name` makes (of the product picked, for a recipe that makes several).
 -- On success returns a table {entities, description, message}:
 --   entities     the blueprint entities, ready for set_blueprint_entities
 --   description  text for the blueprint's description field
@@ -84,10 +86,11 @@ end
 ---@param recipe_name string
 ---@param rate_per_minute number  of the product of the recipe
 ---@param force LuaForce|nil  whose unlocked recipes count; nil counts them all
+---@param product_name? string  the product picked, of a recipe that makes several; the one picked at the start when nil
 ---@return bpgen.Generated|nil
 ---@return LocalisedString|nil error_message
-function generator.generate(recipe_name, rate_per_minute, force)
-  local job, problem = read_buildable_job(recipe_name, rate_per_minute, force)
+function generator.generate(recipe_name, rate_per_minute, force, product_name)
+  local job, problem = read_buildable_job(recipe_name, rate_per_minute, force, product_name)
   if not job then
     return nil, problem
   end
