@@ -61,6 +61,7 @@ local function every_message()
     fuel_mismatch = messages.fuel_mismatch({"entity-name.stone-furnace"}),
     locked = messages.locked("iron-plate"),
     rate_too_high = messages.rate_too_high(450),
+    rate_over_pump = messages.rate_over_pump(450),
     no_recipe = messages.chain_problem("no-recipe", "iron-plate"),
     ambiguous = messages.chain_problem("ambiguous", "iron-plate"),
     too_complex = messages.chain_problem("several-crafted", "iron-plate"),

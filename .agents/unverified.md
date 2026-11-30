@@ -256,3 +256,8 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 ## Unverified in the picker of the product (5bn)
 
 - That the second picker appears under the recipe for advanced oil processing, offers its three fluids only, starts on petroleum gas and goes away for another recipe; that the line under the rate field follows it. The stand-ins of the window follow the runtime API's notes (`add`, `clear`, `elem_filters`, `elem_value`, `visible`).
+
+## Unverified in the limit of the pumps (5bo)
+
+- That `LuaEntityPrototype.get_pumping_speed()` gives the pump's flow a tick (the data's `pumping_speed` of 20, 1,200 a second).
+- That a pump of normal quality feeding a row of 60 refineries keeps them all working.

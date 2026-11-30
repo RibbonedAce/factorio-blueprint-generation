@@ -117,6 +117,10 @@ flowchart TD
   recipe_tree --> config
   recipe_tree --> game_data
   recipe_tree --> recipes
+  generator --> pump_limit["generator/pump_limit"]
+  pump_limit --> constants
+  pump_limit --> dispatch
+  pump_limit --> job_reader
   recipe_tree --> module_data["generator/module_data"]
   recipe_tree --> messages
   module_data --> config

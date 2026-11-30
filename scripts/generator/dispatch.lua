@@ -7,6 +7,7 @@
 ---@field max_rate fun(job: bpgen.Job): number|nil, bpgen.PlanReason|nil  the most one blueprint of it makes a minute, or nil and why not
 ---@field generate fun(job: bpgen.Job): bpgen.Generated|nil, LocalisedString|nil  its blueprint, or nil and the message for the player
 ---@field plan_block? fun(job: bpgen.Job): bpgen.PlannedBlock  plans it as a part of another blueprint; the belts are never a part
+---@field raws? fun(job: bpgen.Job): bpgen.RawAmount[]  what a kind that is never a part takes a minute at the rate of the job
 
 -- A part made in plants of a recipe, planned for the rate it is asked for.
 ---@class bpgen.PlannedBlock
@@ -44,6 +45,17 @@ function dispatch.plan_block(job)
   local plan_block = dispatch.kinds[job.kind].plan_block
   assert(plan_block, "generator: a part of a recipe is neither a row, plants, a chain nor a nested chain")
   return plan_block(job)
+end
+
+-- What a blueprint of the job takes a minute at the job's rate, which is no more than the most it makes: its raw items and fluids.
+---@param job bpgen.Job
+---@return bpgen.RawAmount[]
+function dispatch.raws_of(job)
+  local raws = dispatch.kinds[job.kind].raws
+  if raws then
+    return raws(job)
+  end
+  return dispatch.plan_block(job).raws
 end
 
 return dispatch

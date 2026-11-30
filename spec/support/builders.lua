@@ -700,6 +700,7 @@ function builders.fake_prototypes(options)
       max_underground_distance = fields.underground_distance or nil,
       get_supply_area_distance = function() return fields.supply_area_distance or nil end,
       get_max_wire_distance = function() return fields.max_wire_distance or 0 end,
+      get_pumping_speed = function() return fields.pumping_speed or nil end,
       tile_width = fields.width or 1,
       tile_height = fields.height or 1,
       burner_prototype = burner and {fuel_categories = as_set(burner), effectivity = fields.effectivity or 1} or nil,
@@ -750,7 +751,7 @@ function builders.fake_prototypes(options)
     ["display-panel"] = entity("display-panel"),
     ["pipe"] = entity("pipe"),
     ["pipe-to-ground"] = entity("pipe-to-ground"),
-    ["pump"] = entity("pump"),
+    ["pump"] = entity("pump", {pumping_speed = option(options.pumping_speed, 20)}), -- a tick, as the base game's pump moves
   }
   if options.bulk_inserter then
     entities["bulk-inserter"] = inserter("bulk-inserter", option(options.bulk_inserter_rotation_speed, 0.04))

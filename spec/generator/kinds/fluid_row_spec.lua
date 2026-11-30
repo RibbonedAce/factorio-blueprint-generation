@@ -39,6 +39,8 @@ describe("generator", function()
       {production_type = "output", position = {x = 2, y = -2}, direction = north},
     }
 
+    local AMPLE_PUMP = 100 -- a tick: more than the crude oil of any row here, so that the length of its pipes is what limits it
+
     local function refinery(changes)
       return a_machine(builders.merged({crafting_speed = 1, size = 5, pipe_boxes = PIPES}, changes))
     end
@@ -114,7 +116,7 @@ describe("generator", function()
     end)
 
     it("names the most a row makes, which is as many refineries as stand in 320 tiles, the length a run of pipes may have", function()
-      _G.prototypes = oil_game()
+      _G.prototypes = oil_game{pumping_speed = AMPLE_PUMP}
 
       -- 64 refineries of 5 tiles, and 64 x 540 petroleum gas
       assert.are.same({"blueprint-generation.max-rate", "34560"}, generator.max_rate_message("basic-oil-processing"))
@@ -133,7 +135,7 @@ describe("generator", function()
     end)
 
     it("allows the most a row makes", function()
-      _G.prototypes = oil_game()
+      _G.prototypes = oil_game{pumping_speed = AMPLE_PUMP}
 
       local result = generator.generate("basic-oil-processing", 34560)
 
@@ -240,7 +242,7 @@ describe("generator", function()
 
     it("gives the planner the crafting speed of the refinery from the game", function()
       -- a refinery of speed 2 makes 1,080 gas a minute: 64 of them in 320 tiles
-      _G.prototypes = oil_game{machines = {["oil-refinery"] = refinery{crafting_speed = 2}}}
+      _G.prototypes = oil_game{pumping_speed = AMPLE_PUMP, machines = {["oil-refinery"] = refinery{crafting_speed = 2}}}
 
       local result = generator.generate("basic-oil-processing", 1000)
 
@@ -259,7 +261,7 @@ describe("generator", function()
     end)
 
     it("refuses a rate that needs more refineries than stand in the length of a run of pipes, naming the most", function()
-      _G.prototypes = oil_game()
+      _G.prototypes = oil_game{pumping_speed = AMPLE_PUMP}
 
       local result, error_message = generator.generate("basic-oil-processing", 34561)
 

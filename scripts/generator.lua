@@ -8,6 +8,7 @@ local messages = require("scripts.messages")
 local recipes = require("scripts.recipes")
 local job_reader = require("scripts.generator.job_reader")
 local dispatch = require("scripts.generator.dispatch")
+local pump_limit = require("scripts.generator.pump_limit")
 
 -- what each kind of job can do (see `bpgen.Kind`), by its name
 dispatch.kinds.belts = require("scripts.generator.kinds.belts")
@@ -70,6 +71,7 @@ function generator.max_rate_message(recipe_name, force, product_name)
     return problem
   end
   local max_rate, reason = dispatch.max_rate_of(job)
+  max_rate = pump_limit.below_most(job) or max_rate
   if not max_rate then
     ---@cast reason bpgen.PlanReason
     return messages.plan_problem(reason)
@@ -93,6 +95,10 @@ function generator.generate(recipe_name, rate_per_minute, force, product_name)
   local job, problem = read_buildable_job(recipe_name, rate_per_minute, force, product_name)
   if not job then
     return nil, problem
+  end
+  local pumped = pump_limit.below_most(job)
+  if pumped and rate_per_minute > pumped then
+    return nil, messages.rate_over_pump(pumped)
   end
   return dispatch.kinds[job.kind].generate(job)
 end

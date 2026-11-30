@@ -123,7 +123,7 @@ describe("generator", function()
     end)
 
     it("names the most with fast belts: two lanes of 900, which the refineries of the test game make gas for 57 plants of", function()
-      _G.prototypes = fuel_game{fast_belts = true}
+      _G.prototypes = fuel_game{fast_belts = true, pumping_speed = 100} -- a pump that brings the crude oil of all of them
 
       assert.are.same({"blueprint-generation.max-rate", "1710"}, generator.max_rate_message("solid-fuel-from-petroleum-gas", fake_force{}))
     end)

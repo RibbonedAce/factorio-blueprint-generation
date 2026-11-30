@@ -461,6 +461,14 @@ function belts_kind.max_rate(job)
   return planner.max_tree_rate(belts_kind.tree_request(job))
 end
 
+-- What the blueprint of the job takes a minute, at a rate no higher than the most it makes.
+---@param job bpgen.Job
+---@return bpgen.RawAmount[]
+function belts_kind.raws(job)
+  local planned = assert(belts_kind.make_plans(job), "generator: the belts cannot make what is asked of them, though the most they make said they can")
+  return accounting.raw_amounts(planned)
+end
+
 -- The blueprint of the job, or nil and the message for the player when it cannot be planned.
 ---@param job bpgen.Job
 ---@return bpgen.Generated|nil

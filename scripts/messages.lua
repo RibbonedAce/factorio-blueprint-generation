@@ -257,6 +257,13 @@ function messages.rate_too_high(max_rate)
   return text("error-rate-too-high", most_text(max_rate))
 end
 
+-- The rate takes more of a fluid than the pump it comes in by moves.
+---@param max_rate number  the most the pumps allow a minute
+---@return LocalisedString
+function messages.rate_over_pump(max_rate)
+  return text("error-rate-over-pump", most_text(max_rate))
+end
+
 -- Why the recipe tree could not be made.
 ---@param reason bpgen.ChainReason
 ---@param item_name string  the item the reason is about
