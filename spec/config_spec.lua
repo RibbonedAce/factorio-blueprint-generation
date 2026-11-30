@@ -98,6 +98,29 @@ describe("config", function()
       assert.is_true(config.recipes["chemical-science-pack"])
     end)
 
+    it("has processing units and what is made from them", function()
+      local names = {
+        "processing-unit", "speed-module-2", "efficiency-module-2", "productivity-module-2", "battery-mk2-equipment", "energy-shield-mk2-equipment",
+        "personal-laser-defense-equipment", "discharge-defense-equipment",
+      }
+
+      for _, name in ipairs(names) do
+        assert.is_true(config.recipes[name], name)
+      end
+    end)
+
+    it("has the other recipes made through parts made in plants or steel", function()
+      local names = {
+        "piercing-shotgun-shell", "poison-capsule", "slowdown-capsule", "substation", "tank", "low-density-structure", "passive-provider-chest",
+        "storage-chest", "roboport", "selector-combinator", "electric-furnace", "distractor-capsule", "cannon-shell", "explosive-cannon-shell",
+        "explosive-rocket", "laser-turret", "personal-roboport-equipment",
+      }
+
+      for _, name in ipairs(names) do
+        assert.is_true(config.recipes[name], name)
+      end
+    end)
+
     it("has no recipe of solid fuel from the other oils, which the mod does not make", function()
       assert.are.same({nil, nil}, {config.recipes["solid-fuel-from-light-oil"], config.recipes["solid-fuel-from-heavy-oil"]})
     end)

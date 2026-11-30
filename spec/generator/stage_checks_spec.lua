@@ -21,7 +21,7 @@ describe("generator", function()
     it("refuses the request when the item is not supported", function()
       _G.prototypes = fake_prototypes{}
 
-      local result, error_message = generator.generate("processing-unit", 10)
+      local result, error_message = generator.generate("recipe-not-listed", 10)
 
       assert.is_nil(result)
       assert.are.same({"blueprint-generation.error-unsupported-pick"}, error_message)

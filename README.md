@@ -14,6 +14,8 @@ The message tells you what the blueprint makes a minute and how much of each raw
 
 ## Recipes
 
+- Accumulator
+- Advanced circuit
 - Arithmetic combinator
 - Assembling machine 1
 - Assembling machine 2
@@ -21,24 +23,38 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Barrel
 - Basic oil processing
 - Battery
+- Belt immunity equipment
 - Big electric pole
 - Boiler
+- Bulk inserter
 - Burner inserter
 - Burner mining drill
+- Cannon shell
 - Car
 - Cargo wagon
 - Chemical plant
 - Chemical science pack
+- Cliff explosives
 - Concrete
 - Constant combinator
 - Copper cable
 - Copper plate
+- Crude oil barrel
 - Decider combinator
 - Defender capsule
+- Discharge defense
 - Display panel
+- Distractor capsule
+- Efficiency module
+- Efficiency module 2
+- Electric furnace
 - Electric mining drill
 - Electronic circuit
+- Energy shield
+- Energy shield MK2
 - Engine unit
+- Explosive cannon shell
+- Explosive rocket
 - Explosives
 - Fast inserter
 - Fast splitter
@@ -46,6 +62,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Fast underground belt
 - Firearm magazine
 - Flamethrower
+- Flamethrower ammo
 - Flamethrower turret
 - Fluid wagon
 - Gate
@@ -59,20 +76,37 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Iron plate
 - Iron stick
 - Lab
+- Land mine
 - Landfill
+- Laser turret
 - Light armor
 - Locomotive
 - Logistic science pack
 - Long handed inserter
+- Low density structure
 - Medium electric pole
 - Military science pack
+- Modular armor
+- Nightvision
 - Offshore pump
 - Oil refinery
+- Passive provider chest
+- Personal battery
+- Personal battery MK2
+- Personal laser defense
+- Personal roboport
+- Petroleum gas barrel
 - Piercing rounds magazine
+- Piercing shotgun shell
 - Pipe
 - Pipe to ground
 - Plastic bar
+- Poison capsule
+- Portable solar panel
 - Power switch
+- Processing unit
+- Productivity module
+- Productivity module 2
 - Programmable speaker
 - Pump
 - Pumpjack
@@ -83,13 +117,19 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Refined concrete
 - Refined hazard concrete
 - Repair pack
+- Roboport
+- Rocket
 - Rocket launcher
+- Selector combinator
 - Shotgun
 - Shotgun shell
+- Slowdown capsule
 - Small electric pole
 - Small lamp
 - Solar panel
 - Solid fuel from petroleum gas
+- Speed module
+- Speed module 2
 - Splitter
 - Steam engine
 - Steam turbine
@@ -99,13 +139,18 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Stone brick
 - Stone furnace
 - Stone wall
+- Storage chest
 - Storage tank
 - Submachine gun
+- Substation
 - Sulfur
 - Sulfuric acid
+- Sulfuric acid barrel
+- Tank
 - Train stop
 - Transport belt
 - Underground belt
+- Water barrel
 - Wooden chest
 
 ## Current limitations

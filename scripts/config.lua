@@ -196,6 +196,35 @@ local config = {
     ["crude-oil-barrel"] = true,
     ["petroleum-gas-barrel"] = true,
     ["sulfuric-acid-barrel"] = true,
+    -- Made through steel plate, so one belt of each material only.
+    ["piercing-shotgun-shell"] = true,
+    ["poison-capsule"] = true,
+    ["slowdown-capsule"] = true,
+    -- Take plastic bar, in their advanced circuits or as an ingredient of their own.
+    ["substation"] = true,
+    ["tank"] = true,
+    ["low-density-structure"] = true,
+    ["passive-provider-chest"] = true,
+    ["storage-chest"] = true,
+    ["roboport"] = true,
+    ["selector-combinator"] = true,
+    ["electric-furnace"] = true,
+    ["distractor-capsule"] = true,
+    -- Take explosives, or batteries.
+    ["cannon-shell"] = true,
+    ["explosive-cannon-shell"] = true,
+    ["explosive-rocket"] = true, -- explosives twice, in the rocket and on their own: a block of them for each
+    ["laser-turret"] = true,
+    ["personal-roboport-equipment"] = true,
+    -- Processing units, which take sulfuric acid, and what is made from them: the chain of the acid stands beside their column.
+    ["processing-unit"] = true,
+    ["speed-module-2"] = true,
+    ["efficiency-module-2"] = true,
+    ["productivity-module-2"] = true,
+    ["battery-mk2-equipment"] = true,
+    ["energy-shield-mk2-equipment"] = true,
+    ["personal-laser-defense-equipment"] = true,
+    ["discharge-defense-equipment"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain

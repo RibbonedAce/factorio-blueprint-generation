@@ -247,3 +247,8 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - The blueprint in game of a recipe whose ingredient takes sulfuric acid (a speed module 2): the acid's machines beside the column of the processing units, in the middle of the blueprint, and several such blocks in one blueprint, each fluid brought in once.
 - That the processing unit's recipe is of a category the mod has a machine for (`crafting-with-fluid` in the base game; the data dump is Space Age's, which names it otherwise).
 - The original design with free rows after every 8 belts of raw items, and a water pipe that goes under several runs of belts in turn.
+
+## Unverified in the twenty-five recipes (5bm)
+
+- Every one of them in game.
+- That the game's recipes take what the data dump says (Space Age 2.0.65, whose categories the checks named as the base game's): a recipe with other amounts changes the most and the amounts, one with another category the machine, or a refusal for want of one.
