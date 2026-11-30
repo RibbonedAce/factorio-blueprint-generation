@@ -11,6 +11,8 @@
 -- game's own localised names, so call these only from event handlers: `prototypes` does
 -- not exist while control.lua is first loading.
 
+local constants = require("scripts.constants")
+
 local messages = {}
 
 -- A LocalisedString for a key of the [blueprint-generation] section of the locale file.
@@ -28,6 +30,14 @@ end
 ---@return string
 function messages.number(value)
   return (string.format("%.2f", value):gsub("%.?0+$", ""))
+end
+
+-- A most a minute as short text: cut to two decimals, not rounded, so that the player can ask for what it says (5/3 is "1.66", since a rate of
+-- 1.67 is refused). One that came out a hair under a number of two decimals, as sums of fractions do, is that number.
+---@param value number
+---@return string
+local function most_text(value)
+  return messages.number(math.floor((value + constants.EPSILON) * 100) / 100)
 end
 
 -- The localised name of an item, or of a fluid (water is a raw "item" of a recipe that takes it). One the game does not have
@@ -76,7 +86,7 @@ end
 ---@param max_rate number
 ---@return LocalisedString
 function messages.max_rate(max_rate)
-  return text("max-rate", messages.number(max_rate))
+  return text("max-rate", most_text(max_rate))
 end
 
 -- What the player did wrong in the window --------------------------------------
@@ -227,7 +237,7 @@ end
 ---@param max_rate number  the most one blueprint can make a minute
 ---@return LocalisedString
 function messages.rate_too_high(max_rate)
-  return text("error-rate-too-high", messages.number(max_rate))
+  return text("error-rate-too-high", most_text(max_rate))
 end
 
 -- Why the recipe tree could not be made.

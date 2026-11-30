@@ -165,6 +165,7 @@ flowchart TD
   labels --> lights
   labels --> grid
   generator --> messages
+  messages --> constants
   lights --> constants
   lights --> grid
   rows --> mixed_belts["layout/rows/mixed_belts"]

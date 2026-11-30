@@ -270,5 +270,13 @@ describe("messages", function()
     it("gives the most one blueprint can make", function()
       assert.are.same({PREFIX .. "max-rate", "450"}, messages.max_rate(450))
     end)
+
+    it("cuts the most to two decimals, so that the rate it says is not refused", function()
+      assert.are.same({{PREFIX .. "max-rate", "1.66"}, {PREFIX .. "error-rate-too-high", "1.66"}}, {messages.max_rate(5 / 3), messages.rate_too_high(5 / 3)})
+    end)
+
+    it("says a most that came out a hair under a number of two decimals as that number", function()
+      assert.are.same({PREFIX .. "max-rate", "7.2"}, messages.max_rate(21.599999999999998 / 3))
+    end)
   end)
 end)
