@@ -15,6 +15,10 @@ local count_named, entities_named, fake_force = builders.count_named, builders.e
 
 local ADVANCED = "advanced-oil-processing"
 
+-- What a machine of three slots asks for, full of one module.
+local PRODUCTIVE = {"productivity-module", "productivity-module", "productivity-module"}
+local FAST = {"speed-module", "speed-module", "speed-module"}
+
 -- What each machine set to a recipe asks for, by the recipe: the names of the modules, one for each slot.
 local function requests_by_recipe(result)
   local found = {}
@@ -138,12 +142,33 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.max-rate", "10588.23"}, generator.max_rate_message(ADVANCED, fake_force{}, "heavy-oil"))
     end)
 
-    it("fills the plants of solid fuel with productivity modules once the force has researched them", function()
-      local result = built(2000, {module_tiers = 1, machines = machines_with_slots()}, fake_force{})
+    describe("modules", function()
+      local function modules_game()
+        return {module_tiers = 1, machines = machines_with_slots()}
+      end
 
-      local productive = {"productivity-module", "productivity-module", "productivity-module"}
-      assert.are.same({[ADVANCED] = productive, ["light-oil-cracking"] = productive, ["solid-fuel-from-petroleum-gas"] = productive},
-        requests_by_recipe(result))
+      it("keeps productivity modules out of the cracking and the solid fuel of the runoff, which take speed modules", function()
+        local result = built(5000, modules_game(), fake_force{})
+
+        assert.are.same({[ADVANCED] = PRODUCTIVE, ["light-oil-cracking"] = FAST, ["solid-fuel-from-petroleum-gas"] = FAST},
+          requests_by_recipe(result))
+      end)
+
+      it("gives the machines of the runoff no modules when the force has productivity modules only", function()
+        local result = built(5000, modules_game(), fake_force{locked = {"speed-module", "efficiency-module"}})
+
+        assert.are.same({[ADVANCED] = PRODUCTIVE, ["light-oil-cracking"] = {}, ["solid-fuel-from-petroleum-gas"] = {}},
+          requests_by_recipe(result))
+      end)
+
+      it("makes no less heavy oil at the most with modules than without them", function()
+        game(modules_game())
+        local plain = tonumber(generator.max_rate_message(ADVANCED, nil, "heavy-oil")[2])
+
+        local moduled = tonumber(generator.max_rate_message(ADVANCED, fake_force{}, "heavy-oil")[2])
+
+        assert.is_true(moduled >= plain)
+      end)
     end)
 
     describe("when it cannot be built", function()
@@ -224,6 +249,13 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.max-rate", "20863.63"}, generator.max_rate_message(ADVANCED, nil, "light-oil"))
     end)
 
+    it("keeps productivity modules in the cracking of heavy oil, which makes light oil, and out of the plants of solid fuel", function()
+      local result = built(10000, {module_tiers = 1, machines = machines_with_slots()}, fake_force{})
+
+      assert.are.same({[ADVANCED] = PRODUCTIVE, ["heavy-oil-cracking"] = PRODUCTIVE, ["solid-fuel-from-petroleum-gas"] = FAST},
+        requests_by_recipe(result))
+    end)
+
     it("refuses a cracking of heavy oil that makes another fluid", function()
       local other = a_recipe{
         energy = 2, ingredients = {fluid_of(30, "water"), fluid_of(40, "heavy-oil")}, products = {fluid_of(30, "petroleum-gas")}, category = "chemistry",
@@ -291,13 +323,21 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.max-rate", "5294.11"}, generator.max_rate_message("lubricant"))
     end)
 
-    it("puts productivity modules in its plants, which make more lubricant than the heavy oil that goes into them", function()
+    it("keeps productivity modules in its plants and out of the runoff, which takes speed modules", function()
+      local result = built(5000, {module_tiers = 1, machines = machines_with_slots()}, fake_force{})
+
+      assert.are.same({
+        [ADVANCED] = PRODUCTIVE, ["light-oil-cracking"] = FAST, ["lubricant"] = PRODUCTIVE, ["solid-fuel-from-petroleum-gas"] = FAST,
+      }, requests_by_recipe(result))
+    end)
+
+    it("makes more lubricant at the most with modules than without them", function()
       game{module_tiers = 1, machines = machines_with_slots()}
+      local plain = tonumber(generator.max_rate_message("lubricant")[2])
 
-      local lubricant = tonumber(generator.max_rate_message("lubricant", fake_force{})[2])
-      local heavy = tonumber(generator.max_rate_message(ADVANCED, fake_force{}, "heavy-oil")[2])
+      local moduled = tonumber(generator.max_rate_message("lubricant", fake_force{})[2])
 
-      assert.is_true(lubricant > heavy)
+      assert.is_true(moduled > plain)
     end)
 
     it("refuses lubricant until the force has researched it", function()

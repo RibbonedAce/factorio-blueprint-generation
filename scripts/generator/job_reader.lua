@@ -253,17 +253,33 @@ local function cracking_of(stage)
   return by_product and by_product[stage.item]
 end
 
--- The step of a recipe by its name, or nil and the message for the player when the game lacks it or it cannot be read.
+-- Whether the game's recipe makes the fluid.
+---@param prototype LuaRecipePrototype
+---@param fluid_name string
+---@return boolean
+local function makes(prototype, fluid_name)
+  for _, product in ipairs(prototype.products) do
+    if product.name == fluid_name then
+      return true
+    end
+  end
+  return false
+end
+
+-- The step of a recipe by its name, or nil and the message for the player when the game lacks it or it cannot be read. With `kept`,
+-- the fluid the blueprint makes of what is left over, a recipe that does not make it only handles the runoff, so its machines take no
+-- productivity modules: each item more that they made of it would fill the leftover's belt, which holds the most the blueprint makes.
 ---@param name string
 ---@param force LuaForce|nil
+---@param kept string|nil
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
-local function named_step(name, force)
+local function named_step(name, force, kept)
   local prototype = prototypes.recipe[name]
   if not prototype then
     return nil, messages.missing_prototype()
   end
-  return recipe_tree.read_root(prototype, force)
+  return recipe_tree.read_root(prototype, force, nil, kept ~= nil and not makes(prototype, kept))
 end
 
 -- The arrangement of a recipe whose other products are cracked: each of the recipes that deal with them read as a step. Nil and the
@@ -275,15 +291,16 @@ end
 local function read_cracking_layout(root, force)
   local recipes = cracking_of(root) --[[@as bpgen.CrackingRecipes]]
   local arrangement = {kind = "cracking", source = root, cracking = {}}
+  local kept = recipes.leftover and root.item -- nil without a leftover: then every step makes the blueprint's fluid
   for index, name in ipairs(recipes.crack) do
-    local stage, problem = named_step(name, force)
+    local stage, problem = named_step(name, force, kept)
     if not stage then
       return nil, problem
     end
     arrangement.cracking[index] = stage
   end
   if recipes.leftover then
-    local stage, problem = named_step(recipes.leftover, force)
+    local stage, problem = named_step(recipes.leftover, force, kept)
     if not stage then
       return nil, problem
     end
@@ -302,19 +319,6 @@ local function oil_recipe_of(stage)
     return nil
   end
   return config.cracked_fluids[recipe.fluids[1].name]
-end
-
--- Whether the game's recipe makes the fluid.
----@param prototype LuaRecipePrototype
----@param fluid_name string
----@return boolean
-local function makes(prototype, fluid_name)
-  for _, product in ipairs(prototype.products) do
-    if product.name == fluid_name then
-      return true
-    end
-  end
-  return false
 end
 
 -- The arrangement of a recipe that takes a fluid of an oil recipe: that recipe's blueprint for the fluid, with the plants of the recipe

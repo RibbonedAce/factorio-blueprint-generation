@@ -69,10 +69,12 @@ local function best_researched(force, tiers)
   return nil
 end
 
--- The modules the force has researched, nil when none (nothing is known without a force).
+-- The modules the force has researched, nil when none (nothing is known without a force). With `no_productivity`, those but the
+-- productivity module, for machines that are not to take it.
 ---@param force LuaForce|nil
+---@param no_productivity? boolean
 ---@return bpgen.AvailableModules|nil
-function module_data.available(force)
+function module_data.available(force, no_productivity)
   if not force then
     return nil
   end
@@ -80,6 +82,9 @@ function module_data.available(force)
   for kind, tiers in pairs(config.modules) do
     local name = best_researched(force, tiers)
     available[kind] = name and read_module(kind, name) or nil
+  end
+  if no_productivity then
+    available.productivity = nil
   end
   return next(available) and available or nil
 end

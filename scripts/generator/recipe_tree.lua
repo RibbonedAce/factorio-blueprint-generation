@@ -196,9 +196,10 @@ end
 ---@param prototype LuaRecipePrototype  the recipe picked
 ---@param force LuaForce|nil  whose research decides the machines
 ---@param product_name? string  the product asked for, of a recipe that makes several (see `product_of`)
+---@param no_productivity? boolean  whether the machines take no productivity modules (see `module_data.available`)
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
-function recipe_tree.read_root(prototype, force, product_name)
+function recipe_tree.read_root(prototype, force, product_name, no_productivity)
   local product = product_of(prototype, product_name)
   if not product then
     return nil, messages.unsupported_recipe()
@@ -214,7 +215,7 @@ function recipe_tree.read_root(prototype, force, product_name)
     ---@cast culprit string
     return nil, messages.chain_problem(reason, culprit)
   end
-  local root = read_stage(stage, module_data.available(force))
+  local root = read_stage(stage, module_data.available(force, no_productivity))
   if not root then
     return nil, messages.missing_prototype()
   end

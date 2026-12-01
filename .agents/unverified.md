@@ -285,3 +285,8 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 
 - That the heavy oil reaches the plants of lubricant along the row below the rows at the bottom, passing under the solid fuel's output side and chests, without joining anything else, and that the plants take it from their west side and give the lubricant on their east side (the recipe's one fluid each way, in the first box).
 - That the game's `lubricant` is in the category `chemistry` the mod makes in the chemical plant.
+
+## Unverified in the runoff modules (5bt)
+
+- That the plants of solid fuel with speed modules put out their fuel as planned, on fast inserters on the basic belt and bulk inserters on the fast one, and the two lanes of the belt carry all of it at the most.
+- That the network of pipes of light oil with modules on fast belts, 317 tiles long at the most, works as one. The pipe taking the light oil away needs a pump where it leaves, or the network is longer than the game allows.
