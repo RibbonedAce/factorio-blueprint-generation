@@ -23,7 +23,6 @@
 ---@field pipe_to_ground? string  the underground pipe, which brings the fluid under the belts to the machines of such a step
 ---@field pump? string  the pump at the water inlet, which moves the fluid through the pipes
 ---@field panel? string  the display panel that labels a belt the player brings in (see scripts/labels.lua)
----@field storage_chest? string  the chest an item made of what is left of an oil recipe goes into (see scripts/leftovers.lua)
 
 -- What `lights.add` needs to know of the game.
 ---@class bpgen.LightOptions

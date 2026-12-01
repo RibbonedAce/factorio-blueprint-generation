@@ -82,7 +82,7 @@ local function shared_names(force)
     pole = game_data.best_tier(force, config.entities.poles),
     lamp = config.entities.lamp, panel = config.entities.panel,
     pipe = config.entities.pipe, pipe_to_ground = config.entities.pipe_to_ground, pump = config.entities.pump,
-    splitter = belts.splitter, underground = belts.underground, storage_chest = config.entities.storage_chest,
+    splitter = belts.splitter, underground = belts.underground,
   }
 end
 
@@ -330,7 +330,20 @@ local function read_speeds(names, force)
   return prototypes.entity[names.belt].belt_speed, inserter, long or inserter
 end
 
--- Adds to a job what the force has unlocked: the fast and the bulk inserter, the lamp, the design with one belt of each
+-- The last of the chests (see `config.entities.chests`) that the force has unlocked and the game has, or nil: none without a force.
+---@param force LuaForce|nil
+---@return string|nil
+local function best_chest(force)
+  local chests = config.entities.chests
+  for index = #chests, 1, -1 do
+    if can_build(force, chests[index]) then
+      return chests[index]
+    end
+  end
+  return nil
+end
+
+-- Adds to a job what the force has unlocked: the fast and the bulk inserter, the chest, the lamp, the design with one belt of each
 -- material and the display panel for its belts.
 ---@param job bpgen.Job  with what the game says
 ---@param force LuaForce|nil
@@ -339,7 +352,7 @@ function game_data.add_unlocked(job, force)
   local names = job.names
   job.fast_inserter = read_unlocked_inserter(names.fast_inserter, force)
   job.bulk_inserter = read_unlocked_inserter(names.bulk_inserter, force)
-  job.storage_chest = can_build(force, names.storage_chest) and names.storage_chest or nil
+  job.chest = best_chest(force)
   job.lamp_supply_distance = lamp_distance(names, force)
   job.input_options = input_options(names, job.belt_speed, force)
   job.labels = wants_labels(names, force, job.input_options ~= nil)

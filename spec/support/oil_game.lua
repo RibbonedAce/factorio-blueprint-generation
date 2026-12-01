@@ -261,7 +261,7 @@ end
 
 -- The catalog of a blueprint of cracked oil, for both poles: the refinery, the plants of each cracking and those of the solid fuel (told
 -- apart by `named`) with a network of pipes for each fluid, underground pipes whose ends may close a run of pipes (see
--- scripts/cracking.lua), and storage chests.
+-- scripts/cracking.lua), and the chests.
 ---@return table
 function oil_game.cracking_catalog()
   local entries = oil_game.with_medium_pole(oil_game.catalog())
@@ -275,7 +275,9 @@ function oil_game.cracking_catalog()
   entries["light-plant"] = machine(3, {water = {{x = 0, y = -1}}, light = {{x = 2, y = -1}}, gas = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["fuel-plant"] = machine(3, {gas = {{x = 0, y = -1}, {x = 2, y = -1}}})
   entries["lubricant-plant"] = machine(3, {heavy = {{x = 0, y = -1}, {x = 2, y = -1}}, lubricant = {{x = 0, y = 3}, {x = 2, y = 3}}})
-  entries["storage-chest"] = {kind = "chest", width = 1, height = 1}
+  for _, chest in ipairs({"wooden-chest", "iron-chest", "steel-chest", "storage-chest"}) do
+    entries[chest] = {kind = "chest", width = 1, height = 1}
+  end
   for _, fluid in ipairs({"heavy", "light", "lubricant"}) do
     entries[fluid .. "-barrel-filler"] = machine(3, {[fluid] = {{x = 1, y = -1}}})
   end

@@ -11,7 +11,7 @@
 ---@field leftover? string  the recipe that turns the fluid left after them into an item, which the blueprint stores or sends out on a belt
 
 ---@class bpgen.Config
----@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, storage_chest: string, poles: string[], belts: bpgen.BeltTier[]}
+---@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, chests: string[], poles: string[], belts: bpgen.BeltTier[]}
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
@@ -38,7 +38,8 @@ local config = {
     pipe = "pipe", -- the trunk of pipes of a step that takes a fluid (see scripts/layout.lua)
     pipe_to_ground = "pipe-to-ground", -- under the belts of that step, from the trunk to its machines
     pump = "pump", -- at the water inlet in the corner where the belts come in: one pump serves up to 320 tiles of pipe
-    storage_chest = "storage-chest", -- where the item made of what is left of an oil recipe goes (see `cracking`), once researched
+    -- Where the item made of what is left of an oil recipe goes (see `cracking`): the last of these that the force has researched.
+    chests = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest"},
 
     -- The tiers of a building, from the one every blueprint can count on to the best: the blueprint is built with the
     -- last tier the force has unlocked (and the game has; nothing is known without a force, which gets the first tier;

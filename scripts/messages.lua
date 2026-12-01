@@ -212,8 +212,8 @@ function messages.made_fluid(item_name, fluid_name)
   return text("error-made-fluid", messages.item(item_name), messages.item(fluid_name))
 end
 
--- Why a step that takes a fluid of an oil blueprint cannot be made yet: what that blueprint leaves over goes into storage chests, which
--- the force has not researched.
+-- Why a step that takes a fluid of an oil blueprint cannot be made yet: what that blueprint leaves over goes into chests, and the
+-- force has none it can build.
 ---@param item_name string  the item the step makes
 ---@param fluid_name string  the fluid of the oil blueprint
 ---@return LocalisedString

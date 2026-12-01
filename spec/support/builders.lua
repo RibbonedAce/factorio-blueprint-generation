@@ -751,6 +751,9 @@ function builders.fake_prototypes(options)
     ["display-panel"] = entity("display-panel"),
     ["pipe"] = entity("pipe"),
     ["pipe-to-ground"] = entity("pipe-to-ground"),
+    ["wooden-chest"] = entity("wooden-chest"),
+    ["iron-chest"] = entity("iron-chest"),
+    ["steel-chest"] = entity("steel-chest"),
     ["storage-chest"] = entity("storage-chest"),
     ["pump"] = entity("pump", {pumping_speed = option(options.pumping_speed, 20)}), -- a tick, as the base game's pump moves
   }

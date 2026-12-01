@@ -184,7 +184,7 @@ end
 ---@param job bpgen.Job
 ---@return {tier: bpgen.InserterTier, rate: number}|nil
 local function unloader_of(job)
-  if not job.storage_chest then
+  if not job.chest then
     return nil
   end
   local inserters = {plain = job.inserter, fast = job.fast_inserter, bulk = job.bulk_inserter}
@@ -262,7 +262,7 @@ local function leftover_build(job, column)
   build.belt, build.inserter = job.names.belt, fluid_plant_kind.inserter_name(job.names, column.output_tier)
   build.inserters, build.winds = column.output_inserters, column.output_winds
   build.pole_reach = layout.pole_reach(job.names.pole_supply_distance)
-  build.unloaders, build.chest = column.unloaders, job.storage_chest
+  build.unloaders, build.chest = column.unloaders, job.chest
   build.unloader = unloader and fluid_plant_kind.inserter_name(job.names, unloader.tier)
   return build
 end

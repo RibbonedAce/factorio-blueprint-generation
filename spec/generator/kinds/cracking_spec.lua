@@ -14,6 +14,7 @@ local a_machine, a_recipe, fluid_of = builders.a_machine, builders.a_recipe, bui
 local count_named, entities_named, fake_force = builders.count_named, builders.entities_named, builders.fake_force
 
 local ADVANCED = "advanced-oil-processing"
+local CHESTS = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest"}
 
 -- What a machine of three slots asks for, full of one module.
 local PRODUCTIVE = {"productivity-module", "productivity-module", "productivity-module"}
@@ -92,7 +93,7 @@ describe("generator", function()
       assert.are.equal("heavy-oil: 300 per minute from 1 x oil-refinery, 1 x chemical-plant, 1 x chemical-plant", result.description)
     end)
 
-    it("puts the solid fuel into storage chests, as many unloaders as the fuel takes, once the force has researched the chests", function()
+    it("puts the solid fuel into chests, as many unloaders as the fuel takes", function()
       local result = built(3000, nil, fake_force{}) -- 510 solid fuel a minute, and a fast inserter takes 144
 
       assert.are.equal(4, count_named(result.entities, "storage-chest"))
@@ -105,13 +106,32 @@ describe("generator", function()
     end)
 
     for _, case in ipairs({
-      {what = "the force has not researched the storage chest", force = fake_force{locked = {"storage-chest"}}},
+      {chest = "storage-chest", locked = {}}, {chest = "steel-chest", locked = {"storage-chest"}},
+      {chest = "iron-chest", locked = {"storage-chest", "steel-chest"}}, {chest = "wooden-chest", locked = {"storage-chest", "steel-chest", "iron-chest"}},
+    }) do
+      it("fills the " .. case.chest .. " when it is the best chest the force has researched", function()
+        local result = built(3000, nil, fake_force{locked = case.locked})
+
+        local found = {}
+        for _, chest in ipairs(CHESTS) do
+          found[chest] = count_named(result.entities, chest)
+        end
+        local expected = {["wooden-chest"] = 0, ["iron-chest"] = 0, ["steel-chest"] = 0, ["storage-chest"] = 0}
+        expected[case.chest] = 4
+        assert.are.same(expected, found)
+      end)
+    end
+
+    for _, case in ipairs({
+      {what = "the force has researched no chest", force = fake_force{locked = CHESTS}},
       {what = "nothing is known to be researched", force = nil},
     }) do
       it("ends the belt of solid fuel open when " .. case.what, function()
         local result = built(3000, nil, case.force)
 
-        assert.are.equal(0, count_named(result.entities, "storage-chest"))
+        for _, chest in ipairs(CHESTS) do
+          assert.are.equal(0, count_named(result.entities, chest))
+        end
       end)
     end
 
@@ -122,7 +142,7 @@ describe("generator", function()
         assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
       end)
 
-      it("builds a blueprint with storage chests and the medium pole that passes the validator, with the rate " .. rate, function()
+      it("builds a blueprint with chests and the medium pole that passes the validator, with the rate " .. rate, function()
         local result = built(rate, nil, fake_force{})
 
         assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
@@ -235,7 +255,7 @@ describe("generator", function()
         assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
       end)
 
-      it("builds a blueprint with storage chests and the medium pole that passes the validator, with the rate " .. rate, function()
+      it("builds a blueprint with chests and the medium pole that passes the validator, with the rate " .. rate, function()
         local result = built(rate, nil, fake_force{})
 
         assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
@@ -310,7 +330,7 @@ describe("generator", function()
         assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
       end)
 
-      it("builds a blueprint with storage chests and the medium pole that passes the validator, with the rate " .. rate, function()
+      it("builds a blueprint with chests and the medium pole that passes the validator, with the rate " .. rate, function()
         local result = built(rate, nil, fake_force{})
 
         assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
@@ -416,8 +436,8 @@ describe("generator", function()
         assert.are.equal(2, count_named(result.entities, "pump"))
       end)
 
-      it("refuses a " .. case.recipe .. " until the force has researched the storage chest", function()
-        local result, message = built(case.recipe, 30, fake_force{locked = {"storage-chest"}})
+      it("refuses a " .. case.recipe .. " while the force has researched no chest", function()
+        local result, message = built(case.recipe, 30, fake_force{locked = CHESTS})
 
         assert.is_nil(result)
         assert.are.equal("blueprint-generation.error-made-fluid-chest", message[1])
