@@ -598,6 +598,7 @@
 ---@field source bpgen.CrackingMachines  5 x 5, as the oil refinery
 ---@field steps bpgen.CrackingMachines[]  columns of 3 x 3, as the chemical plant, one for each cracking of the layout
 ---@field leftover? bpgen.LeftoverBuild  the plants that take the source's third fluid, of the layouts that have them
+---@field consumer? bpgen.CrackingMachines  3 x 3, the plants at the east end that take what the layout makes, of a layout with a place for them
 ---@field pipe string
 ---@field pipe_to_ground string
 ---@field pole string

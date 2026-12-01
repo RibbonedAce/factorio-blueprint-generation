@@ -233,6 +233,21 @@ describe("planner of cracking", function()
     end)
   end)
 
+  describe("a fluid made of the heavy oil, after the crackings", function()
+    local fuel = {energy = 1, ingredients = {}, fluids = {fluid(20, "gas")}, products = {builders.amount_of(1, "fuel")}}
+    local lube = {energy = 1, ingredients = {}, fluids = {fluid(10, "heavy")}, products = {fluid(12, "lube")}}
+
+    it("is counted like a cracking, from what the source and the crackings leave of its fluid", function()
+      local leftover = step(fuel, 1, 104, {product = "fuel", output_inserters_max = 2, inserter_items_per_minute = 50.4, lane_items_per_minute = 450})
+      local plan = planner.plan_cracking(request(3600, {
+        product = "lube", steps = {step(light_cracking, 1, 104), step(lube, 1, 104)}, leftover = leftover,
+      }))
+
+      -- 3600 lube take 3000 heavy oil: 10 sources, 5 plants of lube at 600 each
+      assert.are.same({10, 6, 5}, {plan.source.machines, plan.steps[1].machines, plan.steps[2].machines})
+    end)
+  end)
+
   describe("recipes it cannot turn into one fluid", function()
     local function refused(changes)
       local plan, reason = planner.plan_cracking(request(100, changes))

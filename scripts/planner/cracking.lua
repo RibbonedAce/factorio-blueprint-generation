@@ -3,8 +3,10 @@
 -- cracking its other fluids into it, and the plants of a leftover that turn what is left into an item: the fluids of advanced oil
 -- processing. For its petroleum gas the heavy oil is cracked into light oil and all the light oil into petroleum gas; for its light
 -- oil the heavy oil is cracked into it and the petroleum gas turned into solid fuel; for its heavy oil the light oil is cracked into
--- petroleum gas and all the gas turned into solid fuel. Each column of machines is as many whole machines as the rate asks of it; what
--- the blueprint makes is what the tightest of them lets through. Part of the planner (scripts/planner.lua). Pure.
+-- petroleum gas and all the gas turned into solid fuel. A last step may turn one of those fluids, which the blueprint would make,
+-- into another that it makes instead (lubricant, of the heavy oil): it is counted like a cracking. Each column of machines is as many
+-- whole machines as the rate asks of it; what the blueprint makes is what the tightest of them lets through. Part of the planner
+-- (scripts/planner.lua). Pure.
 
 local constants = require("scripts.constants")
 local fluid_blocks = require("scripts.planner.fluid_blocks")

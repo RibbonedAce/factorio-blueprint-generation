@@ -1,8 +1,9 @@
 -- scripts/generator/kinds/cracking.lua
 -- The kind of a recipe whose other products are cracked, and what is left of them turned into an item, for the one asked for
--- (`config.cracking`: each of the three fluids of advanced oil processing): its column of machines, the columns that crack and the
--- plants of the leftover, planned by scripts/planner/cracking.lua and laid out by scripts/cracking.lua, with what comes in by pipe at
--- the top left corner. Part of the generator (scripts/generator.lua).
+-- (`config.cracking`: each of the three fluids of advanced oil processing), and of a recipe that takes one of those fluids alone
+-- (`config.cracked_fluids`: lubricant), whose plants are the consumer of that blueprint: the oil recipe's column of machines (the
+-- source), the columns that crack, the consumer's plants and the plants of the leftover, planned by scripts/planner/cracking.lua and
+-- laid out by scripts/cracking.lua, with what comes in by pipe at the top left corner. Part of the generator (scripts/generator.lua).
 
 local config = require("scripts.config")
 local planner = require("scripts.planner")
@@ -22,17 +23,28 @@ local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 
 local cracking_kind = {}
 
--- The steps of the job: the one of the recipe picked, the crackings in the order the fluids pass them, then the leftover's.
+-- The steps after the source that take fluids and give fluids, which the planner counts alike: the crackings in the order the fluids
+-- pass them, then the consumer's when there is one.
+---@param job bpgen.Job
+---@return bpgen.StageData[]
+local function fluid_steps_of(job)
+  local steps = {}
+  for _, stage in ipairs(job.cracking) do
+    steps[#steps + 1] = stage
+  end
+  steps[#steps + 1] = job.consumer
+  return steps
+end
+
+-- Every step of the job: the source, those of `fluid_steps_of`, then the leftover's.
 ---@param job bpgen.Job
 ---@return bpgen.StageData[]
 local function stages_of(job)
-  local stages = {job.root}
-  for _, stage in ipairs(job.cracking) do
+  local stages = {job.source}
+  for _, stage in ipairs(fluid_steps_of(job)) do
     stages[#stages + 1] = stage
   end
-  if job.leftover then
-    stages[#stages + 1] = job.leftover
-  end
+  stages[#stages + 1] = job.leftover
   return stages
 end
 
@@ -58,11 +70,12 @@ local function fluids_by_box(list)
   return found
 end
 
--- The box of the source's recipe that the product asked for comes out of, which picks the layout (see `cracking.LAYOUTS`).
+-- The box of the source's recipe that the fluid its blueprint makes comes out of, which picks the layout (see `cracking.LAYOUTS`).
 ---@param job bpgen.Job
 ---@return integer
 local function product_box(job)
-  return boxes_of(job.root.recipe.products)[job.item_name]
+  local source = job.source --[[@as bpgen.StageData]]
+  return boxes_of(source.recipe.products)[source.item]
 end
 
 -- Whether the source's recipe is as the layouts draw it, two fluids and nothing else taken and three given, and the steps are those of
@@ -70,7 +83,7 @@ end
 ---@param job bpgen.Job
 ---@return boolean
 local function source_fits(job)
-  local recipe = job.root.recipe
+  local recipe = job.source.recipe
   local shape = cracking.LAYOUTS[product_box(job)]
   return shape ~= nil and #recipe.ingredients == 0 and #recipe.fluids == 2 and #recipe.products == 3
     and #job.cracking == #shape.cracks and (job.leftover ~= nil) == (shape.leftover ~= nil)
@@ -97,6 +110,16 @@ local function leftover_fits(recipe, left)
     and recipe.products[1].type == "item"
 end
 
+-- Whether the consumer's recipe takes the fluid the source's blueprint makes and nothing else, and makes the fluid asked for, and the
+-- layout has a place for its plants.
+---@param job bpgen.Job  with a consumer
+---@return boolean
+local function consumer_fits(job)
+  local recipe = job.consumer.recipe
+  return cracking.LAYOUTS[product_box(job)].consumer ~= nil and #recipe.ingredients == 0 and #recipe.fluids == 1
+    and recipe.fluids[1].name == job.source.item and #recipe.products == 1 and recipe.products[1].type == "fluid"
+end
+
 -- Whether the recipes put their fluids where the layout draws them. Each cracking takes the source's first fluid and one the source
 -- gives, of the box the layout says, which it turns into the one of the source's next box; a leftover takes that of the third box.
 ---@param job bpgen.Job
@@ -105,12 +128,12 @@ local function recipes_fit(job)
   if not source_fits(job) then
     return false
   end
-  local taken, given = fluids_by_box(job.root.recipe.fluids), fluids_by_box(job.root.recipe.products)
+  local taken, given = fluids_by_box(job.source.recipe.fluids), fluids_by_box(job.source.recipe.products)
   local fit = true
   for position, box in ipairs(cracking.LAYOUTS[product_box(job)].cracks) do
     fit = fit and cracking_fits(job.cracking[position].recipe, taken[1], given[box], given[box + 1])
   end
-  return fit and (not job.leftover or leftover_fits(job.leftover.recipe, given[3]))
+  return fit and (not job.leftover or leftover_fits(job.leftover.recipe, given[3])) and (not job.consumer or consumer_fits(job))
 end
 
 -- Whether the machines are those the layout draws: the source's of the oil refinery's size and connections, the others' of the chemical
@@ -208,11 +231,11 @@ end
 ---@return bpgen.CrackingRequest
 local function request_of(job)
   local steps = {}
-  for position, stage in ipairs(job.cracking) do
+  for position, stage in ipairs(fluid_steps_of(job)) do
     steps[position] = column_request(stage)
   end
   return {
-    product = job.item_name, source = column_request(job.root), steps = steps, leftover = job.leftover and leftover_request(job) or nil,
+    product = job.item_name, source = column_request(job.source), steps = steps, leftover = job.leftover and leftover_request(job) or nil,
     rate_per_minute = job.rate_per_minute,
   }
 end
@@ -253,7 +276,8 @@ local function build_of(job, plan)
     steps[position] = machines_of(stage, plan.steps[position])
   end
   return {
-    product_box = product_box(job), source = machines_of(job.root, plan.source), steps = steps,
+    product_box = product_box(job), source = machines_of(job.source, plan.source), steps = steps,
+    consumer = job.consumer and machines_of(job.consumer, plan.steps[#steps + 1]) or nil,
     leftover = job.leftover and leftover_build(job, plan.leftover) or nil, pipe = job.names.pipe,
     pipe_to_ground = job.names.pipe_to_ground, pole = job.names.pole, pole_wire_distance = job.names.pole_wire_distance,
   }
@@ -322,7 +346,7 @@ local function assemble(job, plan)
   local entities, starts, groups = cracking.build(build_of(job, plan))
   local sizes, summaries = machine_summaries(job, plan)
   local entries = add_entries(job, entities, starts, groups, sizes)
-  local brought = fluids_by_box(job.root.recipe.fluids)
+  local brought = fluids_by_box(job.source.recipe.fluids)
   local things = {first = {name = brought[1], type = "fluid"}, second = {name = brought[2], type = "fluid"}}
   finishing.add_inlet_labels(job, entities, entries, things, sizes)
   finishing.add_row_lights(job, entities, entries, sizes)

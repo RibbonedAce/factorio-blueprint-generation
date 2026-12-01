@@ -36,6 +36,10 @@
 -- under the rows at the bottom and out below them. The one cracking, of the light oil, stands a column further east, its pipe of light
 -- oil coming up from the row at the bottom, and the plants of the leftover stand east of the pipe of petroleum gas that it makes and
 -- the refineries send there along the bottom row.
+--
+-- With a consumer (lubricant, of heavy oil), the heavy oil does not go out: from where it would, it goes along a row to the
+-- consumer's plants at the east end, which face west beside a pipe of it, under the leftover's output side and chests on the way;
+-- what they make goes out at the bottom by a pipe along their other side.
 
 local constants = require("scripts.constants")
 local entity_list = require("scripts.entity_list")
@@ -60,10 +64,11 @@ local BRIDGE, FEED, PLANTS, MADE = 1, 2, 3, 6 -- from the trunk of a cracking
 ---@field light_to integer  the column of the pipe that the row of the light oil joins
 ---@field gas_to integer  the column of the pipe that the row of the petroleum gas joins
 ---@field leftover? integer  the west column of the plants of the leftover; nil without one
+---@field consumer? integer  the column of the pipe beside a consumer's plants, east of the leftover's chests; nil with no place for one
 
 ---@type table<integer, bpgen.CrackingShape>
 cracking.LAYOUTS = {
-  [1] = {cracks = {2}, trunks = {12}, light_to = 12, gas_to = 18, leftover = 19},
+  [1] = {cracks = {2}, trunks = {12}, light_to = 12, gas_to = 18, leftover = 19, consumer = 28},
   [2] = {cracks = {1}, trunks = {11}, light_to = 17, gas_to = 19, leftover = 20},
   [3] = {cracks = {1, 2}, trunks = {11, 17}, light_to = 17, gas_to = 23},
 }
@@ -276,17 +281,21 @@ local function bottom_rows(build)
   if build.leftover then
     lowest = math.max(lowest, bottom_of(PLANT_TOP, PLANT_SIZE, build.leftover.count))
   end
+  if build.consumer then
+    lowest = math.max(lowest, bottom_of(PLANT_TOP, PLANT_SIZE, build.consumer.count))
+  end
   return lowest + 2, lowest + 4
 end
 
--- The machines of a column, from the first row, facing the way given, every second one mirrored.
+-- The machines of a column, from the first row, facing the way given, every second one mirrored unless the place says none is.
 ---@param draw bpgen.CrackingDraw
 ---@param machines bpgen.CrackingMachines
----@param place {x: integer, y: integer, size: integer, facing: defines.direction}
+---@param place {x: integer, y: integer, size: integer, facing: defines.direction, unmirrored?: boolean}
 local function add_machines(draw, machines, place)
   for index = 0, machines.count - 1 do
+    local mirrored = not place.unmirrored and index % 2 == 1
     entity_list.append(draw.entities, {
-      name = machines.machine, recipe = machines.recipe, direction = place.facing, mirror = index % 2 == 1 or nil, items = machines.modules,
+      name = machines.machine, recipe = machines.recipe, direction = place.facing, mirror = mirrored or nil, items = machines.modules,
       position = grid.position(place.x, place.y + index * place.size, place.size, place.size),
     })
   end
@@ -369,6 +378,23 @@ local function add_heavy_out(draw, rows, light_up, light_row, gas_row)
   down(draw, draw.shape.trunks[1], PLANT_TOP, light_row)
 end
 
+-- The consumer's plants at the east end, facing west beside a pipe of what the layout makes, which comes to them along the row `row`
+-- below every column, where it comes out of the layout: under the leftover's belt and chests, which the player may take on south.
+-- And the pipe of what the plants make, which goes out at the bottom.
+---@param draw bpgen.CrackingDraw
+---@param row integer
+local function add_consumer(draw, row)
+  local trunk = draw.shape.consumer
+  local under = draw.shape.leftover + PLANT_SIZE - 1 -- the east column of the leftover's plants, west of its output side
+  across(draw, row, HEAVY_OUT + 1, under - 1)
+  underground(draw, under, row, west)
+  assert_spans(under, trunk - 1)
+  underground(draw, trunk - 1, row, east)
+  down(draw, trunk, PLANT_TOP, row)
+  add_machines(draw, draw.build.consumer, {x = trunk + 1, y = PLANT_TOP, size = PLANT_SIZE, facing = west, unmirrored = true})
+  down(draw, trunk + 1 + PLANT_SIZE, PLANT_TOP, row)
+end
+
 -- The end of the layout that makes light oil: it goes out below the rows at the bottom, from the foot of the pipe it is cracked into,
 -- under the row of the petroleum gas; and the pipe of petroleum gas beside the plants of the leftover.
 ---@param draw bpgen.CrackingDraw
@@ -411,8 +437,20 @@ local function pole(draw, x, y)
   draw.poles[#draw.poles + 1] = entity_list.append(draw.entities, {name = draw.build.pole, position = grid.position(x, y)})
 end
 
--- A pole for each pair of machines of a column, beside it: below a pair of refineries, and in the middle of the rows of a pair of
--- plants, moved up to the last row of a plant that is alone at the end.
+-- A pole for each pair of plants of a column, in the column given, in the middle of their rows, moved up to the last row of a plant
+-- that is alone at the end.
+---@param draw bpgen.CrackingDraw
+---@param column integer
+---@param count integer  of the plants
+local function add_plant_poles(draw, column, count)
+  local last = bottom_of(PLANT_TOP, PLANT_SIZE, count)
+  for index = 0, math.ceil(count / 2) - 1 do
+    pole(draw, column, math.min(PLANT_TOP + 4 + 2 * PLANT_SIZE * index, last))
+  end
+end
+
+-- A pole for each pair of machines of a column, beside it: below a pair of refineries, and beside a pair of plants (those of a
+-- consumer west of its pipe).
 ---@param draw bpgen.CrackingDraw
 local function add_poles(draw)
   pole(draw, TOP_POLE.x, TOP_POLE.y)
@@ -420,10 +458,10 @@ local function add_poles(draw)
     pole(draw, STUB, SOURCE_TOP + 6 + 2 * SOURCE_SIZE * index)
   end
   for position, step in ipairs(draw.build.steps) do
-    local last = bottom_of(PLANT_TOP, PLANT_SIZE, step.count)
-    for index = 0, math.ceil(step.count / 2) - 1 do
-      pole(draw, draw.shape.trunks[position] + BRIDGE, math.min(PLANT_TOP + 4 + 2 * PLANT_SIZE * index, last))
-    end
+    add_plant_poles(draw, draw.shape.trunks[position] + BRIDGE, step.count)
+  end
+  if draw.build.consumer then
+    add_plant_poles(draw, draw.shape.consumer - 1, draw.build.consumer.count)
   end
 end
 
@@ -448,6 +486,17 @@ local function groups_of(own, wire_distance)
   return groups
 end
 
+-- The crackings, each making into the row of the light oil or into that of the petroleum gas.
+---@param draw bpgen.CrackingDraw
+---@param light_row integer
+---@param gas_row integer
+local function add_crackings(draw, light_row, gas_row)
+  for position, step in ipairs(draw.build.steps) do
+    local makes_light = draw.shape.cracks[position] == 1 -- a cracking of heavy oil
+    add_step(draw, step, draw.shape.trunks[position], makes_light and light_row or gas_row)
+  end
+end
+
 -- The source, the pipes of what comes in and of what the source gives, and the crackings, with the rows at the bottom.
 ---@param draw bpgen.CrackingDraw
 local function add_columns(draw)
@@ -462,14 +511,14 @@ local function add_columns(draw)
   else
     add_heavy_to_cracking(draw, rows.heavy)
   end
-  for position, step in ipairs(build.steps) do
-    local makes_light = shape.cracks[position] == 1 -- a cracking of heavy oil
-    add_step(draw, step, shape.trunks[position], makes_light and light_row or gas_row)
-  end
+  add_crackings(draw, light_row, gas_row)
   across(draw, light_row, LIGHT, shape.light_to - 1)
   across(draw, gas_row, SOURCE_OUT, shape.gas_to - 1)
   if build.product_box == 2 then
     add_light_out(draw, light_row, gas_row)
+  end
+  if build.consumer then
+    add_consumer(draw, gas_row + 2)
   end
 end
 
@@ -487,7 +536,8 @@ end
 -- The entities of the layout, numbered, its first tile column the water's and its first row the one the water crosses along. Gives
 -- too the tiles where the player's pipes come down to what comes in (`first` the water, `second` the crude oil, above them) and the
 -- groups of poles to wire together. The petroleum gas goes out of the bottom right corner; the light and the heavy oil go out below
--- the rows at the bottom, and the item of the leftover goes into chests at the end of its belt, or out at the south end.
+-- the rows at the bottom, what a consumer makes at the bottom of its pipe at the east end, and the item of the leftover into chests
+-- at the end of its belt, or out at the south end.
 ---@param build bpgen.CrackingBuild
 ---@return bpgen.Entity[] entities
 ---@return {first: {x: integer, y: integer}, second: {x: integer, y: integer}} entries
@@ -496,6 +546,7 @@ function cracking.build(build)
   local shape = assert(cracking.LAYOUTS[build.product_box], "cracking: no layout makes the fluid of that box of the source")
   assert(#build.steps == #shape.cracks and (build.leftover ~= nil) == (shape.leftover ~= nil) and build.source.count >= 1,
     "cracking: the crackings or the leftover are not those of the layout, or its source has no machine")
+  assert(not build.consumer or shape.consumer, "cracking: the layout has no place for a consumer")
   local draw = {entities = {}, poles = {}, build = build, shape = shape}
   add_columns(draw)
   add_poles(draw)

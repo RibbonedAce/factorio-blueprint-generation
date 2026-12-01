@@ -19,8 +19,10 @@ local in_order = accounting.in_order
 ---@class bpgen.Job
 ---@field item_name string  the product of the recipe the player picked, or the one of its products picked (of a recipe that makes several)
 ---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"  how it is laid out (a nested chain is the blueprint of `item_fluid_chain.build_nested`: an item made from two items on belts and a fluid that a chain of its own makes; an item fluid chain is the blueprint of scripts/item_fluid_chain.lua, a fluid made from two items and a fluid, one item made in plants and the other on belts; cracking is the blueprint of scripts/cracking.lua, a recipe whose other products are cracked into the one asked for); the others: columns of machines with belts, a row of machines that make a fluid from a fluid (see scripts/fluid_row.lua), or plants that make an item from a fluid with the machines that make the fluid (see scripts/fluid_plant.lua)
+---@field source? bpgen.StageData  of cracking: the step of the oil recipe, for the product its blueprint makes
 ---@field cracking? bpgen.StageData[]  of cracking: the steps that crack, in the order the fluids pass them (see `config.cracking`)
 ---@field leftover? bpgen.StageData  of cracking: the step that turns the fluid left after them into an item, when the config names one
+---@field consumer? bpgen.StageData  of cracking: the step of the recipe picked, when it makes something of the oil recipe's product (see `config.cracked_fluids`)
 ---@field maker? bpgen.StageData  of a fluid plant: the step that makes the fluid the recipe takes
 ---@field made_fluid? string  of a fluid plant: the fluid of its recipe that the step makes (the other one, if it takes two, comes in by a pipe)
 ---@field parts? bpgen.ChainParts  of an item fluid chain: the step that makes the item made in plants (with `maker` and `made_fluid` for the machines that make its fluid) and the steps that make the other item on belts
@@ -178,8 +180,10 @@ end
 ---@class bpgen.Arrangement
 ---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"
 ---@field root bpgen.StageData  the step of the recipe the player picked, with the steps below it
+---@field source? bpgen.StageData
 ---@field cracking? bpgen.StageData[]
 ---@field leftover? bpgen.StageData
+---@field consumer? bpgen.StageData
 ---@field maker? bpgen.StageData  the step that makes the fluid the plants take
 ---@field nested? bpgen.NestedParts
 ---@field made_fluid? string
@@ -270,7 +274,7 @@ end
 ---@return LocalisedString|nil error_message
 local function read_cracking_layout(root, force)
   local recipes = cracking_of(root) --[[@as bpgen.CrackingRecipes]]
-  local arrangement = {kind = "cracking", cracking = {}}
+  local arrangement = {kind = "cracking", source = root, cracking = {}}
   for index, name in ipairs(recipes.crack) do
     local stage, problem = named_step(name, force)
     if not stage then
@@ -288,6 +292,64 @@ local function read_cracking_layout(root, force)
   return arrangement
 end
 
+-- The oil recipe whose blueprint makes the one fluid a step takes, when the step takes nothing else and makes a fluid and the config
+-- names one (`config.cracked_fluids`); else nil.
+---@param stage bpgen.StageData
+---@return string|nil
+local function oil_recipe_of(stage)
+  local recipe = stage.recipe
+  if #recipe.ingredients > 0 or #recipe.fluids ~= 1 or recipe.products[1].type ~= "fluid" then
+    return nil
+  end
+  return config.cracked_fluids[recipe.fluids[1].name]
+end
+
+-- Whether the game's recipe makes the fluid.
+---@param prototype LuaRecipePrototype
+---@param fluid_name string
+---@return boolean
+local function makes(prototype, fluid_name)
+  for _, product in ipairs(prototype.products) do
+    if product.name == fluid_name then
+      return true
+    end
+  end
+  return false
+end
+
+-- The arrangement of a recipe that takes a fluid of an oil recipe: that recipe's blueprint for the fluid, with the plants of the recipe
+-- picked as its consumer. Nil and the message for the player when the game lacks the oil recipe, or one that does not make the fluid.
+---@param root bpgen.StageData  the step of the recipe picked
+---@param force LuaForce|nil
+---@return bpgen.Arrangement|nil
+---@return LocalisedString|nil error_message
+local function read_consumer_layout(root, force)
+  local fluid = root.recipe.fluids[1].name
+  local prototype = prototypes.recipe[oil_recipe_of(root)]
+  if not (prototype and makes(prototype, fluid)) then
+    return nil, messages.missing_prototype()
+  end
+  local source, problem = recipe_tree.read_root(prototype, force, fluid)
+  if not source then
+    return nil, problem
+  end
+  local arrangement, layout_problem = read_cracking_layout(source, force)
+  if arrangement then
+    arrangement.consumer = root
+  end
+  return arrangement, layout_problem
+end
+
+-- The reader of the layout of the step of the recipe picked.
+---@param root bpgen.StageData
+---@return fun(root: bpgen.StageData, force: LuaForce|nil): bpgen.Arrangement|nil, LocalisedString|nil
+local function layout_reader(root)
+  if cracking_of(root) then
+    return read_cracking_layout
+  end
+  return oil_recipe_of(root) and read_consumer_layout or read_layout
+end
+
 ---@type fun(recipe_name: string, rate_per_minute: number, force: LuaForce|nil, product_name?: string): bpgen.Job|nil, LocalisedString|nil
 local read_job
 
@@ -303,8 +365,7 @@ local function read_arrangement(prototype, force, product_name)
   if not root then
     return nil, problem
   end
-  local read = cracking_of(root) and read_cracking_layout or read_layout
-  local arrangement, layout_problem = read(root, force)
+  local arrangement, layout_problem = layout_reader(root)(root, force)
   if arrangement then
     arrangement.root = root
   end
@@ -342,7 +403,7 @@ end
 local function arranged(job, rate_per_minute, arrangement, force)
   job.item_name, job.rate_per_minute, job.root, job.kind = arrangement.root.item, rate_per_minute, arrangement.root, arrangement.kind
   job.maker, job.made_fluid, job.parts, job.nested = arrangement.maker, arrangement.made_fluid, arrangement.parts, arrangement.nested
-  job.cracking, job.leftover = arrangement.cracking, arrangement.leftover
+  job.source, job.cracking, job.leftover, job.consumer = arrangement.source, arrangement.cracking, arrangement.leftover, arrangement.consumer
   if not arrangement.nested then
     return job
   end

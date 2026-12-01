@@ -154,11 +154,14 @@ function oil_game.the_game_without_recipe(name)
 end
 
 -- Advanced oil processing, the crackings that turn its heavy and light oil into petroleum gas and the recipe that turns that into solid
--- fuel (see `config.cracking`), as the base game has them: what `oil_game.the_cracking_game` adds to the recipes. The crackings are not
--- recipes a player picks.
+-- fuel (see `config.cracking`), and the lubricant made of its heavy oil, as the base game has them: what `oil_game.the_cracking_game`
+-- adds to the recipes. The crackings are not recipes a player picks.
 oil_game.CRACKING_RECIPES = {
   ["solid-fuel-from-petroleum-gas"] = a_recipe{
     energy = 1, ingredients = {fluid("petroleum-gas", 20)}, products = {item("solid-fuel", 1)}, category = "chemistry", productivity = true,
+  },
+  ["lubricant"] = a_recipe{
+    energy = 1, ingredients = {fluid("heavy-oil", 10)}, products = {fluid("lubricant", 10)}, category = "chemistry", productivity = true,
   },
   ["advanced-oil-processing"] = a_recipe{
     energy = 5, ingredients = {fluid("water", 50), fluid("crude-oil", 100)},
@@ -186,6 +189,7 @@ end
 local PLANT_NAMES = {
   ["plastic-bar"] = "plastic-plant", sulfur = "sulfur-plant", explosives = "explosives-plant", ["sulfuric-acid"] = "acid-plant", battery = "battery-plant",
   ["heavy-oil-cracking"] = "heavy-plant", ["light-oil-cracking"] = "light-plant", ["solid-fuel-from-petroleum-gas"] = "fuel-plant",
+  lubricant = "lubricant-plant",
 }
 local FILLER_NAMES = {
   ["petroleum-gas-barrel"] = "gas-barrel-filler", ["sulfuric-acid-barrel"] = "acid-barrel-filler", ["gas-flask"] = "gas-barrel-filler", ["acid-flask"] = "acid-barrel-filler",
@@ -259,6 +263,7 @@ function oil_game.cracking_catalog()
   entries["heavy-plant"] = machine(3, {water = {{x = 0, y = -1}}, heavy = {{x = 2, y = -1}}, light = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["light-plant"] = machine(3, {water = {{x = 0, y = -1}}, light = {{x = 2, y = -1}}, gas = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["fuel-plant"] = machine(3, {gas = {{x = 0, y = -1}, {x = 2, y = -1}}})
+  entries["lubricant-plant"] = machine(3, {heavy = {{x = 0, y = -1}, {x = 2, y = -1}}, lubricant = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["storage-chest"] = {kind = "chest", width = 1, height = 1}
   entries[builders.NAMES.pipe_to_ground].caps = true
   return entries

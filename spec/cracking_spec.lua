@@ -23,6 +23,7 @@ local MACHINES = {
   ["heavy-oil-cracking"] = {size = 3, glyph = "H"}, ["heavy-oil-cracking mirrored"] = {size = 3, glyph = "h"},
   ["light-oil-cracking"] = {size = 3, glyph = "L"}, ["light-oil-cracking mirrored"] = {size = 3, glyph = "l"},
   ["solid-fuel-from-petroleum-gas"] = {size = 3, glyph = "S"}, ["storage-chest"] = {size = 1, glyph = "C"},
+  ["lubricant"] = {size = 3, glyph = "U"},
 }
 
 -- What `cracking.build` is asked for so many refineries, plants that crack heavy oil and plants that crack light oil.
@@ -57,6 +58,13 @@ end
 
 local function light_request(refineries, heavy, fuel, changes)
   return leftover_request(2, "heavy-oil-cracking", refineries, heavy, fuel, changes)
+end
+
+-- The layout of heavy oil with plants of lubricant as its consumer.
+local function lubricant_request(refineries, light, fuel, lubricant, changes)
+  local build = heavy_request(refineries, light, fuel, changes)
+  build.consumer = {machine = "chemical-plant", recipe = "lubricant", count = lubricant}
+  return build
 end
 
 -- The picture of the entities between the columns and rows given, the machines drawn by their recipes.
@@ -361,8 +369,88 @@ describe("cracking, the layout of a source of fluids and the crackings of its ot
     end)
   end)
 
+  describe("with a consumer, the plants of lubricant that take the heavy oil", function()
+    it("takes the heavy oil on along a row below to the plants at the east end, whose lubricant goes out below them", function()
+      local entities = cracking.build(lubricant_request(2, 4, 4, 2))
+
+      assert.are.same({
+        "=wt...e========..................",
+        "=.............t..................",
+        "=.....+.....===LLL=SSS}v....=UUU=",
+        "=..RRRRR===.=.bLLL=SSS+v....=UUU=",
+        "===RRRRR.bt.=.=LLL=SSS.v....=UUU=",
+        "=.bRRRRR==..=.=lll=SSS.v....=UUU=",
+        "=.=RRRRRbt..=+tlll=SSS+v...+=UUU=",
+        "=.=RRRRR=...===lll=SSS}v....=UUU=",
+        "=.=rrrrr=...===LLL=SSS}v....=...=",
+        "=+=rrrrrtb..=.bLLL=SSS.v....=...=",
+        "=.trrrrr==..=.=LLL=SSS.v....=...=",
+        "===rrrrr.tb.=.=lll=SSS.v....=...=",
+        "...rrrrr===.=+tlll=SSS+v....=...=",
+        "..........t.===lll=SSS}v....=...=",
+        ".........b..=.....=...+}....=...=",
+        ".........====.....=....C....=...=",
+        "........b.........=.........=...=",
+        "........===========.........=...=",
+        "..........b.................=...=",
+        "..........===========w.....e=...=",
+      }, drawn(entities, 33, 20))
+    end)
+
+    it("passes the heavy oil under the output side of the leftover and under its chests, however far down they reach", function()
+      local entities = cracking.build(lubricant_request(1, 1, 1, 1, {unloaders = 13}))
+
+      assert.are.same({
+        "=wt...e========..................",
+        "=.............t..................",
+        "=.....+.....===LLL=SSS}v....=UUU=",
+        "=..RRRRR===.=.bLLL=SSS+v....=UUU=",
+        "===RRRRR.bt.=+=LLL=SSS.v...+=UUU=",
+        "..bRRRRR==..=.t...=....v}C..=...=",
+        "..=RRRRRbt..=.....=....v}C..=...=",
+        "..tRRRRR=...=.....=...+v}C..=...=",
+        "........tb..=.....=....v}C..=...=",
+        ".+.......====.....=....v}C..=...=",
+        "........b.........=....v}C..=...=",
+        "........===========....v}C..=...=",
+        "..........b...........+v}C..=...=",
+        "..........===========w.v}C.e=...=",
+        ".......................v}C.......",
+        ".......................v}C.......",
+        ".......................v}C.......",
+        "......................+}.........",
+        ".......................C.........",
+      }, drawn(entities, 33, 19))
+    end)
+
+    it("faces the plants of the consumer west, none of them mirrored", function()
+      local entities = cracking.build(lubricant_request(1, 1, 1, 3))
+
+      local found = {}
+      for _, entity in ipairs(entities) do
+        if entity.recipe == "lubricant" then
+          found[#found + 1] = {entity.direction, entity.mirror == true}
+        end
+      end
+      assert.are.same({{west, false}, {west, false}, {west, false}}, found)
+    end)
+
+    it("stops for a consumer in a layout with no place for one", function()
+      local build = light_request(1, 1, 1)
+      build.consumer = {machine = "chemical-plant", recipe = "lubricant", count = 1}
+
+      assert.has_error(function() cracking.build(build) end, "cracking: the layout has no place for a consumer")
+    end)
+  end)
+
   describe("with a leftover", function()
-    for _, case in ipairs({{what = "heavy oil", build = heavy_request}, {what = "light oil", build = light_request}}) do
+    local function with_tall_consumer(refineries, cracking_plants, fuel, changes)
+      return lubricant_request(refineries, cracking_plants, fuel, 2 * refineries + 1, changes)
+    end
+
+    for _, case in ipairs({
+      {what = "heavy oil", build = heavy_request}, {what = "light oil", build = light_request}, {what = "lubricant", build = with_tall_consumer},
+    }) do
       for _, pole in ipairs({builders.POLES.small, builders.POLES.medium}) do
         local name = "passes the validator for " .. case.what .. " with columns of different heights, winding belts and several unloaders, for the "
         it(name .. pole.name, function()

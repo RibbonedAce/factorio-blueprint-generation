@@ -280,3 +280,8 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 
 - That the five fluids stay apart, the light oil going out under the row of the petroleum gas by an underground pipe, and every machine gets what it takes.
 - That a network of pipes some 300 tiles long, of the most refineries with productivity modules on fast belts, works as one.
+
+## Unverified in lubricant (5bs)
+
+- That the heavy oil reaches the plants of lubricant along the row below the rows at the bottom, passing under the solid fuel's output side and chests, without joining anything else, and that the plants take it from their west side and give the lubricant on their east side (the recipe's one fluid each way, in the first box).
+- That the game's `lubricant` is in the category `chemistry` the mod makes in the chemical plant.

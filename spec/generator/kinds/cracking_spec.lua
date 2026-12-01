@@ -236,6 +236,114 @@ describe("generator", function()
     end)
   end)
 
+  describe("lubricant, made of the heavy oil of advanced oil processing", function()
+    local function built(rate, changes, force)
+      game(changes)
+      local result = generator.generate("lubricant", rate, force)
+      assert.is_not_nil(result)
+      return result
+    end
+
+    it("builds the blueprint of heavy oil with the plants of lubricant as many as the rate takes", function()
+      local result = built(3000)
+
+      local found = {}
+      for _, entity in ipairs(result.entities) do
+        if entity.recipe then
+          found[entity.recipe] = (found[entity.recipe] or 0) + 1
+        end
+      end
+      assert.are.same({[ADVANCED] = 10, ["light-oil-cracking"] = 6, ["lubricant"] = 5, ["solid-fuel-from-petroleum-gas"] = 9}, found)
+    end)
+
+    it("says what it makes of lubricant and of solid fuel and what it takes a minute", function()
+      local result = built(300)
+
+      assert.are.same({"blueprint-generation.generated-with-leftover", "300", {"fluid-name.lubricant"}, "51", {"item-name.solid-fuel"}, {"",
+        {"blueprint-generation.raw-amount", "1140", {"fluid-name.water"}}, ", ",
+        {"blueprint-generation.raw-amount", "1200", {"fluid-name.crude-oil"}}}}, result.message)
+    end)
+
+    it("describes the blueprint with the machines of each column, the plants of lubricant before those of the solid fuel", function()
+      local result = built(1000)
+
+      assert.are.equal("lubricant: 1000 per minute from 4 x oil-refinery, 2 x chemical-plant, 2 x chemical-plant, 3 x chemical-plant",
+        result.description)
+    end)
+
+    for _, rate in ipairs({100, 3000, 5000}) do
+      it("builds a blueprint that passes the validator, with the rate " .. rate, function()
+        local result = built(rate)
+
+        assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
+      end)
+
+      it("builds a blueprint with storage chests and the medium pole that passes the validator, with the rate " .. rate, function()
+        local result = built(rate, nil, fake_force{})
+
+        assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
+      end)
+    end
+
+    it("names the most it makes, which the two lanes of the belt of solid fuel hold", function()
+      game()
+
+      assert.are.same({"blueprint-generation.max-rate", "5294.11"}, generator.max_rate_message("lubricant"))
+    end)
+
+    it("puts productivity modules in its plants, which make more lubricant than the heavy oil that goes into them", function()
+      game{module_tiers = 1, machines = machines_with_slots()}
+
+      local lubricant = tonumber(generator.max_rate_message("lubricant", fake_force{})[2])
+      local heavy = tonumber(generator.max_rate_message(ADVANCED, fake_force{}, "heavy-oil")[2])
+
+      assert.is_true(lubricant > heavy)
+    end)
+
+    it("refuses lubricant until the force has researched it", function()
+      game()
+
+      local result, message = generator.generate("lubricant", 100, fake_force{locked = {"lubricant"}})
+
+      assert.are.same({nil, {"blueprint-generation.error-locked", {"fluid-name.lubricant"}}}, {result, message})
+    end)
+
+    describe("when it cannot be built", function()
+      local lubricant = {"fluid-name.lubricant"}
+
+      local function refusal(changes)
+        game(changes)
+        local result, message = generator.generate("lubricant", 100)
+        assert.is_nil(result)
+        return message
+      end
+
+      it("says something is missing when the game lacks advanced oil processing", function()
+        local recipes = recipes_with()
+        recipes[ADVANCED] = nil
+
+        assert.are.same({"blueprint-generation.error-missing-prototype"}, refusal{recipes = recipes})
+      end)
+
+      it("says something is missing when advanced oil processing makes no heavy oil", function()
+        local without = a_recipe{
+          energy = 5, ingredients = {fluid_of(50, "water"), fluid_of(100, "crude-oil")},
+          products = {fluid_of(45, "light-oil"), fluid_of(55, "petroleum-gas")}, category = "oil-processing",
+        }
+
+        assert.are.same({"blueprint-generation.error-missing-prototype"}, refusal{recipes = recipes_with({[ADVANCED] = without})})
+      end)
+
+      it("refuses a recipe of lubricant that makes a second thing", function()
+        local two = a_recipe{
+          energy = 1, ingredients = {fluid_of(10, "heavy-oil")}, products = {fluid_of(10, "lubricant"), fluid_of(1, "water")}, category = "chemistry",
+        }
+
+        assert.are.same({"blueprint-generation.error-cracking-shapes", lubricant}, refusal{recipes = recipes_with({["lubricant"] = two})})
+      end)
+    end)
+  end)
+
   describe("the petroleum gas of advanced oil processing, with its other oils cracked into it", function()
     local function built(rate, changes, force)
       game(changes)

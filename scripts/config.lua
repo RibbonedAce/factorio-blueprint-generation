@@ -15,6 +15,7 @@
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
+---@field cracked_fluids table<string, string>  by fluid, the oil recipe whose blueprint for that fluid makes it for a recipe that takes it
 ---@field pipe_to_ground_reach integer  the most tiles an underground pipe spans, from one end to the other
 ---@field fluid_pipeline_tiles integer  how many tiles a run of pipes may span along a side, the machines that are fed from it with it
 ---@field machines table<string, bpgen.MachineChoice|nil>  the machine for each recipe category, nil for a category with none
@@ -165,6 +166,9 @@ local config = {
     -- with the heavy oil cracked into it and the petroleum gas turned into solid fuel, and heavy oil with both the others turned into solid
     -- fuel (see `cracking`).
     ["advanced-oil-processing"] = true,
+    -- Takes one fluid of advanced oil processing and makes a fluid: the layout of that fluid, with the plants of the recipe east of it
+    -- (see `cracked_fluids`).
+    ["lubricant"] = true,
     -- A recipe that takes one fluid and nothing else and makes an item: chemical plants with the machines that make the fluid ahead
     -- of them (see `fluid_makers`), a pipe that is the one the fluid goes out of the one and comes in to the other, and the item on a
     -- belt (see scripts/fluid_plant.lua). The rate is of the item. The other recipes of solid fuel take light oil and heavy oil.
@@ -250,6 +254,12 @@ local config = {
   -- liquefaction too, with other inputs and other products, so the recipe that takes crude oil only is named.
   fluid_makers = {
     ["petroleum-gas"] = "basic-oil-processing",
+  },
+
+  -- The fluids that a recipe which takes one of them and nothing else, and makes a fluid, gets from the blueprint of an oil recipe for
+  -- that fluid (see `cracking`), by the fluid, with the oil recipe: lubricant is made of the heavy oil of advanced oil processing.
+  cracked_fluids = {
+    ["heavy-oil"] = "advanced-oil-processing",
   },
 
   -- How far apart the two ends of an underground pipe may be: the wiki (Pipe to ground) says "the maximum distance at which an

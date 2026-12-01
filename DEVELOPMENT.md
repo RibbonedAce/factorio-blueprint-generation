@@ -48,6 +48,7 @@ The tables list the belts of raw items of the original design, a belt for every 
 | Advanced oil processing (its petroleum gas) | Oil refineries, then chemical plants (heavy oil cracking), then chemical plants (light oil cracking) | No belts: water and crude oil come in by two pipes at the top left corner (each with a display panel once it is researched), and the petroleum gas goes out by a pipe at the bottom right corner (see "A recipe that makes several things: advanced oil processing"). The rate is in units of petroleum gas a minute; at most 52,650, or about 61,200 with productivity modules of the third tier |
 | Advanced oil processing (its light oil) | Oil refineries, then chemical plants (heavy oil cracking), then chemical plants (solid fuel from petroleum gas) | No belts in: water and crude oil come in by two pipes at the top left corner (each with a display panel once it is researched), the light oil goes out by a pipe at the bottom, and the solid fuel made of the petroleum gas goes into storage chests (once they are researched) or out on a belt at the south end (see "A recipe that makes several things: advanced oil processing"). The rate is in units of light oil a minute; at most about 20,860 (two lanes of the belt of solid fuel), 41,730 with fast belts |
 | Advanced oil processing (its heavy oil) | Oil refineries, then chemical plants (light oil cracking), then chemical plants (solid fuel from petroleum gas) | No belts in: water and crude oil come in by two pipes at the top left corner (each with a display panel once it is researched), the heavy oil goes out by a pipe at the bottom, and the solid fuel made of the rest goes into storage chests (once they are researched) or out on a belt at the south end (see "A recipe that makes several things: advanced oil processing"). The rate is in units of heavy oil a minute; at most about 5,290 (two lanes of the belt of solid fuel), 10,590 with fast belts |
+| Lubricant | Oil refineries (advanced oil processing), chemical plants (light oil cracking), chemical plants (solid fuel from petroleum gas), then chemical plants (lubricant) | No belts in: water and crude oil come in by two pipes at the top left corner (each with a display panel once it is researched), the lubricant goes out by a pipe at the bottom right, and the solid fuel made of the rest goes into storage chests (once they are researched) or out on a belt (see "A fluid made of an oil: lubricant"). The rate is in units of lubricant a minute; at most about 5,290 (two lanes of the belt of solid fuel), 10,590 with fast belts, and about a tenth less with productivity modules of the third tier, which make each unit from less crude oil and water |
 | Solid fuel from petroleum gas | Oil refineries (basic oil processing), then chemical plants | Crude oil comes in by a pipe at the top left corner, and the solid fuel goes out on a belt at the south end (see "An item made from a fluid: solid fuel"); at most 900 per minute (the two lanes of its belt), about 1,600 with fast belts, which the pump of the crude oil or the length of the pipes holds first |
 | Sulfur | Oil refineries (basic oil processing), then chemical plants | Crude oil and water come in by two pipes at the top left corner (each with a display panel), and the sulfur goes out on a belt at the south end (see "A second fluid: sulfur"); at most about 800 per minute (what whole plants put on the two lanes of its belt; a little more with productivity modules), about 1,700 with fast belts |
 | Plastic bar | Oil refineries (basic oil processing), then chemical plants | Crude oil comes in by a pipe and coal by a belt, both at the top left corner (each with a display panel), and the plastic goes out on a belt at the south end (see "An item and a fluid: plastic bar"); at most about 800 per minute (what whole plants put on the two lanes of its belt; a little more with productivity modules), about 1,700 with fast belts |
@@ -269,6 +270,35 @@ At crafting speed 1 a refinery's work takes 1,200 crude oil and 825 water a minu
 At crafting speed 1 a refinery's work takes 1,200 crude oil and 1,140 water a minute and gives 300 heavy oil and 51 solid fuel. The most one blueprint makes is held by the two lanes of the belt of solid fuel: 900 a minute on the basic belt, which is about 5,290 heavy oil, and 1,800 on the fast belt, about 10,590. Productivity modules make more solid fuel for each unit of heavy oil, so with them the most is lower: with the third tier about 3,680 on the basic belt and 7,360 on the fast one.
 
 Advanced oil processing is refused, with a message that says why, when the machines are not of the base game's shapes (an oil refinery of 5 x 5 and chemical plants of 3 x 3 with their pipe connections where the base game has them), when a recipe takes or gives other things or puts its fluids in other boxes of its machine, when the game lacks one of the recipes or buildings, when a machine does not run on electricity, or when the pole does not reach two tiles (for light and heavy oil, also when its wire cannot join the poles of the output side).
+
+### A fluid made of an oil: lubricant
+
+Lubricant takes heavy oil and nothing else, 10 for 10 in 1 second, and the heavy oil is made by advanced oil processing: `config.cracked_fluids` names, for a fluid, the oil recipe whose blueprint makes it for a recipe that takes it alone and makes a fluid. The blueprint is that of the heavy oil of advanced oil processing (see above) with the plants of lubricant at its east end, the consumer of the layout: from where the heavy oil would go out, it goes east along a row to a pipe beside those plants, passing under the output side of the solid fuel and under its chests (so the belt can go on south when it ends open), and the plants take it from there facing west, none of them mirrored; the lubricant goes out at the bottom by a pipe along their other side. A pole stands west of the pipe of heavy oil beside each pair of them. For two refineries, four plants cracking light oil, four of solid fuel and two of lubricant (`U`), with one inserter a plant of solid fuel and one chest:
+
+```
+=wt...e========..................
+=.............t..................
+=.....+.....===LLL=SSS}v....=UUU=
+=..RRRRR===.=.bLLL=SSS+v....=UUU=
+===RRRRR.bt.=.=LLL=SSS.v....=UUU=
+=.bRRRRR==..=.=lll=SSS.v....=UUU=
+=.=RRRRRbt..=+tlll=SSS+v...+=UUU=
+=.=RRRRR=...===lll=SSS}v....=UUU=
+=.=rrrrr=...===LLL=SSS}v....=...=
+=+=rrrrrtb..=.bLLL=SSS.v....=...=
+=.trrrrr==..=.=LLL=SSS.v....=...=
+===rrrrr.tb.=.=lll=SSS.v....=...=
+...rrrrr===.=+tlll=SSS+v....=...=
+..........t.===lll=SSS}v....=...=
+.........b..=.....=...+}....=...=
+.........====.....=....C....=...=
+........b.........=.........=...=
+........===========.........=...=
+..........b.................=...=
+..........===========w.....e=...=
+```
+
+Each column is the fewest machines its share of the rate takes, as for the oils, and the message names the solid fuel made besides the lubricant. At crafting speed 1 a refinery's work makes 300 lubricant, with half a plant of lubricant. The most is held by the belt of solid fuel, as for heavy oil: about 5,290 lubricant a minute on the basic belt and 10,590 on the fast one, and with productivity modules of the third tier, which the plants of lubricant take too, about 4,790 and 9,570. It is refused, with a message that says why, as advanced oil processing is, and when the recipe of lubricant takes or makes other things. Only the recipe of lubricant has to be unlocked, as for any item (its research needs that of advanced oil processing).
 
 ### An item made from a fluid: solid fuel
 
