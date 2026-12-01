@@ -175,6 +175,67 @@ describe("generator", function()
     end)
   end)
 
+  describe("the light oil of advanced oil processing, with the heavy oil cracked into it and the gas turned into solid fuel", function()
+    local function built(rate, changes, force)
+      game(changes)
+      local result = generator.generate(ADVANCED, rate, force, "light-oil")
+      assert.is_not_nil(result)
+      return result
+    end
+
+    it("builds the refineries, the plants that crack heavy oil and the plants of solid fuel that the rate needs", function()
+      local result = built(7650)
+
+      local found = {}
+      for _, entity in ipairs(result.entities) do
+        if entity.recipe then
+          found[entity.recipe] = (found[entity.recipe] or 0) + 1
+        end
+      end
+      assert.are.same({[ADVANCED] = 10, ["heavy-oil-cracking"] = 3, ["solid-fuel-from-petroleum-gas"] = 6}, found)
+    end)
+
+    it("says what it makes of light oil and of solid fuel and what it takes a minute", function()
+      local result = built(7650)
+
+      assert.are.same({"blueprint-generation.generated-with-leftover", "7650", {"fluid-name.light-oil"}, "330", {"item-name.solid-fuel"}, {"",
+        {"blueprint-generation.raw-amount", "8250", {"fluid-name.water"}}, ", ",
+        {"blueprint-generation.raw-amount", "12000", {"fluid-name.crude-oil"}}}}, result.message)
+    end)
+
+    for _, rate in ipairs({100, 7650, 20000}) do
+      it("builds a blueprint that passes the validator, with the rate " .. rate, function()
+        local result = built(rate)
+
+        assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
+      end)
+
+      it("builds a blueprint with storage chests and the medium pole that passes the validator, with the rate " .. rate, function()
+        local result = built(rate, nil, fake_force{})
+
+        assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
+      end)
+    end
+
+    it("names the most it makes, which is what the two lanes of the belt of solid fuel carry", function()
+      game()
+
+      -- 900 solid fuel a minute, 2.75 for each 63.75 light oil
+      assert.are.same({"blueprint-generation.max-rate", "20863.63"}, generator.max_rate_message(ADVANCED, nil, "light-oil"))
+    end)
+
+    it("refuses a cracking of heavy oil that makes another fluid", function()
+      local other = a_recipe{
+        energy = 2, ingredients = {fluid_of(30, "water"), fluid_of(40, "heavy-oil")}, products = {fluid_of(30, "petroleum-gas")}, category = "chemistry",
+      }
+      game{recipes = recipes_with({["heavy-oil-cracking"] = other})}
+
+      local result, message = generator.generate(ADVANCED, 100, nil, "light-oil")
+
+      assert.are.same({nil, {"blueprint-generation.error-cracking-shapes", {"fluid-name.light-oil"}}}, {result, message})
+    end)
+  end)
+
   describe("the petroleum gas of advanced oil processing, with its other oils cracked into it", function()
     local function built(rate, changes, force)
       game(changes)

@@ -209,6 +209,30 @@ describe("planner of cracking", function()
     end
   end)
 
+  describe("light oil, with the heavy oil cracked into it and the petroleum gas turned into solid fuel", function()
+    -- At speed 1 a source's worth makes 765 light oil, a quarter of a heavy plant's work and 33 solid fuel, from 825 water and 1200 crude.
+    local fuel = {energy = 1, ingredients = {}, fluids = {fluid(20, "gas")}, products = {builders.amount_of(1, "fuel")}}
+
+    local function light(rate)
+      local leftover = step(fuel, 1, 104, {
+        product = "fuel", output_inserters_max = 2, inserter_items_per_minute = 50.4, lane_items_per_minute = 450,
+      })
+      return request(rate, {product = "light", steps = {step(heavy_cracking, 1, 104)}, leftover = leftover})
+    end
+
+    it("gives each column the machines its share of the rate takes", function()
+      local plan = planner.plan_cracking(light(7650))
+
+      assert.are.same({10, 3, 6}, {plan.source.machines, plan.steps[1].machines, plan.leftover.machines})
+      assert.is_true(math.abs(plan.output_per_minute - 7650) < 1e-6)
+      assert.is_true(math.abs(plan.leftover.per_minute - 330) < 1e-6)
+    end)
+
+    it("makes no more than the belt of the item takes the gas of", function()
+      assert.is_true(math.abs(planner.max_cracking_rate(light(1)) - 900 / 2.75 * 63.75) < 1e-6)
+    end)
+  end)
+
   describe("recipes it cannot turn into one fluid", function()
     local function refused(changes)
       local plan, reason = planner.plan_cracking(request(100, changes))

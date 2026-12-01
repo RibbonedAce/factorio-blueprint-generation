@@ -161,8 +161,9 @@ local config = {
     -- fluid a minute. Advanced oil processing and coal liquefaction make petroleum gas too, with other inputs and other products,
     -- which that row does not take.
     ["basic-oil-processing"] = true,
-    -- Makes three fluids, of which the player picks one in the window: petroleum gas is built with the other two cracked into it, and heavy
-    -- oil with them turned into solid fuel (see `cracking`); no layout builds light oil yet.
+    -- Makes three fluids, of which the player picks one in the window: petroleum gas is built with the other two cracked into it, light oil
+    -- with the heavy oil cracked into it and the petroleum gas turned into solid fuel, and heavy oil with both the others turned into solid
+    -- fuel (see `cracking`).
     ["advanced-oil-processing"] = true,
     -- A recipe that takes one fluid and nothing else and makes an item: chemical plants with the machines that make the fluid ahead
     -- of them (see `fluid_makers`), a pipe that is the one the fluid goes out of the one and comes in to the other, and the item on a
@@ -292,11 +293,13 @@ local config = {
   },
 
   -- How a product of a recipe that makes several is made, by the recipe and the product (see scripts/cracking.lua). For petroleum gas the
-  -- heavy oil of advanced oil processing is cracked into light oil, and all the light oil into petroleum gas. For heavy oil the light
-  -- oil is cracked into petroleum gas, and all the petroleum gas is turned into solid fuel.
+  -- heavy oil of advanced oil processing is cracked into light oil, and all the light oil into petroleum gas. For light oil the heavy oil
+  -- is cracked into it, and the petroleum gas turned into solid fuel. For heavy oil the light oil is cracked into petroleum gas, and all
+  -- the petroleum gas is turned into solid fuel.
   cracking = {
     ["advanced-oil-processing"] = {
       ["petroleum-gas"] = {crack = {"heavy-oil-cracking", "light-oil-cracking"}},
+      ["light-oil"] = {crack = {"heavy-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
       ["heavy-oil"] = {crack = {"light-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
     },
   },

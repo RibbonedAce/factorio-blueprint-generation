@@ -1,8 +1,8 @@
 -- scripts/generator/kinds/cracking.lua
 -- The kind of a recipe whose other products are cracked, and what is left of them turned into an item, for the one asked for
--- (`config.cracking`: the petroleum gas and the heavy oil of advanced oil processing): its column of machines, the columns that crack
--- and the plants of the leftover, planned by scripts/planner/cracking.lua and laid out by scripts/cracking.lua, with what comes in by
--- pipe at the top left corner. Part of the generator (scripts/generator.lua).
+-- (`config.cracking`: each of the three fluids of advanced oil processing): its column of machines, the columns that crack and the
+-- plants of the leftover, planned by scripts/planner/cracking.lua and laid out by scripts/cracking.lua, with what comes in by pipe at
+-- the top left corner. Part of the generator (scripts/generator.lua).
 
 local config = require("scripts.config")
 local planner = require("scripts.planner")
@@ -58,14 +58,22 @@ local function fluids_by_box(list)
   return found
 end
 
--- Whether the source's recipe is as the layout draws it: two fluids and nothing else taken, and three given, the product asked for from
--- the first box with a leftover (the heavy oil) and from the third without (the petroleum gas).
+-- The box of the source's recipe that the product asked for comes out of, which picks the layout (see `cracking.LAYOUTS`).
+---@param job bpgen.Job
+---@return integer
+local function product_box(job)
+  return boxes_of(job.root.recipe.products)[job.item_name]
+end
+
+-- Whether the source's recipe is as the layouts draw it, two fluids and nothing else taken and three given, and the steps are those of
+-- the layout of the product's box: its crackings, and a leftover when it has one.
 ---@param job bpgen.Job
 ---@return boolean
 local function source_fits(job)
   local recipe = job.root.recipe
-  local box = job.leftover and 1 or 3
-  return #recipe.ingredients == 0 and #recipe.fluids == 2 and #recipe.products == 3 and fluids_by_box(recipe.products)[box] == job.item_name
+  local shape = cracking.LAYOUTS[product_box(job)]
+  return shape ~= nil and #recipe.ingredients == 0 and #recipe.fluids == 2 and #recipe.products == 3
+    and #job.cracking == #shape.cracks and (job.leftover ~= nil) == (shape.leftover ~= nil)
 end
 
 -- Whether a cracking recipe is as the layout draws it: it takes two fluids, `water` in its first box and `cracked` in its second, and
@@ -90,28 +98,27 @@ local function leftover_fits(recipe, left)
 end
 
 -- Whether the recipes put their fluids where the layout draws them. Each cracking takes the source's first fluid and one the source
--- gives, which it turns into the one of the source's next box: without a leftover the first cracking takes that of the source's first
--- box and the second that of the second; with one, the one cracking takes that of the second box, and the leftover takes that of the
--- third.
+-- gives, of the box the layout says, which it turns into the one of the source's next box; a leftover takes that of the third box.
 ---@param job bpgen.Job
 ---@return boolean
 local function recipes_fit(job)
+  if not source_fits(job) then
+    return false
+  end
   local taken, given = fluids_by_box(job.root.recipe.fluids), fluids_by_box(job.root.recipe.products)
-  local first = job.leftover and 2 or 1
-  local fit = source_fits(job)
-  for position, stage in ipairs(job.cracking) do
-    local box = first + position - 1
-    fit = fit and cracking_fits(stage.recipe, taken[1], given[box], given[box + 1])
+  local fit = true
+  for position, box in ipairs(cracking.LAYOUTS[product_box(job)].cracks) do
+    fit = fit and cracking_fits(job.cracking[position].recipe, taken[1], given[box], given[box + 1])
   end
   return fit and (not job.leftover or leftover_fits(job.leftover.recipe, given[3]))
 end
 
 -- Whether the machines are those the layout draws: the source's of the oil refinery's size and connections, the others' of the chemical
--- plant's, and two crackings, or one with a leftover.
+-- plant's.
 ---@param job bpgen.Job
 ---@return boolean
 local function machines_fit(job)
-  local fit = #job.cracking == (job.leftover and 1 or 2)
+  local fit = true
   for position, stage in ipairs(stages_of(job)) do
     fit = fit and cracking.fits(position == 1 and "source" or "plant", stage.machine_size, game_data.fluid_boxes_of(stage))
   end
@@ -246,9 +253,9 @@ local function build_of(job, plan)
     steps[position] = machines_of(stage, plan.steps[position])
   end
   return {
-    source = machines_of(job.root, plan.source), steps = steps, leftover = job.leftover and leftover_build(job, plan.leftover) or nil,
-    pipe = job.names.pipe, pipe_to_ground = job.names.pipe_to_ground, pole = job.names.pole,
-    pole_wire_distance = job.names.pole_wire_distance,
+    product_box = product_box(job), source = machines_of(job.root, plan.source), steps = steps,
+    leftover = job.leftover and leftover_build(job, plan.leftover) or nil, pipe = job.names.pipe,
+    pipe_to_ground = job.names.pipe_to_ground, pole = job.names.pole, pole_wire_distance = job.names.pole_wire_distance,
   }
 end
 

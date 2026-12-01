@@ -28,6 +28,7 @@ local MACHINES = {
 -- What `cracking.build` is asked for so many refineries, plants that crack heavy oil and plants that crack light oil.
 local function request(refineries, heavy, light, changes)
   return builders.merged({
+    product_box = 3,
     source = {machine = "oil-refinery", recipe = "advanced-oil-processing", count = refineries},
     steps = {
       {machine = "chemical-plant", recipe = "heavy-oil-cracking", count = heavy},
@@ -37,16 +38,25 @@ local function request(refineries, heavy, light, changes)
   }, changes)
 end
 
--- What `cracking.build` is asked for the layout of heavy oil, with so many refineries, plants that crack light oil and plants of solid
--- fuel, and the changes to the plants of solid fuel: one inserter each, a plain belt and one unloader unless they say.
-local function heavy_request(refineries, light, fuel, changes)
-  local build = request(refineries, 1, 1)
-  build.steps = {{machine = "chemical-plant", recipe = "light-oil-cracking", count = light}}
+-- What `cracking.build` is asked for a layout with a leftover, for the box of the source it makes, with so many refineries, plants that
+-- crack the recipe named and plants of solid fuel, and the changes to the plants of solid fuel: one inserter each, a plain belt and one
+-- unloader unless they say.
+local function leftover_request(product_box, recipe, refineries, cracking_plants, fuel, changes)
+  local build = request(refineries, 1, 1, {product_box = product_box})
+  build.steps = {{machine = "chemical-plant", recipe = recipe, count = cracking_plants}}
   build.leftover = builders.merged({
     machine = "chemical-plant", recipe = "solid-fuel-from-petroleum-gas", count = fuel, belt = NAMES.belt, inserter = NAMES.inserter,
     inserters = 1, winds = false, pole_reach = 2, unloaders = 1, unloader = NAMES.bulk_inserter, chest = "storage-chest",
   }, changes)
   return build
+end
+
+local function heavy_request(refineries, light, fuel, changes)
+  return leftover_request(1, "light-oil-cracking", refineries, light, fuel, changes)
+end
+
+local function light_request(refineries, heavy, fuel, changes)
+  return leftover_request(2, "heavy-oil-cracking", refineries, heavy, fuel, changes)
 end
 
 -- The picture of the entities between the columns and rows given, the machines drawn by their recipes.
@@ -226,12 +236,19 @@ describe("cracking, the layout of a source of fluids and the crackings of its ot
     assert.are.same({}, problems_of(1, 2, 12, builders.POLES.small))
   end)
 
+  local WRONG_STEPS = "cracking: the crackings or the leftover are not those of the layout, or its source has no machine"
+
   it("stops for another number of crackings", function()
     local build = request(1, 1, 1)
     build.steps[2] = nil
 
-    assert.has_error(function() cracking.build(build) end,
-      "cracking: the layout cracks twice, or once with a leftover, from a source of at least one machine")
+    assert.has_error(function() cracking.build(build) end, WRONG_STEPS)
+  end)
+
+  it("stops for a product no layout makes", function()
+    local build = request(1, 1, 1, {product_box = 4})
+
+    assert.has_error(function() cracking.build(build) end, "cracking: no layout makes the fluid of that box of the source")
   end)
 
   describe("with a leftover, for heavy oil", function()
@@ -307,32 +324,65 @@ describe("cracking, the layout of a source of fluids and the crackings of its ot
       assert.are.same({1, 1, 1, 1, 3, 1}, sizes) -- above and beside the refineries, two of the cracking, the output side, the unloader
     end)
 
-    for _, pole in ipairs({builders.POLES.small, builders.POLES.medium}) do
-      it("passes the validator with columns of different heights, winding belts and several unloaders, for the " .. pole.name, function()
-        local found = {}
-        for refineries = 1, 3 do
-          for _, light in ipairs({1, 6}) do
-            for _, case in ipairs({{1, 1, false, 0}, {4, 1, true, 1}, {9, 2, true, 4}}) do
-              local build = heavy_request(refineries, light, case[1], {inserters = case[2], winds = case[3], unloaders = case[4]})
-              build.leftover.pole_reach = pole == builders.POLES.small and 2 or 3
-              for _, problem in ipairs(problems_with(build, pole)) do
-                found[#found + 1] = string.format("%d %d %d: %s", refineries, light, case[1], problem)
-              end
-            end
-          end
-        end
-
-        assert.are.same({}, found)
-      end)
-    end
-
     it("stops for two crackings with a leftover", function()
       local build = heavy_request(1, 1, 1)
       build.steps[2] = build.steps[1]
 
-      assert.has_error(function() cracking.build(build) end,
-        "cracking: the layout cracks twice, or once with a leftover, from a source of at least one machine")
+      assert.has_error(function() cracking.build(build) end, WRONG_STEPS)
     end)
+  end)
+
+  describe("with a leftover, for light oil", function()
+    it("cracks the heavy oil where petroleum gas does and sends the light oil out below, with the gas going to the solid fuel", function()
+      local entities = cracking.build(light_request(2, 2, 4))
+
+      assert.are.same({
+        "=wt...e=======...........",
+        "=............t...........",
+        "=.....+....===HHH=.=SSS}v",
+        "=..RRRRR====.bHHH=.=SSS+v",
+        "===RRRRR.b.=.=HHH=.=SSS.v",
+        "=.bRRRRR==.=.=hhh=.=SSS.v",
+        "=.=RRRRRbt.=+thhh=.=SSS+v",
+        "=.=RRRRR=..===hhh=.=SSS}v",
+        "=.=rrrrr=..=.....=.=SSS}v",
+        "=+=rrrrrtb.=.....=.=SSS.v",
+        "=.trrrrr==.=.....=.=SSS.v",
+        "===rrrrr.t.=.....=.=SSS.v",
+        "...rrrrr====.....=.=SSS+v",
+        ".................=.=SSS}v",
+        ".........b.......=.=...+}",
+        ".........=========.=....C",
+        "........b........t.=.....",
+        "........============.....",
+        ".................b.......",
+        ".................=.......",
+      }, drawn(entities, 25, 20))
+    end)
+  end)
+
+  describe("with a leftover", function()
+    for _, case in ipairs({{what = "heavy oil", build = heavy_request}, {what = "light oil", build = light_request}}) do
+      for _, pole in ipairs({builders.POLES.small, builders.POLES.medium}) do
+        local name = "passes the validator for " .. case.what .. " with columns of different heights, winding belts and several unloaders, for the "
+        it(name .. pole.name, function()
+          local found = {}
+          for refineries = 1, 3 do
+            for _, cracking_plants in ipairs({1, 6}) do
+              for _, fuel in ipairs({{1, 1, false, 0}, {4, 1, true, 1}, {9, 2, true, 4}}) do
+                local build = case.build(refineries, cracking_plants, fuel[1], {inserters = fuel[2], winds = fuel[3], unloaders = fuel[4]})
+                build.leftover.pole_reach = pole == builders.POLES.small and 2 or 3
+                for _, problem in ipairs(problems_with(build, pole)) do
+                  found[#found + 1] = string.format("%d %d %d: %s", refineries, cracking_plants, fuel[1], problem)
+                end
+              end
+            end
+          end
+
+          assert.are.same({}, found)
+        end)
+      end
+    end
   end)
 
   describe("fits, whether a machine has the size and the connections the layout draws", function()

@@ -16,7 +16,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 
 - Accumulator
 - Advanced circuit
-- Advanced oil processing (its petroleum gas and heavy oil)
+- Advanced oil processing
 - Arithmetic combinator
 - Assembling machine 1
 - Assembling machine 2
@@ -161,7 +161,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - You supply the inputs (raw items on belts, crude oil and water by pipe) and the power: the blueprint contains no mining and no power plant, and its poles are not connected to your network.
 - Machines are 2 x 2 or 3 x 3, and run on electricity or burn fuel. A machine that runs on heat or a fluid is refused.
 - Only the recipes in the list above, and only those you have unlocked.
-- Advanced oil processing is built for its petroleum gas (the heavy oil and light oil cracked into it) and its heavy oil so far; asking for its light oil is refused. For heavy oil the rest is turned into solid fuel, which goes into storage chests once they are researched: when they fill up, the blueprint stops until something takes the fuel.
+- Advanced oil processing makes one of its three fluids at a time. For petroleum gas the other two are cracked into it. For light and heavy oil the petroleum gas that is left becomes solid fuel (for light oil the heavy oil is cracked into it first, for heavy oil the light oil is cracked into the gas), which goes into storage chests once they are researched: when they fill up, the blueprint stops until something takes the fuel.
 - Machines are chosen for each recipe category, not for each item.
 - Most layouts are checked by the tests, not yet in the game.
 

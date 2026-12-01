@@ -714,7 +714,7 @@ The order of the work in `rows.build_pure` is: columns are made (`Column`), the 
 
 ### 3d. A row of machines that make a fluid, plants that make an item from it, a chain of them, and cracked oil (generator, planner, fluid_row, fluid_plant, item_fluid_plants, item_fluid_chain, cracking)
 
-A fluid that is made from a fluid (petroleum gas from crude oil in the oil refinery) has no belts and no inserters: the generator reads where the pipes of the machine connect from the game (`FluidBox`), the planner says how many machines the rate needs, and `fluid_row` draws the row. A fluid that the other products of a recipe are cracked into (the petroleum gas of advanced oil processing) is a column of the machines of that recipe and a column for each recipe that cracks one of its products: `planner.plan_cracking` says how many machines each column takes, and `cracking` draws them. Heavy oil also has plants of a leftover, which turn what is left after the cracking into an item (solid fuel): `leftovers` draws them with their output side and the chests that take the item.
+A fluid that is made from a fluid (petroleum gas from crude oil in the oil refinery) has no belts and no inserters: the generator reads where the pipes of the machine connect from the game (`FluidBox`), the planner says how many machines the rate needs, and `fluid_row` draws the row. A fluid that the other products of a recipe are cracked into (the petroleum gas of advanced oil processing) is a column of the machines of that recipe and a column for each recipe that cracks one of its products: `planner.plan_cracking` says how many machines each column takes, and `cracking` draws them. Light and heavy oil also have plants of a leftover, which turn what is left after the cracking into an item (solid fuel): `leftovers` draws them with their output side and the chests that take the item. The box of the source's fluid that the blueprint makes picks the layout (`cracking.LAYOUTS`).
 
 ```mermaid
 classDiagram
@@ -774,6 +774,7 @@ classDiagram
     modules
   }
   class CrackingBuild {
+    product_box
     pipe
     pipe_to_ground
     pole
@@ -970,7 +971,7 @@ classDiagram
 | `scripts/planner/inserter_flow.lua` | InputInserters, MachineRates |
 | `scripts/planner/stage_tree.lua` | StageContext, Sizes |
 | `scripts/planner/cracking.lua` | CrackingFlows |
-| `scripts/cracking.lua` | CrackingDraw |
+| `scripts/cracking.lua` | CrackingShape, CrackingDraw |
 | `scripts/leftovers.lua` | LeftoverPlace |
 | `scripts/chain.lua` | MadeIngredient |
 | `scripts/layout/builder.lua` | Geometry, Place, Poles, SharedBelt, Builder |

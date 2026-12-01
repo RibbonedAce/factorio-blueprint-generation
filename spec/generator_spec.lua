@@ -70,14 +70,9 @@ describe("generator", function()
   end)
 
   describe("a recipe that makes several things", function()
-    -- Advanced oil processing is built for its petroleum gas and its heavy oil (see spec/generator/kinds/cracking_spec.lua). No layout
-    -- builds its light oil yet, so a request for it is refused with a message that names it.
+    -- Each product of advanced oil processing has a blueprint of its own (see spec/generator/kinds/cracking_spec.lua).
     local function game()
       return oil_game.the_cracking_game()
-    end
-
-    local function refusal_of(fluid_name)
-      return {"blueprint-generation.error-fluid-row-recipe", {"fluid-name." .. fluid_name}}
     end
 
     it("is asked for the product the window starts with when no product is named", function()
@@ -91,15 +86,15 @@ describe("generator", function()
     it("is asked for the product named", function()
       _G.prototypes = game()
 
-      local result, message = generator.generate("advanced-oil-processing", 10, nil, "light-oil")
+      local result = generator.generate("advanced-oil-processing", 10, nil, "light-oil")
 
-      assert.are.same({nil, refusal_of("light-oil")}, {result, message})
+      assert.are.equal("light-oil: ", result.description:sub(1, 11))
     end)
 
     it("shows the most of the product named under the rate field", function()
       _G.prototypes = game()
 
-      assert.are.same(refusal_of("light-oil"), generator.max_rate_message("advanced-oil-processing", nil, "light-oil"))
+      assert.are.same({"blueprint-generation.max-rate", "5294.11"}, generator.max_rate_message("advanced-oil-processing", nil, "heavy-oil"))
     end)
 
     it("stops for a product the recipe does not make", function()

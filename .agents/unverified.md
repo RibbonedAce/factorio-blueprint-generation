@@ -275,3 +275,8 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the plants of solid fuel take the petroleum gas from the pipe along their side (the layout feeds both their connections).
 - That an inserter taking from the end of the belt, or beside it, into a storage chest moves what the planner counts for it (its rate between belts, as for the other inserters): an unloader that moves less lets the belt back up, and the blueprint then makes a little less than the message says.
 - That the belt below the plants reaches every unloader with both its lanes after a winding belt, and that the storage chest is gated by the recipe of its own name (construction robotics).
+
+## Unverified in the light oil of advanced oil processing (5br)
+
+- That the five fluids stay apart, the light oil going out under the row of the petroleum gas by an underground pipe, and every machine gets what it takes.
+- That a network of pipes some 300 tiles long, of the most refineries with productivity modules on fast belts, works as one.

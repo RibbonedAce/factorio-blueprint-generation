@@ -594,9 +594,10 @@
 
 -- What `cracking.build` is asked for.
 ---@class bpgen.CrackingBuild
+---@field product_box integer  the box of the source's fluid that the blueprint makes, which picks the layout (see `cracking.LAYOUTS`)
 ---@field source bpgen.CrackingMachines  5 x 5, as the oil refinery
----@field steps bpgen.CrackingMachines[]  columns of 3 x 3, as the chemical plant: without a leftover two, the first of which cracks the source's first fluid into its second and the second that one; with a leftover one, which cracks the source's second fluid into its third
----@field leftover? bpgen.LeftoverBuild  the plants that take the source's third fluid; the source's first one then goes out at the bottom
+---@field steps bpgen.CrackingMachines[]  columns of 3 x 3, as the chemical plant, one for each cracking of the layout
+---@field leftover? bpgen.LeftoverBuild  the plants that take the source's third fluid, of the layouts that have them
 ---@field pipe string
 ---@field pipe_to_ground string
 ---@field pole string
