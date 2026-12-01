@@ -286,6 +286,10 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the heavy oil reaches the plants of lubricant along the row below the rows at the bottom, passing under the solid fuel's output side and chests, without joining anything else, and that the plants take it from their west side and give the lubricant on their east side (the recipe's one fluid each way, in the first box).
 - That the game's `lubricant` is in the category `chemistry` the mod makes in the chemical plant.
 
+## Unverified in drawing from the pipe beside (5by)
+
+- That the underground pipes of a column take the fluid straight from the pipe of the block west of them (the barrels, rocket fuel, electric engine units and frames), where the column has no trunk of its own.
+
 ## Unverified in electric engine units and flying robot frames (5bx)
 
 - That the lubricant blueprint beside the column of electric engine units feeds it, the arcs of the other parts passing under it, and the two petroleum gas systems of the frames stay separate.

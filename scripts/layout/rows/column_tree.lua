@@ -28,7 +28,7 @@ local north = defines.direction.north
 ---@field block? bpgen.Block  not for a raw item
 ---@field arc? bpgen.Arc  not for the root
 ---@field woven? boolean  of a final column: whether it takes from two or three woven belts (see scripts/weave.lua), which stand west of its inner column, belt b two columns and belt c four columns west of belt a (one column, beside a pipe: `fluid`)
----@field fluid? boolean  of a final column: whether its machines take a fluid through a pipe in the middle row of their input side (see `bpgen.Shape.fluid_input`), with two columns for the pipes west of the belts
+---@field fluid? boolean  of a final column: whether its machines take a fluid through a pipe in the middle row of their input side (see `bpgen.Shape.fluid_input`), with two columns for the pipes west of the belts, one when the pipe of its `supplier_column` stands beside them (`bpgen.Block.pipe_taps`)
 ---@field belts_used? integer  of a final column: how many input belts have ingredients on them (1 for a column with a belt a only; 2 for one whose second belt is reached by long-handed inserters or woven; 3 when woven)
 ---@field has_belt_b? boolean  of a final column that is not woven: whether a second input belt stands west of belt a, for its long-handed inserters
 ---@field wide_input? boolean  of a chain: whether its first stage is built wide, with a second input belt that comes down from the band west of belt a (see `bpgen.StageRequest.wide`; `rows.build_pure` only)
@@ -163,6 +163,14 @@ local function supplier_column_of(block)
   return plants_column({plants = block}, "a")
 end
 
+-- Whether the pipe a block sends its fluid out by is its easternmost column, so that the column that takes the fluid can draw from it
+-- right beside it. The chain of the sulfuric acid has a pole east of its pipe, which the pipes are joined past instead.
+---@param block bpgen.PlantsBlock
+---@return boolean
+local function ends_in_pipe(block)
+  return block.width == block.product.column + 1
+end
+
 -- The column that takes what other columns make, with the columns of its suppliers, and the columns of the steps with one
 -- ingredient that stand after it, each beside the one before (`stages`, the first of which takes from the other columns).
 ---@param stages bpgen.StageLayout[]  the first has two or more suppliers
@@ -177,9 +185,10 @@ local function final_column(stages, belt, names, is_root)
   for _, supplier in ipairs(first.suppliers or {}) do
     children[#children + 1] = column_of(supplier, names, false)
   end
+  local beside = first.fluid_supplier ~= nil and ends_in_pipe(first.fluid_supplier)
   local final = {
     kind = "final", belt = belt, fed = first, children = belt_a_first(children), stages = stages,
-    block = layout.chain_block(stages, names, {product_belt = is_root}), woven = first.shape.input_belts ~= nil,
+    block = layout.chain_block(stages, names, {product_belt = is_root, beside_pipe = beside}), woven = first.shape.input_belts ~= nil,
     fluid = first.shape.fluid_input == true,
   }
   if first.fluid_supplier then
@@ -253,7 +262,7 @@ end
 ---@return integer
 local function place_beside_belt_a(column, cursor)
   if column.fluid then
-    cursor = cursor + layout.PIPE_COLUMNS
+    cursor = cursor + layout.PIPE_COLUMNS - (column.block.pipe_taps and 1 or 0) -- no trunk beside the pipe of a block
   end
   if column.woven then
     local width
@@ -311,20 +320,42 @@ function column_tree.belt_starts_of(column)
   return belts
 end
 
--- The rows that have a plain pipe in a tile column of a block, in the frame of the block.
+-- The rows that have an entity of one tile named `name` in a tile column of a block, in the frame of its entities (the block's own,
+-- or the blueprint's once the block is placed).
+---@param block bpgen.Block
+---@param name string
+---@param x integer
+---@return table<integer, true>
+local function rows_with(block, name, x)
+  local found = {}
+  for _, entity in ipairs(block.entities) do
+    local tile = grid.top_left_tile(entity.position)
+    if entity.name == name and tile.x == x then
+      found[tile.y] = true
+    end
+  end
+  return found
+end
+
+-- The rows that have a plain pipe in a tile column of a block (see `rows_with`).
 ---@param block bpgen.Block
 ---@param names bpgen.SharedNames
 ---@param x integer
 ---@return table<integer, true>
 function column_tree.pipe_rows(block, names, x)
-  local found = {}
-  for _, entity in ipairs(block.entities) do
-    local tile = grid.top_left_tile(entity.position)
-    if entity.name == names.pipe and tile.x == x then
-      found[tile.y] = true
-    end
-  end
+  local found = rows_with(block, names.pipe, x)
   assert(next(found), "rows: there is no pipe in the column a block sends its fluid by, or the trunk of the pipes of the column that takes it")
+  return found
+end
+
+-- The rows where the underground pipes of a column that draws from the pipe of a block start, in a tile column (see `rows_with`).
+---@param block bpgen.Block
+---@param names bpgen.SharedNames
+---@param x integer
+---@return table<integer, true>
+function column_tree.tap_rows(block, names, x)
+  local found = rows_with(block, names.pipe_to_ground, x)
+  assert(next(found), "rows: a column that draws from the pipe of a block has no underground pipe beside it")
   return found
 end
 
@@ -363,13 +394,28 @@ local function align_with_supplier(final, names)
   end
 end
 
--- Aligns every column that takes a fluid from a block with that block (see `align_with_supplier`).
+-- Moves a column that draws from the pipe of a block down until its first underground pipe stands beside that pipe: the pipe then
+-- goes on down beside the rest of them (see `pipes_and_poles.add_supplier_links`).
+---@param final bpgen.Column  with a `supplier_column` and `block.pipe_taps`, both with their first rows
+---@param names bpgen.SharedNames
+local function align_beside_pipe(final, names)
+  local supplier = final.supplier_column --[[@as bpgen.Column]]
+  local first_tap = span_of(column_tree.tap_rows(final.block, names, final.block.pipe_taps))
+  local first_out = span_of(column_tree.pipe_rows(supplier.block, names, supplier.block.product_column))
+  local above = supplier.top + first_out - (final.top + first_tap)
+  if above > 0 then
+    push_down(final, above)
+  end
+end
+
+-- Aligns every column that takes a fluid from a block with that block (see `align_beside_pipe` and `align_with_supplier`).
 ---@param columns bpgen.Column[]  with their first rows
 ---@param names bpgen.SharedNames
 function column_tree.align_suppliers(columns, names)
   for _, column in ipairs(columns) do
     if column.supplier_column then
-      align_with_supplier(column, names)
+      local align = column.block.pipe_taps and align_beside_pipe or align_with_supplier
+      align(column, names)
     end
   end
 end

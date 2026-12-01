@@ -175,13 +175,17 @@ end
 -- The pipes of a column whose machines take a fluid: in the middle row of every machine an underground pipe that comes out
 -- in the tile beside the machine, the end that opens east, under the belts from the tunnel column, the end that opens west,
 -- which a trunk of pipes joins in the column beside it. The trunk goes from the first row of the column to the middle row of the
--- last machine; `rows` takes it on from its top to a pump.
+-- last machine; `rows` takes it on from its top to a pump. A column beside the pipe of the block that makes its fluid has no
+-- trunk: that pipe is its trunk.
 function Builder:add_fluid_pipes()
   local geometry, names = self.geometry, self.names
   local pipe = assert(names.pipe, "layout: the names give no pipe for the fluid")
   assert(names.pipe_to_ground, "layout: the names give no underground pipe for the fluid")
   local request = self:input_side_request()
   input_side.add_tunnels(self.entities, request)
+  if self.beside_pipe then
+    return
+  end
   for row = geometry.first_row, self:machine_top(self.machine_count - 1) + request.connections[#request.connections] do
     self:add({name = pipe, position = grid.position(geometry.pipe_tunnel_column - 1, row), direction = north})
   end

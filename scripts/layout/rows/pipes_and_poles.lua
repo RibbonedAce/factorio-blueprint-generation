@@ -80,9 +80,9 @@ local function sorted_rows(set)
   return list
 end
 
--- Joins the pipe of the block that makes the fluid a final column takes to the trunk of the pipes of the column: along the first row where both have a
--- pipe and the tiles between them are free (a pole of the block can stand east of its pipe). Nothing to add when the pipe is right beside the trunk.
--- The blocks are placed already, so their entities are where they are in the blueprint.
+-- Joins the pipe of the block that makes the fluid a final column takes to the trunk of the pipes of the column, past a pole of the block east of
+-- its pipe: along the first row where both have a pipe and the tiles between them are free. The blocks are placed already, so their entities are
+-- where they are in the blueprint.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
 ---@param taken table<string, true>
@@ -103,14 +103,38 @@ local function add_link(entities, names, taken, final)
   error("rows: the pipe of a block that makes a fluid cannot be joined to the trunk of the pipes of the column that takes it")
 end
 
--- Joins the pipe of every block that makes a fluid to the trunk of the column that takes it (see `add_link`).
+-- Takes the pipe of the block that makes the fluid on down beside the underground pipes of the column that draws from it, to the
+-- lowest of them. The blocks are placed already.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param taken table<string, true>
+---@param final bpgen.Column  with a `supplier_column` and `block.pipe_taps`, placed
+local function add_pipe_beside(entities, names, taken, final)
+  local supplier = final.supplier_column --[[@as bpgen.Column]]
+  local out_x = supplier.x0 + supplier.block.product_column
+  assert(final.x0 + final.block.pipe_taps == out_x + 1, "rows: the pipes of a column that takes a fluid are not right east of the block that makes it")
+  local pipe = column_tree.pipe_rows(supplier.block, names, out_x)
+  local taps, out_rows = sorted_rows(column_tree.tap_rows(final.block, names, out_x + 1)), sorted_rows(pipe)
+  for y = out_rows[#out_rows] + 1, taps[#taps] do
+    assert(not taken[grid.key(out_x, y)], "rows: the pipe of a block that makes a fluid cannot go on down beside the column that takes it")
+    entity_list.append(entities, {name = names.pipe, position = grid.position(out_x, y)})
+    pipe[y] = true
+  end
+  for _, y in ipairs(taps) do
+    assert(pipe[y], "rows: an underground pipe of a column that takes a fluid has no pipe of the block that makes it beside it")
+  end
+end
+
+-- Joins the pipe of every block that makes a fluid to the column that takes it: the column draws from it where it stands beside the
+-- column's underground pipes (`add_pipe_beside`), else it is joined to the column's trunk (`add_link`).
 ---@param entities bpgen.Entity[]
 ---@param columns bpgen.Column[]  placed
 ---@param names bpgen.SharedNames
 function pipes_and_poles.add_supplier_links(entities, columns, names)
   for _, column in ipairs(columns) do
     if column.supplier_column then
-      add_link(entities, names, grid.taken_tiles(entities, footprint_of(columns, names)), column)
+      local join = column.block.pipe_taps and add_pipe_beside or add_link
+      join(entities, names, grid.taken_tiles(entities, footprint_of(columns, names)), column)
     end
   end
 end

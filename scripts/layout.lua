@@ -85,7 +85,8 @@
 -- the side it faces, so the machines face west and the pipe comes in at the middle row of the input side, which leaves the top
 -- and the bottom row for the inserters (`layout.max_fluid_inserters`). From the tile beside each machine an underground pipe goes
 -- west, under the belts, to the tunnel column, and a trunk of pipes beside that column joins all of them; the top end of the
--- trunk goes on to a water inlet (see scripts/layout/rows.lua). From the machines west the columns are: the inserters, with the end of the underground
+-- trunk goes on to a water inlet (see scripts/layout/rows.lua; a column beside the pipe of a block that makes its fluid has no
+-- trunk, and draws from that pipe). From the machines west the columns are: the inserters, with the end of the underground
 -- pipe that opens east in the middle row; the input belt; the tunnel column, with the end that opens west and the poles that power
 -- the inserters, two tiles away; and the trunk. With two woven belts the trunk of belt b, beside the inner column, is between the
 -- belt and the tunnel column and the poles stand in the inner column (see scripts/weave.lua). The pictures are in

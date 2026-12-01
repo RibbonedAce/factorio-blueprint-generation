@@ -1,6 +1,7 @@
 -- spec/layout/rows_fluid_supplier_spec.lua
 -- A final column that takes a fluid that a block makes (the petroleum gas of a barrel, from refineries): the block is the column right west of the
--- pipes of the column, with no arc, its pipe is joined to the trunk of those pipes and no pump brings the fluid (see the head of scripts/layout/rows.lua).
+-- pipes of the column, with no arc, and no pump brings the fluid. The underground pipes of the column draw from the block's pipe beside them,
+-- or, past a pole of the block, from a trunk that the pipe is joined to (see the head of scripts/layout/rows.lua).
 -- The block here is a stand-in: a machine of 3 x 3 (`R`) with the pipe the fluid leaves by east of it, a pole west of it and, when it says, poles east
 -- of the pipe too. Positions are tiles read off the diagrams (x from the west edge, y down; `B` the machines that take the fluid, `G` the assembler
 -- that takes their product and the plates of a furnace, `i` an iron furnace, `w` and `e` the ends of the underground pipes of the machines).
@@ -142,21 +143,21 @@ end
 
 describe("a final column that takes a fluid that a block makes", function()
   describe("in the original design of the belts", function()
-    -- The pipe the fluid leaves by (x 10) is right beside the trunk of the pipes of the column (x 11, `=`), so the two are one network: there is no pump
-    -- and no link, and the block has no arc (the arc under it is the one of the furnaces, which run east to belt a, x 13).
+    -- The pipe the fluid leaves by (x 10, `=`) stands right beside the underground pipes of the column (x 11), which draw from it: the column has no
+    -- trunk, there is no pump, and the block has no arc (the arc under it is the one of the furnaces, which run east to belt a, x 12).
     local entities = rows.build(barrel_column(a_fluid_block()), NAMES)
 
-    it("puts the block right west of the pipes of the column, its pipe beside the trunk", function()
+    it("puts the block right west of the column, whose underground pipes draw from its pipe, with no trunk of their own", function()
       assert.are.same({
-        "v......RRR==.^}BBB}v",
-        "v}ii}v+RRR==w^eBBB+v",
-        ".+ii+v.RRR=.+^.BBB.v",
-        ".....v....=..^......",
-        ".....>>>>>>>>^......",
+        "v......RRR=.^}BBB}v.",
+        "v}ii}v+RRR=w^eBBB+v.",
+        ".+ii+v.RRR=+^.BBB.v.",
+        ".....v....=.^.......",
+        ".....>>>>>>>^.......",
       }, drawn(entities, 19, 4))
     end)
 
-    it("joins the pipe to the trunk", function()
+    it("makes the pipe of the block and the pipes of the column one network, with no pump", function()
       assert.are.same({0, {}}, {count_named(entities, NAMES.pump), validator.validate(entities, catalog())})
     end)
 
@@ -173,7 +174,25 @@ describe("a final column that takes a fluid that a block makes", function()
       assert.are.same({}, validator.validate(result, catalog()))
     end)
 
-    it("moves the column that takes the fluid down to the rows of the pipe when the pipe starts under the end of its trunk", function()
+    it("takes the pipe of the block on down beside the underground pipes of every machine, to the lowest", function()
+      local result = rows.build(barrel_column(a_fluid_block(), 3), NAMES)
+
+      assert.are.same({
+        "v......RRR=.^}BBB}v......",
+        "v}ii}v+RRR=w^eBBB+v......",
+        ".+ii+v.RRR=+^.BBB.v......",
+        ".....v....=.^.BBB.v......",
+        ".....v....=w^eBBB+v......",
+        ".....v....=.^}BBB}v......",
+        ".....v....=+^}BBB}v......",
+        ".....v....=w^eBBB.v......",
+        ".....v......^.BBB.v......",
+        ".....>>>>>>>^............",
+      }, drawn(result, 24, 9))
+      assert.are.same({}, validator.validate(result, catalog()))
+    end)
+
+    it("moves the column that takes the fluid down to the pipe when the pipe starts under its first underground pipe", function()
       local result = rows.build(barrel_column(a_fluid_block{pipe_from = 8, pipe_to = 11}), NAMES)
 
       assert.are.same({
@@ -184,26 +203,26 @@ describe("a final column that takes a fluid that a block makes", function()
         ".....v..............",
         ".....v..............",
         ".....v..............",
-        ".....v...+.=.^}BBB}v",
-        ".....v....==w^eBBB+v",
-        ".....v....=.+^.BBB.v",
-        ".....v....=..^......",
-        ".....v....=..^......",
-        ".....>>>>>>>>^......",
+        ".....v...+..^}BBB}v.",
+        ".....v....=w^eBBB+v.",
+        ".....v....=+^.BBB.v.",
+        ".....v....=.^.......",
+        ".....v....=.^.......",
+        ".....>>>>>>>^.......",
       }, drawn(result, 19, 12))
       assert.are.same({}, validator.validate(result, catalog()))
     end)
 
-    it("moves the block down when the trunk of the pipes starts under the end of its pipe, as the belt of the furnaces runs over both", function()
+    it("takes the pipe of the block on down to a column that starts under its end, as the belt of the furnaces runs over both", function()
       local result = rows.build(gadget_column(a_fluid_block{pipe_to = 0}), NAMES)
 
       assert.are.same({
-        ">>>>>>>>>>>>>>>>>>>>",
-        "v...................",
-        "v}ii}v.RRR==.^}BBB}v",
-        ".+ii+v+RRR.=w^eBBB+v",
-        ".....v.RRR..+^.BBB.v",
-        ".....>>>>>>>>^.....>",
+        ">>>>>>>>>>>>>>>>>>>v",
+        "v......RRR=........v",
+        "v}ii}v+RRR=.^}BBB}v.",
+        ".+ii+v.RRR=w^eBBB+v.",
+        ".....v.....+^.BBB.v>",
+        ".....>>>>>>>^.....>>",
       }, drawn(result, 19, 5))
       assert.are.same({}, validator.validate(result, catalog()))
     end)
@@ -219,28 +238,28 @@ describe("a final column that takes a fluid that a block makes", function()
         ".....v..............",
         ".....v..............",
         ".....v..............",
-        ".....v...+.=.^}BBB}v",
-        ".....v....==w^eBBB+v",
-        ".....v......+^.BBB.v",
-        ".....>>>>>>>>^......",
+        ".....v...+..^}BBB}v.",
+        ".....v....=w^eBBB+v.",
+        ".....v.....+^.BBB.v.",
+        ".....>>>>>>>^.......",
         "....................",
         "....................",
       }, drawn(result, 19, 12))
       assert.are.same({}, validator.validate(result, catalog()))
     end)
 
-    it("takes the row of the trunk that starts under the top of the column when the belts are woven", function()
+    it("takes the pipe of the block on down beside the underground pipes of a column of woven belts", function()
       local result = rows.build(gadget_with(woven_column(a_fluid_block{pipe_to = 0})), NAMES)
 
       assert.are.same({
-        ">>>>>>>>>>>>>>>>>>>>>>>>>>>v.....^}GGG}v.....",
-        ">>>>>>v....................v}ii}v^}GGG+v.....",
-        "v.....v}cc}v.......^<.......+ii+v^+GGG.v.....",
-        "v}ii}v.+cc+v.RRR==+>^}BBB}v.....v^...........",
-        ".+ii+v.....v+RRR.=w^+eBBB+v>>>>>>^...........",
-        ".....v.....v.RRR...^>}BBB.>>^................",
-        ".....v.....>>>>>>>>^^........................",
-        ".....>>>>>>>>>>>>>>>^........................",
+        ">>>>>>>>>>>>>>>>>>>>>>>>>>v.....^}GGG}v......",
+        ">>>>>>v......RRR=.........v}ii}v^}GGG+v......",
+        "v.....v}cc}v+RRR=.^<.......+ii+v^+GGG.v......",
+        "v}ii}v.+cc+v.RRR=+>^}BBB}v.....v^............",
+        ".+ii+v.....v....=w^+eBBB+v>>>>>>^............",
+        ".....v.....v......^>}BBB.>>^.................",
+        ".....v.....>>>>>>>^^.........................",
+        ".....>>>>>>>>>>>>>>^.........................",
       }, drawn(result, 44, 7))
       assert.are.same({}, validator.validate(result, catalog()))
     end)
@@ -253,15 +272,15 @@ describe("a final column that takes a fluid that a block makes", function()
   end)
 
   describe("in the design that brings in one belt of each material", function()
-    it("builds the same: the block right west of the pipes, joined, with no pump", function()
+    it("builds the same, the block right west of the underground pipes, with no pump", function()
       local entities = build_pure(barrel_column(a_fluid_block()))
 
       assert.are.same({
-        ">v.........RRR==.^}BBB}v",
-        ".>>>v.....+RRR==w^eBBB+v",
-        ">^..v......RRR=.+^.BBB.v",
-        "....v}ii}v....=..^......",
-        ".....+ii+>>>>>>>>^......",
+        ">v.........RRR=.^}BBB}v.",
+        ".>>>v.....+RRR=w^eBBB+v.",
+        ">^..v......RRR=+^.BBB.v.",
+        "....v}ii}v....=.^.......",
+        ".....+ii+>>>>>>>^.......",
       }, drawn(entities, 23, 4))
       assert.are.same({0, {}}, {count_named(entities, NAMES.pump), validator.validate(entities, catalog())})
     end)
@@ -290,12 +309,12 @@ describe("a final column that takes a fluid that a block makes", function()
         ".....+ii+v...............",
         ".........v...............",
         ".........v...............",
-        ".........v....+=.^}BBB}v.",
-        ".........v....==w^eBBB+v.",
-        ".........v....=.+^.BBB.v.",
-        ".........v....=..^.......",
-        ".........v....=..^.......",
-        ".........>>>>>>>>^.......",
+        ".........v......^}BBB}v..",
+        ".........v...+=w^eBBB+v..",
+        ".........v....=+^.BBB.v..",
+        ".........v....=.^........",
+        ".........v....=.^........",
+        ".........>>>>>>>^........",
       }, drawn(entities, 24, 12))
       assert.are.same({}, validator.validate(entities, catalog()))
     end)

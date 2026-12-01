@@ -69,6 +69,7 @@ end
 ---@field draws_output_belt boolean  false when whoever uses the block draws its product belt (see `bpgen.Block`)
 ---@field load number  how many machines' worth of work the column does (see `bpgen.StageLayout`)
 ---@field takes_fuel boolean  the column burns fuel that rides the free lane of its input belt, which therefore runs south (see `bpgen.StageLayout.fuel_feed`)
+---@field beside_pipe? boolean  of a column that takes a fluid: it draws no trunk of pipes, since the pipe beside it is its trunk (see `bpgen.BlockOptions.beside_pipe`)
 
 -- Whether the output belt of a column winds, so that both its lanes carry product. Without pole rows, which would take the
 -- rows the belt needs, it does for:
@@ -181,6 +182,7 @@ end
 ---@field draws_output_belt boolean  false when whoever uses the block draws its product belt
 ---@field load number  how many machines' worth of work the column does, which decides which way the belt to the next column runs
 ---@field takes_fuel boolean  whether the column's input belt carries its fuel on the lane the product does not use
+---@field beside_pipe? boolean  of a column that takes a fluid: it draws no trunk of pipes (see `bpgen.Place.beside_pipe`)
 ---@field shared_belt? bpgen.SharedBelt  how the output belt runs, when the next column shares it
 ---@field winding_mirror? integer  while the winding belt that runs north is drawn: the sum of the rows a tile and its reflection are in (see `Builder:add_winding_tile`)
 ---@field pole_plan? {input: table<integer, integer>, output: table<integer, integer>}  the rows of the poles beside the machines, by machine number, once the machines are added (see `Builder:side_pole_plan`)
@@ -215,6 +217,7 @@ function Builder.new(machine_count, names, shape, entities, place)
     draws_output_belt = place.draws_output_belt,
     load = place.load,
     takes_fuel = place.takes_fuel,
+    beside_pipe = place.beside_pipe,
   }, Builder)
   if geometry.weave then
     builder:plan_weave()

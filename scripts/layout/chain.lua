@@ -85,6 +85,7 @@ local function place_of(stage, index, count, origin, first_row, options)
     draws_output_belt = not is_last or options.product_belt,
     load = stage.load or stage.machine_count,
     takes_fuel = stage.fuel_feed ~= nil,
+    beside_pipe = index == 1 and options.beside_pipe, -- only the first column of a block takes a fluid
   }
 end
 
@@ -190,14 +191,19 @@ end
 
 -- Where what the first column of a chain takes in comes from, in the block's frame (see `bpgen.Block`): the rows of its second
 -- input belt (of a column with long-handed inserters), the rows of the trunks of its woven belts, and the top of its trunk of
--- pipes. A column without them leaves them out.
+-- pipes, or, for a column that draws from the pipe beside it, the column of its underground pipes. A column without them leaves
+-- them out.
 ---@param block bpgen.Block
 ---@param first bpgen.Builder  the builder of the first column
 local function add_input_rows(block, first)
   local geometry = first.geometry
   block.long_rows = geometry.long_count > 0 and {first = first:first_long_row(), last = first:last_long_row()} or nil
   block.trunk_rows = geometry.weave and first:trunk_rows() or nil
-  block.pipe_trunk = geometry.fluid and {column = geometry.pipe_tunnel_column - 1, row = geometry.first_row} or nil
+  if geometry.fluid and first.beside_pipe then
+    block.pipe_taps = geometry.pipe_tunnel_column
+  elseif geometry.fluid then
+    block.pipe_trunk = {column = geometry.pipe_tunnel_column - 1, row = geometry.first_row}
+  end
 end
 
 -- `stages` go from the one fed raw items (or, for a column that eats what other columns

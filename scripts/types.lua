@@ -221,7 +221,7 @@
 ---@field suppliers? (bpgen.StageLayout|bpgen.RawSupplier)[]  what it eats: the stages whose products it eats, in the order of the recipe's ingredients, then the raw item that goes with them, if any; none or one in a chain, two when a recipe has two made ingredients or one made ingredient and a raw one (`rows.build` uses it; `layout.build_chain` ignores it)
 ---@field feed? bpgen.Feed  of a stage that eats only raw items: what it takes from the belts that come in a minute (`rows.build_pure` uses it; the original `rows.build` ignores it)
 ---@field second_feed? bpgen.Feed  of a stage built wide (its shape has `second_input_belt`): what it takes from its second input belt, one item on both lanes; `feed` is then what it takes from the first belt, the ingredient on one lane and the fuel on the other
----@field fluid_supplier? bpgen.PlantsBlock  of a step that takes a fluid that machines make (petroleum gas from refineries): the block that makes it, which stands right west of the column of the step, its pipe joined to the trunk of the pipes of the step (see scripts/layout/rows.lua)
+---@field fluid_supplier? bpgen.PlantsBlock  of a step that takes a fluid that machines make (petroleum gas from refineries): the block that makes it, which stands right west of the column of the step, whose pipes draw from the pipe of the block or are joined to it (see scripts/layout/rows.lua)
 ---@field plants? bpgen.PlantsBlock  a step that is not made of machines in a column but by a block made apart (plastic bar, in plants fed by refineries): the column of the step is that block (see scripts/layout/rows.lua); the other fields are of a step of machines and are not set
 ---@field fuel_feed? bpgen.Feed  of a stage that burns fuel and eats what the stage before it in its chain makes (steel plate from iron plates): the fuel it takes a minute. It rides the free lane of the belt between the two stages, which therefore runs south, and is side-loaded at the head of that belt (`rows.build_pure` only; the original `rows.build` cannot do it)
 
@@ -242,6 +242,7 @@
 -- What a block is told about the product belt of its chain.
 ---@class bpgen.BlockOptions
 ---@field product_belt boolean  whether the chain draws its product belt, and may wind it (the last block of a blueprint), or whoever uses the block draws it
+---@field beside_pipe? boolean  of a column that takes a fluid: the pipe of the block that makes it stands right west of the column's underground pipes, which draw from it, so the column draws no trunk of pipes of its own
 
 -- A part of a blueprint that makes one item: the columns of a chain (or one column, which
 -- eats what other columns make). A block stands in a frame whose x = 0 is its
@@ -256,7 +257,8 @@
 ---@field long_rows? {first: integer, last: integer}  the rows of the first and the last long-handed input inserter of the first column, nil when it has none
 ---@field trunk_rows? table<string, integer>  of a column that takes from woven belts: the tile row, in the frame of the block, of the first tile of each belt (by letter "a", "b" and "c"), which the belt that brings it must end under (see `Builder:trunk_rows`); nil for a column that takes from one belt
 ---@field pole_groups? bpgen.Entity[][]  of a block made apart: its poles in the groups that are each wired inside, which the poles of the blueprint are wired to by their nearest pairs (the block has no `poles` list then)
----@field pipe_trunk? {column: integer, row: integer}  of a column that takes a fluid: the tile column and the tile row, in the frame of the block, of the top of its trunk of pipes, which the pipe to the pump has to join; nil for a column that takes none
+---@field pipe_trunk? {column: integer, row: integer}  of a column that takes a fluid: the tile column and the tile row, in the frame of the block, of the top of its trunk of pipes, which the pipe to the pump has to join; nil for a column that takes none, or draws from the pipe beside it
+---@field pipe_taps? integer  of a column that takes its fluid from the pipe of the block right west of it (`BlockOptions.beside_pipe`): the tile column, in the frame of the block, where its underground pipes start, which that pipe stands beside
 ---@field raw_belts bpgen.RawBelt[]  where the belts of raw items start, from the top of the block down
 ---@field fuel_feeds bpgen.FuelFeed[]  the stages of the block that take fuel from the belt before them, left to right
 
