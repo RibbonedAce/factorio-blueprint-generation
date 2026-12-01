@@ -428,7 +428,7 @@ local PLANTS_KINDS = {fluid_plant = true, item_fluid_chain = true, nested_chain 
 ---@return bpgen.Job|nil part
 ---@return LocalisedString|nil error_message
 local function read_part(job, stage, kinds, force)
-  local arrangement, problem = read_layout(stage, force)
+  local arrangement, problem = layout_reader(stage)(stage, force)
   if not arrangement or not kinds[arrangement.kind] then
     return nil, problem
   end
@@ -478,22 +478,22 @@ local function split_plants(job, stage, force)
 end
 
 -- The arrangements that make a fluid, which a step of a recipe that takes it can take it from, as a block (see scripts/layout/rows.lua).
-local SUPPLIER_KINDS = {fluid_row = true, item_fluid_chain = true}
+local SUPPLIER_KINDS = {fluid_row = true, item_fluid_chain = true, cracking = true}
 
 -- The first fluid a step takes that machines make (the config names a recipe for it), as the recipe has it, or nil.
 ---@param stage bpgen.StageData
 ---@return {name: string, amount: number}|nil
 local function made_fluid_taken_by(stage)
   for _, fluid in ipairs(stage.recipe.fluids) do
-    if config.fluid_makers[fluid.name] or config.fluid_chains[fluid.name] then
+    if recipe_tree.supplier_recipe(fluid.name) then
       return fluid
     end
   end
   return nil
 end
 
--- The part that makes the fluid a step takes: the recipe the config names for the fluid (a row of machines, a chain), read like the recipe of any part.
--- Nil and the message for the player when the game has no such recipe or the recipe is not laid out as one that makes a fluid.
+-- The part that makes the fluid a step takes: the recipe the config names for the fluid (a row of machines, a chain, an oil blueprint),
+-- read like the recipe of any part. Nil and the message for the player when it cannot be read as one that makes a fluid.
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData  the step that takes the fluid
 ---@param fluid {name: string, amount: number}
@@ -501,11 +501,7 @@ end
 ---@return {job: bpgen.Job, fluid: string, amount: number}|nil
 ---@return LocalisedString|nil error_message
 local function fluid_supplier_of(job, stage, fluid, force)
-  local prototype = prototypes.recipe[config.fluid_chains[fluid.name] or config.fluid_makers[fluid.name]]
-  if not prototype then
-    return nil, messages.chain_problem("no-recipe", fluid.name)
-  end
-  local root, problem = recipe_tree.read_root(prototype, force)
+  local root, problem = recipe_tree.read_supplier(fluid.name, force)
   if not root then
     return nil, problem
   end

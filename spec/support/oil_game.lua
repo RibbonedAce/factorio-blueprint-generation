@@ -113,6 +113,7 @@ oil_game.ITEMS = {
   "iron-ore", "iron-plate", "copper-ore", "copper-plate", "steel-plate", "copper-cable", "electronic-circuit", "coal", "plastic-bar", "advanced-circuit", "sulfur",
   "explosives", "rocket", "battery", "accumulator", "barrel", "water-barrel", "petroleum-gas-barrel", "sulfuric-acid-barrel", "gas-flask", "acid-flask", "gas-crate", "gas-gadget", "twin-flask", "circuit-box", "sulfur-pack",
   "iron-gear-wheel", "pipe", "engine-unit", "chemical-science-pack", "crate-stack", "flask-pair",
+  "heavy-oil-barrel", "light-oil-barrel", "lubricant-barrel",
 }
 
 -- The machines of the game: the assembling machines, the refinery (with the fluid boxes given) and the chemical plant.
@@ -154,14 +155,23 @@ function oil_game.the_game_without_recipe(name)
 end
 
 -- Advanced oil processing, the crackings that turn its heavy and light oil into petroleum gas and the recipe that turns that into solid
--- fuel (see `config.cracking`), and the lubricant made of its heavy oil, as the base game has them: what `oil_game.the_cracking_game`
--- adds to the recipes. The crackings are not recipes a player picks.
+-- fuel (see `config.cracking`), the lubricant made of its heavy oil, and the barrels of the three, as the base game has them: what
+-- `oil_game.the_cracking_game` adds to the recipes. The crackings are not recipes a player picks.
 oil_game.CRACKING_RECIPES = {
   ["solid-fuel-from-petroleum-gas"] = a_recipe{
     energy = 1, ingredients = {fluid("petroleum-gas", 20)}, products = {item("solid-fuel", 1)}, category = "chemistry", productivity = true,
   },
   ["lubricant"] = a_recipe{
     energy = 1, ingredients = {fluid("heavy-oil", 10)}, products = {fluid("lubricant", 10)}, category = "chemistry", productivity = true,
+  },
+  ["heavy-oil-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {fluid("heavy-oil", 50), item("barrel", 1)}, products = {item("heavy-oil-barrel", 1)}, category = "crafting-with-fluid",
+  },
+  ["light-oil-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {fluid("light-oil", 50), item("barrel", 1)}, products = {item("light-oil-barrel", 1)}, category = "crafting-with-fluid",
+  },
+  ["lubricant-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {fluid("lubricant", 50), item("barrel", 1)}, products = {item("lubricant-barrel", 1)}, category = "crafting-with-fluid",
   },
   ["advanced-oil-processing"] = a_recipe{
     energy = 5, ingredients = {fluid("water", 50), fluid("crude-oil", 100)},
@@ -194,6 +204,7 @@ local PLANT_NAMES = {
 local FILLER_NAMES = {
   ["petroleum-gas-barrel"] = "gas-barrel-filler", ["sulfuric-acid-barrel"] = "acid-barrel-filler", ["gas-flask"] = "gas-barrel-filler", ["acid-flask"] = "acid-barrel-filler",
   ["twin-flask"] = "gas-barrel-filler",
+  ["heavy-oil-barrel"] = "heavy-barrel-filler", ["light-oil-barrel"] = "light-barrel-filler", ["lubricant-barrel"] = "lubricant-barrel-filler",
 }
 
 ---@param entities table[]
@@ -265,6 +276,9 @@ function oil_game.cracking_catalog()
   entries["fuel-plant"] = machine(3, {gas = {{x = 0, y = -1}, {x = 2, y = -1}}})
   entries["lubricant-plant"] = machine(3, {heavy = {{x = 0, y = -1}, {x = 2, y = -1}}, lubricant = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["storage-chest"] = {kind = "chest", width = 1, height = 1}
+  for _, fluid in ipairs({"heavy", "light", "lubricant"}) do
+    entries[fluid .. "-barrel-filler"] = machine(3, {[fluid] = {{x = 1, y = -1}}})
+  end
   entries[builders.NAMES.pipe_to_ground].caps = true
   return entries
 end

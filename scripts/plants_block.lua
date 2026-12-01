@@ -99,6 +99,21 @@ function plants_block.of_fluid_row(row, fluid, sizes, names)
   return finished({entities = row.entities, groups = {poles}, starts = starts, product = product}, {input = fluid}, {}, sizes)
 end
 
+-- An oil blueprint (`cracking.build` of a block), which makes a fluid: the pipe it leaves by is its easternmost, and its starts are
+-- the pipes of the two fluids its source takes.
+---@param made {entities: bpgen.Entity[], starts: table<string, {x: integer, y: integer}>, groups: bpgen.Entity[][], product: {column: integer, last_row: integer, fluid: boolean}}
+---@param fluids table<string, string>  what its source takes, by the key of its start ("first" and "second")
+---@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param pipe string
+---@return bpgen.PlantsBlock
+function plants_block.of_cracking(made, fluids, sizes, pipe)
+  local starts = {}
+  for _, key in ipairs({"first", "second"}) do
+    starts[#starts + 1] = {key = key, x = made.starts[key].x, y = made.starts[key].y, name = pipe}
+  end
+  return finished({entities = made.entities, groups = made.groups, starts = starts, product = made.product}, fluids, {}, sizes)
+end
+
 -- The product of the final plants of a chain or a nested chain: for an item, the belt they drop it on, in the column the block puts its final
 -- plants in, from its first row down to the last row of the last plant; for a fluid, the pipe that takes it away, down to its last row.
 ---@param final bpgen.ItemFluidPlantsBlock

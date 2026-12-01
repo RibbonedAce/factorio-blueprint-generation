@@ -65,11 +65,13 @@ local BRIDGE, FEED, PLANTS, MADE = 1, 2, 3, 6 -- from the trunk of a cracking
 ---@field gas_to integer  the column of the pipe that the row of the petroleum gas joins
 ---@field leftover? integer  the west column of the plants of the leftover; nil without one
 ---@field consumer? integer  the column of the pipe beside a consumer's plants, east of the leftover's chests; nil with no place for one
+---@field outlet? integer  the column of the pipe that takes the fluid out east, for a block of another blueprint; nil with no such way out
+---@field outlet_from? integer  the first column of the row to that pipe, east of where the fluid would go out
 
 ---@type table<integer, bpgen.CrackingShape>
 cracking.LAYOUTS = {
-  [1] = {cracks = {2}, trunks = {12}, light_to = 12, gas_to = 18, leftover = 19, consumer = 28},
-  [2] = {cracks = {1}, trunks = {11}, light_to = 17, gas_to = 19, leftover = 20},
+  [1] = {cracks = {2}, trunks = {12}, light_to = 12, gas_to = 18, leftover = 19, consumer = 28, outlet = 28, outlet_from = 11},
+  [2] = {cracks = {1}, trunks = {11}, light_to = 17, gas_to = 19, leftover = 20, outlet = 29, outlet_from = 18},
   [3] = {cracks = {1, 2}, trunks = {11, 17}, light_to = 17, gas_to = 23},
 }
 
@@ -378,19 +380,28 @@ local function add_heavy_out(draw, rows, light_up, light_row, gas_row)
   down(draw, draw.shape.trunks[1], PLANT_TOP, light_row)
 end
 
--- The consumer's plants at the east end, facing west beside a pipe of what the layout makes, which comes to them along the row `row`
--- below every column, where it comes out of the layout: under the leftover's belt and chests, which the player may take on south.
--- And the pipe of what the plants make, which goes out at the bottom.
+-- The pipe at the east end that the fluid the blueprint makes comes to along the row `row` below every column, from the column `from`,
+-- where it comes out of the layout: under the leftover's belt and chests, which the player may take on south.
 ---@param draw bpgen.CrackingDraw
 ---@param row integer
-local function add_consumer(draw, row)
-  local trunk = draw.shape.consumer
+---@param from integer
+---@param trunk integer  the column of the pipe
+local function add_outlet(draw, row, from, trunk)
   local under = draw.shape.leftover + PLANT_SIZE - 1 -- the east column of the leftover's plants, west of its output side
-  across(draw, row, HEAVY_OUT + 1, under - 1)
+  across(draw, row, from, under - 1)
   underground(draw, under, row, west)
   assert_spans(under, trunk - 1)
   underground(draw, trunk - 1, row, east)
   down(draw, trunk, PLANT_TOP, row)
+end
+
+-- The consumer's plants at the east end, facing west beside the pipe of what the layout makes (see `add_outlet`), and the pipe of what
+-- the plants make, which goes out at the bottom.
+---@param draw bpgen.CrackingDraw
+---@param row integer
+local function add_consumer(draw, row)
+  local trunk = draw.shape.consumer
+  add_outlet(draw, row, HEAVY_OUT + 1, trunk)
   add_machines(draw, draw.build.consumer, {x = trunk + 1, y = PLANT_TOP, size = PLANT_SIZE, facing = west, unmirrored = true})
   down(draw, trunk + 1 + PLANT_SIZE, PLANT_TOP, row)
 end
@@ -406,6 +417,32 @@ local function add_light_out(draw, light_row, gas_row)
   underground(draw, light, gas_row + 1, south)
   pipe(draw, light, gas_row + 2)
   down(draw, draw.shape.gas_to, PLANT_TOP, gas_row)
+end
+
+-- What stands at the end of the fluid the blueprint makes: the way out of light oil below the rows, then a consumer's plants, or the
+-- pipe east of everything that another blueprint takes the fluid from.
+---@param draw bpgen.CrackingDraw
+---@param light_row integer
+---@param gas_row integer
+local function add_ends(draw, light_row, gas_row)
+  if draw.build.product_box == 2 then
+    add_light_out(draw, light_row, gas_row)
+  end
+  if draw.build.consumer then
+    add_consumer(draw, gas_row + 2)
+  elseif draw.build.outlet then
+    add_outlet(draw, gas_row + 2, draw.shape.outlet_from, draw.shape.outlet)
+  end
+end
+
+-- The pipe a block sends its fluid out by, its easternmost: the one east of a consumer's plants, else the outlet.
+---@param build bpgen.CrackingBuild  of a block
+---@param shape bpgen.CrackingShape
+---@return {column: integer, last_row: integer, fluid: boolean}
+local function product_of(build, shape)
+  local column = build.consumer and shape.consumer + 1 + PLANT_SIZE or shape.outlet
+  local _, gas_row = bottom_rows(build)
+  return {column = column, last_row = gas_row + 2, fluid = true}
 end
 
 -- One cracking, whose trunk is at the column `trunk`: its plants, the pipes of what they take, and the pipe of what they make, down
@@ -514,12 +551,7 @@ local function add_columns(draw)
   add_crackings(draw, light_row, gas_row)
   across(draw, light_row, LIGHT, shape.light_to - 1)
   across(draw, gas_row, SOURCE_OUT, shape.gas_to - 1)
-  if build.product_box == 2 then
-    add_light_out(draw, light_row, gas_row)
-  end
-  if build.consumer then
-    add_consumer(draw, gas_row + 2)
-  end
+  add_ends(draw, light_row, gas_row)
 end
 
 -- The plants of the leftover, beside the pipe of petroleum gas that the layout brings them, with their output side. Adds their pole
@@ -542,11 +574,13 @@ end
 ---@return bpgen.Entity[] entities
 ---@return {first: {x: integer, y: integer}, second: {x: integer, y: integer}} entries
 ---@return bpgen.Entity[][] pole_groups
+---@return {column: integer, last_row: integer, fluid: boolean}|nil product  of a block (`outlet`): the pipe it sends its fluid out by
 function cracking.build(build)
   local shape = assert(cracking.LAYOUTS[build.product_box], "cracking: no layout makes the fluid of that box of the source")
   assert(#build.steps == #shape.cracks and (build.leftover ~= nil) == (shape.leftover ~= nil) and build.source.count >= 1,
     "cracking: the crackings or the leftover are not those of the layout, or its source has no machine")
   assert(not build.consumer or shape.consumer, "cracking: the layout has no place for a consumer")
+  assert(not build.outlet or shape.outlet, "cracking: the layout cannot be a block that makes a fluid")
   local draw = {entities = {}, poles = {}, build = build, shape = shape}
   add_columns(draw)
   add_poles(draw)
@@ -555,7 +589,7 @@ function cracking.build(build)
     add_leftover(draw, groups)
   end
   local entries = {first = {x = WATER, y = WATER_ROW}, second = {x = SOURCE_IN, y = WATER_ROW}}
-  return draw.entities, entries, groups
+  return draw.entities, entries, groups, build.outlet and product_of(build, shape) or nil
 end
 
 return cracking

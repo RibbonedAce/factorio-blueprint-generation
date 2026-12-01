@@ -384,6 +384,59 @@ describe("generator", function()
     end)
   end)
 
+  describe("a barrel of an oil, filled beside the oil blueprint that makes it", function()
+    local function built(recipe, rate, force)
+      game()
+      return generator.generate(recipe, rate, force or fake_force{})
+    end
+
+    for _, case in ipairs({
+      {recipe = "heavy-oil-barrel", most = "105.88"}, {recipe = "light-oil-barrel", most = "180"}, {recipe = "lubricant-barrel", most = "105.88"},
+    }) do
+      for _, rate in ipairs({1, 30, tonumber(case.most)}) do
+        it("builds a " .. case.recipe .. " blueprint that passes the validator, with the rate " .. rate, function()
+          local result = built(case.recipe, rate)
+
+          assert.is_not_nil(result)
+          assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
+        end)
+      end
+
+      it("names the most " .. case.recipe .. " it makes", function()
+        game()
+
+        assert.are.same({"blueprint-generation.max-rate", case.most}, generator.max_rate_message(case.recipe, fake_force{}))
+      end)
+
+      it("takes water and crude oil for a " .. case.recipe .. ", which come in by a pump each, and none of the oil", function()
+        local result = built(case.recipe, 30)
+
+        local amounts = oil_game.taken(result)
+        assert.is_true(amounts.water ~= nil and amounts["crude-oil"] ~= nil)
+        assert.are.equal(2, count_named(result.entities, "pump"))
+      end)
+
+      it("refuses a " .. case.recipe .. " until the force has researched the storage chest", function()
+        local result, message = built(case.recipe, 30, fake_force{locked = {"storage-chest"}})
+
+        assert.is_nil(result)
+        assert.are.equal("blueprint-generation.error-made-fluid-chest", message[1])
+      end)
+    end
+
+    it("holds the machines of the oil blueprint and those that fill the barrels", function()
+      local result = built("lubricant-barrel", 30)
+
+      local found = {}
+      for _, entity in ipairs(result.entities) do
+        if entity.recipe then
+          found[entity.recipe] = true
+        end
+      end
+      assert.is_true(found[ADVANCED] and found["lubricant"] and found["solid-fuel-from-petroleum-gas"] and found["lubricant-barrel"])
+    end)
+  end)
+
   describe("the petroleum gas of advanced oil processing, with its other oils cracked into it", function()
     local function built(rate, changes, force)
       game(changes)

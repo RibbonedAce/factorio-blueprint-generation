@@ -13,6 +13,7 @@ local poles = require("scripts.poles")
 local grid = require("scripts.grid")
 local inputs = require("scripts.inputs")
 local layout = require("scripts.layout")
+local plants_block = require("scripts.plants_block")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
@@ -338,6 +339,36 @@ local function ready_message(job, plan)
   return messages.ready(plan.output_per_minute, job.item_name, plan.taken, nil)
 end
 
+-- The fluids the source takes, by the key of their entry.
+---@param job bpgen.Job
+---@return table<string, string>
+local function brought_by(job)
+  local brought = fluids_by_box(job.source.recipe.fluids)
+  return {first = brought[1], second = brought[2]}
+end
+
+-- The blueprint as a part of another, which takes its fluid (a barrel of it), planned for the rate of the job.
+---@param job bpgen.Job
+---@return bpgen.PlannedBlock
+local function plan_cracking_block(job)
+  local plan = assert(planner.plan_cracking(request_of(job)), "generator: the cracking cannot make what is asked of it, though the most it makes said it can")
+  local sizes, summaries = machine_summaries(job, plan)
+  local fluids = {}
+  for _, taken in ipairs(plan.taken) do
+    fluids[taken.name] = true
+  end
+  return {
+    output = plan.output_per_minute, raws = plan.taken, fluids = fluids, summaries = summaries,
+    build = function()
+      local build = build_of(job, plan)
+      build.outlet = true
+      local entities, starts, groups, product = cracking.build(build)
+      local made = {entities = entities, starts = starts, groups = groups, product = assert(product, "generator: a block of cracking says no pipe it makes its fluid by")}
+      return plants_block.of_cracking(made, brought_by(job), sizes, job.names.pipe)
+    end,
+  }
+end
+
 -- The blueprint for the plan, and the words for the player.
 ---@param job bpgen.Job
 ---@param plan bpgen.CrackingPlan
@@ -346,8 +377,8 @@ local function assemble(job, plan)
   local entities, starts, groups = cracking.build(build_of(job, plan))
   local sizes, summaries = machine_summaries(job, plan)
   local entries = add_entries(job, entities, starts, groups, sizes)
-  local brought = fluids_by_box(job.source.recipe.fluids)
-  local things = {first = {name = brought[1], type = "fluid"}, second = {name = brought[2], type = "fluid"}}
+  local brought = brought_by(job)
+  local things = {first = {name = brought.first, type = "fluid"}, second = {name = brought.second, type = "fluid"}}
   finishing.add_inlet_labels(job, entities, entries, things, sizes)
   finishing.add_row_lights(job, entities, entries, sizes)
   return {
@@ -384,5 +415,7 @@ function cracking_kind.generate(job)
   end
   return assemble(job, plan)
 end
+
+cracking_kind.plan_block = plan_cracking_block
 
 return cracking_kind

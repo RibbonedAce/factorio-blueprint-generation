@@ -71,6 +71,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Gun turret
 - Hazard concrete
 - Heavy armor
+- Heavy oil barrel
 - Inserter
 - Iron chest
 - Iron gear wheel
@@ -81,11 +82,13 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Landfill
 - Laser turret
 - Light armor
+- Light oil barrel
 - Locomotive
 - Logistic science pack
 - Long handed inserter
 - Low density structure
 - Lubricant
+- Lubricant barrel
 - Medium electric pole
 - Military science pack
 - Modular armor

@@ -15,6 +15,7 @@
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
+---@field oil_fluids table<string, string>  by fluid that a step of a recipe on belts takes, the recipe whose oil blueprint makes it, built beside the column of the step
 ---@field cracked_fluids table<string, string>  by fluid, the oil recipe whose blueprint for that fluid makes it for a recipe that takes it
 ---@field pipe_to_ground_reach integer  the most tiles an underground pipe spans, from one end to the other
 ---@field fluid_pipeline_tiles integer  how many tiles a run of pipes may span along a side, the machines that are fed from it with it
@@ -211,6 +212,10 @@ local config = {
     ["crude-oil-barrel"] = true,
     ["petroleum-gas-barrel"] = true,
     ["sulfuric-acid-barrel"] = true,
+    -- The oils of advanced oil processing and lubricant, in barrels: their blueprint stands beside the column that fills them (see `oil_fluids`).
+    ["heavy-oil-barrel"] = true,
+    ["light-oil-barrel"] = true,
+    ["lubricant-barrel"] = true,
     -- Made through steel plate, so one belt of each material only.
     ["piercing-shotgun-shell"] = true,
     ["poison-capsule"] = true,
@@ -260,6 +265,14 @@ local config = {
   -- that fluid (see `cracking`), by the fluid, with the oil recipe: lubricant is made of the heavy oil of advanced oil processing.
   cracked_fluids = {
     ["heavy-oil"] = "advanced-oil-processing",
+  },
+
+  -- The fluids that a step of a recipe on belts takes (a barrel of one) from an oil blueprint (see `cracking`), by the fluid: the
+  -- recipe whose blueprint for that fluid stands beside the column of the step.
+  oil_fluids = {
+    ["heavy-oil"] = "advanced-oil-processing",
+    ["light-oil"] = "advanced-oil-processing",
+    ["lubricant"] = "lubricant",
   },
 
   -- How far apart the two ends of an underground pipe may be: the wiki (Pipe to ground) says "the maximum distance at which an

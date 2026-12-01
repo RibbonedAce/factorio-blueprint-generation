@@ -253,6 +253,29 @@ function recipe_tree.read_maker(fluid_name, force)
   return recipe_tree.read_root(prototype, force)
 end
 
+-- The recipe the config names to make, beside the column of a step of a recipe on belts, a fluid the step takes: of a chain, of a row of
+-- machines or of an oil blueprint. Nil for a fluid that no part of a blueprint makes.
+---@param fluid_name string
+---@return string|nil
+function recipe_tree.supplier_recipe(fluid_name)
+  return config.fluid_chains[fluid_name] or config.fluid_makers[fluid_name] or config.oil_fluids[fluid_name]
+end
+
+-- The step of that recipe (see `supplier_recipe`) with its machines. Nil and the message for the player when the game lacks the recipe,
+-- or it cannot be read.
+---@param fluid_name string  one that `supplier_recipe` names a recipe for
+---@param force LuaForce|nil
+---@return bpgen.StageData|nil
+---@return LocalisedString|nil error_message
+function recipe_tree.read_supplier(fluid_name, force)
+  local prototype = prototypes.recipe[recipe_tree.supplier_recipe(fluid_name)]
+  if not prototype then
+    return nil, messages.chain_problem("no-recipe", fluid_name)
+  end
+  -- an oil recipe makes several fluids, so the one asked for is named
+  return recipe_tree.read_root(prototype, force, config.oil_fluids[fluid_name] and fluid_name)
+end
+
 -- The machine's size in tiles. `dispatch.problem` has already refused a machine
 -- that has none, so it is there by the time anything asks.
 ---@param stage bpgen.StageData

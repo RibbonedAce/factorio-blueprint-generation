@@ -599,6 +599,7 @@
 ---@field steps bpgen.CrackingMachines[]  columns of 3 x 3, as the chemical plant, one for each cracking of the layout
 ---@field leftover? bpgen.LeftoverBuild  the plants that take the source's third fluid, of the layouts that have them
 ---@field consumer? bpgen.CrackingMachines  3 x 3, the plants at the east end that take what the layout makes, of a layout with a place for them
+---@field outlet? boolean  whether it is a block of another blueprint, which takes what it makes from the pipe at its east end
 ---@field pipe string
 ---@field pipe_to_ground string
 ---@field pole string

@@ -18,6 +18,21 @@ local belts_kind = {}
 
 local in_order = accounting.in_order
 
+-- The reason the part that makes the fluid of a step cannot be built, or nil. An oil blueprint needs the storage chest as a part: the
+-- belt of what it leaves over would otherwise end inside the blueprint.
+---@param stage bpgen.StageData
+---@return LocalisedString|nil
+local function supplier_problem(stage)
+  local supplier = stage.fluid_supplier
+  if not supplier then
+    return nil
+  end
+  if supplier.job.kind == "cracking" and not supplier.job.storage_chest then
+    return messages.made_fluid_chest(stage.item, supplier.fluid)
+  end
+  return dispatch.problem(supplier.job)
+end
+
 -- The reason a step of a recipe on belts cannot be built, as a message for the player, or nil: its own machines, the part that makes it in plants, or the part that
 -- makes the fluid it takes.
 ---@param job bpgen.Job
@@ -27,7 +42,7 @@ local function stage_part_problem(job, stage)
   if stage.plants then
     return dispatch.problem(stage.plants.job)
   end
-  return stage_checks.stage_problem(job, stage) or (stage.fluid_supplier and dispatch.problem(stage.fluid_supplier.job)) or nil
+  return stage_checks.stage_problem(job, stage) or supplier_problem(stage)
 end
 
 -- One step of the tree with the plan the planner made for it: the two always travel
