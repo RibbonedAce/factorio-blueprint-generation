@@ -82,7 +82,7 @@ local function shared_names(force)
     pole = game_data.best_tier(force, config.entities.poles),
     lamp = config.entities.lamp, panel = config.entities.panel,
     pipe = config.entities.pipe, pipe_to_ground = config.entities.pipe_to_ground, pump = config.entities.pump,
-    splitter = belts.splitter, underground = belts.underground,
+    splitter = belts.splitter, underground = belts.underground, storage_chest = config.entities.storage_chest,
   }
 end
 
@@ -339,6 +339,7 @@ function game_data.add_unlocked(job, force)
   local names = job.names
   job.fast_inserter = read_unlocked_inserter(names.fast_inserter, force)
   job.bulk_inserter = read_unlocked_inserter(names.bulk_inserter, force)
+  job.storage_chest = can_build(force, names.storage_chest) and names.storage_chest or nil
   job.lamp_supply_distance = lamp_distance(names, force)
   job.input_options = input_options(names, job.belt_speed, force)
   job.labels = wants_labels(names, force, job.input_options ~= nil)

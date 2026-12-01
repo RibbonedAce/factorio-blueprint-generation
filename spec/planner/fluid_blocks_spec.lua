@@ -125,8 +125,9 @@ describe("planner", function()
   end)
 
   describe("a plant of machines that make an item from a fluid that a row of machines makes", function()
-    -- 20 gas make 1 solid fuel in 2 s: a machine of speed 1 makes 30 a minute and takes 600 gas. The gas comes from machines that make
-    -- 45 of it from 100 crude oil in 5 s: 540 a minute from 1,200 crude oil each. A lane of the belt carries 450 a minute.
+    -- 20 gas make 1 solid fuel in 2 s (half as fast as the game's recipe): a machine of speed 1 makes 30 a minute and takes 600 gas.
+    -- The gas comes from machines that make 45 of it from 100 crude oil in 5 s: 540 a minute from 1,200 crude oil each. A lane of the
+    -- belt carries 450 a minute.
     local fuel = {energy = 2, ingredients = {}, fluids = {{name = "gas", amount = 20}}, products = {builders.amount_of(1, "fuel")}}
     local gas_maker = {energy = 5, ingredients = {}, fluids = {{name = "crude", amount = 100}}, products = {builders.fluid_of(45, "gas")}}
 

@@ -153,9 +153,13 @@ function oil_game.the_game_without_recipe(name)
   return builders.fake_prototypes{furnace_speed = 1, items = oil_game.ITEMS, recipes = recipes, machines = machines(oil_game.REFINERY_BOXES)}
 end
 
--- Advanced oil processing and the crackings that turn its heavy and light oil into petroleum gas (see `config.cracking`), as the base game has
--- them: what `oil_game.the_cracking_game` adds to the recipes. The player picks none of the crackings.
+-- Advanced oil processing, the crackings that turn its heavy and light oil into petroleum gas and the recipe that turns that into solid
+-- fuel (see `config.cracking`), as the base game has them: what `oil_game.the_cracking_game` adds to the recipes. The crackings are not
+-- recipes a player picks.
 oil_game.CRACKING_RECIPES = {
+  ["solid-fuel-from-petroleum-gas"] = a_recipe{
+    energy = 1, ingredients = {fluid("petroleum-gas", 20)}, products = {item("solid-fuel", 1)}, category = "chemistry", productivity = true,
+  },
   ["advanced-oil-processing"] = a_recipe{
     energy = 5, ingredients = {fluid("water", 50), fluid("crude-oil", 100)},
     products = {fluid("heavy-oil", 25), fluid("light-oil", 45), fluid("petroleum-gas", 55)}, category = "oil-processing", productivity = true,
@@ -181,7 +185,7 @@ end
 -- that fill a barrel with a fluid that machines of the blueprint make by the fluid (the one that fills a barrel with water takes it from a pump).
 local PLANT_NAMES = {
   ["plastic-bar"] = "plastic-plant", sulfur = "sulfur-plant", explosives = "explosives-plant", ["sulfuric-acid"] = "acid-plant", battery = "battery-plant",
-  ["heavy-oil-cracking"] = "heavy-plant", ["light-oil-cracking"] = "light-plant",
+  ["heavy-oil-cracking"] = "heavy-plant", ["light-oil-cracking"] = "light-plant", ["solid-fuel-from-petroleum-gas"] = "fuel-plant",
 }
 local FILLER_NAMES = {
   ["petroleum-gas-barrel"] = "gas-barrel-filler", ["sulfuric-acid-barrel"] = "acid-barrel-filler", ["gas-flask"] = "gas-barrel-filler", ["acid-flask"] = "acid-barrel-filler",
@@ -240,8 +244,9 @@ function oil_game.catalog()
   return entries
 end
 
--- The catalog of a blueprint of cracked oil, for both poles: the refinery and the plants of each cracking (told apart by `named`) with a
--- network of pipes for each fluid, and underground pipes whose ends may close a run of pipes (see scripts/cracking.lua).
+-- The catalog of a blueprint of cracked oil, for both poles: the refinery, the plants of each cracking and those of the solid fuel (told
+-- apart by `named`) with a network of pipes for each fluid, underground pipes whose ends may close a run of pipes (see
+-- scripts/cracking.lua), and storage chests.
 ---@return table
 function oil_game.cracking_catalog()
   local entries = oil_game.with_medium_pole(oil_game.catalog())
@@ -253,6 +258,8 @@ function oil_game.cracking_catalog()
   })
   entries["heavy-plant"] = machine(3, {water = {{x = 0, y = -1}}, heavy = {{x = 2, y = -1}}, light = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["light-plant"] = machine(3, {water = {{x = 0, y = -1}}, light = {{x = 2, y = -1}}, gas = {{x = 0, y = 3}, {x = 2, y = 3}}})
+  entries["fuel-plant"] = machine(3, {gas = {{x = 0, y = -1}, {x = 2, y = -1}}})
+  entries["storage-chest"] = {kind = "chest", width = 1, height = 1}
   entries[builders.NAMES.pipe_to_ground].caps = true
   return entries
 end

@@ -70,8 +70,8 @@ describe("generator", function()
   end)
 
   describe("a recipe that makes several things", function()
-    -- Advanced oil processing is built for its petroleum gas (see spec/generator/kinds/cracking_spec.lua). No layout builds its other
-    -- products yet, so a request for one of them is refused with a message that names it.
+    -- Advanced oil processing is built for its petroleum gas and its heavy oil (see spec/generator/kinds/cracking_spec.lua). No layout
+    -- builds its light oil yet, so a request for it is refused with a message that names it.
     local function game()
       return oil_game.the_cracking_game()
     end
@@ -99,7 +99,7 @@ describe("generator", function()
     it("shows the most of the product named under the rate field", function()
       _G.prototypes = game()
 
-      assert.are.same(refusal_of("heavy-oil"), generator.max_rate_message("advanced-oil-processing", nil, "heavy-oil"))
+      assert.are.same(refusal_of("light-oil"), generator.max_rate_message("advanced-oil-processing", nil, "light-oil"))
     end)
 
     it("stops for a product the recipe does not make", function()

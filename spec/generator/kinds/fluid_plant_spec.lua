@@ -20,7 +20,8 @@ local count_named = builders.count_named
 
 describe("generator", function()
   describe("an item made from a fluid, in chemical plants fed by the refineries that make the fluid", function()
-    -- 20 petroleum gas make 1 solid fuel in 2 s: a plant of speed 1 makes 30 a minute and takes 600 gas; a refinery makes 540 gas a
+    -- A stand-in half as fast as the game's recipe (1 s), so that one plain inserter takes what a plant makes: 20 petroleum gas make 1
+    -- solid fuel in 2 s, a plant of speed 1 makes 30 a minute and takes 600 gas; a refinery makes 540 gas a
     -- minute from 1,200 crude oil. The plant is 3 x 3 and takes its fluid at its two connections above it as it faces north (the
     -- tiles of the machine at its edge and the way they point, as the game gives them); the refinery is as in spec/generator/kinds/fluid_row_spec.lua.
     local north, south = defines.direction.north, defines.direction.south

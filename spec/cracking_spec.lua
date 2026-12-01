@@ -22,6 +22,7 @@ local MACHINES = {
   ["advanced-oil-processing"] = {size = 5, glyph = "R"}, ["advanced-oil-processing mirrored"] = {size = 5, glyph = "r"},
   ["heavy-oil-cracking"] = {size = 3, glyph = "H"}, ["heavy-oil-cracking mirrored"] = {size = 3, glyph = "h"},
   ["light-oil-cracking"] = {size = 3, glyph = "L"}, ["light-oil-cracking mirrored"] = {size = 3, glyph = "l"},
+  ["solid-fuel-from-petroleum-gas"] = {size = 3, glyph = "S"}, ["storage-chest"] = {size = 1, glyph = "C"},
 }
 
 -- What `cracking.build` is asked for so many refineries, plants that crack heavy oil and plants that crack light oil.
@@ -36,8 +37,20 @@ local function request(refineries, heavy, light, changes)
   }, changes)
 end
 
--- The picture of the entities, the machines drawn by their recipes.
-local function drawn(entities, width, height)
+-- What `cracking.build` is asked for the layout of heavy oil, with so many refineries, plants that crack light oil and plants of solid
+-- fuel, and the changes to the plants of solid fuel: one inserter each, a plain belt and one unloader unless they say.
+local function heavy_request(refineries, light, fuel, changes)
+  local build = request(refineries, 1, 1)
+  build.steps = {{machine = "chemical-plant", recipe = "light-oil-cracking", count = light}}
+  build.leftover = builders.merged({
+    machine = "chemical-plant", recipe = "solid-fuel-from-petroleum-gas", count = fuel, belt = NAMES.belt, inserter = NAMES.inserter,
+    inserters = 1, winds = false, pole_reach = 2, unloaders = 1, unloader = NAMES.bulk_inserter, chest = "storage-chest",
+  }, changes)
+  return build
+end
+
+-- The picture of the entities between the columns and rows given, the machines drawn by their recipes.
+local function drawn(entities, width, height, first_column)
   local copies = {}
   for index, entity in ipairs(entities) do
     local copy = builders.merged(entity, {})
@@ -46,7 +59,7 @@ local function drawn(entities, width, height)
     end
     copies[index] = copy
   end
-  return picture.draw(copies, MACHINES, 0, 0, width - 1, height - 1)
+  return picture.draw(copies, MACHINES, first_column or 0, 0, width - 1, height - 1)
 end
 
 -- The top-left tiles of entities of one tile, as {x, y}.
@@ -68,15 +81,20 @@ local function tiles_by_group(groups)
   return found
 end
 
--- What the validator finds wrong with the layout, its poles wired as the generator wires them.
-local function problems_of(refineries, heavy, light, pole)
-  local entities, _, groups = cracking.build(request(refineries, heavy, light, {pole = pole.name, pole_wire_distance = pole.wire_distance}))
+-- What the validator finds wrong with the layout asked for, its poles wired as the generator wires them.
+local function problems_with(build, pole)
+  build.pole, build.pole_wire_distance = pole.name, pole.wire_distance
+  local entities, _, groups = cracking.build(build)
   local function footprint(entity)
     local size = SIZES[entity.name] or 1
     return size, size
   end
   poles.join(groups, {entities = entities, taken = grid.taken_tiles(entities, footprint), pole = pole.name, wire_distance = pole.wire_distance})
   return validator.validate(oil_game.named(entities), oil_game.cracking_catalog())
+end
+
+local function problems_of(refineries, heavy, light, pole)
+  return problems_with(request(refineries, heavy, light), pole)
 end
 
 describe("cracking, the layout of a source of fluids and the crackings of its other fluids", function()
@@ -212,7 +230,109 @@ describe("cracking, the layout of a source of fluids and the crackings of its ot
     local build = request(1, 1, 1)
     build.steps[2] = nil
 
-    assert.has_error(function() cracking.build(build) end, "cracking: the layout cracks twice, from a source of at least one machine")
+    assert.has_error(function() cracking.build(build) end,
+      "cracking: the layout cracks twice, or once with a leftover, from a source of at least one machine")
+  end)
+
+  describe("with a leftover, for heavy oil", function()
+    it("draws the owner's blueprint for two refineries and four plants of each column, with the mod's output side", function()
+      local entities = cracking.build(heavy_request(2, 4, 4))
+
+      assert.are.same({
+        "=wt...e========.........",
+        "=.............t.........",
+        "=.....+.....===LLL=SSS}v",
+        "=..RRRRR===.=.bLLL=SSS+v",
+        "===RRRRR.bt.=.=LLL=SSS.v",
+        "=.bRRRRR==..=.=lll=SSS.v",
+        "=.=RRRRRbt..=+tlll=SSS+v",
+        "=.=RRRRR=...===lll=SSS}v",
+        "=.=rrrrr=...===LLL=SSS}v",
+        "=+=rrrrrtb..=.bLLL=SSS.v",
+        "=.trrrrr==..=.=LLL=SSS.v",
+        "===rrrrr.tb.=.=lll=SSS.v",
+        "...rrrrr===.=+tlll=SSS+v",
+        "..........t.===lll=SSS}v",
+        ".........b..=.....=...+}",
+        ".........====.....=....C",
+        "........b.........=.....",
+        "........===========.....",
+        "..........b.............",
+        "..........=.............",
+      }, drawn(entities, 24, 20))
+    end)
+
+    it("carries the belt of the item on below the plants to an inserter and a chest for each unloader, the last at its end", function()
+      local entities = cracking.build(heavy_request(1, 1, 3, {inserters = 2, winds = true, unloaders = 3}))
+
+      assert.are.same({
+        ".........",
+        ".....v...",
+        "=SSS}>v..",
+        "=SSS}>v..",
+        "=SSS+.v..",
+        "=SSS+.v..",
+        "=SSS}>v..",
+        "=SSS}v<..",
+        "=SSS}>v..",
+        "=SSS}>v..",
+        "=SSS+.v..",
+        "=.....v}C",
+        "=.....v}C",
+        "=....+}..",
+        "=.....C..",
+      }, drawn(entities, 27, 15, 18))
+    end)
+
+    it("ends the belt open below the last plant without unloaders", function()
+      local entities = cracking.build(heavy_request(1, 1, 3, {unloaders = 0}))
+
+      local chests, lowest = 0, 0
+      for _, entity in ipairs(entities) do
+        chests = chests + (entity.name == "storage-chest" and 1 or 0)
+        if entity.name == NAMES.belt then
+          lowest = math.max(lowest, grid.top_left_tile(entity.position, 1, 1).y)
+        end
+      end
+      assert.are.same({0, 10}, {chests, lowest}) -- the three plants stand in the rows 2 to 10
+    end)
+
+    it("gives the output side of the leftover as one group of poles, already wired", function()
+      local _, _, groups = cracking.build(heavy_request(2, 4, 4))
+
+      local sizes = {}
+      for index, group in ipairs(groups) do
+        sizes[index] = #group
+      end
+      assert.are.same({1, 1, 1, 1, 3, 1}, sizes) -- above and beside the refineries, two of the cracking, the output side, the unloader
+    end)
+
+    for _, pole in ipairs({builders.POLES.small, builders.POLES.medium}) do
+      it("passes the validator with columns of different heights, winding belts and several unloaders, for the " .. pole.name, function()
+        local found = {}
+        for refineries = 1, 3 do
+          for _, light in ipairs({1, 6}) do
+            for _, case in ipairs({{1, 1, false, 0}, {4, 1, true, 1}, {9, 2, true, 4}}) do
+              local build = heavy_request(refineries, light, case[1], {inserters = case[2], winds = case[3], unloaders = case[4]})
+              build.leftover.pole_reach = pole == builders.POLES.small and 2 or 3
+              for _, problem in ipairs(problems_with(build, pole)) do
+                found[#found + 1] = string.format("%d %d %d: %s", refineries, light, case[1], problem)
+              end
+            end
+          end
+        end
+
+        assert.are.same({}, found)
+      end)
+    end
+
+    it("stops for two crackings with a leftover", function()
+      local build = heavy_request(1, 1, 1)
+      build.steps[2] = build.steps[1]
+
+      assert.has_error(function() cracking.build(build) end,
+        "cracking: the layout cracks twice, or once with a leftover, from a source of at least one machine")
+    end)
   end)
 
   describe("fits, whether a machine has the size and the connections the layout draws", function()

@@ -318,6 +318,17 @@ local function comma_list(entries)
   return list
 end
 
+-- The amounts of the raw items, each with its name, with a comma between them.
+---@param raws bpgen.RawAmount[]
+---@return LocalisedString
+local function amounts_list(raws)
+  local amounts = {}
+  for index, raw in ipairs(raws) do
+    amounts[index] = text("raw-amount", messages.number(raw.amount), messages.item(raw.name))
+  end
+  return comma_list(amounts)
+end
+
 -- The message after a blueprint is made: how much of the product it makes a minute and
 -- how much of each raw item it uses a minute. For the design that brings in one belt of each
 -- material it also names the items of those belts, from the top of the blueprint down, so the
@@ -328,18 +339,26 @@ end
 ---@param belts? string[]  items of the belts that come in, from the top down; nil for the original design
 ---@return LocalisedString
 function messages.ready(made, product, raws, belts)
-  local amounts = {}
-  for index, raw in ipairs(raws) do
-    amounts[index] = text("raw-amount", messages.number(raw.amount), messages.item(raw.name))
-  end
   if not belts then
-    return text("generated", messages.number(made), messages.item(product), comma_list(amounts))
+    return text("generated", messages.number(made), messages.item(product), amounts_list(raws))
   end
   local items = {}
   for index, name in ipairs(belts) do
     items[index] = messages.item(name)
   end
-  return text("generated-with-belts", messages.number(made), messages.item(product), comma_list(amounts), comma_list(items))
+  return text("generated-with-belts", messages.number(made), messages.item(product), amounts_list(raws), comma_list(items))
+end
+
+-- The message after a blueprint is made that makes an item besides its product, from what is left of the fluids (solid fuel besides
+-- heavy oil): both amounts a minute, and the raw items.
+---@param made number
+---@param product string
+---@param raws bpgen.RawAmount[]
+---@param leftover bpgen.RawAmount  the item made besides, a minute
+---@return LocalisedString
+function messages.ready_with_leftover(made, product, raws, leftover)
+  return text("generated-with-leftover", messages.number(made), messages.item(product), messages.number(leftover.amount),
+    messages.item(leftover.name), amounts_list(raws))
 end
 
 -- The text for the blueprint's description field: the machines, step by step. A plain

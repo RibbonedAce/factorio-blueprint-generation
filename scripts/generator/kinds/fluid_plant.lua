@@ -30,6 +30,9 @@ local function poles_fit_plant(names, size)
   return names.pole_wire_distance >= output_side.longest_wire(size, layout.pole_reach(names.pole_supply_distance))
 end
 
+-- Cracking asks both of these of the plants of its leftover (scripts/generator/kinds/cracking.lua).
+fluid_plant_kind.poles_fit_plant = poles_fit_plant
+
 -- Whether the index is one of the two input fluid boxes of a plant that takes two fluids.
 ---@param index integer|nil
 ---@return boolean
@@ -140,6 +143,8 @@ local function faster_rates(job, stage)
   end
   return rates
 end
+
+fluid_plant_kind.faster_rates = faster_rates
 
 -- The faster inserters the force has researched, slowest first, for plants of two items that may take one; nil for others.
 ---@param job bpgen.Job

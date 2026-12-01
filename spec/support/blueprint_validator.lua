@@ -9,8 +9,8 @@
 --   1. every entity is known to the catalog, and entity numbers are unique
 --   2. every entity sits on the tile grid (odd sizes on half tiles, even on whole)
 --   3. no two entities cover the same tile
---   4. every inserter picks up from, and drops onto, a belt or a machine, and at
---      least one of the two is a machine
+--   4. every inserter picks up from, and drops onto, a belt, a machine or a chest,
+--      and one of the two is a machine, or it takes from a belt into a chest
 --   5. every entity that needs power is inside a pole's supply area
 --   6. every wire joins two poles within reach, and all poles form one network
 --   7. every machine that takes a fluid has a pipe at its fluid connection, every end of an underground pipe meets the other
@@ -26,7 +26,7 @@
 -- in, so the numbers in it can be made up: nothing here depends on their values.
 --
 -- The catalog maps an entity name to its description:
---   {kind = "belt" | "machine" | "inserter" | "pole" | "lamp" | "panel" | "pipe" | "pipe_to_ground" | "pump",
+--   {kind = "belt" | "machine" | "chest" | "inserter" | "pole" | "lamp" | "panel" | "pipe" | "pipe_to_ground" | "pump",
 --    width = tiles, height = tiles,
 --    turns = true,                -- optional: covers height x width tiles facing east or west (a splitter)
 --    needs_power = true,          -- optional, for things a pole must reach
@@ -199,7 +199,7 @@ local function entity_beside(index, entity, dx, dy)
 end
 
 local function holds_items(kind)
-  return kind == "belt" or kind == "machine"
+  return kind == "belt" or kind == "machine" or kind == "chest"
 end
 
 local function check_inserter_ends(inserter, from, to, index, problems)
@@ -211,7 +211,8 @@ local function check_inserter_ends(inserter, from, to, index, problems)
   if not drops then
     add_problem(problems, inserter, "has nothing to drop onto")
   end
-  if picks_up and drops and from_kind ~= "machine" and to_kind ~= "machine" then
+  local unloads = from_kind == "belt" and to_kind == "chest"
+  if picks_up and drops and from_kind ~= "machine" and to_kind ~= "machine" and not unloads then
     add_problem(problems, inserter, "does not touch a machine")
   end
 end
@@ -680,7 +681,7 @@ end
 --------------------------------------------------------------------------------
 
 ---@class bpgen.CatalogEntry  what the validator knows about one entity name
----@field kind "belt"|"machine"|"inserter"|"pole"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"
+---@field kind "belt"|"machine"|"chest"|"inserter"|"pole"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"
 ---@field width number  tiles
 ---@field height number  tiles
 ---@field turns? boolean  the entity covers `height` x `width` tiles when it faces east or west (a splitter)

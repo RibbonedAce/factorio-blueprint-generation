@@ -268,3 +268,10 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the oil refinery and the chemical plant take and give each fluid at the connections the layout uses, in the order of the recipes' fluids (the data gives no `fluidbox_index` for them), mirrored machines included.
 - That the base game's `heavy-oil-cracking` and `light-oil-cracking` are in the category `chemistry` the mod makes in the chemical plant (the data dump at hand is of the expansion, which puts them in another).
 - That a network of pipes some 315 tiles long, of 62 refineries with the pipes above and below them, works as one (the game's limit is 320 x 320 tiles).
+
+## Unverified in the heavy oil of advanced oil processing (5bq)
+
+- That the five fluids stay apart, the heavy oil going out below the two rows at the bottom, and every machine gets what it takes.
+- That the plants of solid fuel take the petroleum gas from the pipe along their side (the layout feeds both their connections).
+- That an inserter taking from the end of the belt, or beside it, into a storage chest moves what the planner counts for it (its rate between belts, as for the other inserters): an unloader that moves less lets the belt back up, and the blueprint then makes a little less than the message says.
+- That the belt below the plants reaches every unloader with both its lanes after a winding belt, and that the storage chest is gated by the recipe of its own name (construction robotics).

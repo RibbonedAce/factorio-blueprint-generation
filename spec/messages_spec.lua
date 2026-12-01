@@ -68,6 +68,7 @@ local function every_message()
     too_complex = messages.chain_problem("several-crafted", "iron-plate"),
     ready = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}, {name = "coal", amount = 1}}),
     ready_with_belts = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}, {name = "coal", amount = 1}}, {"coal", "iron-ore"}),
+    ready_with_leftover = messages.ready_with_leftover(10, "heavy-oil", {{name = "water", amount = 10}}, {name = "solid-fuel", amount = 1}),
   }
 end
 

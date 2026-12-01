@@ -1,10 +1,13 @@
 -- scripts/planner/cracking.lua
 -- The machines that make a fluid from the products of a source (a row of machines whose recipe makes several fluids) and from
 -- cracking its other fluids into it: the petroleum gas of advanced oil processing, whose heavy oil is cracked into light oil and all
--- the light oil into petroleum gas. Each column of machines is as many whole machines as the rate asks of it; what the blueprint makes
--- is what the tightest of them lets through. Part of the planner (scripts/planner.lua). Pure.
+-- the light oil into petroleum gas; and its heavy oil, whose light oil is cracked into petroleum gas, which the plants of a leftover
+-- turn into solid fuel. Each column of machines is as many whole machines as the rate asks of it; what the blueprint makes is what
+-- the tightest of them lets through. Part of the planner (scripts/planner.lua). Pure.
 
 local constants = require("scripts.constants")
+local fluid_blocks = require("scripts.planner.fluid_blocks")
+local fluid_shared = require("scripts.planner.fluid_shared")
 local modules = require("scripts.planner.modules")
 local throughput = require("scripts.planner.throughput")
 
@@ -12,12 +15,13 @@ local cracking = {}
 
 local EPSILON = constants.EPSILON
 
--- What the fluids do for each craft of the source: how many crafts the source and each cracking make, what is brought in, and what of the
--- product comes out.
+-- What the fluids do for each craft of the source: how many crafts the source and each cracking make, what is brought in, what of the
+-- product comes out, and the items the plants of the leftover make.
 ---@class bpgen.CrackingFlows
 ---@field crafts number[]  of the source (1) and then of each cracking
 ---@field taken bpgen.RawAmount[]  the fluids brought in, in the order the recipes first take them
 ---@field output number  of the product
+---@field items? number  of the leftover's item; nil without a leftover
 
 -- Adds an amount of a fluid to a list of amounts, which keeps the fluids in the order they come.
 ---@param list bpgen.RawAmount[]
@@ -71,33 +75,75 @@ local function crack(recipe, pool, taken)
   return crafts
 end
 
--- The flows of the request, or nil when the crackings do not turn every fluid of the source into the product.
----@param request bpgen.CrackingRequest
----@return bpgen.CrackingFlows|nil
-local function flows_of(request)
-  local pool, taken, crafts = {}, {}, {1}
-  for _, product in ipairs(request.source.recipe.products) do
-    pool[product.name] = product.amount
+-- The plants of the leftover turn all of one fluid of the pool into their item, and take nothing else. Gives the items for a craft of
+-- the source, or nil when their recipe takes something else, none of the pool's fluids, or makes something besides their item.
+---@param leftover bpgen.LeftoverRequest
+---@param pool table<string, number>
+---@return number|nil
+local function use_up(leftover, pool)
+  local recipe = leftover.recipe
+  if #recipe.ingredients > 0 or #recipe.fluids ~= 1 or not throughput.is_supported(recipe, leftover.product) then
+    return nil
   end
-  for _, fluid in ipairs(request.source.recipe.fluids) do
-    add(taken, fluid.name, fluid.amount)
+  local feed = recipe.fluids[1]
+  if not pool[feed.name] then
+    return nil
   end
-  for _, step in ipairs(request.steps) do
+  local items = pool[feed.name] / feed.amount * throughput.amount_made(recipe, leftover.product)
+  pool[feed.name] = nil
+  return items
+end
+
+-- The crackings in turn, each taking from the pool the source filled for one of its crafts. Gives the crafts of the source (1) and of
+-- each cracking, or nil when one of them cannot take its feed.
+---@param steps bpgen.CrackingStep[]
+---@param pool table<string, number>
+---@param taken bpgen.RawAmount[]
+---@return number[]|nil
+local function crack_all(steps, pool, taken)
+  local crafts = {1}
+  for _, step in ipairs(steps) do
     local made = crack(step.recipe, pool, taken)
     if not made then
       return nil
     end
     crafts[#crafts + 1] = made
   end
-  local output = pool[request.product]
-  pool[request.product] = nil
-  if not output or next(pool) then
-    return nil
-  end
-  return {crafts = crafts, taken = taken, output = output}
+  return crafts
 end
 
--- The columns of machines of a request: the source, then the crackings.
+-- What one craft of the source makes of each fluid, and the fluids it takes.
+---@param recipe bpgen.Recipe
+---@return table<string, number> pool
+---@return bpgen.RawAmount[] taken
+local function source_pool(recipe)
+  local pool, taken = {}, {}
+  for _, product in ipairs(recipe.products) do
+    pool[product.name] = product.amount
+  end
+  for _, fluid in ipairs(recipe.fluids) do
+    add(taken, fluid.name, fluid.amount)
+  end
+  return pool, taken
+end
+
+-- The flows of the request, or nil when the crackings and the leftover do not turn every other fluid of the source into the product
+-- or an item.
+---@param request bpgen.CrackingRequest
+---@return bpgen.CrackingFlows|nil
+local function flows_of(request)
+  local pool, taken = source_pool(request.source.recipe)
+  local crafts = crack_all(request.steps, pool, taken)
+  local items = request.leftover and use_up(request.leftover, pool)
+  local output = pool[request.product]
+  pool[request.product] = nil
+  if not crafts or (request.leftover and not items) or not output or next(pool) then
+    return nil
+  end
+  return {crafts = crafts, taken = taken, output = output, items = items}
+end
+
+-- The columns of machines of a request that take fluids and give fluids: the source, then the crackings.
 ---@param request bpgen.CrackingRequest
 ---@return bpgen.CrackingStep[]
 local function columns_of(request)
@@ -131,8 +177,41 @@ local function column_for(step, wanted)
   return {machines = machines}, machines * crafts_a_minute(step, step.machine_speed)
 end
 
--- The most of the product a minute: what the tightest column makes with as many machines as fit in the length of its pipes. Nil and the
--- reason when the crackings do not turn every fluid of the source into the product.
+-- The items a minute that so many plants of the leftover put on their belt at the most.
+---@param leftover bpgen.LeftoverRequest
+---@param plants integer
+---@return number
+local function items_a_minute(leftover, plants)
+  local request = leftover --[[@as bpgen.FluidPlantRequest]]
+  return fluid_shared.plants_carried(plants, fluid_blocks.plant_belt(request)) * fluid_blocks.plant_output_each(request)
+end
+
+-- The most plants of the leftover: as many as the output belt takes from and as fit in the length of the pipes. At least one.
+---@param leftover bpgen.LeftoverRequest
+---@return integer
+local function most_leftover_plants(leftover)
+  local by_belt = throughput.belt_most_machines(fluid_blocks.plant_belt(leftover --[[@as bpgen.FluidPlantRequest]]))
+  return math.max(1, math.floor(math.min(by_belt, leftover.machines_that_fit) + EPSILON))
+end
+
+-- The most crafts of the source a minute that every column, and the leftover's belt, let through.
+---@param request bpgen.CrackingRequest
+---@param flows bpgen.CrackingFlows
+---@return number
+local function most_source_crafts(request, flows)
+  local most = math.huge
+  for index, step in ipairs(columns_of(request)) do
+    most = math.min(most, step.machines_that_fit * crafts_a_minute(step, step.machine_speed) / flows.crafts[index])
+  end
+  local leftover = request.leftover
+  if leftover then
+    most = math.min(most, items_a_minute(leftover, most_leftover_plants(leftover)) / flows.items)
+  end
+  return most
+end
+
+-- The most of the product a minute: what the tightest column makes with as many machines as fit in the length of its pipes (and the
+-- leftover's belt takes from). Nil and the reason when the recipes do not turn every other fluid of the source into the product or an item.
 ---@param request bpgen.CrackingRequest
 ---@return number|nil max_rate
 ---@return bpgen.PlanReason|nil reason
@@ -141,15 +220,50 @@ function cracking.max_cracking_rate(request)
   if not flows then
     return nil, "unsupported-recipe"
   end
-  local most = math.huge
+  return most_source_crafts(request, flows) * flows.output, nil
+end
+
+-- The plants of the leftover for `wanted` items a minute, a lone one with fewer speed modules when that is enough, with their output
+-- side; and the items a minute they put on their belt at the most.
+---@param leftover bpgen.LeftoverRequest
+---@param wanted number
+---@return bpgen.LeftoverPlan plan  without what it makes at the blueprint's output and the unloaders
+---@return number most
+local function leftover_for(leftover, wanted)
+  local request = leftover --[[@as bpgen.FluidPlantRequest]]
+  local fitted, speed_modules = fluid_shared.slow_lone_machine(request, "machine_speed", leftover.slower_speeds, fluid_blocks.lone_plant_output, wanted)
+  local plants = fluid_shared.plants_needed(wanted / fluid_blocks.plant_output_each(fitted), fluid_blocks.plant_belt(fitted))
+  local count, inserter = fluid_blocks.plant_output(fitted)
+  local plan = {
+    machines = plants, speed_modules = speed_modules, output_inserters = count, output_tier = inserter.tier,
+    output_winds = fluid_shared.output_winds(count, fitted.output_inserters_max, plants),
+  }
+  return plan, items_a_minute(fitted --[[@as bpgen.LeftoverRequest]], plants)
+end
+
+-- The machines of each column for `wanted` crafts of the source a minute, and the crafts of the source a minute that they let through.
+---@param request bpgen.CrackingRequest
+---@param flows bpgen.CrackingFlows
+---@param wanted number
+---@return {source: bpgen.CrackingColumn, steps: bpgen.CrackingColumn[], leftover?: bpgen.LeftoverPlan} columns
+---@return number through
+local function columns_for(request, flows, wanted)
+  local made, through = {}, math.huge
   for index, step in ipairs(columns_of(request)) do
-    most = math.min(most, step.machines_that_fit * crafts_a_minute(step, step.machine_speed) / flows.crafts[index])
+    local column, most = column_for(step, wanted * flows.crafts[index])
+    made[index], through = column, math.min(through, most / flows.crafts[index])
   end
-  return most * flows.output, nil
+  local columns = {source = table.remove(made, 1), steps = made}
+  if request.leftover then
+    local column, items = leftover_for(request.leftover, wanted * flows.items)
+    columns.leftover, through = column, math.min(through, items / flows.items)
+  end
+  return columns, through
 end
 
 -- The machines of each column for the rate asked, what the blueprint makes of the product (at least the rate: what the tightest column
--- lets through) and what it brings in at that. Nil, the reason and the most when the rate is more than the machines that fit make.
+-- lets through), what it brings in at that, and the inserters that take the leftover's item into chests. Nil, the reason and the most
+-- when the rate is more than the machines that fit make.
 ---@param request bpgen.CrackingRequest
 ---@return bpgen.CrackingPlan|nil plan
 ---@return bpgen.PlanReason|nil reason
@@ -163,16 +277,18 @@ function cracking.plan_cracking(request)
     return nil, "rate-too-high", max_rate
   end
   local flows = flows_of(request) --[[@as bpgen.CrackingFlows]]
-  local columns, source_crafts = {}, math.huge
-  for index, step in ipairs(columns_of(request)) do
-    local column, made = column_for(step, request.rate_per_minute / flows.output * flows.crafts[index])
-    columns[index], source_crafts = column, math.min(source_crafts, made / flows.crafts[index])
-  end
+  local columns, through = columns_for(request, flows, request.rate_per_minute / flows.output)
   local taken = {}
   for index, entry in ipairs(flows.taken) do
-    taken[index] = {name = entry.name, amount = entry.amount * source_crafts}
+    taken[index] = {name = entry.name, amount = entry.amount * through}
   end
-  return {output_per_minute = source_crafts * flows.output, source = table.remove(columns, 1), steps = columns, taken = taken}
+  local leftover = columns.leftover
+  if leftover then
+    local unload = request.leftover.unload_items_per_minute
+    leftover.per_minute = through * flows.items
+    leftover.unloaders = unload and throughput.inserters_needed(leftover.per_minute, unload) or 0
+  end
+  return {output_per_minute = through * flows.output, source = columns.source, steps = columns.steps, leftover = leftover, taken = taken}
 end
 
 return cracking

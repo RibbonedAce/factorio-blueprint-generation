@@ -332,4 +332,10 @@ function fluid_blocks.plan_fluid_plant(request)
   return plan
 end
 
+-- The output side of plants that make an item, which the plants of the leftover of cracking share (scripts/planner/cracking.lua).
+fluid_blocks.plant_output = plant_output
+fluid_blocks.plant_output_each = plant_output_each
+fluid_blocks.plant_belt = plant_belt
+fluid_blocks.lone_plant_output = lone_plant_output
+
 return fluid_blocks

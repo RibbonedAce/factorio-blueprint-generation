@@ -23,6 +23,7 @@
 ---@field pipe_to_ground? string  the underground pipe, which brings the fluid under the belts to the machines of such a step
 ---@field pump? string  the pump at the water inlet, which moves the fluid through the pipes
 ---@field panel? string  the display panel that labels a belt the player brings in (see scripts/labels.lua)
+---@field storage_chest? string  the chest an item made of what is left of an oil recipe goes into (see scripts/leftovers.lua)
 
 -- What `lights.add` needs to know of the game.
 ---@class bpgen.LightOptions
@@ -540,21 +541,39 @@
 ---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
 ---@field machines_that_fit integer  how many of its machines stand one under the other in the length a run of pipes may have
 
--- What `planner.plan_cracking` is asked for: a source whose recipe makes several fluids, and the crackings that turn them into one.
+-- What `planner.plan_cracking` is asked for: a source whose recipe makes several fluids, and the crackings that turn them into one, or into
+-- one and, with the plants of `leftover`, what is left into an item.
 ---@class bpgen.CrackingRequest
 ---@field product string  the fluid asked for
 ---@field source bpgen.CrackingStep
 ---@field steps bpgen.CrackingStep[]  the crackings, in the order the fluids pass them: each takes one fluid of the source or of one before it
+---@field leftover? bpgen.LeftoverRequest
 ---@field rate_per_minute number  units of the fluid a minute
+
+---@class bpgen.LeftoverRequest: bpgen.CrackingStep  the plants that make an item of the one fluid left after the crackings, and what takes it away
+---@field product string  the item
+---@field output_inserters_max integer  see `bpgen.FluidPlantRequest.output_inserters_max`
+---@field inserter_items_per_minute number  what one plain inserter moves beside a plant
+---@field faster_inserters? {fast?: number, bulk?: number}  what each faster one moves, for plants that may take one
+---@field lane_items_per_minute number
+---@field unload_items_per_minute? number  what one inserter takes off the end of the belt into a chest; nil when the belt ends open
 
 ---@class bpgen.CrackingColumn  the machines of a column
 ---@field machines integer
 ---@field speed_modules? integer  of a lone machine: see `bpgen.Plan.speed_modules`
 
+---@class bpgen.LeftoverPlan: bpgen.CrackingColumn  the plants of what is left, their output side and the inserters at the end of its belt
+---@field output_inserters integer  each plant has
+---@field output_tier bpgen.InserterTier
+---@field output_winds boolean
+---@field per_minute number  the items they make a minute at the blueprint's output
+---@field unloaders integer  the inserters that take the items into chests at the end of the belt; none when it ends open
+
 ---@class bpgen.CrackingPlan
 ---@field output_per_minute number  what the tightest column lets through, at least the rate asked
 ---@field source bpgen.CrackingColumn
 ---@field steps bpgen.CrackingColumn[]  in the order of the request's
+---@field leftover? bpgen.LeftoverPlan
 ---@field taken bpgen.RawAmount[]  the fluids brought in a minute at that output
 
 ---@class bpgen.CrackingMachines  one column of machines of `cracking.build`
@@ -563,10 +582,21 @@
 ---@field count integer
 ---@field modules? bpgen.InsertPlan[]  what each machine asks for
 
+---@class bpgen.LeftoverBuild: bpgen.CrackingMachines  the plants of what is left, 3 x 3 as the chemical plant, their output side and the chests
+---@field belt string
+---@field inserter string  of the output side
+---@field inserters integer  each plant has
+---@field winds boolean  whether the belt winds (see `output_side.winds`)
+---@field pole_reach integer  how many tiles each way a pole powers (see `layout.pole_reach`)
+---@field unloaders integer  the inserters at the end of the belt, each with a chest; none when the belt ends open
+---@field unloader? string  prototype name of those inserters
+---@field chest? string
+
 -- What `cracking.build` is asked for.
 ---@class bpgen.CrackingBuild
 ---@field source bpgen.CrackingMachines  5 x 5, as the oil refinery
----@field steps bpgen.CrackingMachines[]  two columns of 3 x 3, as the chemical plant: the first cracks the source's first fluid into its second, the second that one
+---@field steps bpgen.CrackingMachines[]  columns of 3 x 3, as the chemical plant: without a leftover two, the first of which cracks the source's first fluid into its second and the second that one; with a leftover one, which cracks the source's second fluid into its third
+---@field leftover? bpgen.LeftoverBuild  the plants that take the source's third fluid; the source's first one then goes out at the bottom
 ---@field pipe string
 ---@field pipe_to_ground string
 ---@field pole string

@@ -6,8 +6,12 @@
 -- A file that ends with `return <value>` is a "module": `require` runs the file
 -- once and hands that value to whoever asked for it.
 
+---@class bpgen.CrackingRecipes  how one product of a recipe that makes several is made, with the recipe's other products turned into it or into an item
+---@field crack string[]  the recipes that crack the other products, in the order the fluids pass them
+---@field leftover? string  the recipe that turns the fluid left after them into an item, which the blueprint stores or sends out on a belt
+
 ---@class bpgen.Config
----@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, poles: string[], belts: bpgen.BeltTier[]}
+---@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, storage_chest: string, poles: string[], belts: bpgen.BeltTier[]}
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
@@ -17,7 +21,7 @@
 ---@field modules {speed: string[], efficiency: string[], productivity: string[]}  the tiers of each kind of module
 ---@field default_recipe string  the recipe the window starts with; must be a key of `recipes`
 ---@field default_products table<string, string>  the recipes of `recipes` that make several things, of which the player picks one in the window, each with the product picked at the start
----@field cracking table<string, table<string, string[]>>  by recipe and product asked for, the recipes that crack the recipe's other products into it, in order
+---@field cracking table<string, table<string, bpgen.CrackingRecipes>>  by recipe and product asked for, how the recipe's other products are dealt with
 
 ---@type bpgen.Config
 local config = {
@@ -32,6 +36,7 @@ local config = {
     pipe = "pipe", -- the trunk of pipes of a step that takes a fluid (see scripts/layout.lua)
     pipe_to_ground = "pipe-to-ground", -- under the belts of that step, from the trunk to its machines
     pump = "pump", -- at the water inlet in the corner where the belts come in: one pump serves up to 320 tiles of pipe
+    storage_chest = "storage-chest", -- where the item made of what is left of an oil recipe goes (see `cracking`), once researched
 
     -- The tiers of a building, from the one every blueprint can count on to the best: the blueprint is built with the
     -- last tier the force has unlocked (and the game has; nothing is known without a force, which gets the first tier;
@@ -156,8 +161,8 @@ local config = {
     -- fluid a minute. Advanced oil processing and coal liquefaction make petroleum gas too, with other inputs and other products,
     -- which that row does not take.
     ["basic-oil-processing"] = true,
-    -- Makes three fluids, of which the player picks one in the window: petroleum gas is built with the other two cracked into it (see
-    -- `cracking`); no layout builds the others yet.
+    -- Makes three fluids, of which the player picks one in the window: petroleum gas is built with the other two cracked into it, and heavy
+    -- oil with them turned into solid fuel (see `cracking`); no layout builds light oil yet.
     ["advanced-oil-processing"] = true,
     -- A recipe that takes one fluid and nothing else and makes an item: chemical plants with the machines that make the fluid ahead
     -- of them (see `fluid_makers`), a pipe that is the one the fluid goes out of the one and comes in to the other, and the item on a
@@ -286,11 +291,14 @@ local config = {
     ["advanced-oil-processing"] = "petroleum-gas",
   },
 
-  -- The recipes that crack the other products of a recipe into the one asked for, in the order the fluids pass them, by the recipe and
-  -- the product (see scripts/cracking.lua): the heavy oil of advanced oil processing is cracked into light oil, and all the light oil
-  -- into petroleum gas.
+  -- How a product of a recipe that makes several is made, by the recipe and the product (see scripts/cracking.lua). For petroleum gas the
+  -- heavy oil of advanced oil processing is cracked into light oil, and all the light oil into petroleum gas. For heavy oil the light
+  -- oil is cracked into petroleum gas, and all the petroleum gas is turned into solid fuel.
   cracking = {
-    ["advanced-oil-processing"] = {["petroleum-gas"] = {"heavy-oil-cracking", "light-oil-cracking"}},
+    ["advanced-oil-processing"] = {
+      ["petroleum-gas"] = {crack = {"heavy-oil-cracking", "light-oil-cracking"}},
+      ["heavy-oil"] = {crack = {"light-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
+    },
   },
 }
 

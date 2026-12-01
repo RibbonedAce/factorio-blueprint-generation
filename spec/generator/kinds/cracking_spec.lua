@@ -50,6 +50,131 @@ local function game(changes)
 end
 
 describe("generator", function()
+  describe("the heavy oil of advanced oil processing, with the rest turned into solid fuel", function()
+    local function built(rate, changes, force)
+      game(changes)
+      local result = generator.generate(ADVANCED, rate, force, "heavy-oil")
+      assert.is_not_nil(result)
+      return result
+    end
+
+    local function counts(result)
+      local found = {}
+      for _, entity in ipairs(result.entities) do
+        if entity.recipe then
+          found[entity.recipe] = (found[entity.recipe] or 0) + 1
+        end
+      end
+      return found
+    end
+
+    it("builds the refineries, the plants that crack light oil and the plants of solid fuel that the rate needs", function()
+      local result = built(3000)
+
+      assert.are.same({[ADVANCED] = 10, ["light-oil-cracking"] = 6, ["solid-fuel-from-petroleum-gas"] = 9}, counts(result))
+    end)
+
+    it("says what it makes of heavy oil and of solid fuel and what it takes a minute", function()
+      local result = built(300)
+
+      assert.are.same({"blueprint-generation.generated-with-leftover", "300", {"fluid-name.heavy-oil"}, "51", {"item-name.solid-fuel"}, {"",
+        {"blueprint-generation.raw-amount", "1140", {"fluid-name.water"}}, ", ",
+        {"blueprint-generation.raw-amount", "1200", {"fluid-name.crude-oil"}}}}, result.message)
+    end)
+
+    it("describes the blueprint with the machines of each column", function()
+      local result = built(300)
+
+      assert.are.equal("heavy-oil: 300 per minute from 1 x oil-refinery, 1 x chemical-plant, 1 x chemical-plant", result.description)
+    end)
+
+    it("puts the solid fuel into storage chests, as many unloaders as the fuel takes, once the force has researched the chests", function()
+      local result = built(3000, nil, fake_force{}) -- 510 solid fuel a minute, and a fast inserter takes 144
+
+      assert.are.equal(4, count_named(result.entities, "storage-chest"))
+    end)
+
+    it("takes the unloader that moves the most of those the force has", function()
+      local result = built(3000, {bulk_inserter = true, bulk_inserter_rotation_speed = 0.1}, fake_force{})
+
+      assert.are.equal(2, count_named(result.entities, "storage-chest")) -- a bulk inserter of this speed takes 360
+    end)
+
+    for _, case in ipairs({
+      {what = "the force has not researched the storage chest", force = fake_force{locked = {"storage-chest"}}},
+      {what = "nothing is known to be researched", force = nil},
+    }) do
+      it("ends the belt of solid fuel open when " .. case.what, function()
+        local result = built(3000, nil, case.force)
+
+        assert.are.equal(0, count_named(result.entities, "storage-chest"))
+      end)
+    end
+
+    for _, rate in ipairs({100, 3000, 5000}) do
+      it("builds a blueprint that passes the validator, with the rate " .. rate, function()
+        local result = built(rate)
+
+        assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
+      end)
+
+      it("builds a blueprint with storage chests and the medium pole that passes the validator, with the rate " .. rate, function()
+        local result = built(rate, nil, fake_force{})
+
+        assert.are.same({}, validator.validate(oil_game.named(result.entities), oil_game.cracking_catalog()))
+      end)
+    end
+
+    it("names the most it makes, which is what the two lanes of the belt of solid fuel carry", function()
+      game()
+
+      -- 900 solid fuel a minute, 4.25 for each 25 heavy oil
+      assert.are.same({"blueprint-generation.max-rate", "5294.11"}, generator.max_rate_message(ADVANCED, nil, "heavy-oil"))
+    end)
+
+    it("carries twice as much on a fast belt", function()
+      game{fast_belts = true}
+
+      assert.are.same({"blueprint-generation.max-rate", "10588.23"}, generator.max_rate_message(ADVANCED, fake_force{}, "heavy-oil"))
+    end)
+
+    it("fills the plants of solid fuel with productivity modules once the force has researched them", function()
+      local result = built(2000, {module_tiers = 1, machines = machines_with_slots()}, fake_force{})
+
+      local productive = {"productivity-module", "productivity-module", "productivity-module"}
+      assert.are.same({[ADVANCED] = productive, ["light-oil-cracking"] = productive, ["solid-fuel-from-petroleum-gas"] = productive},
+        requests_by_recipe(result))
+    end)
+
+    describe("when it cannot be built", function()
+      local heavy = {"fluid-name.heavy-oil"}
+
+      local function refusal(changes)
+        game(changes)
+        local result, message = generator.generate(ADVANCED, 100, nil, "heavy-oil")
+        assert.is_nil(result)
+        return message
+      end
+
+      it("says something is missing when the game lacks the recipe of the solid fuel", function()
+        local recipes = recipes_with()
+        recipes["solid-fuel-from-petroleum-gas"] = nil
+
+        assert.are.same({"blueprint-generation.error-missing-prototype"}, refusal{recipes = recipes})
+      end)
+
+      it("refuses a recipe of solid fuel that takes another fluid than the cracked oil", function()
+        local other = a_recipe{energy = 1, ingredients = {fluid_of(20, "water")}, products = {builders.amount_of(1, "solid-fuel")}, category = "chemistry"}
+
+        assert.are.same({"blueprint-generation.error-cracking-shapes", heavy}, refusal{recipes = recipes_with({["solid-fuel-from-petroleum-gas"] = other})})
+      end)
+
+      it("refuses a pole whose wire cannot join the poles beside the plants of solid fuel", function()
+        assert.are.same({"blueprint-generation.error-fluid-row-poles", heavy}, refusal{small_pole_wire_distance = 5.5})
+      end)
+    end)
+  end)
+
   describe("the petroleum gas of advanced oil processing, with its other oils cracked into it", function()
     local function built(rate, changes, force)
       game(changes)

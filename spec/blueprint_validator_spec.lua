@@ -192,6 +192,30 @@ describe("blueprint validator", function()
 
       assert.has_item_containing("does not touch a machine", problems)
     end)
+
+    local function catalog_with_chest()
+      local catalog = a_catalog{}
+      catalog["storage-chest"] = {kind = "chest", width = 1, height = 1}
+      return catalog
+    end
+
+    local function chest(tile_x, tile_y)
+      return {name = "storage-chest", position = {x = tile_x + 0.5, y = tile_y + 0.5}}
+    end
+
+    it("accepts an inserter that takes from a belt into a chest", function()
+      local entities = blueprint_of(belt(0, 0), inserter(1, 0, west), chest(2, 0), pole(1, 1))
+
+      assert.are.same({}, validator.validate(entities, catalog_with_chest()))
+    end)
+
+    it("reports an inserter that takes from a chest onto a belt with no machine involved", function()
+      local entities = blueprint_of(chest(0, 0), inserter(1, 0, west), belt(2, 0), pole(1, 1))
+
+      local problems = validator.validate(entities, catalog_with_chest())
+
+      assert.has_item_containing("does not touch a machine", problems)
+    end)
   end)
 
   describe("long-handed inserters, which reach two tiles", function()

@@ -123,6 +123,92 @@ describe("planner of cracking", function()
     end)
   end)
 
+  describe("heavy oil, with what is left turned into solid fuel", function()
+    -- At speed 1 a source's worth of crackings and solid fuel makes 300 heavy oil, 0.6 of a light plant's work and 51 solid fuel, from
+    -- 1140 water and 1200 crude. A plant of solid fuel makes 60 a minute, which two inserters of 50.4 take on a winding belt of two
+    -- lanes of 450.
+    local fuel = {energy = 1, ingredients = {}, fluids = {fluid(20, "gas")}, products = {builders.amount_of(1, "fuel")}}
+
+    local function leftover(changes)
+      return step(fuel, 1, 104, builders.merged({
+        product = "fuel", output_inserters_max = 2, inserter_items_per_minute = 50.4, lane_items_per_minute = 450, unload_items_per_minute = 144,
+      }, changes))
+    end
+
+    local function heavy(rate, changes)
+      return builders.merged(request(rate, {product = "heavy", steps = {step(light_cracking, 1, 104)}, leftover = leftover()}), changes)
+    end
+
+    it("gives each column the machines its share of the rate takes", function()
+      local plan = planner.plan_cracking(heavy(3000))
+
+      assert.are.same({10, 6, 9}, {plan.source.machines, plan.steps[1].machines, plan.leftover.machines})
+      assert.is_true(math.abs(plan.output_per_minute - 3000) < 1e-6)
+    end)
+
+    it("counts the plants of the leftover among the columns that hold the output", function()
+      local plan = planner.plan_cracking(heavy(350)) -- one plant of solid fuel lets through 60 / 51 of a source's worth
+
+      assert.is_true(math.abs(plan.output_per_minute - 300 * 60 / 51) < 1e-6)
+      assert.is_true(math.abs(plan.leftover.per_minute - 60) < 1e-6)
+    end)
+
+    it("brings in the fluids at what it makes", function()
+      local plan = planner.plan_cracking(heavy(3000))
+
+      assert.is_true(math.abs(plan.taken[1].amount - 11400) < 1e-6)
+      assert.is_true(math.abs(plan.taken[2].amount - 12000) < 1e-6)
+    end)
+
+    it("gives the plants of the leftover as many output inserters as take what each makes, on a winding belt", function()
+      local plan = planner.plan_cracking(heavy(3000))
+
+      assert.are.same({2, "plain", true}, {plan.leftover.output_inserters, plan.leftover.output_tier, plan.leftover.output_winds})
+    end)
+
+    it("takes the item off the end of the belt with as many unloaders as it takes", function()
+      assert.are.equal(4, planner.plan_cracking(heavy(3000)).leftover.unloaders) -- 510 a minute, 144 each
+    end)
+
+    it("takes none off the belt when nothing unloads it", function()
+      local plan = planner.plan_cracking(heavy(3000, {leftover = leftover({unload_items_per_minute = false})}))
+
+      assert.are.equal(0, plan.leftover.unloaders)
+    end)
+
+    it("gives a lone plant of the leftover the fewest speed modules its share takes", function()
+      local plan = planner.plan_cracking(heavy(100, {leftover = leftover({machine_speed = 2, slower_speeds = {1, 1.5}})}))
+
+      assert.are.same({1, 0}, {plan.leftover.machines, plan.leftover.speed_modules})
+    end)
+
+    it("makes no more of the item than the two lanes of its belt carry", function()
+      assert.is_true(math.abs(planner.max_cracking_rate(heavy(1)) - 900 / 4.25 * 25) < 1e-6)
+    end)
+
+    it("has no more plants of the leftover than stand in the length of the pipes", function()
+      local most = planner.max_cracking_rate(heavy(1, {leftover = leftover({machines_that_fit = 10})}))
+
+      assert.is_true(math.abs(most - 600 / 4.25 * 25) < 1e-6)
+    end)
+
+    for _, case in ipairs({
+      {what = "takes a second fluid", recipe = builders.merged(fuel, {fluids = {fluid(20, "gas"), fluid(1, "water")}})},
+      {what = "takes a fluid that is not left", recipe = builders.merged(fuel, {fluids = {fluid(20, "light")}})},
+      {what = "takes an item", recipe = builders.merged(fuel, {ingredients = {builders.amount_of(1, "coal")}})},
+      {what = "makes something besides the item", recipe = builders.merged(fuel, {products = {builders.amount_of(1, "fuel"), builders.amount_of(1, "ash")}})},
+    }) do
+      it("refuses a leftover whose recipe " .. case.what, function()
+        local refused = heavy(1, {leftover = leftover()})
+        refused.leftover.recipe = case.recipe
+
+        local plan, reason = planner.plan_cracking(refused)
+
+        assert.are.same({nil, "unsupported-recipe"}, {plan, reason})
+      end)
+    end
+  end)
+
   describe("recipes it cannot turn into one fluid", function()
     local function refused(changes)
       local plan, reason = planner.plan_cracking(request(100, changes))
