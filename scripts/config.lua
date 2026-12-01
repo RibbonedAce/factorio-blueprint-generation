@@ -15,6 +15,7 @@
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
+---@field item_makers table<string, string>  by an item that several recipes make, the one that makes it
 ---@field oil_fluids table<string, string>  by fluid that a step of a recipe on belts takes, the recipe whose oil blueprint makes it, built beside the column of the step
 ---@field cracked_fluids table<string, string>  by fluid, the oil recipe whose blueprint for that fluid makes it for a recipe that takes it
 ---@field pipe_to_ground_reach integer  the most tiles an underground pipe spans, from one end to the other
@@ -217,6 +218,10 @@ local config = {
     ["heavy-oil-barrel"] = true,
     ["light-oil-barrel"] = true,
     ["lubricant-barrel"] = true,
+    -- Solid fuel, which plants make from petroleum gas (see `item_makers`), and light oil from the light oil blueprint (see
+    -- `oil_fluids`): a part of each stands beside its assemblers, planned for the rate on its own. Matching their outputs to each other
+    -- would take circuits that switch machines on and off.
+    ["rocket-fuel"] = true,
     -- Made through steel plate, so one belt of each material only.
     ["piercing-shotgun-shell"] = true,
     ["poison-capsule"] = true,
@@ -260,6 +265,12 @@ local config = {
   -- liquefaction too, with other inputs and other products, so the recipe that takes crude oil only is named.
   fluid_makers = {
     ["petroleum-gas"] = "basic-oil-processing",
+  },
+
+  -- The recipe that makes an item which several recipes make, by the item: solid fuel is made from petroleum gas, not from light or
+  -- heavy oil.
+  item_makers = {
+    ["solid-fuel"] = "solid-fuel-from-petroleum-gas",
   },
 
   -- The fluids that a recipe which takes one of them and nothing else, and makes a fluid, gets from the blueprint of an oil recipe for

@@ -254,6 +254,12 @@ describe("messages", function()
 
       assert.are.equal(PREFIX .. "generated", message[1])
     end)
+
+    it("says nothing of belts when none come in", function()
+      local message = messages.ready(10, "rocket-fuel", {{name = "crude-oil", amount = 10}}, {})
+
+      assert.are.equal(PREFIX .. "generated", message[1])
+    end)
   end)
 
   describe("the description of a blueprint", function()

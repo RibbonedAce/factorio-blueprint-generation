@@ -97,9 +97,32 @@ local function production_of(candidate, force)
   return {recipe = read_recipe(candidate.prototype), machine = game_data.best_tier(force, candidate.choice.tiers), fuel = candidate.choice.fuel}
 end
 
+-- The recipe that makes an item: the one the config names for it (`config.item_makers`, for an item that several recipes make), else
+-- the only one there is. Nil and the reason when the named one cannot be built (the item is then refused, not taken as a raw one), or
+-- when none or several make an item that is not named.
+---@param item_name string
+---@return bpgen.Candidate|nil
+---@return bpgen.ChainReason|nil reason
+local function maker_of(item_name)
+  local candidates = candidate_recipes(item_name)
+  local named = config.item_makers[item_name]
+  if named then
+    for _, candidate in ipairs(candidates) do
+      if candidate.prototype.name == named then
+        return candidate
+      end
+    end
+    return nil, "no-maker"
+  end
+  if #candidates == 1 then
+    return candidates[1]
+  end
+  return nil, #candidates == 0 and "no-recipe" or "ambiguous"
+end
+
 -- How the game makes an item for a force, in the shape `chain.resolve` asks for (see `bpgen.RecipeLookup`). The recipe the player
 -- picked makes its product as it is, whatever other recipes make it too (`picked`, with the product and how it is made); every
--- other item is made by the one recipe that makes it.
+-- other item is made by the recipe `maker_of` gives.
 ---@param force LuaForce|nil
 ---@param picked {item: string, production: bpgen.Production}
 ---@return bpgen.RecipeLookup
@@ -108,15 +131,11 @@ local function production_lookup(force, picked)
     if item_name == picked.item then
       return picked.production
     end
-    local candidates = candidate_recipes(item_name)
-    local only = candidates[1]
-    if only and #candidates == 1 then
-      return production_of(only, force)
+    local maker, reason = maker_of(item_name)
+    if not maker then
+      return nil, reason
     end
-    if #candidates == 0 then
-      return nil, "no-recipe"
-    end
-    return nil, "ambiguous"
+    return production_of(maker, force)
   end
 end
 

@@ -457,6 +457,80 @@ describe("generator", function()
     end)
   end)
 
+  describe("rocket fuel, from solid fuel that plants make and light oil from the light oil blueprint beside its assemblers", function()
+    local function built(rate)
+      game()
+      local result = generator.generate("rocket-fuel", rate, fake_force{})
+      assert.is_not_nil(result)
+      return result
+    end
+
+    local function recipes_in(result)
+      local found = {}
+      for _, entity in ipairs(result.entities) do
+        if entity.recipe then
+          found[entity.recipe] = true
+        end
+      end
+      return found
+    end
+
+    for _, rate in ipairs({1, 20, 45}) do
+      it("builds a blueprint that passes the validator, each part with petroleum gas of its own, with the rate " .. rate, function()
+        local result = built(rate)
+
+        assert.are.same({}, validator.validate(oil_game.named_apart(result.entities), oil_game.cracking_catalog()))
+      end)
+    end
+
+    it("builds a blueprint with no belts brought in for a force without splitters", function()
+      game()
+
+      local result = generator.generate("rocket-fuel", 20, fake_force{locked = {"splitter", "underground-belt"}})
+
+      assert.is_not_nil(result)
+      assert.are.same({}, validator.validate(oil_game.named_apart(result.entities), oil_game.cracking_catalog()))
+    end)
+
+    it("names the most it makes, which is what one lane of the belt of solid fuel carries", function()
+      game()
+
+      -- 450 solid fuel a minute on a lane, 10 for each rocket fuel
+      assert.are.same({"blueprint-generation.max-rate", "45"}, generator.max_rate_message("rocket-fuel", fake_force{}))
+    end)
+
+    it("makes its solid fuel from petroleum gas by basic oil processing, though other recipes make solid fuel too", function()
+      assert.are.same({
+        [ADVANCED] = true, ["heavy-oil-cracking"] = true, ["basic-oil-processing"] = true, ["solid-fuel-from-petroleum-gas"] = true,
+        ["rocket-fuel"] = true,
+      }, recipes_in(built(20)))
+    end)
+
+    it("takes water and crude oil, which come in by a pump each, and neither solid fuel nor light oil", function()
+      local result = built(20)
+
+      assert.are.equal("blueprint-generation.generated", result.message[1]) -- no belt comes in
+      local amounts = oil_game.taken(result)
+      assert.is_true(amounts.water ~= nil and amounts["crude-oil"] ~= nil)
+      assert.is_true(amounts["solid-fuel"] == nil and amounts["light-oil"] == nil)
+      assert.are.equal(2, count_named(result.entities, "pump"))
+    end)
+
+    it("puts what the light oil leaves over into chests", function()
+      assert.is_true(count_named(built(20).entities, "storage-chest") > 0)
+    end)
+
+    it("refuses rocket fuel when the game lacks solid fuel from petroleum gas, though other recipes make solid fuel", function()
+      local recipes = recipes_with()
+      recipes["solid-fuel-from-petroleum-gas"] = nil
+      game{recipes = recipes}
+
+      local result, message = generator.generate("rocket-fuel", 20, fake_force{})
+
+      assert.are.same({nil, "blueprint-generation.error-no-recipe"}, {result, message and message[1]})
+    end)
+  end)
+
   describe("the petroleum gas of advanced oil processing, with its other oils cracked into it", function()
     local function built(rate, changes, force)
       game(changes)

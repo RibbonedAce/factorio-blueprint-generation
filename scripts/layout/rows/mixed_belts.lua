@@ -165,6 +165,9 @@ end
 ---@param names bpgen.SharedNames
 ---@param runs bpgen.RawRun[]
 local function add_raw_belts(entities, names, runs)
+  if #runs == 0 then
+    return -- parts made apart can bring in everything by pipe (rocket fuel)
+  end
   local west = runs[#runs].x - 1
   for _, run in ipairs(runs) do
     arcs.add_across(entities, names, west, run.x - 1, run.row)

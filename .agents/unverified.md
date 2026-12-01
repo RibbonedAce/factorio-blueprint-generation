@@ -286,6 +286,12 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the heavy oil reaches the plants of lubricant along the row below the rows at the bottom, passing under the solid fuel's output side and chests, without joining anything else, and that the plants take it from their west side and give the lubricant on their east side (the recipe's one fluid each way, in the first box).
 - That the game's `lubricant` is in the category `chemistry` the mod makes in the chemical plant.
 
+## Unverified in rocket fuel (5bw)
+
+- That the two parts work side by side: each petroleum gas on its own pipes, water and crude oil from the entries above reaching both, the solid fuel arriving by its arc under the light oil blueprint, and the light oil reaching the assemblers.
+- That the game's `rocket-fuel` is in the category `crafting-with-fluid`, which the mod makes in an assembling machine 2.
+- How the chest of the light oil part fills: the blueprint is expected to stop once it is full.
+
 ## Unverified in the chests (5bv)
 
 - That the wooden, iron and steel chests take the solid fuel as the storage chest does, and that their recipes are named as the chests are in the game.

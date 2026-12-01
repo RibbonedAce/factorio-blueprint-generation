@@ -286,7 +286,7 @@ end
 ---@param item_name string  the item the reason is about
 ---@return LocalisedString
 function messages.chain_problem(reason, item_name)
-  if reason == "no-recipe" then
+  if reason == "no-recipe" or reason == "no-maker" then
     return text("error-no-recipe", messages.item(item_name))
   end
   if reason == "ambiguous" then
@@ -348,7 +348,7 @@ end
 ---@param belts? string[]  items of the belts that come in, from the top down; nil for the original design
 ---@return LocalisedString
 function messages.ready(made, product, raws, belts)
-  if not belts then
+  if not belts or #belts == 0 then -- everything can come in by pipe (rocket fuel)
     return text("generated", messages.number(made), messages.item(product), amounts_list(raws))
   end
   local items = {}

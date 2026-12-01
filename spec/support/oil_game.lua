@@ -113,7 +113,7 @@ oil_game.ITEMS = {
   "iron-ore", "iron-plate", "copper-ore", "copper-plate", "steel-plate", "copper-cable", "electronic-circuit", "coal", "plastic-bar", "advanced-circuit", "sulfur",
   "explosives", "rocket", "battery", "accumulator", "barrel", "water-barrel", "petroleum-gas-barrel", "sulfuric-acid-barrel", "gas-flask", "acid-flask", "gas-crate", "gas-gadget", "twin-flask", "circuit-box", "sulfur-pack",
   "iron-gear-wheel", "pipe", "engine-unit", "chemical-science-pack", "crate-stack", "flask-pair",
-  "heavy-oil-barrel", "light-oil-barrel", "lubricant-barrel",
+  "heavy-oil-barrel", "light-oil-barrel", "lubricant-barrel", "solid-fuel", "rocket-fuel",
 }
 
 -- The machines of the game: the assembling machines, the refinery (with the fluid boxes given) and the chemical plant.
@@ -155,8 +155,8 @@ function oil_game.the_game_without_recipe(name)
 end
 
 -- Advanced oil processing, the crackings that turn its heavy and light oil into petroleum gas and the recipe that turns that into solid
--- fuel (see `config.cracking`), the lubricant made of its heavy oil, and the barrels of the three, as the base game has them: what
--- `oil_game.the_cracking_game` adds to the recipes. The crackings are not recipes a player picks.
+-- fuel (see `config.cracking`), the lubricant made of its heavy oil, the barrels of the three, and rocket fuel with the other recipes of
+-- solid fuel, as the base game has them: what `oil_game.the_cracking_game` adds to the recipes. The crackings are not recipes a player picks.
 oil_game.CRACKING_RECIPES = {
   ["solid-fuel-from-petroleum-gas"] = a_recipe{
     energy = 1, ingredients = {fluid("petroleum-gas", 20)}, products = {item("solid-fuel", 1)}, category = "chemistry", productivity = true,
@@ -172,6 +172,17 @@ oil_game.CRACKING_RECIPES = {
   },
   ["lubricant-barrel"] = a_recipe{
     energy = 0.2, ingredients = {fluid("lubricant", 50), item("barrel", 1)}, products = {item("lubricant-barrel", 1)}, category = "crafting-with-fluid",
+  },
+  -- Rocket fuel, and the other recipes of solid fuel that the base game has besides the one from petroleum gas.
+  ["rocket-fuel"] = a_recipe{
+    energy = 15, ingredients = {item("solid-fuel", 10), fluid("light-oil", 10)}, products = {item("rocket-fuel", 1)}, category = "crafting-with-fluid",
+    productivity = true,
+  },
+  ["solid-fuel-from-light-oil"] = a_recipe{
+    energy = 1, ingredients = {fluid("light-oil", 10)}, products = {item("solid-fuel", 1)}, category = "chemistry", productivity = true,
+  },
+  ["solid-fuel-from-heavy-oil"] = a_recipe{
+    energy = 1, ingredients = {fluid("heavy-oil", 20)}, products = {item("solid-fuel", 1)}, category = "chemistry", productivity = true,
   },
   ["advanced-oil-processing"] = a_recipe{
     energy = 5, ingredients = {fluid("water", 50), fluid("crude-oil", 100)},
@@ -205,6 +216,7 @@ local FILLER_NAMES = {
   ["petroleum-gas-barrel"] = "gas-barrel-filler", ["sulfuric-acid-barrel"] = "acid-barrel-filler", ["gas-flask"] = "gas-barrel-filler", ["acid-flask"] = "acid-barrel-filler",
   ["twin-flask"] = "gas-barrel-filler",
   ["heavy-oil-barrel"] = "heavy-barrel-filler", ["light-oil-barrel"] = "light-barrel-filler", ["lubricant-barrel"] = "lubricant-barrel-filler",
+  ["rocket-fuel"] = "rocket-assembler",
 }
 
 ---@param entities table[]
@@ -220,6 +232,28 @@ function oil_game.named(entities)
       copies[index].name = PLANT_NAMES[entity.recipe]
     elseif entity.name == "assembling-machine-2" and FILLER_NAMES[entity.recipe] then
       copies[index].name = FILLER_NAMES[entity.recipe]
+    end
+  end
+  return copies
+end
+
+-- `named`, for a blueprint with two parts that take petroleum gas, each its own (rocket fuel): the refineries of basic oil processing,
+-- and the plants of solid fuel west of the refineries of advanced oil processing (the part of the solid fuel stands west of the oil
+-- blueprint), are told apart too.
+---@param entities table[]
+---@return table[]
+function oil_game.named_apart(entities)
+  local copies, west = oil_game.named(entities), math.huge
+  for _, entity in ipairs(copies) do
+    if entity.recipe == "advanced-oil-processing" then
+      west = math.min(west, entity.position.x)
+    end
+  end
+  for _, entity in ipairs(copies) do
+    if entity.recipe == "basic-oil-processing" then
+      entity.name = "basic-refinery"
+    elseif entity.name == "fuel-plant" and entity.position.x < west then
+      entity.name = "basic-fuel-plant"
     end
   end
   return copies
@@ -281,6 +315,11 @@ function oil_game.cracking_catalog()
   for _, fluid in ipairs({"heavy", "light", "lubricant"}) do
     entries[fluid .. "-barrel-filler"] = machine(3, {[fluid] = {{x = 1, y = -1}}})
   end
+  entries["rocket-assembler"] = machine(3, {light = {{x = 1, y = -1}}})
+  -- The part that makes the solid fuel of rocket fuel has petroleum gas of its own, apart from that of the oil blueprint beside it
+  -- (see `named_apart`).
+  entries["basic-refinery"] = machine(5, {crude = {{x = 1, y = 5}, {x = 3, y = 5}}, ["basic-gas"] = {{x = 0, y = -1}, {x = 2, y = -1}, {x = 4, y = -1}}})
+  entries["basic-fuel-plant"] = machine(3, {["basic-gas"] = {{x = 0, y = -1}, {x = 2, y = -1}}})
   entries[builders.NAMES.pipe_to_ground].caps = true
   return entries
 end

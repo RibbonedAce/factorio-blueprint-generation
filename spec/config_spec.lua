@@ -42,6 +42,16 @@ describe("config", function()
     end)
   end)
 
+  describe("the recipes of items that several recipes make", function()
+    it("makes solid fuel from petroleum gas", function()
+      assert.are.same({["solid-fuel"] = "solid-fuel-from-petroleum-gas"}, config.item_makers)
+    end)
+
+    it("names a recipe that a player can ask for", function()
+      assert.is_true(config.recipes[config.item_makers["solid-fuel"]])
+    end)
+  end)
+
   describe("the length of the pipes", function()
     it("takes an underground pipe to span 10 tiles at most, as the wiki says", function()
       assert.are.equal(10, config.pipe_to_ground_reach)
@@ -119,6 +129,10 @@ describe("config", function()
       for _, name in ipairs(names) do
         assert.is_true(config.recipes[name], name)
       end
+    end)
+
+    it("has rocket fuel, which takes solid fuel and light oil", function()
+      assert.is_true(config.recipes["rocket-fuel"])
     end)
 
     it("has no recipe of solid fuel from the other oils, which the mod does not make", function()

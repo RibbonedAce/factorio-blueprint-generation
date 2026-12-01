@@ -68,17 +68,19 @@
 --   "no-recipe"          the item itself is not made by anything we can build
 --   "ambiguous"          more than one recipe makes an item on the way
 --   "unsupported"        the recipe of an item on the way cannot be built
+--   "no-maker"           the recipe the config names for an item (`config.item_makers`) cannot be built
 --   "several-crafted"    a step has more than two ingredients that are made from others
 --   "extra-ingredient"   a step with made ingredients has more than two ingredients in all
 --   "fork-in-chain"      a step with one made ingredient and a raw one is fed by a step with two inputs (two made ingredients, or one made and one raw)
 --   "cycle"              an item is, in the end, made from itself
----@alias bpgen.ChainReason "no-recipe"|"ambiguous"|"unsupported"|"several-crafted"|"extra-ingredient"|"fork-in-chain"|"cycle"
+---@alias bpgen.ChainReason "no-recipe"|"ambiguous"|"unsupported"|"no-maker"|"several-crafted"|"extra-ingredient"|"fork-in-chain"|"cycle"
 
 -- How an item is made, as far as the chain is concerned: `lookup(item)` returns
 --   a `bpgen.Production`  when exactly one recipe makes it, in a machine we have,
 --   nil, "no-recipe"      when nothing makes it (it is mined, or too basic to craft),
 --   nil, "ambiguous"      when several recipes make it, and we cannot choose,
---   nil, "unsupported"    when its recipe cannot be built (a fluid, say).
+--   nil, "unsupported"    when its recipe cannot be built (a fluid, say),
+--   nil, "no-maker"       when the recipe the config names for it cannot be built.
 -- An ingredient with no recipe is a raw item; the item asked for with no recipe is a failure.
 ---@alias bpgen.RecipeLookup fun(item: string): bpgen.Production|nil, bpgen.ChainReason|nil
 
