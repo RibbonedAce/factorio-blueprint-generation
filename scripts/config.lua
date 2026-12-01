@@ -222,6 +222,10 @@ local config = {
     -- `oil_fluids`): a part of each stands beside its assemblers, planned for the rate on its own. Matching their outputs to each other
     -- would take circuits that switch machines on and off.
     ["rocket-fuel"] = true,
+    -- Take lubricant from the lubricant blueprint beside their column (see `oil_fluids`); the frames also take batteries, from plants.
+    -- Made through steel plate, so one belt of each material only.
+    ["electric-engine-unit"] = true,
+    ["flying-robot-frame"] = true,
     -- Made through steel plate, so one belt of each material only.
     ["piercing-shotgun-shell"] = true,
     ["poison-capsule"] = true,

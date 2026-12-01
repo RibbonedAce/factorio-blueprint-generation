@@ -286,6 +286,12 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the heavy oil reaches the plants of lubricant along the row below the rows at the bottom, passing under the solid fuel's output side and chests, without joining anything else, and that the plants take it from their west side and give the lubricant on their east side (the recipe's one fluid each way, in the first box).
 - That the game's `lubricant` is in the category `chemistry` the mod makes in the chemical plant.
 
+## Unverified in electric engine units and flying robot frames (5bx)
+
+- That the lubricant blueprint beside the column of electric engine units feeds it, the arcs of the other parts passing under it, and the two petroleum gas systems of the frames stay separate.
+- That the game's `electric-engine-unit` is in the category `crafting-with-fluid` and `flying-robot-frame` in `crafting`.
+- That the large blueprints of the frames (about 230 by 240 tiles) paste and build as one.
+
 ## Unverified in rocket fuel (5bw)
 
 - That the two parts work side by side: each petroleum gas on its own pipes, water and crude oil from the entries above reaching both, the solid fuel arriving by its arc under the light oil blueprint, and the light oil reaching the assemblers.

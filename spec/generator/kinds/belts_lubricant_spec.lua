@@ -1,0 +1,87 @@
+-- spec/generator/kinds/belts_lubricant_spec.lua
+-- Recipes on belts that take lubricant, from the lubricant blueprint beside the column that takes it (see `config.oil_fluids`):
+-- electric engine units, and the flying robot frames made of them, which also take batteries that plants make with their sulfuric
+-- acid. The stand-ins of the game are those of spec/support/oil_game.lua.
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
+---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global
+
+local builders = require("spec.support.builders")
+local generator = require("scripts.generator")
+local oil_game = require("spec.support.oil_game")
+local validator = require("spec.support.blueprint_validator")
+
+local count_named, fake_force = builders.count_named, builders.fake_force
+
+local function built(recipe, rate)
+  _G.prototypes = oil_game.the_cracking_game()
+  local result = generator.generate(recipe, rate, fake_force{})
+  assert.is_not_nil(result)
+  return result
+end
+
+local function recipes_in(result)
+  local found = {}
+  for _, entity in ipairs(result.entities) do
+    if entity.recipe then
+      found[entity.recipe] = true
+    end
+  end
+  return found
+end
+
+-- The recipes the machines of a blueprint of electric engine units are set to (furnaces are set to none): those of the belts, and
+-- those of the lubricant blueprint.
+local ENGINE_RECIPES = {
+  "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe", "engine-unit", "electric-engine-unit",
+  "advanced-oil-processing", "light-oil-cracking", "lubricant", "solid-fuel-from-petroleum-gas",
+}
+-- A frame adds the batteries, their sulfuric acid, its sulfur and the petroleum gas of that.
+local FRAME_RECIPES = {"flying-robot-frame", "battery", "sulfuric-acid", "sulfur", "basic-oil-processing"}
+
+local function set_of(...)
+  local set = {}
+  for _, list in ipairs({...}) do
+    for _, name in ipairs(list) do
+      set[name] = true
+    end
+  end
+  return set
+end
+
+describe("a recipe on belts that takes lubricant from the lubricant blueprint beside its column", function()
+  for _, case in ipairs({
+    -- the lane of cable of the circuits holds both: 450 a minute, 6 for each engine, 9 for each frame's own circuits
+    {recipe = "electric-engine-unit", rates = {1, 20, 75}, most = "75", recipes = set_of(ENGINE_RECIPES)},
+    {recipe = "flying-robot-frame", rates = {1, 20, 50}, most = "50", recipes = set_of(ENGINE_RECIPES, FRAME_RECIPES)},
+  }) do
+    for _, rate in ipairs(case.rates) do
+      it("builds a " .. case.recipe .. " blueprint that passes the validator, with the rate " .. rate, function()
+        local result = built(case.recipe, rate)
+
+        assert.are.same({}, validator.validate(oil_game.named_apart(result.entities), oil_game.cracking_catalog()))
+      end)
+    end
+
+    it("names the most " .. case.recipe .. " it makes", function()
+      _G.prototypes = oil_game.the_cracking_game()
+
+      assert.are.same({"blueprint-generation.max-rate", case.most}, generator.max_rate_message(case.recipe, fake_force{}))
+    end)
+
+    it("holds every step of " .. case.recipe .. ", the lubricant blueprint among them", function()
+      assert.are.same(case.recipes, recipes_in(built(case.recipe, 20)))
+    end)
+
+    it("takes ores and coal on belts and water and crude oil by a pump each for " .. case.recipe .. ", and no lubricant", function()
+      local result = built(case.recipe, 20)
+
+      local amounts = oil_game.taken(result)
+      for _, name in ipairs({"iron-ore", "copper-ore", "coal", "water", "crude-oil"}) do
+        assert.is_not_nil(amounts[name], name)
+      end
+      assert.is_nil(amounts.lubricant)
+      assert.are.equal(2, count_named(result.entities, "pump"))
+    end)
+  end
+end)
