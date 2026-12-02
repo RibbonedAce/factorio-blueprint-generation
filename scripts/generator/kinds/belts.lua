@@ -56,16 +56,22 @@ end
 ---@field block? bpgen.PlannedBlock  of a step made in plants, the part planned for the share of the rate the recipe asks of it
 
 -- Whether the planner may build a step wide (see `bpgen.StageRequest.wide`): the blueprint is of the design with one belt of
--- each material (which has the underground belts the woven input belts need), the step burns fuel and has no raw item next
--- to a made one, and the pole of the blueprint reaches the inserters of the input side of its machine from the output side.
--- The planner decides the rest: a step fed raw items, or by one that it builds wide (steel plate from iron plate).
+-- each material (which has the underground belts the woven input belts need) and the step has no raw item next to a made one. A step
+-- that burns fuel needs the pole of the blueprint to reach the inserters of the input side of its machine from the output side;
+-- one that burns none (the electric furnace) needs to be a furnace, whose plates go to other columns and so are the ones that need
+-- both lanes. The planner decides the rest: a step fed raw items, or by one that it builds wide (steel plate from iron plate).
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData
 ---@param machine_size integer
 ---@return boolean
 local function may_be_wide(job, stage, machine_size)
-  return job.input_options ~= nil and stage.raw_item == nil
-    and stage.fuel ~= nil and layout.pole_reach(job.names.pole_supply_distance) > machine_size
+  if job.input_options == nil or stage.raw_item ~= nil then
+    return false
+  end
+  if stage.fuel == nil then
+    return stage.machine_type == "furnace"
+  end
+  return layout.pole_reach(job.names.pole_supply_distance) > machine_size
 end
 
 -- How many inserters the input side of a step's machines gets, with one belt and with woven ones, and how many belts the step
@@ -325,16 +331,31 @@ local function feeds_of(planned, lane)
   if #planned.suppliers > 0 then
     return nil, nil, planned.stage.fuel and feed_of(planned) or nil
   end
-  if planned.plan.wide then
+  if planned.plan.wide and planned.stage.fuel then
     local feed, second_feed = wide_feeds(planned, lane)
     return feed, second_feed, nil
   end
   return feed_of(planned), nil, nil
 end
 
+-- The belts that a step built wide has besides its output belt: a second input belt, or, for a step fed by another one (steel plate from iron
+-- plate), a belt of fuel of its own instead. A step that burns no fuel (the electric furnace) has neither, whatever else it is.
+---@param planned bpgen.PlannedStage
+---@return boolean second_input_belt
+---@return boolean fuel_belt
+local function belts_of_wide(planned)
+  if not (planned.plan.wide and planned.stage.fuel) then
+    return false, false
+  end
+  local fuel_belt = #planned.suppliers > 0
+  return not fuel_belt, fuel_belt
+end
+
 -- The size of a step's machines and how many inserters each has, as the layout wants it: a step built wide has its second
 -- input belt, its poles beside the output side and its output belt winding for machines in twos. A step built wide that is
--- fed by another one (steel plate from iron plate) has a belt of fuel of its own, woven with the belt before it, instead.
+-- fed by another one (steel plate from iron plate) has a belt of fuel of its own, woven with the belt before it, instead. A step that
+-- burns no fuel (the electric furnace) has only the output belt winding for machines in twos, and its poles where they are for any
+-- machine of its size.
 -- The poles of a column stand beside the output side alone when one there reaches the input inserters (a medium pole
 -- does for a 2 x 2 machine: they are 3 tiles away) and so also powers the machine and the output inserters, which
 -- takes half the poles; a column built wide needs it, as its input side is full (it is only built wide when the pole
@@ -343,8 +364,7 @@ end
 ---@param pole_reach integer  how many tiles away from its own a pole of the blueprint powers (`layout.pole_reach`)
 ---@return bpgen.Shape
 local function shape_of(planned, pole_reach)
-  local wide = planned.plan.wide
-  local fuel_belt = wide and #planned.suppliers > 0
+  local second_input_belt, fuel_belt = belts_of_wide(planned)
   local machine_size = recipe_tree.machine_size_of(planned.stage)
   local fluid = #planned.stage.recipe.fluids > 0
   return {
@@ -355,9 +375,9 @@ local function shape_of(planned, pole_reach)
     input_belts = planned.plan.belt_inserters,
     output_inserters = planned.plan.output_inserters,
     output_tier = planned.plan.output_tier,
-    output_paired = wide,
+    output_paired = planned.plan.wide,
     powered_from_output = pole_reach > machine_size and not fluid,
-    second_input_belt = wide and not fuel_belt,
+    second_input_belt = second_input_belt,
     fuel_belt = fuel_belt,
     fluid_input = fluid or nil,
     fluid_connections = fluid and stage_checks.fluid_connections_of(planned.stage) or nil,

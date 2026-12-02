@@ -1,9 +1,10 @@
 -- verify/harness.lua
 -- Generates a blueprint with the repo's own modules from the game's recipes (verify/recipes.lua) and checks it with the validator and
--- the belt tracer of spec/support/. Three environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
+-- the belt tracer of spec/support/. Six environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
 -- `b` has the fast belts, the steel furnace, the assembling machine 2 and the bulk inserter too; `c` is `b` with the first tier of
--- the modules. Two designs: `new` is a force that has researched everything (the design with one belt of each material), `old` is no
--- force at all (the original design).
+-- the modules; `d` is `b` with the electric furnace too, `e` is `d` with the first tier of the modules, and `f` is `e` without the
+-- productivity module (the furnaces then take speed modules). Two designs: `new` is a force that has researched everything (the design
+-- with one belt of each material), `old` is no force at all (the original design).
 
 -- The game's constants, which the modules read when they load (spec/helper.lua does the same for busted).
 rawset(_G, "defines", {
@@ -23,9 +24,12 @@ local ENVIRONMENTS = {
   a = {fast = false, steel = false, assembler2 = false},
   b = {fast = true, steel = true, assembler2 = true, bulk = true},
   c = {fast = true, steel = true, assembler2 = true, bulk = true, module_tiers = 1},
+  d = {fast = true, steel = true, electric = true, assembler2 = true, bulk = true},
+  e = {fast = true, steel = true, electric = true, assembler2 = true, bulk = true, module_tiers = 1},
+  f = {fast = true, steel = true, electric = true, assembler2 = true, bulk = true, module_tiers = 1, no_productivity = true},
 }
 
--- What the bulk inserter capacity bonus of environments `b` and `c` is: a hand of five items.
+-- What the bulk inserter capacity bonus of the environments with the bulk inserter is: a hand of five items.
 local BULK_BONUS = 4
 
 -- The recipes of verify/recipes.lua that the game lets productivity modules go in (their `allow_productivity`).
@@ -65,6 +69,7 @@ local function fake_game(environment)
       ["assembling-machine-1"] = {crafting_speed = 0.5, width = 3, height = 3},
       ["assembling-machine-2"] = {crafting_speed = 0.75, width = 3, height = 3, fluid_input = true, module_slots = 2},
       ["steel-furnace"] = environment.steel and {type = "furnace", crafting_speed = 2, width = 2, height = 2, burns = {"chemical"}, energy_usage = 1500} or nil,
+      ["electric-furnace"] = environment.electric and {type = "furnace", crafting_speed = 2, width = 3, height = 3, module_slots = 2, energy_usage = 3000} or nil,
     },
   }
 end
@@ -81,7 +86,7 @@ local function note_machines(inst, root, request)
     for _, input in ipairs(node.stage.recipe.ingredients or {}) do eats[#eats + 1] = input.name end
     if node.stage.fuel and #stage_layout.suppliers > 0 then eats[#eats + 1] = node.stage.fuel end -- a furnace in a chain takes its fuel from the belt of its plates
     inst.info[id] = {
-      size = stage_layout.shape.machine_size, product = node.stage.product, furnace = stage_layout.shape.machine_size == 2,
+      size = stage_layout.shape.machine_size, product = node.stage.product, burns = node.stage.fuel,
       eats = eats, raw = #stage_layout.suppliers == 0, wide = stage_layout.shape.second_input_belt == true, fluid = stage_layout.shape.fluid_input == true,
     }
     local made = 0
@@ -144,6 +149,9 @@ local function instance(environment, design)
     return entities, supplies
   end
   local locked = environment.assembler2 and {} or {"assembling-machine-2"}
+  if environment.no_productivity then
+    locked[#locked + 1] = "productivity-module"
+  end
   local force = builders.fake_force{locked = locked, bulk_inserter_capacity_bonus = BULK_BONUS}
   function inst.generate(recipe, rate)
     inst.info, inst.inputs = {}, {}
@@ -165,11 +173,11 @@ function harness.problems(result, environment, design)
   local catalog = builders.a_catalog{pole_supply_radius = 2.5, pole_wire_reach = 7.5}
   local machines, raw, raw_lanes, raw_second_lanes = {}, {}, {}, {}
   for id, info in pairs(result.info) do
-    catalog[id] = {kind = "machine", width = info.size, height = info.size, needs_power = info.size == 3, fluid_input = info.fluid or nil}
+    catalog[id] = {kind = "machine", width = info.size, height = info.size, needs_power = info.burns == nil, fluid_input = info.fluid or nil}
     machines[id] = {size = info.size, eats = info.eats, makes = info.product}
     if info.raw then
       raw[id] = true
-      raw_lanes[id] = info.furnace and {info.eats[1], "coal"} or info.eats
+      raw_lanes[id] = info.burns and {info.eats[1], info.burns} or info.eats
       if info.wide then raw_second_lanes[id] = {info.eats[1]} end
     end
   end
@@ -188,7 +196,7 @@ function harness.problems(result, environment, design)
 end
 
 -- The generators of an environment, one for each design: sets the fake game too.
----@param letter "a"|"b"|"c"
+---@param letter "a"|"b"|"c"|"d"|"e"|"f"
 ---@return table  {new = inst, old = inst}
 function harness.environment(letter)
   local environment = assert(ENVIRONMENTS[letter], "verify: no environment " .. tostring(letter))

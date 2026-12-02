@@ -7,10 +7,18 @@ local config = require("scripts.config")
 
 describe("config", function()
   describe("the machines", function()
-    it("smelts in a stone furnace burning coal, and in a steel furnace once it is unlocked", function()
+    it("smelts in a stone furnace burning coal, in a steel furnace once it is unlocked, and in an electric furnace once that is", function()
       local choice = config.machines.smelting
 
-      assert.are.same({tiers = {"stone-furnace", "steel-furnace"}, fuel = "coal"}, choice)
+      assert.are.same({
+        tiers = {"stone-furnace", "steel-furnace", "electric-furnace"}, fuels = {["stone-furnace"] = "coal", ["steel-furnace"] = "coal"},
+      }, choice)
+    end)
+
+    it("names a fuel for every furnace of the smelting category that burns, and none for the electric furnace", function()
+      local choice = config.machines.smelting
+
+      assert.are.same({"coal", "coal", nil}, {choice.fuels["stone-furnace"], choice.fuels["steel-furnace"], choice.fuels["electric-furnace"]})
     end)
 
     it("crafts in a basic assembling machine, which burns nothing, and in assembling machine 2 once it is unlocked", function()

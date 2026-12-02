@@ -91,6 +91,21 @@ end
 ---@field pump? string  the prototype name of a pump: each pipe entry then starts with a pump facing east, in the two tiles west of the west edge, which the player's pipe feeds, so that the long pipe that brings the fluid in has its flow divided from the others'; needs `pole`
 ---@field pole? string  the prototype name of the pole that powers the pump of each entry, in the row under it (the panel that tells what the entry is goes above)
 
+-- The last row of the run of taken tiles that starts at the row `from`, in the column `x` down to the row `last`. Taken tiles with one free tile
+-- between them are one run: an underground pipe comes out of the ground on a tile that no taken tile follows, which a pipe would have to continue on.
+---@param taken table<string, true>
+---@param x integer
+---@param from integer  a taken row
+---@param last integer  the last row of the pipe
+---@return integer
+local function end_of_run(taken, x, from, last)
+  local after = from
+  while taken[grid.key(x, after + 1)] or (after + 2 <= last and taken[grid.key(x, after + 2)]) do
+    after = after + 1
+  end
+  return after
+end
+
 -- A pipe down the tile column of `start`, from row `first` to row `last`: plain pipes, and where tiles are taken an underground pipe from the tile
 -- before them to the tile after them.
 ---@param entities bpgen.Entity[]
@@ -106,10 +121,7 @@ function corner_entries.add_pipe_column(entities, start, first, last, options)
   end
   while row <= last do
     if taken[grid.key(start.x, row + 1)] and row + 1 <= last then
-      local after = row + 1
-      while taken[grid.key(start.x, after + 1)] do
-        after = after + 1
-      end
+      local after = end_of_run(taken, start.x, row + 1, last)
       assert(after + 1 - row < constants.PIPE_REACH, "corner_entries: a pipe has to pass under more belts than an underground pipe spans")
       add(assert(options.pipe_to_ground, "corner_entries: no underground pipe for a pipe that crosses belts or pipes"), row, north)
       add(options.pipe_to_ground, after + 1, south)

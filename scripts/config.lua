@@ -308,14 +308,17 @@ local config = {
   -- has no more of them than stand in that many tiles one under the other.
   fluid_pipeline_tiles = 320,
 
-  -- The machine that makes the recipes of each category, and the item it burns
-  -- (leave `fuel` out for an electric machine). A recipe whose categories are not
+  -- The machine that makes the recipes of each category, and the item each machine burns
+  -- (`fuels`, by machine; leave an electric machine out of it). A recipe whose categories are not
   -- listed here cannot be made. Only a step fed raw items can burn fuel, since the fuel
   -- rides on the belt that carries the raw items. `tiers` are the machines from the one every
   -- blueprint can count on to the best, built with the last the force has unlocked (see the tiers of
-  -- `entities`): faster, in the same room.
+  -- `entities`). A tier is not held to the size or the fuel of the first: what a better machine needs of the layout is for the
+  -- planner and the layouts to read from the game.
   machines = {
-    smelting = {tiers = {"stone-furnace", "steel-furnace"}, fuel = "coal"}, -- the steel furnace burns the same fuel, at twice the speed, in the same 2 x 2 tiles
+    -- The steel furnace burns the same fuel, at twice the speed, in the same 2 x 2 tiles. The electric furnace is 3 x 3, burns none and holds
+    -- two modules, so its plates and bricks can take them.
+    smelting = {tiers = {"stone-furnace", "steel-furnace", "electric-furnace"}, fuels = {["stone-furnace"] = "coal", ["steel-furnace"] = "coal"}},
     crafting = {tiers = {"assembling-machine-1", "assembling-machine-2"}}, -- electric: no fuel
     ["advanced-crafting"] = {tiers = {"assembling-machine-1", "assembling-machine-2"}}, -- engine units: the assembling machines make this category too
     ["crafting-with-fluid"] = {tiers = {"assembling-machine-2"}}, -- concrete: the first assembling machine with a fluid input, which has a 3 x 3 body

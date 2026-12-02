@@ -423,15 +423,18 @@ function belt_lanes.takes_both_lanes(stage, may_widen)
   return #stage.recipe.ingredients == 1 and not stage.fluid and (stage.fuel == nil or (stage.wide == true and may_widen))
 end
 
--- Whether a stage is of the kind that is built wide (see `bpgen.StageRequest.wide`): it asks for it, burns fuel and eats
--- one ingredient, and it is fed raw items (its belt has a lane of each, and a second belt) or by a stage that is built wide
--- (the plates on both lanes of the belt, and a belt of its own for the fuel).
+-- Whether a stage is of the kind that is built wide (see `bpgen.StageRequest.wide`): it asks for it and eats one ingredient. If it burns
+-- fuel it is fed raw items (its belt has a lane of each, and a second belt) or by a stage that is built wide (the plates on both lanes of the
+-- belt, and a belt of its own for the fuel). If it burns none it is fed raw items: its one belt has the ingredient on both lanes already.
 ---@param stage bpgen.StageRequest
 ---@param suppliers bpgen.StageContext[]
 ---@return boolean
 local function is_wide_kind(stage, suppliers)
+  if stage.wide ~= true or #stage.recipe.ingredients ~= 1 then
+    return false
+  end
   local fed_wide = #suppliers == 1 and suppliers[1].wide
-  return stage.wide == true and stage.fuel ~= nil and #stage.recipe.ingredients == 1 and (#suppliers == 0 or fed_wide)
+  return #suppliers == 0 or (stage.fuel ~= nil and fed_wide)
 end
 
 -- Whether the sides of a machine are what a stage built wide has: the layout knows the size of the machine, and a plain
@@ -481,7 +484,8 @@ end
 -- Whether a stage is built wide, with the lanes and the machine rates that go with it (as they were worked out when it is
 -- not). `may_widen` is whether the tree asks for it of this stage (see `stage_context` in stage_tree). (A stage that burns fuel and
 -- cannot be built wide after one that is, whose plates then fill both lanes of its belt and leave none for the fuel, is
--- planned with the lanes of a plain stage, so it makes no more than the plain design: the rate asked is refused.)
+-- planned with the lanes of a plain stage, so it makes no more than the plain design: the rate asked is refused.) A stage that burns
+-- no fuel keeps its lanes and its inserters: what it has built wide is its output belt, which winds.
 ---@param stage bpgen.StageRequest
 ---@param suppliers bpgen.StageContext[]
 ---@param lanes string[]
@@ -493,6 +497,9 @@ end
 function belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen)
   if not (may_widen and can_be_wide(stage, suppliers, per_machine)) then
     return false, lanes, per_machine
+  end
+  if stage.fuel == nil then
+    return true, lanes, per_machine
   end
   return true, wide_lanes(lanes, suppliers), with_second_inserter(per_machine)
 end

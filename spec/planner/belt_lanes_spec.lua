@@ -420,10 +420,60 @@ describe("planner", function()
         planner.max_rate{rate_per_minute = 1, lane_items_per_minute = 450, stages = {stage}})
     end)
 
-    it("does not build a machine wide that burns no fuel: its belt has no lane of fuel to share", function()
-      local stage = furnace{wide = true, fuel = false}
+    describe("a machine that burns no fuel (the electric furnace), which has only the output belt that winds in twos", function()
+      -- Its one belt has the ore on both lanes already, so what built wide adds is the two lanes of plates: 48 machines fill them, as
+      -- the 48 that burn fuel do, and no second belt or second inserter.
+      local steel_recipe = {energy = 16, ingredients = {amount_of(5, "iron-plate")}, products = {amount_of(1, "steel-plate")}}
+      local steel = {product = "steel-plate", recipe = steel_recipe, machine_speed = 1, inserters = furnace_inserters, wide = true}
 
-      assert.are.equal(450, planner.max_rate{rate_per_minute = 1, lane_items_per_minute = 450, stages = {stage}}) -- the lane of plates: 24 machines
+      it("makes a plain column at a rate it fits, with the ore on both lanes of its belt", function()
+        local plan = planner.plan{rate_per_minute = 450, lane_items_per_minute = 450, product = "iron-plate", recipe = plate_recipe,
+          machine_speed = 1, inserters = furnace_inserters, wide = true}
+
+        assert.are.same({24, false, {"iron-ore", "iron-ore"}}, {plan.machines, plan.wide, plan.lanes})
+      end)
+
+      it("builds it wide when the rate is above that, with the same lanes and one plain input inserter", function()
+        local plan = planner.plan{rate_per_minute = 451, lane_items_per_minute = 450, product = "iron-plate", recipe = plate_recipe,
+          machine_speed = 1, inserters = furnace_inserters, wide = true}
+
+        assert.are.same({25, true, {"iron-ore", "iron-ore"}, 1}, {plan.machines, plan.wide, plan.lanes, plan.input_inserters})
+      end)
+
+      it("makes 900 plates a minute at the most, where it made 450", function()
+        local wide = {rate_per_minute = 1, lane_items_per_minute = 450, stages = {furnace{wide = true, fuel = false}}}
+        local plain = {rate_per_minute = 1, lane_items_per_minute = 450, stages = {furnace{fuel = false}}}
+
+        assert.are.same({900, 450}, {planner.max_rate(wide), planner.max_rate(plain)})
+      end)
+
+      it("builds the machines of a chain wide, and the stage that eats their plates takes them on both lanes", function()
+        local request = {rate_per_minute = 226, lane_items_per_minute = 450, stages = {furnace{wide = true, fuel = false}, gear_assembler()}}
+
+        local plans = planner.plan_chain(request)
+
+        assert.are.same({{25, true, {"iron-ore", "iron-ore"}}, {5, false, {"iron-plate", "iron-plate"}}},
+          {{plans[1].machines, plans[1].wide, plans[1].lanes}, {plans[2].machines, plans[2].wide, plans[2].lanes}})
+      end)
+
+      it("makes 180 steel a minute at the most from the machines that eat their plates, where it made 90", function()
+        local wide = {rate_per_minute = 1, lane_items_per_minute = 450, stages = {furnace{wide = true, fuel = false}, steel}}
+        local plain = {rate_per_minute = 1, lane_items_per_minute = 450, stages = {furnace{fuel = false}, steel}}
+
+        assert.are.same({180, 90}, {planner.max_rate(wide), planner.max_rate(plain)}) -- 48 machines eat the 900 plates of 48, 24 the 450 of 24
+      end)
+
+      it("leaves a machine plain that is fed by another stage, which makes the plates it eats on both lanes", function()
+        local plans = planner.plan_chain{rate_per_minute = 180, lane_items_per_minute = 450, stages = {furnace{wide = true, fuel = false}, steel}}
+
+        assert.are.same({true, false, {"iron-plate", "iron-plate"}}, {plans[1].wide, plans[2].wide, plans[2].lanes})
+      end)
+
+      it("does not build it wide when the layout does not know the size of the machine", function()
+        local stage = furnace{wide = true, fuel = false, inserters = {items_per_minute = 50.4, max_input = 1, max_output = 1}}
+
+        assert.are.equal(450, planner.max_rate{rate_per_minute = 1, lane_items_per_minute = 450, stages = {stage}})
+      end)
     end)
 
     it("builds the furnaces of a chain wide, and the stage that eats their plates takes them on both lanes", function()

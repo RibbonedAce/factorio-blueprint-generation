@@ -1,0 +1,238 @@
+-- spec/generator/kinds/belts_electric_furnace_spec.lua
+-- The electric furnace in the blueprints of recipes on belts, once the force has unlocked it (scripts/generator/kinds/belts.lua): it burns no
+-- fuel, is 3 x 3, holds two modules, and is built wide like the furnaces that burn fuel but for the second belt.
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
+---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
+
+local builders = require("spec.support.builders")
+local generator = require("scripts.generator")
+local validator = require("spec.support.blueprint_validator")
+local helpers = require("spec.support.generator_helpers")
+
+local a_recipe = builders.a_recipe
+local a_machine = builders.a_machine
+local amount_of = builders.amount_of
+local fake_force = builders.fake_force
+local count_named = builders.count_named
+local entities_named = builders.entities_named
+
+describe("generator", function()
+  describe("the electric furnace, once the force has unlocked it", function()
+    -- A stone furnace (speed 1) smelts 18.75 plates a minute from 3.2 s; the steel furnace and the electric furnace, at twice the speed, 37.5.
+    local recipes = {
+      ["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting", productivity = true},
+      ["steel-plate"] = a_recipe{energy = 16, ingredients = {amount_of(5, "iron-plate")}, products = {amount_of(1, "steel-plate")}, category = "smelting", productivity = true},
+    }
+
+    -- The game with the furnaces `which` says (the stone furnace is always there), and the first tier of the modules.
+    local function game(which, changes)
+      local machines = {}
+      if which.steel then
+        machines["steel-furnace"] = a_machine{type = "furnace", crafting_speed = 2, size = 2, burns = {"chemical"}}
+      end
+      if which.electric then
+        machines["electric-furnace"] = a_machine{type = "furnace", crafting_speed = 2, size = 3, module_slots = 2}
+      end
+      _G.prototypes = builders.fake_prototypes(builders.merged({furnace_speed = 1, module_tiers = 1, machines = machines, recipes = recipes}, changes))
+    end
+
+    -- How many stone furnaces, steel furnaces and electric furnaces the blueprint has.
+    local function furnaces(result)
+      return {count_named(result.entities, "stone-furnace"), count_named(result.entities, "steel-furnace"), count_named(result.entities, "electric-furnace")}
+    end
+
+    local function no_modules() return fake_force{locked = {"speed-module", "efficiency-module", "productivity-module"}} end
+
+    it("builds with it, and with as many furnaces as the steel furnace takes: half of what the stone furnace takes", function()
+      game{steel = true, electric = true}
+
+      local result = generator.generate("iron-plate", 75, no_modules())
+
+      assert.are.same({0, 0, 2}, furnaces(result)) -- 75 / 37.5; the stone furnaces would be 4
+    end)
+
+    it("leaves the recipe to the furnace, which picks its own", function()
+      game{electric = true}
+
+      local result = generator.generate("iron-plate", 75, no_modules())
+
+      local recipes_set = {}
+      for _, entity in ipairs(entities_named(result.entities, "electric-furnace")) do
+        recipes_set[#recipes_set + 1] = entity.recipe or "none"
+      end
+      assert.are.same({"none", "none"}, recipes_set)
+    end)
+
+    it("takes no fuel: the blueprint asks for the ore alone, on one belt", function()
+      game{electric = true}
+
+      local result = generator.generate("iron-plate", 75, no_modules())
+
+      assert.are.same(helpers.ready_message_with_belts("iron-plate", "75", {{"iron-ore", "75"}}, {"iron-ore"}), result.message)
+    end)
+
+    it("builds with the steel furnace when the force has not unlocked it", function()
+      game{steel = true, electric = true}
+
+      local result = generator.generate("iron-plate", 75, fake_force{locked = {"electric-furnace", "speed-module", "efficiency-module", "productivity-module"}})
+
+      assert.are.same({0, 2, 0}, furnaces(result))
+    end)
+
+    it("builds with the stone furnace when the force has unlocked neither", function()
+      game{steel = true, electric = true}
+
+      local result = generator.generate("iron-plate", 75, fake_force{locked = {"electric-furnace", "steel-furnace", "speed-module", "efficiency-module", "productivity-module"}})
+
+      assert.are.same({4, 0, 0}, furnaces(result))
+    end)
+
+    it("builds with the stone furnace when no force is given", function()
+      game{steel = true, electric = true}
+
+      local result = generator.generate("iron-plate", 75)
+
+      assert.are.same({4, 0, 0}, furnaces(result))
+    end)
+
+    it("builds with the steel furnace when the game has no electric furnace", function()
+      game{steel = true}
+
+      local result = generator.generate("iron-plate", 75, no_modules())
+
+      assert.are.same({0, 2, 0}, furnaces(result))
+    end)
+
+    it("builds a blueprint that passes the validator, with every furnace fed, emptied and powered", function()
+      game{electric = true}
+      local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+      catalog["electric-furnace"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+      local result = generator.generate("iron-plate", 150, no_modules())
+
+      assert.are.same({}, validator.validate(result.entities, catalog))
+    end)
+
+    it("builds steel plate without the design that brings in one belt of each material, which furnaces that burn fuel need", function()
+      game{electric = true}
+
+      local result = generator.generate("steel-plate", 7.5, fake_force{locked = {"splitter", "underground-belt", "speed-module", "efficiency-module", "productivity-module"}})
+
+      assert.are.same({0, 0, 2}, furnaces(result)) -- 7.5 steel a minute take 37.5 plates: one furnace smelts them, and one smelts the steel
+    end)
+
+    describe("built wide: the output belt winds in twos so that both lanes carry plates", function()
+      -- A lane carries 450 a minute, so 12 furnaces fill the lane of plates; wide, 24 do (900 a minute).
+      local function layout_of(rate)
+        return helpers.layout_given("iron-plate", rate, no_modules())
+      end
+
+      it("builds the furnaces plain while the rate fits what a plain column makes", function()
+        game{electric = true}
+
+        local given = layout_of(450)
+
+        assert.are.same({12, false}, {given.machine_count, given.shape.output_paired == true})
+      end)
+
+      it("builds them wide above that, with the same belt and the same inserters, and the belt winding", function()
+        game{electric = true}
+
+        local given = layout_of(451)
+
+        assert.are.same({13, true, nil, nil, 1}, {given.machine_count, given.shape.output_paired, given.shape.second_input_belt or nil, given.shape.fuel_belt or nil, given.shape.input_inserters})
+      end)
+
+      it("takes the ore on one belt, on both lanes, with no second feed", function()
+        game{electric = true}
+
+        local given = layout_of(900)
+
+        assert.are.same({{{name = "iron-ore", amount = 900}}, nil}, {given.feed.items, given.second_feed})
+      end)
+
+      it("makes 900 plates a minute at the most, where it made 450", function()
+        game{electric = true}
+
+        local wide = generator.max_rate_message("iron-plate", no_modules())
+
+        assert.are.same({"blueprint-generation.max-rate", "900"}, {wide[1], tostring(wide[2])})
+      end)
+
+      it("builds the most with 24 furnaces, and refuses a rate above it", function()
+        game{electric = true}
+
+        local at_most = layout_of(900)
+        local result, refusal = generator.generate("iron-plate", 901, no_modules())
+
+        assert.are.same({24, nil, "blueprint-generation.error-rate-too-high"}, {at_most.machine_count, result, refusal[1]})
+      end)
+    end)
+
+    describe("with modules, which its two slots hold", function()
+      local productive, speed, efficiency = "productivity-module", "speed-module", "efficiency-module"
+
+      -- The modules each furnace asks for, each list once.
+      local function requests_of(result)
+        local seen, found = {}, {}
+        for _, entity in ipairs(entities_named(result.entities, "electric-furnace")) do
+          local names = {}
+          for _, request in ipairs(entity.items or {}) do
+            for _ in ipairs(request.items.in_inventory) do
+              names[#names + 1] = request.id.name
+            end
+          end
+          local key = table.concat(names, " ")
+          if not seen[key] then
+            seen[key] = true
+            found[#found + 1] = names
+          end
+        end
+        return found
+      end
+
+      it("fills the slots with productivity modules, which smelt more plates from the same ore", function()
+        game{electric = true}
+
+        local result = generator.generate("iron-plate", 100, fake_force{})
+
+        -- each furnace runs at 90 % of its speed and makes 8 % more: 36.45 plates a minute from 33.75 ore; three of them
+        assert.are.same({{{productive, productive}}, helpers.ready_message_with_belts("iron-plate", "109.35", {{"iron-ore", "101.25"}}, {"iron-ore"})},
+          {requests_of(result), result.message})
+      end)
+
+      it("fills the slots with speed modules when productivity is not researched, which takes fewer furnaces", function()
+        game{electric = true}
+
+        local result = generator.generate("iron-plate", 100, fake_force{locked = {productive}})
+
+        assert.are.same({{{speed, speed}}, 2}, {requests_of(result), count_named(result.entities, "electric-furnace")}) -- 52.5 a minute each, 3 without modules
+      end)
+
+      it("gives the furnaces faster inserters when they smelt more than a plain inserter moves", function()
+        game{electric = true}
+
+        local result = generator.generate("iron-plate", 100, fake_force{locked = {productive}})
+
+        assert.is_true(count_named(result.entities, "fast-inserter") > 0)
+      end)
+
+      it("gives a lone furnace efficiency modules when it needs no speed", function()
+        game{electric = true}
+
+        local result = generator.generate("iron-plate", 30, fake_force{locked = {productive}})
+
+        assert.are.same({{efficiency, efficiency}}, requests_of(result))
+      end)
+
+      it("asks for none before any module is researched", function()
+        game{electric = true}
+
+        local result = generator.generate("iron-plate", 100, no_modules())
+
+        assert.are.same({{}}, requests_of(result))
+      end)
+    end)
+  end)
+end)

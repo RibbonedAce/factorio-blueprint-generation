@@ -47,7 +47,7 @@
 
 ---@class bpgen.MachineChoice  the machines that make the recipes of one category (see config.lua)
 ---@field tiers string[]  machine prototype names, from the one every blueprint can count on to the best: the last one the force has unlocked builds (see `game_data.best_tier` in scripts/generator/)
----@field fuel? string  item the machines burn; nil for machines that burn nothing (electric ones)
+---@field fuels? table<string, string>  by machine prototype name, the item the machine burns; a machine that is left out (an electric one) burns none, and so does every machine of a category without it
 
 ---@class bpgen.BeltTier  a belt, a splitter and an underground belt that are as fast as one another (see config.lua)
 ---@field belt string
@@ -125,7 +125,7 @@
 ---@field inserters? bpgen.InserterLimits  nil means no limit: one inserter a side, full speed
 ---@field block? {max_output: number}  the stage is a block made apart (see `bpgen.PlantsBlock`), not a column of machines: it makes at most `max_output` of its product a minute, as many as are asked for up to that, and what it takes it brings in itself, so it has no suppliers in the tree and takes no inserters or belts of it
 ---@field fluid? boolean  the machines of the stage take a fluid, which the column that takes it has pipes for: it is a column of its own, which an arc brings the product of the stage before it to, so that stage is not built wide (an arc carries one lane, and has no winding belt)
----@field wide? boolean  the stage may be built wide, which the planner does only when the rate asks more than the plain design makes: a stage fed raw items that burns fuel and eats one ingredient gets a second input belt (the ingredient on both its lanes), woven with the first (the ingredient on one lane, the fuel on the other) so that two plain inserters on every machine reach both, so three lanes of the ingredient, and an output belt that winds (two lanes of product), also when it feeds another column. The stage that eats its product takes it on both lanes, if it eats nothing else and burns no fuel, and the stage must be the root or such a stage's supplier. Needs `inserters.machine_size`, one plain inserter on each side of a machine, and poles that reach the input side from the output side (the generator checks the last)
+---@field wide? boolean  the stage may be built wide, which the planner does only when the rate asks more than the plain design makes: a stage fed raw items that burns fuel and eats one ingredient gets a second input belt (the ingredient on both its lanes), woven with the first (the ingredient on one lane, the fuel on the other) so that two plain inserters on every machine reach both, so three lanes of the ingredient, and an output belt that winds (two lanes of product), also when it feeds another column. A stage fed raw items that burns no fuel keeps its one belt, which has the ingredient on both lanes, and gets only the output belt that winds. The stage that eats its product takes it on both lanes, if it eats nothing else and burns no fuel, and the stage must be the root or such a stage's supplier. Needs `inserters.machine_size`, one plain inserter on each side of a machine, and, for a stage that burns fuel, poles that reach the input side from the output side (the generator checks the last)
 
 ---@alias bpgen.PlanReason "unsupported-recipe"|"rate-too-high"  why the planner gave no plan
 
@@ -180,7 +180,7 @@
 ---@field belt_inserters? table<string, integer>  of a stage that takes from woven belts: how many of its input inserters take from each belt (by letter "a", "b" and "c"); nil for one belt and for belt b reached by long-handed inserters
 ---@field output_inserters integer  per machine
 ---@field output_tier bpgen.InserterTier  the tier of those
----@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`): `lanes` then has the four lanes of its two input belts, and each machine has two plain input inserters, one for each belt
+---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`): `lanes` then has the four lanes of its two input belts, and each machine has two plain input inserters, one for each belt (a stage that burns no fuel keeps its two lanes and its inserters)
 ---@field speed_modules? integer  of a stage whose lone machine does with fewer speed modules than it has slots: how many it takes; nil for a speed module in every slot (and for machines that take none)
 
 ---@class bpgen.Position  the centre of an entity, in tiles

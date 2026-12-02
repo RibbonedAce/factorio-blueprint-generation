@@ -94,7 +94,9 @@ end
 ---@param force LuaForce|nil  whose research decides the machine
 ---@return bpgen.Production
 local function production_of(candidate, force)
-  return {recipe = read_recipe(candidate.prototype), machine = game_data.best_tier(force, candidate.choice.tiers), fuel = candidate.choice.fuel}
+  local machine = game_data.best_tier(force, candidate.choice.tiers)
+  local fuels = candidate.choice.fuels -- what each machine of the category burns: the electric ones are left out
+  return {recipe = read_recipe(candidate.prototype), machine = machine, fuel = fuels and fuels[machine]}
 end
 
 -- The recipe that makes an item: the one the config names for it (`config.item_makers`, for an item that several recipes make), else

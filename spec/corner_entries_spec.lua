@@ -275,11 +275,12 @@ describe("corner_entries", function()
     end)
 
     describe("with belts across the way of a pipe", function()
-      -- What stands in the column `x` from the row -4 to the row 6, a letter for each tile: p a pipe, n the end of an underground pipe that is
-      -- open to the north, s one open to the south, . nothing.
-      local function column(entities, x)
+      -- What stands in the column `x` from the row -4 to the row 6 (`last`), a letter for each tile: p a pipe, n the end of an underground pipe
+      -- that is open to the north, s one open to the south, . nothing.
+      local function column(entities, x, last)
+        last = last or 6
         local letters = {}
-        for row = -4, 6 do
+        for row = -4, last do
           letters[row] = "."
         end
         for _, entity in ipairs(entities) do
@@ -290,7 +291,7 @@ describe("corner_entries", function()
             letters[tile.y] = entity.direction == defines.direction.north and "n" or "s"
           end
         end
-        return table.concat(letters, "", -4, 6)
+        return table.concat(letters, "", -4, last)
       end
 
       local function options_with(rows)
@@ -324,6 +325,22 @@ describe("corner_entries", function()
         corner_entries.add(entities, {{key = "crude", x = 4, y = 7, name = "pipe"}}, options_with({1, 4}))
 
         assert.are.equal("...pn.sn.sp", column(entities, 4))
+      end)
+
+      it("goes under belts two rows apart with one underground pipe, since it could not come out of the ground on the tile between them", function()
+        local entities = {}
+
+        corner_entries.add(entities, {{key = "crude", x = 4, y = 7, name = "pipe"}}, options_with({1, 3}))
+
+        assert.are.equal("...pn...spp", column(entities, 4))
+      end)
+
+      it("goes under belts two rows apart, then a pair more after two free rows, with an underground pipe for each pair", function()
+        local entities = {}
+
+        corner_entries.add(entities, {{key = "crude", x = 4, y = 10, name = "pipe"}}, options_with({1, 3, 6, 8}))
+
+        assert.are.equal("...pn...sn...s", column(entities, 4, 9))
       end)
 
       it("goes under the belts for the pipe that joins an entry too", function()

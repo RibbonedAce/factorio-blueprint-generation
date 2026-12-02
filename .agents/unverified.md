@@ -327,3 +327,13 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the water and the crude oil of blueprints with several oil blueprints (the chemical science pack, the robots, the equipment) come in through one pump each for all of them: the water of four or five of them can pass what one pump moves, which holds the most the blueprint makes.
 - That the final plants of a chain get their water by the pipe that goes up under the row of the entry of the crude oil to the row of the water.
 - That the barrel of petroleum gas filled beside the oil blueprint draws from its east pipe as those of the oils do.
+
+## Unverified in the electric furnace (5cb)
+
+- That an electric furnace picks its recipe from what it is given, as the stone and the steel furnace do, so a blueprint entity of it with no `recipe` smelts ore, bricks and steel from what the inserters bring (the steel from iron plates on a belt that carries only plates), and that the prototype type of the electric furnace is `furnace`, which the generator reads to leave the recipe out and to build the column wide.
+- That the electric furnace holds modules in `defines.inventory.crafter_modules`, as the assembling machine does (the game's API has no inventory of its own for furnaces), and that a request for productivity modules in both slots of every furnace is taken as the assemblers' are.
+- That the electric furnace has no fluid box and its collision box is 3 x 3 (the layout reads `tile_width` and `fluidbox_prototypes`, and draws no pipes for it).
+- That the output belt that winds in twos works for machines of 3 x 3 with one inserter each, as it was drawn for 2 x 2 ones: the first furnace's inserter in its top rows, the second's in its bottom rows, the second's and the third's side by side at a seam, the stub side-loading the outer lane and the belt hopping back to the outer column between seams, both south and north (the belt to the next column), the next column's inserters taking from the outer lane.
+- That a plain inserter keeps up with a furnace eating 37.5 ore a minute from a belt with ore on both lanes (and a fast one with the 52.5 or the 75 of speed modules), and that the plates dropped on the lanes of the winding belt reach the next column in the order the planner assumes (a lane takes no more than it carries).
+- That the productivity of the furnaces (extra plates in bursts) does not stop an output inserter or the belt.
+- That the electric furnaces' power (180 kW each, as the game says: 24 of them 4.3 MW) is what the player's network provides: the blueprint's poles carry no more than the connection.
