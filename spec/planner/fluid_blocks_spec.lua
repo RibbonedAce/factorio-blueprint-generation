@@ -429,5 +429,78 @@ describe("planner", function()
         assert.are.same({nil, "unsupported-recipe"}, {max_rate, reason})
       end)
     end)
+
+    -- The fluid made by a block of several columns of machines (the oil blueprint of advanced oil processing), which the request describes by the
+    -- fluid it makes, the most of it a minute and what it makes of it when asked for some: here whole sets of machines that make 500 gas each, at
+    -- the most 1,200, with nothing of a row of machines in the request.
+    describe("a plant whose fluid a block of several columns of machines makes", function()
+      local function block_request(changes)
+        local asked = {}
+        local given = request(builders.merged({
+          maker_recipe = {energy = 5, ingredients = {}, fluids = {{name = "crude", amount = 100}, {name = "water", amount = 50}},
+            products = {builders.fluid_of(25, "heavy"), builders.fluid_of(55, "gas")}},
+          maker_fluid = "gas", maker_most = 1200,
+          maker_supply = function(gas)
+            asked[#asked + 1] = gas
+            local sets = math.ceil(gas / 500 - 1e-9)
+            return {output = sets * 500, block = {sets = sets}}
+          end,
+        }, changes))
+        return given, asked
+      end
+
+      it("asks the block for the gas the rate takes, and makes what that gas makes", function()
+        local given, asked = block_request{rate_per_minute = 25}
+
+        local plan = planner.plan_fluid_plant(given)
+
+        -- 25 a minute take 500 gas, one set; the one plant of 30 could take 600
+        assert.are.same({500}, asked)
+        assert.are.same({1, 1}, {plan.plants, plan.maker_block.sets})
+        assert.are.same({25, 500}, {plan.output_per_minute, plan.fluid_per_minute})
+      end)
+
+      it("makes what the block supplies when that is less than the plants could make", function()
+        local given = block_request{rate_per_minute = 25, maker_supply = function(gas) return {output = 400, block = {gas = gas}} end}
+
+        local plan = planner.plan_fluid_plant(given)
+
+        assert.are.same({20, 400}, {plan.output_per_minute, plan.fluid_per_minute}) -- 400 gas make 20 of the 30 the plant could
+      end)
+
+      it("has no machines of a row in the plan, which the block says instead", function()
+        local plan = planner.plan_fluid_plant((block_request{rate_per_minute = 25}))
+
+        assert.are.same({nil, nil, nil}, {plan.makers, plan.maker_speed_modules, plan.source_per_minute})
+      end)
+
+      it("takes the gas of the fluid the request says the block makes, whichever product of its recipe comes first", function()
+        local given = block_request{rate_per_minute = 25}
+
+        assert.is_not_nil(planner.plan_fluid_plant(given)) -- the first product of the recipe is the heavy oil
+      end)
+
+      it("limits the plants by the most the block makes: 1,200 gas feed two plants of 600", function()
+        local given = block_request{rate_per_minute = 100}
+
+        local plan, reason, max_rate = planner.plan_fluid_plant(given)
+
+        assert.are.same({nil, "rate-too-high", 60}, {plan, reason, max_rate})
+      end)
+
+      it("names the most the plants make with what the block makes at the most", function()
+        assert.are.equal(60, planner.max_fluid_plant_rate((block_request{})))
+      end)
+
+      it("does not use the machines that fit of a row, which a block does not have", function()
+        assert.are.equal(60, planner.max_fluid_plant_rate((block_request{makers_that_fit = 0})))
+      end)
+
+      it("refuses a block that makes no fluid the plants take", function()
+        local max_rate, reason = planner.max_fluid_plant_rate((block_request{maker_fluid = "water"}))
+
+        assert.are.same({nil, "unsupported-recipe"}, {max_rate, reason})
+      end)
+    end)
   end)
 end)

@@ -319,3 +319,11 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 
 - That the plants of solid fuel with speed modules put out their fuel as planned, on fast inserters on the basic belt and bulk inserters on the fast one, and the two lanes of the belt carry all of it at the most.
 - That the network of pipes of light oil with modules on fast belts, 317 tiles long at the most, works as one. The pipe taking the light oil away needs a pump where it leaves, or the network is longer than the game allows.
+
+## Unverified in the petroleum gas of advanced oil processing for the other recipes (5ca)
+
+- That the plants of solid fuel, sulfur and plastic bar work standing east of the pipe the last cracking makes the petroleum gas into: the gas reaching every plant, the two columns of pipes of the sulfur and the underground pipes under the belt of the plastic's coal joining only what they should, as the layout draws them beside that pipe.
+- That the pipe along the water row of the oil blueprint, which goes on east to the pipes of the water of the sulfur plants, brings them water as the oil blueprint's own crackings get it, and that the one entry of the water feeds the refineries, the crackings, the sulfur and the final plants of a chain together (the longer the blueprint, the longer that pipe).
+- That the water and the crude oil of blueprints with several oil blueprints (the chemical science pack, the robots, the equipment) come in through one pump each for all of them: the water of four or five of them can pass what one pump moves, which holds the most the blueprint makes.
+- That the final plants of a chain get their water by the pipe that goes up under the row of the entry of the crude oil to the row of the water.
+- That the barrel of petroleum gas filled beside the oil blueprint draws from its east pipe as those of the oils do.

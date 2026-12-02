@@ -230,7 +230,8 @@ local BAND_ENTRY_TOP = -2
 local function bring_in(entities, starts, request)
   local band = request.band
   if not band then
-    return corner_entries.add(entities, starts, {pump = request.pump, pole = request.final_plants.pole})
+    -- the water of a block of several columns of machines joins the water of the final plants past the crude oil, under its row
+    return corner_entries.add(entities, starts, {pump = request.pump, pole = request.final_plants.pole, pipe_to_ground = request.final_plants.pipe_to_ground})
   end
   local added = shared_band.add(entities, starts, band.names, band.options)
   for _, start in ipairs(added.starts) do
@@ -282,13 +283,12 @@ function item_fluid_chain.build_block(request)
   add_head_belt(entities, request.final_plants.belt, places, belts_block.product.last_row + 1)
   add_second_belt(entities, request.final_plants.belt, places, plants_block.product_belt.last_row + 1)
   add_belt_b_tail(entities, request.final_plants.belt, places, final_block.last_row + 1)
-  return {
-    entities = entities, starts = starts_of(request, plants_block, places), places = places, final = final_block,
-    groups = {
-      copies_of(belts_block.poles, belts_added), copies_of(plants_block.groups[1], plants_added), copies_of(plants_block.groups[2], plants_added),
-      copies_of(final_block.groups[1], final_added), copies_of(final_block.groups[2], final_added),
-    },
-  }
+  local groups = {copies_of(belts_block.poles, belts_added)}
+  for _, group in ipairs(plants_block.groups) do -- a block that makes the fluid has a group for each of its poles
+    groups[#groups + 1] = copies_of(group, plants_added)
+  end
+  groups[#groups + 1], groups[#groups + 2] = copies_of(final_block.groups[1], final_added), copies_of(final_block.groups[2], final_added)
+  return {entities = entities, starts = starts_of(request, plants_block, places), places = places, final = final_block, groups = groups}
 end
 
 -- The blueprint, numbered from 1, starting at its top-left tile (0, 0): the blocks, the belts that join them, the entries of what comes in

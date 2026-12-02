@@ -460,6 +460,12 @@ classDiagram
     starts
     sizes
   }
+  class BlockProduct {
+    column
+    first_row
+    last_row
+    fluid
+  }
   class Shape {
     machine_size
     input_inserters
@@ -775,6 +781,7 @@ classDiagram
   }
   class CrackingBuild {
     product_box
+    beside_rows
     pipe
     pipe_to_ground
     pole
@@ -808,6 +815,8 @@ classDiagram
     product
     machine_speed
     maker_speed
+    maker_fluid
+    maker_most
     rate_per_minute
     makers_that_fit
     plants_that_fit
@@ -828,6 +837,9 @@ classDiagram
     maker_speed_modules
     input_tier
     output_tier
+  }
+  class MakerSupply {
+    output
   }
   class FluidPlantBuild {
     inserter
@@ -931,7 +943,11 @@ classDiagram
   FluidRowRequest *-- Recipe : recipe
   FluidPlantRequest *-- Recipe : recipe and maker_recipe
   FluidPlantRequest ..> FluidPlantPlan : planner.plan_fluid_plant
+  FluidPlantRequest ..> MakerSupply : maker_supply, for a maker that is a block
+  MakerSupply *-- PlannedBlock : block
+  FluidPlantPlan o-- PlannedBlock : maker_block
   FluidPlantBuild *-- FluidRowBuild : makers
+  FluidPlantBuild o-- PlantsBlock : maker_block
   FluidPlantBuild ..> Entity : fluid_plant.build
   FluidRowRequest ..> FluidRowPlan : planner.plan_fluid_row
   FluidBox ..> FluidRows : fluid_row.rows_of
@@ -944,6 +960,8 @@ classDiagram
   CrackingPlan *-- CrackingColumn : source and steps
   CrackingBuild *-- CrackingMachines : source and steps
   CrackingBuild ..> Entity : cracking.build
+  CrackingBuild ..> BlockProduct : cracking.build, with outlet
+  PlantsBlock *-- BlockProduct : product
   LeftoverRequest --|> CrackingStep
   CrackingRequest o-- LeftoverRequest : leftover
   LeftoverPlan --|> CrackingColumn
@@ -957,7 +975,7 @@ classDiagram
 
 | Where | Types |
 |---|---|
-| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, CrackingStep, CrackingRequest, LeftoverRequest, CrackingColumn, LeftoverPlan, CrackingPlan, CrackingMachines, LeftoverBuild, CrackingBuild, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
+| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, CrackingStep, CrackingRequest, LeftoverRequest, CrackingColumn, LeftoverPlan, CrackingPlan, CrackingMachines, LeftoverBuild, CrackingBuild, MakerSupply, BlockProduct, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
 | `scripts/config.lua` | Config, CrackingRecipes |
 | `scripts/generator/dispatch.lua` | Kind, PlannedBlock |
 | `scripts/generator/kinds/belts.lua` | PlannedStage |
@@ -967,12 +985,14 @@ classDiagram
 | `scripts/generator/module_data.lua` | Module, AvailableModules |
 | `scripts/planner/modules.lua` | StepModules, FilledModules |
 | `scripts/generator/recipe_tree.lua` | Candidate, StageData |
-| `scripts/generator/job_reader.lua` | Job, Arrangement, ChainParts, NestedParts |
+| `scripts/generator/job_reader.lua` | Job |
+| `scripts/generator/arrangements.lua` | Arrangement, ChainParts, NestedParts, MadeFluid |
 | `scripts/generator/accounting.lua` | Demand, DemandTotals |
 | `scripts/planner/inserter_flow.lua` | InputInserters, MachineRates |
 | `scripts/planner/stage_tree.lua` | StageContext, Sizes |
 | `scripts/planner/cracking.lua` | CrackingFlows |
-| `scripts/cracking.lua` | CrackingShape, CrackingDraw |
+| `scripts/cracking.lua` | CrackingShape |
+| `scripts/cracking_pipes.lua` | CrackingDraw |
 | `scripts/leftovers.lua` | LeftoverPlace |
 | `scripts/chain.lua` | MadeIngredient |
 | `scripts/layout/builder.lua` | Geometry, Place, Poles, SharedBelt, Builder |

@@ -261,48 +261,28 @@ function oil_game.named(entities)
   return copies
 end
 
--- `named`, for a blueprint with parts that take petroleum gas of their own besides the oil blueprint's (rocket fuel, flying robot
--- frames): the refineries of basic oil processing and the plants that take their gas (sulfur, and the solid fuel west of the
--- refineries of advanced oil processing, whose part stands west of the oil blueprint) are told apart too.
----@param entities table[]
----@return table[]
-function oil_game.named_apart(entities)
-  local copies, west = oil_game.named(entities), math.huge
-  for _, entity in ipairs(copies) do
-    if entity.recipe == "advanced-oil-processing" then
-      west = math.min(west, entity.position.x)
-    end
-  end
-  for _, entity in ipairs(copies) do
-    if entity.recipe == "basic-oil-processing" then
-      entity.name = "basic-refinery"
-    elseif entity.recipe == "sulfur" then
-      entity.name = "basic-sulfur-plant"
-    elseif entity.name == "fuel-plant" and entity.position.x < west then
-      entity.name = "basic-fuel-plant"
-    end
-  end
-  return copies
-end
-
--- The petroleum gas systems a blueprint with several parts has, most: each part that makes or takes petroleum gas has pipes of its own.
-local GAS_SYSTEMS = 6
+-- The oils of a blueprint that each part with machines that make or take them has pipes of its own for: the petroleum gas, the heavy oil and the
+-- light oil. A blueprint has as many such systems as it has parts with refineries (each plastic, sulfur or solid fuel part makes its own
+-- petroleum gas, as the oil blueprint of the lubricant makes its own heavy oil), at most:
+local SYSTEMS = 8
+local OIL_NETWORKS = {gas = true, heavy = true, light = true}
 local REFINERY_RECIPES = {["basic-oil-processing"] = true, ["advanced-oil-processing"] = true}
 
--- Whether a catalog entry has a connection of the network "gas".
-local function takes_gas(entry)
+-- Whether a catalog entry has a connection of a network of the oils.
+local function takes_oil(entry)
   for flow in pairs(entry.fluid_connections or {}) do
-    if ((entry.networks or {})[flow] or flow) == "gas" then
+    if OIL_NETWORKS[(entry.networks or {})[flow] or flow] then
       return true
     end
   end
   return false
 end
 
--- `named`, for a blueprint with several parts that make or take petroleum gas, each a system of pipes of its own (the robots: the sulfur of
--- the batteries, the plastic of the advanced circuits, the oil blueprint of the lubricant): each machine that has a connection of the gas
--- is named after its system, "name@1", "name@2", ... (see `oil_game.systems_catalog`). The parts are placed one after the other, each with
--- its refineries first, so a refinery after the machines of a system starts the next one.
+-- `named`, for a blueprint with several parts that make or take the oils, each a system of pipes of its own (the plastic of the advanced circuits, the
+-- sulfur of the batteries, the oil blueprint of the lubricant): each machine that has a connection of the gas, the heavy oil or the light oil is
+-- named after its system, "name@1", "name@2", ... (see `oil_game.systems_catalog`). The parts are placed one after the other, each with its
+-- refineries first (the refineries stand before the plants that crack, and the plants that take what they make come last), so a refinery after the
+-- machines of a system starts the next one.
 ---@param entities table[]
 ---@return table[]
 function oil_game.named_by_system(entities)
@@ -317,11 +297,12 @@ function oil_game.named_by_system(entities)
     if entity.recipe == "basic-oil-processing" then
       entity.name = "basic-refinery"
     end
-    if catalog[entity.name] and takes_gas(catalog[entity.name]) then
+    if catalog[entity.name] and takes_oil(catalog[entity.name]) then
       if REFINERY_RECIPES[entity.recipe] and has_machines then
         system, has_machines = system + 1, false
       end
       has_machines = has_machines or not REFINERY_RECIPES[entity.recipe]
+      assert(system <= SYSTEMS, "oil_game: more systems of the oils than the catalog has")
       entity.name = entity.name .. "@" .. system
     end
   end
@@ -386,17 +367,12 @@ function oil_game.cracking_catalog()
   end
   entries["rocket-assembler"] = machine(3, {light = {{x = 1, y = -1}}})
   entries["engine-assembler"] = machine(3, {lubricant = {{x = 1, y = -1}}})
-  -- The parts that take petroleum gas of basic oil processing have it on pipes of their own, apart from that of an oil blueprint beside
-  -- them (see `named_apart`).
-  entries["basic-refinery"] = machine(5, {crude = {{x = 1, y = 5}, {x = 3, y = 5}}, ["basic-gas"] = {{x = 0, y = -1}, {x = 2, y = -1}, {x = 4, y = -1}}})
-  entries["basic-fuel-plant"] = machine(3, {["basic-gas"] = {{x = 0, y = -1}, {x = 2, y = -1}}})
-  entries["basic-sulfur-plant"] = machine(3, {water = {{x = 0, y = -1}}, ["basic-gas"] = {{x = 2, y = -1}}})
   entries[builders.NAMES.pipe_to_ground].caps = true
   return entries
 end
 
--- The catalog of a blueprint with several systems of petroleum gas (see `named_by_system`): the machines with a connection of the gas
--- once for each system, with the network "gas#1", "gas#2", ..., and the refinery of basic oil processing.
+-- The catalog of a blueprint with several systems of the oils (see `named_by_system`): the machines with a connection of the gas, the heavy oil or the
+-- light oil once for each system, with the networks "gas#1", "heavy#1", "light#1", "gas#2", ..., and the refinery of basic oil processing.
 ---@return table
 function oil_game.systems_catalog()
   local entries = oil_game.cracking_catalog()
@@ -407,8 +383,8 @@ function oil_game.systems_catalog()
   local found = {}
   for name, entry in pairs(entries) do
     found[name] = entry
-    if takes_gas(entry) then
-      for system = 1, GAS_SYSTEMS do
+    if takes_oil(entry) then
+      for system = 1, SYSTEMS do
         local copy = {}
         for key, value in pairs(entry) do
           copy[key] = value
@@ -416,7 +392,7 @@ function oil_game.systems_catalog()
         copy.networks = {}
         for flow in pairs(entry.fluid_connections) do
           local network = (entry.networks or {})[flow] or flow
-          copy.networks[flow] = network == "gas" and "gas#" .. system or network
+          copy.networks[flow] = OIL_NETWORKS[network] and network .. "#" .. system or network
         end
         found[name .. "@" .. system] = copy
       end

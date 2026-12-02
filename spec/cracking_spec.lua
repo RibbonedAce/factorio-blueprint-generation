@@ -473,6 +473,60 @@ describe("cracking, the layout of a source of fluids and the crackings of its ot
     end
   end)
 
+  -- The layout of petroleum gas as a block of another blueprint: the plants that take the gas stand east of the pipe the last cracking makes it into,
+  -- which is the outlet, from the row the plants of the crackings start in, and the pipe spans the rows they take.
+  describe("petroleum gas as a block that the plants of another part stand beside", function()
+    local function product_of(refineries, heavy, light, beside_rows)
+      local _, _, _, product = cracking.build(request(refineries, heavy, light, {outlet = true, beside_rows = beside_rows}))
+      return product
+    end
+
+    it("takes the gas out by the pipe the last cracking makes it into, which is the easternmost", function()
+      local entities, _, _, product = cracking.build(request(2, 4, 4, {outlet = true}))
+
+      local east_most = 0
+      for _, entity in ipairs(entities) do
+        local size = SIZES[entity.name] or 1
+        east_most = math.max(east_most, grid.top_left_tile(entity.position, size, size).x + size - 1)
+      end
+      assert.are.same({23, true}, {product.column, product.fluid})
+      assert.are.equal(23, east_most)
+    end)
+
+    it("draws nothing for the layout of petroleum gas that it does not draw without the outlet", function()
+      local without = cracking.build(request(2, 4, 4))
+      local with = cracking.build(request(2, 4, 4, {outlet = true}))
+
+      assert.are.equal(#without, #with)
+    end)
+
+    it("starts the rows of the plants beside the pipe where the plants of the crackings start, and ends the pipe on the row of the gas", function()
+      local product = product_of(2, 4, 4)
+
+      assert.are.same({2, 17}, {product.first_row, product.last_row}) -- the plants of the crackings end in the row 13, the gas goes along the row 17
+    end)
+
+    it("spans the rows of the plants beside it: more of them than the machines take move the pipe and its row down", function()
+      assert.are.same({17, 35}, {product_of(2, 4, 4).last_row, product_of(2, 4, 4, 30).last_row}) -- 30 rows from the row 2 end in the row 31
+    end)
+
+    it("keeps the rows as they are for plants beside it that take fewer rows than the machines do", function()
+      assert.are.equal(product_of(2, 4, 4).last_row, product_of(2, 4, 4, 6).last_row)
+    end)
+
+    it("says where the water row that crosses to the plants ends, for a part that takes water from it", function()
+      assert.are.same({x = 19, y = 0}, product_of(2, 4, 4).water)
+    end)
+
+    it("passes the validator with the pipe spanning the rows of plants beside it", function()
+      for _, beside_rows in ipairs({6, 30}) do
+        local build = request(2, 4, 4, {outlet = true, beside_rows = beside_rows})
+
+        assert.are.same({}, problems_with(build, builders.POLES.small), beside_rows)
+      end
+    end)
+  end)
+
   describe("fits, whether a machine has the size and the connections the layout draws", function()
     local function boxes(tiles)
       local found = {}

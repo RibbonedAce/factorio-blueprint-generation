@@ -15,7 +15,7 @@
 ---@field raws bpgen.RawAmount[]  what it takes a minute
 ---@field fluids table<string, true>  the names of the fluids among `raws`; the others are raw items
 ---@field summaries bpgen.StageSummary[]  its machines, from the first step to the last
----@field build fun(): bpgen.PlantsBlock  draws it
+---@field build fun(options?: {beside_rows?: integer}): bpgen.PlantsBlock  draws it; a block that makes a fluid by a pipe that other plants stand beside is told how many rows they take
 
 local dispatch = {}
 

@@ -257,42 +257,98 @@ function recipe_tree.picked_recipe(recipe_name)
   return prototype, nil
 end
 
--- The step that makes a fluid that a recipe takes: the recipe the config names for it (`config.fluid_makers`) with its machines.
--- Nil and the message for the player when the config names none, or the game does not have it.
+-- The recipes a recipe that makes a fluid needs: its own and those that turn what else it makes into that fluid (`config.cracking`).
+---@param recipe_name string
+---@param fluid_name string
+---@return string[]
+local function recipes_with_crackings(recipe_name, fluid_name)
+  local names, cracking = {recipe_name}, (config.cracking[recipe_name] or {})[fluid_name] or {}
+  for _, name in ipairs(cracking.crack or {}) do
+    names[#names + 1] = name
+  end
+  names[#names + 1] = cracking.leftover
+  return names
+end
+
+-- Whether the force has unlocked a recipe that makes a fluid and the recipes it needs (see `recipes_with_crackings`), and the game has them.
+-- Nothing is unlocked without a force, and a recipe the force does not know is not unlocked either.
+---@param force LuaForce|nil
+---@param recipe_name string
+---@param fluid_name string
+---@return boolean
+local function unlocked_for(force, recipe_name, fluid_name)
+  if not force then
+    return false
+  end
+  for _, name in ipairs(recipes_with_crackings(recipe_name, fluid_name)) do
+    local recipe = force.recipes[name]
+    if not (recipe and recipe.enabled and prototypes.recipe[name]) then
+      return false
+    end
+  end
+  return true
+end
+
+-- The recipe that makes a fluid for a force: the last of `config.fluid_makers` for it that the force has unlocked (with the recipes that crack
+-- what else it makes), the first when it has none or there is no force. Nil for a fluid the config names no recipe for.
+---@param fluid_name string
+---@param force LuaForce|nil
+---@return string|nil
+function recipe_tree.fluid_maker(fluid_name, force)
+  local tiers = config.fluid_makers[fluid_name]
+  if not tiers then
+    return nil
+  end
+  for index = #tiers, 2, -1 do
+    if unlocked_for(force, tiers[index], fluid_name) then
+      return tiers[index]
+    end
+  end
+  return tiers[1]
+end
+
+-- The step of a recipe that makes a fluid, with its machines: of the product that is that fluid when the recipe makes several (an oil recipe).
+-- Nil and the message for the player when the game lacks the recipe.
+---@param recipe_name string|nil
+---@param fluid_name string
+---@param force LuaForce|nil
+---@return bpgen.StageData|nil
+---@return LocalisedString|nil error_message
+local function read_maker_of(recipe_name, fluid_name, force)
+  local prototype = recipe_name and prototypes.recipe[recipe_name]
+  if not prototype then
+    return nil, messages.chain_problem("no-recipe", fluid_name)
+  end
+  return recipe_tree.read_root(prototype, force, #prototype.products > 1 and fluid_name or nil)
+end
+
+-- The step that makes a fluid that a recipe takes: the recipe `fluid_maker` gives for it with its machines. Nil and the message for the player
+-- when the config names none, or the game does not have it.
 ---@param fluid_name string
 ---@param force LuaForce|nil
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
 function recipe_tree.read_maker(fluid_name, force)
-  local recipe_name = config.fluid_makers[fluid_name]
-  local prototype = recipe_name and prototypes.recipe[recipe_name]
-  if not prototype then
-    return nil, messages.chain_problem("no-recipe", fluid_name)
-  end
-  return recipe_tree.read_root(prototype, force)
+  return read_maker_of(recipe_tree.fluid_maker(fluid_name, force), fluid_name, force)
 end
 
--- The recipe the config names to make, beside the column of a step of a recipe on belts, a fluid the step takes: of a chain, of a row of
--- machines or of an oil blueprint. Nil for a fluid that no part of a blueprint makes.
+-- Whether the config names a recipe to make, beside the column of a step of a recipe on belts, a fluid the step takes: a chain, a row of
+-- machines or an oil blueprint.
 ---@param fluid_name string
----@return string|nil
-function recipe_tree.supplier_recipe(fluid_name)
-  return config.fluid_chains[fluid_name] or config.fluid_makers[fluid_name] or config.oil_fluids[fluid_name]
+---@return boolean
+function recipe_tree.has_supplier(fluid_name)
+  return config.fluid_chains[fluid_name] ~= nil or config.fluid_makers[fluid_name] ~= nil or config.oil_fluids[fluid_name] ~= nil
 end
 
--- The step of that recipe (see `supplier_recipe`) with its machines. Nil and the message for the player when the game lacks the recipe,
--- or it cannot be read.
----@param fluid_name string  one that `supplier_recipe` names a recipe for
+-- The step of the recipe that makes the fluid a step takes (see `has_supplier`), with its machines. Nil and the message for the player when the
+-- game lacks the recipe, or it cannot be read.
+---@param fluid_name string  one that `has_supplier` says yes to
 ---@param force LuaForce|nil
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
 function recipe_tree.read_supplier(fluid_name, force)
-  local prototype = prototypes.recipe[recipe_tree.supplier_recipe(fluid_name)]
-  if not prototype then
-    return nil, messages.chain_problem("no-recipe", fluid_name)
-  end
-  -- an oil recipe makes several fluids, so the one asked for is named
-  return recipe_tree.read_root(prototype, force, config.oil_fluids[fluid_name] and fluid_name)
+  local recipe_name = config.fluid_chains[fluid_name] or recipe_tree.fluid_maker(fluid_name, force) or config.oil_fluids[fluid_name]
+  return read_maker_of(recipe_name, fluid_name, force)
 end
 
 -- The machine's size in tiles. `dispatch.problem` has already refused a machine

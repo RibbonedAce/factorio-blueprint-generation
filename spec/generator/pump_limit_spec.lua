@@ -9,8 +9,9 @@ local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
 local oil_game = require("spec.support.oil_game")
 
--- What the small pump moves a tick, and so a minute.
-local SPEED, FLOW = 0.5, 1800
+-- What the small pump moves a tick, and so a minute: more than the water that one refinery of advanced oil processing and the plants that crack
+-- its oils take (a part of the blueprints below makes its petroleum gas that way), and less than the blueprints could take.
+local SPEED, FLOW = 1.5, 5400
 
 describe("the most a blueprint makes with the fluids its pumps bring in", function()
   local function game(speed)

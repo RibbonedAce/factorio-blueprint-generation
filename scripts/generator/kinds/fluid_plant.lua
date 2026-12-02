@@ -10,9 +10,12 @@ local output_side = require("scripts.output_side")
 local fluid_row = require("scripts.fluid_row")
 local fluid_plant = require("scripts.fluid_plant")
 local plants_block = require("scripts.plants_block")
+local accounting = require("scripts.generator.accounting")
+local dispatch = require("scripts.generator.dispatch")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
+local job_reader = require("scripts.generator.job_reader")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
 local module_data = require("scripts.generator.module_data")
@@ -102,15 +105,43 @@ local function plant_problem(job, stage)
   return nil
 end
 
+-- The reason the machines that make the fluid cannot be built, as a message for the player, or nil: a row of the machines of one recipe, or the
+-- oil blueprint that makes it with the other oils cracked into it.
+---@param job bpgen.Job
+---@return LocalisedString|nil
+local function makers_problem(job)
+  if job.maker_part then
+    return dispatch.problem(job.maker_part)
+  end
+  return fluid_row_kind.fluid_row_problem(job, job.maker)
+end
+
 -- The reason an item cannot be made from a fluid in plants, with the machines that make the fluid, as a message for the player, or
--- nil: the row of machines that make the fluid, and the machines and the pipe of the plants, fit.
+-- nil: the machines that make the fluid, and the machines and the pipe of the plants, fit.
 ---@param job bpgen.Job
 ---@return LocalisedString|nil
 function fluid_plant_kind.fluid_plant_problem(job)
   if job.maker.item ~= job.made_fluid then
     return messages.fluid_row_recipe(job.made_fluid --[[@as string]])
   end
-  return fluid_row_kind.fluid_row_problem(job, job.maker) or fluid_row_kind.fluid_row_machine_problem(job, job.root) or plant_problem(job, job.root)
+  return makers_problem(job) or fluid_row_kind.fluid_row_machine_problem(job, job.root) or plant_problem(job, job.root)
+end
+
+-- The fluid that comes in at the entry of the machines that make the fluid, which is not water: what a row of them takes, or what the source of the
+-- oil blueprint takes in its second box (its first is the water, see `cracking.build`).
+---@param job bpgen.Job
+---@return string
+function fluid_plant_kind.maker_input(job)
+  local fluids = job.maker.recipe.fluids
+  if not job.maker_part then
+    return fluids[1].name
+  end
+  for place, fluid in ipairs(fluids) do
+    if (fluid.fluidbox_index or place) == 2 then
+      return fluid.name
+    end
+  end
+  error("generator: the source of the oil blueprint takes nothing in its second box")
 end
 
 -- How many output inserters the plants of a step may have: the two that the winding output belt serves for machines of 3 x 3, as for the
@@ -173,6 +204,22 @@ function fluid_plant_kind.inserter_name(names, tier)
   return assert(by_tier[tier], "generator: no inserter for the tier " .. tostring(tier))
 end
 
+-- What the planner is asked of a maker that is the oil blueprint (a block of several columns of machines): the fluid it makes, the most of it a
+-- minute, and what it makes of it, planned as a part of the blueprint, when asked for some.
+---@param job bpgen.Job  with a `maker_part`
+---@return {maker_fluid: string, maker_most: number, maker_supply: fun(fluid_per_minute: number): bpgen.MakerSupply}
+local function block_maker(job)
+  local part = job.maker_part --[[@as bpgen.Job]]
+  return {
+    maker_fluid = job.made_fluid,
+    maker_most = assert(dispatch.max_rate_of(part), "generator: the oil blueprint says no most that it makes"),
+    maker_supply = function(fluid_per_minute)
+      local block = dispatch.plan_block(job_reader.part_of(part, {rate_per_minute = fluid_per_minute}))
+      return {output = block.output, block = block}
+    end,
+  }
+end
+
 -- What the planner is asked for plants that make an item from a fluid, and the machines that make the fluid.
 ---@param job bpgen.Job
 ---@return bpgen.FluidPlantRequest
@@ -181,7 +228,7 @@ function fluid_plant_kind.fluid_plant_request(job)
   local plain = job.inserter
   local with_item = #stage.recipe.ingredients == 1
   local lane = planner.lane_items_per_minute(job.belt_speed)
-  return {
+  local request = {
     product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, slower_speeds = stage.slower_speeds,
     maker_recipe = maker.recipe, maker_speed = maker.machine_speed, maker_slower_speeds = maker.slower_speeds, rate_per_minute = job.rate_per_minute,
     makers_that_fit = fluid_row_kind.machines_that_fit(maker), plants_that_fit = fluid_row_kind.machines_that_fit(stage),
@@ -189,6 +236,71 @@ function fluid_plant_kind.fluid_plant_request(job)
     inserter_items_per_minute = planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed),
     input_inserter_items_per_minute = with_item and planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed) or nil,
     item_belt_items_per_minute = with_item and 2 * lane or nil, faster_inserters = faster_rates(job, stage),
+  }
+  for key, value in pairs(job.maker_part and block_maker(job) or {}) do
+    request[key] = value
+  end
+  return request
+end
+
+-- The plan of a recipe in plants and the machines that make its fluid: what the planner gives. For the oil blueprint as the maker, what it
+-- takes comes in the plan as `source_per_minute` (the crude oil) and `supplied` (the water, with that of the plants), as for a row of machines.
+---@param job bpgen.Job
+---@return bpgen.FluidPlantPlan|nil
+---@return bpgen.PlanReason|nil reason
+---@return number|nil max_rate  given with "rate-too-high"
+function fluid_plant_kind.plan(job)
+  local plan, reason, max_rate = planner.plan_fluid_plant(fluid_plant_kind.fluid_plant_request(job))
+  if not (plan and plan.maker_block) then
+    return plan, reason, max_rate
+  end
+  local brought, input = {}, fluid_plant_kind.maker_input(job)
+  for _, raw in ipairs(plan.maker_block.raws) do
+    if raw.name == input then
+      plan.source_per_minute = raw.amount
+    else
+      brought[#brought + 1] = raw
+    end
+  end
+  plan.supplied = accounting.merged_raws({brought, plan.supplied})
+  return plan, nil, nil
+end
+
+-- The machines that make the fluid of a plan, for the description of the blueprint.
+---@param job bpgen.Job
+---@param plan bpgen.FluidPlantPlan
+---@return bpgen.StageSummary[]
+function fluid_plant_kind.maker_summaries(job, plan)
+  if plan.maker_block then
+    return plan.maker_block.summaries
+  end
+  return {{machines = plan.makers, machine = job.maker.machine}}
+end
+
+-- The names the layout builds the pipes and the poles of the plants with, for plants beside a block that makes the fluid (a row of machines
+-- carries them).
+---@param job bpgen.Job
+---@return bpgen.FluidRowBuild
+local function names_of(job)
+  local names = job.names
+  return {pipe = names.pipe, pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance} --[[@as bpgen.FluidRowBuild]]
+end
+
+-- The plants of a plan as `fluid_plant.build` takes them, starting at the row `top` (the first row of the pipe of the block that makes the fluid, or
+-- nil when a row of machines does).
+---@param job bpgen.Job
+---@param plan bpgen.FluidPlantPlan
+---@param top integer|nil
+---@return table
+local function plants_of(job, plan, top)
+  local stage = job.root
+  local size = recipe_tree.machine_size_of(stage)
+  local boxes = game_data.fluid_boxes_of(stage)
+  return {
+    machine = stage.machine, recipe = stage.recipe.name, size = size, count = plan.plants, boxes = boxes,
+    rows = assert(fluid_row.rows_of(boxes, size), "generator: the pipe connections of the machine are not in rows"),
+    fluid_boxes = #stage.recipe.fluids == 2 and plant_fluid_boxes(stage.recipe, job.made_fluid --[[@as string]]) or nil,
+    modules = module_data.requests(stage, plan.plants, plan.speed_modules), top = top,
   }
 end
 
@@ -198,16 +310,10 @@ end
 ---@return bpgen.FluidPlantBuild
 function fluid_plant_kind.fluid_plant_build(job, plan)
   local stage = job.root
-  local size = recipe_tree.machine_size_of(stage)
-  local boxes = game_data.fluid_boxes_of(stage)
+  local block = plan.maker_block and plan.maker_block.build({beside_rows = plan.plants * recipe_tree.machine_size_of(stage)})
   return {
-    makers = fluid_row_kind.fluid_row_build(job, job.maker, plan.makers, plan.maker_speed_modules),
-    plants = {
-      machine = stage.machine, recipe = stage.recipe.name, size = size, count = plan.plants, boxes = boxes,
-      rows = assert(fluid_row.rows_of(boxes, size), "generator: the pipe connections of the machine are not in rows"),
-      fluid_boxes = #stage.recipe.fluids == 2 and plant_fluid_boxes(stage.recipe, job.made_fluid --[[@as string]]) or nil,
-      modules = module_data.requests(stage, plan.plants, plan.speed_modules),
-    },
+    makers = block and names_of(job) or fluid_row_kind.fluid_row_build(job, job.maker, plan.makers, plan.maker_speed_modules), maker_block = block,
+    plants = plants_of(job, plan, block and block.product.first_row),
     inserter = job.names.inserter, belt = job.names.belt, output_inserters = plan.output_inserters, output_winds = plan.output_winds,
     output_inserter = fluid_plant_kind.inserter_name(job.names, plan.output_tier),
     item_inserter = fluid_plant_kind.inserter_name(job.names, plan.input_tier),
@@ -222,7 +328,7 @@ end
 ---@param plan bpgen.FluidPlantPlan
 ---@return bpgen.RawAmount[]
 local function plant_raws(job, plan)
-  local taken = {{name = job.maker.recipe.fluids[1].name, amount = plan.source_per_minute}}
+  local taken = {{name = fluid_plant_kind.maker_input(job), amount = plan.source_per_minute}}
   for _, list in ipairs({plan.supplied, plan.items}) do
     for _, brought in ipairs(list) do
       taken[#taken + 1] = brought
@@ -237,7 +343,7 @@ end
 ---@return bpgen.Generated|nil
 ---@return LocalisedString|nil error_message
 local function generate_fluid_plant(job)
-  local plan, reason, max_rate = planner.plan_fluid_plant(fluid_plant_kind.fluid_plant_request(job))
+  local plan, reason, max_rate = fluid_plant_kind.plan(job)
   if not plan then
     ---@cast reason bpgen.PlanReason -- the planner always gives a reason when it gives no plan
     return nil, messages.plan_problem(reason, max_rate)
@@ -245,12 +351,12 @@ local function generate_fluid_plant(job)
   local entities, entries = fluid_plant.build(fluid_plant_kind.fluid_plant_build(job, plan))
   local supplied, item = plan.supplied[1], plan.items[1]
   finishing.add_inlet_labels(job, entities, entries.inlets, {
-    input = {name = job.maker.recipe.fluids[1].name, type = "fluid"}, supplied = supplied and {name = supplied.name, type = "fluid"},
+    input = {name = fluid_plant_kind.maker_input(job), type = "fluid"}, supplied = supplied and {name = supplied.name, type = "fluid"},
     items = item and {name = item.name, type = "item"},
   }, fluid_row_kind.row_sizes(job))
   finishing.add_row_lights(job, entities, entries.inlets, fluid_row_kind.row_sizes(job))
   local taken = plant_raws(job, plan)
-  local summaries = {{machines = plan.makers, machine = job.maker.machine}, {machines = plan.plants, machine = job.root.machine}}
+  local summaries = accounting.merged_summaries({fluid_plant_kind.maker_summaries(job, plan), {{machines = plan.plants, machine = job.root.machine}}})
   return {
     entities = entities,
     description = messages.description(job.item_name, plan.output_per_minute, summaries),
@@ -276,15 +382,16 @@ end
 ---@param job bpgen.Job
 ---@return bpgen.PlannedBlock
 local function plan_fluid_plant_block(job)
-  local plan = assert(planner.plan_fluid_plant(fluid_plant_kind.fluid_plant_request(job)), "generator: the plants cannot make what the recipe asks of them, though the most they make said they can")
+  local plan = assert(fluid_plant_kind.plan(job), "generator: the plants cannot make what the recipe asks of them, though the most they make said they can")
   local item = plan.items[1]
   local by_key, names = fluid_plant_kind.fluids_of({
-    input = {name = job.maker.recipe.fluids[1].name, type = "fluid"}, supplied = plan.supplied[1] and {name = plan.supplied[1].name, type = "fluid"},
+    input = {name = fluid_plant_kind.maker_input(job), type = "fluid"}, supplied = plan.supplied[1] and {name = plan.supplied[1].name, type = "fluid"},
   })
   local sizes = {[job.maker.machine] = recipe_tree.machine_size_of(job.maker), [job.root.machine] = recipe_tree.machine_size_of(job.root)}
   local feeds = {items = item and {items = {{name = item.name, amount = item.amount}}} or nil}
   return {
-    output = plan.output_per_minute, raws = plant_raws(job, plan), fluids = names, summaries ={{machines = plan.makers, machine = job.maker.machine}, {machines = plan.plants, machine = job.root.machine}},
+    output = plan.output_per_minute, raws = plant_raws(job, plan), fluids = names,
+    summaries = accounting.merged_summaries({fluid_plant_kind.maker_summaries(job, plan), {{machines = plan.plants, machine = job.root.machine}}}),
     build = function() return plants_block.of_fluid_plant(fluid_plant.build_block(fluid_plant_kind.fluid_plant_build(job, plan)), by_key, feeds, sizes) end,
   }
 end

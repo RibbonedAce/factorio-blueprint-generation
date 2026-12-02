@@ -479,7 +479,7 @@ describe("generator", function()
       it("builds a blueprint that passes the validator, each part with petroleum gas of its own, with the rate " .. rate, function()
         local result = built(rate)
 
-        assert.are.same({}, validator.validate(oil_game.named_apart(result.entities), oil_game.cracking_catalog()))
+        assert.are.same({}, validator.validate(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
       end)
     end
 
@@ -489,7 +489,7 @@ describe("generator", function()
       local result = generator.generate("rocket-fuel", 20, fake_force{locked = {"splitter", "underground-belt"}})
 
       assert.is_not_nil(result)
-      assert.are.same({}, validator.validate(oil_game.named_apart(result.entities), oil_game.cracking_catalog()))
+      assert.are.same({}, validator.validate(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
     end)
 
     it("names the most it makes, which is what one lane of the belt of solid fuel carries", function()
@@ -499,9 +499,9 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.max-rate", "45"}, generator.max_rate_message("rocket-fuel", fake_force{}))
     end)
 
-    it("makes its solid fuel from petroleum gas by basic oil processing, though other recipes make solid fuel too", function()
+    it("makes its solid fuel from petroleum gas, though other recipes make solid fuel too", function()
       assert.are.same({
-        [ADVANCED] = true, ["heavy-oil-cracking"] = true, ["basic-oil-processing"] = true, ["solid-fuel-from-petroleum-gas"] = true,
+        [ADVANCED] = true, ["heavy-oil-cracking"] = true, ["light-oil-cracking"] = true, ["solid-fuel-from-petroleum-gas"] = true,
         ["rocket-fuel"] = true,
       }, recipes_in(built(20)))
     end)

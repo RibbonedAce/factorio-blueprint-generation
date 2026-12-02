@@ -194,7 +194,7 @@ local function plan_parts(job)
     return job.rate_per_minute * planner.taken_per_product(job.root.recipe, job.root.item, name)
   end
   local plants_job, belts_job = parts_jobs(job, taken(parts.plants.item), taken(belts_item_of(parts)))
-  local plants, belts = planner.plan_fluid_plant(fluid_plant_kind.fluid_plant_request(plants_job)), belts_job and belts_kind.make_plans(belts_job)
+  local plants, belts = fluid_plant_kind.plan(plants_job), belts_job and belts_kind.make_plans(belts_job)
   assert(plants and (belts or not belts_job), "generator: the parts of a chain cannot make what the plants of the fluid take, though the most they make said they can")
   return {plants = plants, plants_job = plants_job, belts = belts, belts_job = belts_job}
 end
@@ -334,7 +334,7 @@ end
 function item_fluid_chain_kind.chain_things(job, plans)
   local supplied = plans.plants.supplied[1]
   return {
-    input = {name = job.maker.recipe.fluids[1].name, type = "fluid"},
+    input = {name = fluid_plant_kind.maker_input(job), type = "fluid"},
     supplied = supplied and {name = supplied.name, type = "fluid"},
     final_fluid = {name = job.root.recipe.fluids[1].name, type = "fluid"},
   }
@@ -366,7 +366,7 @@ end
 ---@param belts_raws bpgen.RawAmount[]
 ---@return bpgen.RawAmount[]
 function item_fluid_chain_kind.chain_raws(job, plans, belts_raws)
-  return accounting.merged_raws({belts_raws, plans.final.fluids, plans.plants.supplied, {{name = job.maker.recipe.fluids[1].name, amount = plans.plants.source_per_minute}}})
+  return accounting.merged_raws({belts_raws, plans.final.fluids, plans.plants.supplied, {{name = fluid_plant_kind.maker_input(job), amount = plans.plants.source_per_minute}}})
 end
 
 -- The machines of a chain by name, in the order of the steps: those that make the fluid of the first item, those of the first item, the
@@ -376,7 +376,7 @@ end
 ---@return bpgen.StageSummary[]
 function item_fluid_chain_kind.chain_summaries(job, plans)
   return accounting.merged_summaries({
-    {{machines = plans.plants.makers, machine = job.maker.machine}, {machines = plans.plants.plants, machine = job.parts.plants.machine}},
+    fluid_plant_kind.maker_summaries(job, plans.plants), {{machines = plans.plants.plants, machine = job.parts.plants.machine}},
     plans.belts and accounting.stage_summaries(plans.belts) or {}, {{machines = plans.final.plants, machine = job.root.machine}},
   })
 end

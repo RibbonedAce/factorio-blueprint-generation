@@ -551,7 +551,7 @@ describe("the generator for a fluid made from two items and a fluid", function()
 
     it("refuses a recipe whose two fluids both have a recipe in the config, which the plants cannot be fed from", function()
       _G.prototypes = acid_game()
-      config.fluid_makers["water"] = "basic-oil-processing"
+      config.fluid_makers["water"] = {"basic-oil-processing"}
 
       local result, error_message = generator.generate("sulfuric-acid", 1000)
       config.fluid_makers["water"] = nil
@@ -564,7 +564,7 @@ describe("the generator for a fluid made from two items and a fluid", function()
       _G.prototypes = acid_game{recipes = {
         ["basic-oil-processing"] = gas, ["sulfur"] = sulfur, ["sulfuric-acid"] = acid, ["iron-plate"] = plate, ["water-from-steam"] = water_recipe,
       }}
-      config.fluid_makers["water"] = "water-from-steam"
+      config.fluid_makers["water"] = {"water-from-steam"}
 
       local result, error_message = generator.generate("sulfuric-acid", 1000)
       config.fluid_makers["water"] = nil

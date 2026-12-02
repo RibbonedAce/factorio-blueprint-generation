@@ -412,10 +412,10 @@ describe("a recipe on belts with a step that takes a fluid that machines make", 
 
     it("refuses when the recipe the config names for the fluid is not laid out as a part that makes a fluid, with the message of a fluid that machines make", function()
       _G.prototypes = the_game()
-      local named_recipe = config.fluid_makers["petroleum-gas"]
-      config.fluid_makers["petroleum-gas"] = "plastic-bar" -- a recipe that makes an item
+      local named_recipes = config.fluid_makers["petroleum-gas"]
+      config.fluid_makers["petroleum-gas"] = {"plastic-bar"} -- a recipe that makes an item
       local ok, result, error_message = pcall(generator.generate, "gas-flask", 10)
-      config.fluid_makers["petroleum-gas"] = named_recipe
+      config.fluid_makers["petroleum-gas"] = named_recipes
 
       assert.is_true(ok)
       assert.is_nil(result)

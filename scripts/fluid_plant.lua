@@ -29,6 +29,12 @@
 -- The machines that make the fluid have to take it in from the side that turns to the west when they are turned (see
 -- `fluid_row.turn`), which puts the pipe that takes the fluid out on the east.
 --
+-- The fluid can be made by a block of several columns of machines instead of a row (`request.maker_block`: the oil blueprint of advanced oil
+-- processing, scripts/cracking.lua, with the other oils cracked into petroleum gas). Its pipe that takes the fluid out, its easternmost, is the
+-- pipe G beside the plants, which stand from the row its `product.first_row` says, so everything below is drawn that many rows lower (`plants.top`).
+-- The water that comes in for the block is the water of the plants too: a pipe goes on east from where the water row of the block ends and down to
+-- the pipes of the water beside the plants, so the water comes in once. The entries of the block (its water, its crude oil) are those of the plants.
+--
 -- A recipe that takes an item too (plastic bar: coal and petroleum gas) has a belt of the item on the west side of the plants, where
 -- their pipe connections are, as the concrete columns have it (see scripts/layout.lua): from the pipe that takes the gas out (G) east
 -- are a column where the underground pipes start (T), the belt that brings the item in (b), and a column of inserters next to the plants
@@ -164,6 +170,13 @@ function fluid_plant.two_input_rows(boxes, size, plant_rows)
   return nil
 end
 
+-- The row of the first plant: the top of the blueprint, unless a block that makes the fluid has its pipe start lower (`bpgen.FluidPlantBuild.plants.top`).
+---@param plants table  `bpgen.FluidPlantBuild.plants`
+---@return integer
+local function top_of(plants)
+  return plants.top or 0
+end
+
 -- The plants, one under the other from the top, in a column. A plant is mirrored when `mirrored(index)` says so (index from 0).
 ---@param entities bpgen.Entity[]
 ---@param plants table
@@ -174,7 +187,7 @@ local function add_plants(entities, plants, column, facing, mirrored)
   for index = 0, plants.count - 1 do
     entity_list.append(entities, {
       name = plants.machine, recipe = plants.recipe, direction = facing, mirror = mirrored and mirrored(index) or nil,
-      position = grid.position(column, index * plants.size, plants.size, plants.size), items = plants.modules,
+      position = grid.position(column, top_of(plants) + index * plants.size, plants.size, plants.size), items = plants.modules,
     })
   end
 end
@@ -221,14 +234,14 @@ end
 ---@return integer first
 ---@return integer last
 local function stretch_rows(plants, index)
-  local size = plants.size
+  local size, top = plants.size, top_of(plants)
   if index == 0 then
-    return 0, 0
+    return top, top
   end
   if index == plants.count then
-    return index * size - 1, index * size - 1
+    return top + index * size - 1, top + index * size - 1
   end
-  return index * size - 1, index * size
+  return top + index * size - 1, top + index * size
 end
 
 -- The pipes of the fluid that comes in and the fluid the machines make, in the two columns beside the plants (see the head of this
@@ -242,7 +255,7 @@ local function add_two_fluid_pipes(entities, request, column)
   assert(ground, "fluid_plant: no pipe to ground for the pipes of two fluids")
   assert(2 * plants.size - 3 <= request.underground_reach, "fluid_plant: a pipe to ground does not reach under the pipes of the other fluid")
   local outer, inner = column + 1, column + 2
-  fill_pipes(entities, pipe, column, 0, plants.count * plants.size - 1)
+  fill_pipes(entities, pipe, column, top_of(plants), top_of(plants) + plants.count * plants.size - 1)
   for index = 0, plants.count do
     local first, last = stretch_rows(plants, index)
     add_pipes(entities, pipe, inner, first, last)
@@ -257,7 +270,7 @@ local function add_two_fluid_pipes(entities, request, column)
       end
     end
   end
-  return {x = inner, y = 0}
+  return {x = inner, y = top_of(plants)}
 end
 
 -- What `output_side.add` is asked for the plants that make an item: the inserters beside each plant (one or two) that take the item out, their
@@ -268,7 +281,7 @@ end
 local function output_request(request, inserter_column)
   local plants, makers = request.plants, request.makers
   return {
-    column = {first_row = 0, spacing = plants.size, size = plants.size, count = plants.count},
+    column = {first_row = top_of(plants), spacing = plants.size, size = plants.size, count = plants.count},
     inserters = request.output_inserters or 1, winds = request.output_winds == true,
     inserter = request.output_inserter or request.inserter, belt = request.belt, pole = makers.pole, pole_reach = layout.pole_reach(makers.pole_supply_distance),
     pole_wire_distance = makers.pole_wire_distance, inserter_column = inserter_column,
@@ -304,7 +317,7 @@ end
 local function input_request(request, column, facing)
   local plants, makers = request.plants, request.makers
   return {
-    column = {first_row = 0, spacing = plants.size, size = plants.size, count = plants.count},
+    column = {first_row = top_of(plants), spacing = plants.size, size = plants.size, count = plants.count},
     connections = connection_rows(plants, facing), inserters = 1,
     inserter = request.item_inserter or request.inserter, pipe_to_ground = request.pipe_to_ground,
     pole = makers.pole, pole_reach = layout.pole_reach(makers.pole_supply_distance), pole_wire_distance = makers.pole_wire_distance,
@@ -323,7 +336,7 @@ local function add_item_side(entities, request, column, facing)
   local plants = request.plants
   assert(request.pipe_to_ground, "fluid_plant: no pipe to ground for the pipes under the belt of the item")
   local poles = input_side.add(entities, input_request(request, column, facing))
-  for y = 0, plants.count * plants.size - 1 do
+  for y = top_of(plants), top_of(plants) + plants.count * plants.size - 1 do
     entity_list.append(entities, {name = request.belt, position = grid.position(column + 2, y), direction = south})
   end
   return poles
@@ -351,7 +364,10 @@ end
 ---@param groups bpgen.Entity[][]  the poles of the machines that make the fluid and of the plants, from the top
 ---@param entry_poles bpgen.Entity[]  the poles of the pumps of the entries
 local function join_poles(entities, request, groups, entry_poles)
-  local sizes = {[request.makers.machine] = request.makers.size, [request.plants.machine] = request.plants.size}
+  local sizes = {[request.plants.machine] = request.plants.size}
+  for machine, size in pairs(request.maker_block and request.maker_block.sizes or {[request.makers.machine] = request.makers.size}) do
+    sizes[machine] = size
+  end
   local taken = grid.taken_tiles(entities, function(entity)
     local across = sizes[entity.name] or 1
     return across, across
@@ -381,9 +397,22 @@ local function inlet_starts(request, entries, belt_column)
     starts[#starts + 1] = {key = "supplied", x = entries.supplied.x, y = entries.supplied.y, name = pipe}
   end
   if belt_column then
-    starts[#starts + 1] = {key = "items", x = belt_column, y = 0, name = request.belt, belt = true}
+    starts[#starts + 1] = {key = "items", x = belt_column, y = top_of(request.plants), name = request.belt, belt = true}
   end
   return starts
+end
+
+-- The water of a block that makes the fluid, to the pipes of the water beside the plants: a pipe goes on east along the row where the water of
+-- the block crosses to its plants, from the tile after the end of it, and down the column where the water comes in beside the plants.
+---@param entities bpgen.Entity[]
+---@param pipe string
+---@param water {x: integer, y: integer}  the end of the pipe of the block along that row
+---@param supplied {x: integer, y: integer}  where the water comes in beside the plants, the top of the pipe down to it
+local function join_water(entities, pipe, water, supplied)
+  add_pipes(entities, pipe, supplied.x, water.y + 1, supplied.y - 1)
+  for column = water.x + 1, supplied.x do
+    entity_list.append(entities, {name = pipe, position = grid.position(column, water.y)})
+  end
 end
 
 -- The plants and the pipes beside them, east of the pipe that takes the fluid out of the machines that make it (the column given).
@@ -400,41 +429,81 @@ local function add_plants_and_pipes(entities, entries, request, column, facing)
   if not plants.fluid_boxes then
     local plant_column = column + (request.item_input and 4 or 1)
     add_plants(entities, plants, plant_column, facing)
-    fill_pipes(entities, request.makers.pipe, column, first, (plants.count - 1) * plants.size + last)
+    fill_pipes(entities, request.makers.pipe, column, top_of(plants) + first, top_of(plants) + (plants.count - 1) * plants.size + last)
     return plant_column
   end
   local rows = assert(fluid_plant.two_input_rows(plants.boxes, plants.size, plants.rows), "fluid_plant: the connections of what the plants take are not at their top and bottom rows")
   local source_on_top = rows[plants.fluid_boxes.source] == 0
   add_plants(entities, plants, column + 3, facing, function(index) return source_on_top == (index % 2 == 0) end)
-  entries.supplied = add_two_fluid_pipes(entities, request, column)
+  local supplied = add_two_fluid_pipes(entities, request, column)
+  if entries.water then
+    join_water(entities, request.makers.pipe, entries.water, supplied)
+  else
+    entries.supplied = supplied
+  end
   return column + 3
 end
 
--- The blueprint of the machines that make the fluid (turned, see `fluid_row.build` and `fluid_row.turn`) and of the plants east of the pipe
--- that takes the fluid out, with the inserters, the belts and the poles, numbered, with the blueprint starting at its top-left tile
--- (0, 0), but not the entries of what comes in, which `entries.starts` says (see scripts/corner_entries.lua), and not the joining of
--- the groups of poles. For a blueprint made of several (see scripts/item_fluid_chain.lua), which does those.
+-- The tile of the start with the key given, among those of a block that makes the fluid.
+---@param block bpgen.PlantsBlock
+---@param key string
+---@return {x: integer, y: integer}
+local function start_tile(block, key)
+  for _, start in ipairs(block.starts) do
+    if start.key == key then
+      return {x = start.x, y = start.y}
+    end
+  end
+  error("fluid_plant: the block that makes the fluid has no start " .. key)
+end
+
+-- The machines that make the fluid, drawn: a row of them, turned (see `fluid_row.turn`), or the block that makes it. Gives the entities, the tiles
+-- where the pipes of what comes in start (for a block also where the water row of its plants ends: `water`), the groups of poles wired
+-- inside, and the column of the pipe the fluid leaves by, which the plants stand beside. A block has the water first and the crude oil second
+-- among its starts (see `cracking.build`).
 ---@param request bpgen.FluidPlantBuild
----@return {entities: bpgen.Entity[], entries: table, groups: bpgen.Entity[][], product_belt: {column: integer, last_row: integer}}
-function fluid_plant.build_block(request)
-  local makers, plants = request.makers, request.plants
+---@return bpgen.Entity[] entities
+---@return table entries
+---@return bpgen.Entity[][] groups
+---@return integer column
+local function add_makers(request)
+  local block = request.maker_block
+  if block then
+    local entries = {input = start_tile(block, "second"), supplied = start_tile(block, "first"), water = block.product.water}
+    local groups = {}
+    for index, group in ipairs(block.pole_groups) do
+      groups[index] = group
+    end
+    return block.entities, entries, groups, block.product.column
+  end
+  local makers = request.makers
   assert(makers.rows.inputs == makers.size, "fluid_plant: the machines that make the fluid have to take it in on the side that turns to the west")
   local entities, entries = fluid_row.build(makers)
   fluid_row.turn(entities, entries, makers.machine, makers.size)
-  local maker_poles = poles_of(entities, makers.pole)
-  local column = entries.output.x
+  return entities, entries, {poles_of(entities, makers.pole)}, entries.output.x
+end
+
+-- The blueprint of the machines that make the fluid (turned, see `fluid_row.build` and `fluid_row.turn`, or the block of `request.maker_block`)
+-- and of the plants east of the pipe that takes the fluid out, with the inserters, the belts and the poles, numbered, with the blueprint
+-- starting at its top-left tile (0, 0), but not the entries of what comes in, which `entries.starts` says (see scripts/corner_entries.lua), and
+-- not the joining of the groups of poles. For a blueprint made of several (see scripts/item_fluid_chain.lua), which does those.
+---@param request bpgen.FluidPlantBuild
+---@return {entities: bpgen.Entity[], entries: table, groups: bpgen.Entity[][], product_belt: {column: integer, last_row: integer}}
+function fluid_plant.build_block(request)
+  local plants = request.plants
+  local entities, entries, groups, column = add_makers(request)
   local facing = facing_of(plants.rows, plants.size)
   local plant_column = add_plants_and_pipes(entities, entries, request, column, facing)
   local inserter_column = plant_column + plants.size
   entries.starts = inlet_starts(request, entries, request.item_input and column + 2 or nil)
   local plant_poles, belt_column = output_side.add(entities, output_request(request, inserter_column))
-  local groups = {maker_poles, plant_poles}
+  groups[#groups + 1] = plant_poles
   if request.item_input then
-    groups[3] = add_item_side(entities, request, column, facing)
+    groups[#groups + 1] = add_item_side(entities, request, column, facing)
   end
   return {
     entities = entities, entries = entries, groups = groups,
-    product_belt = {column = belt_column, last_row = plants.count * plants.size - 1},
+    product_belt = {column = belt_column, last_row = top_of(plants) + plants.count * plants.size - 1},
   }
 end
 
@@ -443,7 +512,7 @@ end
 -- where the pipes of the machines that make the fluid start and end too: the plants take from the second.
 ---@param request bpgen.FluidPlantBuild
 ---@return bpgen.Entity[]
----@return {input: {x: integer, y: integer}, output: {x: integer, y: integer}, supplied?: {x: integer, y: integer}, inlets: bpgen.EntryStart[]} entries  `supplied`: where the fluid that comes in beside the machines that make the fluid starts, for plants that take two; `inlets`: the entries of what comes in, at the west edge (keys "input", "supplied", "items"), see scripts/corner_entries.lua
+---@return {input: {x: integer, y: integer}, output?: {x: integer, y: integer}, supplied?: {x: integer, y: integer}, inlets: bpgen.EntryStart[]} entries  `supplied`: where the fluid that comes in beside the machines that make the fluid starts, for plants that take two (the water of a block, which they share); `inlets`: the entries of what comes in, at the west edge (keys "input", "supplied", "items"), see scripts/corner_entries.lua
 function fluid_plant.build(request)
   local block = fluid_plant.build_block(request)
   block.entries.inlets = corner_entries.add(block.entities, block.entries.starts, {pump = request.pump, pole = request.makers.pole})

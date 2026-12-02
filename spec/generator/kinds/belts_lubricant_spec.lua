@@ -36,8 +36,9 @@ local ENGINE_RECIPES = {
   "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe", "engine-unit", "electric-engine-unit",
   "advanced-oil-processing", "light-oil-cracking", "lubricant", "solid-fuel-from-petroleum-gas",
 }
--- A frame adds the batteries, their sulfuric acid, its sulfur and the petroleum gas of that.
-local FRAME_RECIPES = {"flying-robot-frame", "battery", "sulfuric-acid", "sulfur", "basic-oil-processing"}
+-- A frame adds the batteries, their sulfuric acid, its sulfur and the petroleum gas of that, which advanced oil processing makes with the heavy oil
+-- cracked into light oil (the light oil is cracked into the gas in the lubricant blueprint as well).
+local FRAME_RECIPES = {"flying-robot-frame", "battery", "sulfuric-acid", "sulfur", "heavy-oil-cracking"}
 
 local function set_of(...)
   local set = {}
@@ -59,7 +60,7 @@ describe("a recipe on belts that takes lubricant from the lubricant blueprint be
       it("builds a " .. case.recipe .. " blueprint that passes the validator, with the rate " .. rate, function()
         local result = built(case.recipe, rate)
 
-        assert.are.same({}, validator.validate(oil_game.named_apart(result.entities), oil_game.cracking_catalog()))
+        assert.are.same({}, validator.validate(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
       end)
     end
 

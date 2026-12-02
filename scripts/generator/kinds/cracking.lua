@@ -359,9 +359,9 @@ local function plan_cracking_block(job)
   end
   return {
     output = plan.output_per_minute, raws = plan.taken, fluids = fluids, summaries = summaries,
-    build = function()
+    build = function(options)
       local build = build_of(job, plan)
-      build.outlet = true
+      build.outlet, build.beside_rows = true, options and options.beside_rows
       local entities, starts, groups, product = cracking.build(build)
       local made = {entities = entities, starts = starts, groups = groups, product = assert(product, "generator: a block of cracking says no pipe it makes its fluid by")}
       return plants_block.of_cracking(made, brought_by(job), sizes, job.names.pipe)

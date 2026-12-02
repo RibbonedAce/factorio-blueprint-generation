@@ -41,15 +41,16 @@
 -- consumer's plants at the east end, which face west beside a pipe of it, under the leftover's output side and chests on the way;
 -- what they make goes out at the bottom by a pipe along their other side.
 
-local constants = require("scripts.constants")
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 local layout = require("scripts.layout")
 local leftovers = require("scripts.leftovers")
+local pipes = require("scripts.cracking_pipes")
 
 local cracking = {}
 
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
+local pipe, underground, down, across, dips, dips_to, runs_of, assert_spans = pipes.pipe, pipes.underground, pipes.down, pipes.across, pipes.dips, pipes.dips_to, pipes.runs_of, pipes.assert_spans
 
 local SOURCE_SIZE, PLANT_SIZE = 5, 3
 
@@ -66,13 +67,13 @@ local BRIDGE, FEED, PLANTS, MADE = 1, 2, 3, 6 -- from the trunk of a cracking
 ---@field leftover? integer  the west column of the plants of the leftover; nil without one
 ---@field consumer? integer  the column of the pipe beside a consumer's plants, east of the leftover's chests; nil with no place for one
 ---@field outlet? integer  the column of the pipe that takes the fluid out east, for a block of another blueprint; nil with no such way out
----@field outlet_from? integer  the first column of the row to that pipe, east of where the fluid would go out
+---@field outlet_from? integer  the first column of the row to that pipe, east of where the fluid would go out; nil when the fluid is on that pipe already (the petroleum gas, which the last cracking makes into it)
 
 ---@type table<integer, bpgen.CrackingShape>
 cracking.LAYOUTS = {
   [1] = {cracks = {2}, trunks = {12}, light_to = 12, gas_to = 18, leftover = 19, consumer = 28, outlet = 28, outlet_from = 11},
   [2] = {cracks = {1}, trunks = {11}, light_to = 17, gas_to = 19, leftover = 20, outlet = 29, outlet_from = 18},
-  [3] = {cracks = {1, 2}, trunks = {11, 17}, light_to = 17, gas_to = 23},
+  [3] = {cracks = {1, 2}, trunks = {11, 17}, light_to = 17, gas_to = 23, outlet = 23},
 }
 
 -- The tile rows: the water that crosses to the plants, the first row of the plants and of the refineries.
@@ -105,124 +106,6 @@ function cracking.fits(shape, size, boxes)
     end
   end
   return size == SHAPES[shape].size and table.concat(parts, "; ") == SHAPES[shape].connections
-end
-
----@class bpgen.CrackingDraw  what the parts of the layout draw with
----@field entities bpgen.Entity[]
----@field poles bpgen.Entity[]
----@field build bpgen.CrackingBuild
----@field shape bpgen.CrackingShape  the layout of the product asked for
-
--- A pipe on one tile.
----@param draw bpgen.CrackingDraw
----@param x integer
----@param y integer
-local function pipe(draw, x, y)
-  entity_list.append(draw.entities, {name = draw.build.pipe, position = grid.position(x, y)})
-end
-
--- One end of an underground pipe, open on the side given.
----@param draw bpgen.CrackingDraw
----@param x integer
----@param y integer
----@param direction defines.direction
-local function underground(draw, x, y, direction)
-  entity_list.append(draw.entities, {name = draw.build.pipe_to_ground, position = grid.position(x, y), direction = direction})
-end
-
--- A run of pipes down a column, from row `first` to row `last`.
----@param draw bpgen.CrackingDraw
----@param x integer
----@param first integer
----@param last integer
-local function down(draw, x, first, last)
-  for y = first, last do
-    pipe(draw, x, y)
-  end
-end
-
--- A run of pipes east along a row, from column `first` to column `last`.
----@param draw bpgen.CrackingDraw
----@param y integer
----@param first integer
----@param last integer
-local function across(draw, y, first, last)
-  for x = first, last do
-    pipe(draw, x, y)
-  end
-end
-
--- Stops unless an underground pipe spans from its end at the row `entrance` to its other end at the row `exit` below.
----@param entrance integer
----@param exit integer
-local function assert_spans(entrance, exit)
-  local gap = exit - entrance
-  assert(gap >= 1 and gap < constants.PIPE_REACH, "cracking: no underground pipe spans from one of these ends to the other")
-end
-
--- Pipes of one fluid down a column that passes the pipes of others: each run comes up between an end of an underground pipe above it
--- and one below it, which joins it to the next run under whatever lies between. The first run is joined to the end of an underground
--- pipe on the row `after`, when there is one above it (where it comes down from). Gives the row of the last end drawn, or `after`
--- when there is no run.
----@param draw bpgen.CrackingDraw
----@param x integer
----@param runs {from: integer, to: integer}[]  from the top
----@param after integer|nil
----@return integer|nil
-local function dips(draw, x, runs, after)
-  for _, run in ipairs(runs) do
-    if after then
-      assert_spans(after, run.from - 1)
-    end
-    underground(draw, x, run.from - 1, south)
-    down(draw, x, run.from, run.to)
-    after = run.to + 1
-    underground(draw, x, after, north)
-  end
-  return after
-end
-
--- Pipes as `dips` draws them, and on down to the row `bottom`. Where one underground pipe cannot span so far (a column of plants much
--- taller than the refineries), they come up on the way, on none of the rows `avoid`, where another pipe comes up beside them. Gives
--- the rows they come up on. With no run and no row `after`, there is nothing to draw them from.
----@param draw bpgen.CrackingDraw
----@param x integer
----@param runs {from: integer, to: integer}[]
----@param bottom integer
----@param avoid table<integer, true>
----@param after integer|nil
----@return table<integer, true>
-local function dips_to(draw, x, runs, bottom, avoid, after)
-  after = assert(dips(draw, x, runs, after), "cracking: no pipe to take down to the bottom row")
-  local up = {}
-  while bottom - 1 - after >= constants.PIPE_REACH do
-    local row = math.min(after + constants.PIPE_REACH - 1, bottom - 3)
-    while avoid[row] do
-      row = row - 1
-    end
-    dips(draw, x, {{from = row, to = row}}, after)
-    after, up[row] = row + 1, true
-  end
-  assert_spans(after, bottom - 1)
-  underground(draw, x, bottom - 1, south)
-  return up
-end
-
--- The rows of a list put together into runs: the first `lead` rows alone, then two to a run (rows of a pair of machines that come
--- next to each other).
----@param rows integer[]  from the top
----@param lead integer  0 or 1
----@return {from: integer, to: integer}[]
-local function runs_of(rows, lead)
-  local runs = {}
-  for index, row in ipairs(rows) do
-    if index > lead and (index - lead) % 2 == 0 then
-      runs[#runs].to = row
-    else
-      runs[#runs + 1] = {from = row, to = row}
-    end
-  end
-  return runs
 end
 
 -- The rows of a refinery's connections, from the top of the blueprint: refineries are mirrored in turn from the second.
@@ -285,6 +168,9 @@ local function bottom_rows(build)
   end
   if build.consumer then
     lowest = math.max(lowest, bottom_of(PLANT_TOP, PLANT_SIZE, build.consumer.count))
+  end
+  if build.beside_rows then
+    lowest = math.max(lowest, PLANT_TOP + build.beside_rows - 1)
   end
   return lowest + 2, lowest + 4
 end
@@ -430,19 +316,24 @@ local function add_ends(draw, light_row, gas_row)
   end
   if draw.build.consumer then
     add_consumer(draw, gas_row + 2)
-  elseif draw.build.outlet then
+  elseif draw.build.outlet and draw.shape.outlet_from then
     add_outlet(draw, gas_row + 2, draw.shape.outlet_from, draw.shape.outlet)
   end
 end
 
--- The pipe a block sends its fluid out by, its easternmost: the one east of a consumer's plants, else the outlet.
+-- The pipe a block sends its fluid out by, its easternmost: the one east of a consumer's plants, else the outlet. The rows it spans are
+-- those of the plants beside it, which start at `first_row`, and the tile where the water crosses to the plants ends, for a part that takes
+-- water from it (a pipe along that row, east from the tile after it).
 ---@param build bpgen.CrackingBuild  of a block
 ---@param shape bpgen.CrackingShape
----@return {column: integer, last_row: integer, fluid: boolean}
+---@return bpgen.BlockProduct
 local function product_of(build, shape)
   local column = build.consumer and shape.consumer + 1 + PLANT_SIZE or shape.outlet
   local _, gas_row = bottom_rows(build)
-  return {column = column, last_row = gas_row + 2, fluid = true}
+  return {
+    column = column, first_row = PLANT_TOP, last_row = shape.outlet_from and gas_row + 2 or gas_row, fluid = true,
+    water = {x = shape.trunks[#shape.trunks] + FEED, y = WATER_ROW},
+  }
 end
 
 -- One cracking, whose trunk is at the column `trunk`: its plants, the pipes of what they take, and the pipe of what they make, down
@@ -574,7 +465,7 @@ end
 ---@return bpgen.Entity[] entities
 ---@return {first: {x: integer, y: integer}, second: {x: integer, y: integer}} entries
 ---@return bpgen.Entity[][] pole_groups
----@return {column: integer, last_row: integer, fluid: boolean}|nil product  of a block (`outlet`): the pipe it sends its fluid out by
+---@return bpgen.BlockProduct|nil product  of a block (`outlet`): the pipe it sends its fluid out by
 function cracking.build(build)
   local shape = assert(cracking.LAYOUTS[build.product_box], "cracking: no layout makes the fluid of that box of the source")
   assert(#build.steps == #shape.cracks and (build.leftover ~= nil) == (shape.leftover ~= nil) and build.source.count >= 1,

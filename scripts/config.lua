@@ -14,7 +14,7 @@
 ---@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, chests: string[], poles: string[], belts: bpgen.BeltTier[]}
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
----@field fluid_makers table<string, string>  the recipe that makes a fluid that another recipe takes, by the name of the fluid, built as a row of machines ahead of it, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
+---@field fluid_makers table<string, string[]>  the recipes that make a fluid that another recipe takes, by the name of the fluid, from the one every blueprint can count on to the best: the blueprint is built with the last that the force has unlocked, as a row of machines ahead of the recipe, or as the blueprint of an oil recipe (see `cracking`), or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field item_makers table<string, string>  by an item that several recipes make, the one that makes it
 ---@field oil_fluids table<string, string>  by fluid that a step of a recipe on belts takes, the recipe whose oil blueprint makes it, built beside the column of the step
 ---@field cracked_fluids table<string, string>  by fluid, the oil recipe whose blueprint for that fluid makes it for a recipe that takes it
@@ -268,12 +268,15 @@ local config = {
     ["sulfuric-acid"] = "sulfuric-acid",
   },
 
-  -- The recipe that makes a fluid that a recipe takes, for a recipe that takes one fluid and nothing else: a row of the machines of
-  -- that recipe makes it, so the blueprint starts from the fluid's own raw material. A fluid that is not named has no recipe the
-  -- mod builds (water and crude oil are raw: they come in by a pipe). Petroleum gas comes from advanced oil processing and coal
-  -- liquefaction too, with other inputs and other products, so the recipe that takes crude oil only is named.
+  -- The recipes that make a fluid that a recipe takes, for a recipe that takes one fluid and nothing else (or a second one that comes
+  -- in, or an item), by the fluid, from the one every blueprint can count on to the best: the blueprint makes the fluid with the last
+  -- of them that the force has unlocked, together with the recipes `cracking` names for it, and with the first when it has no force.
+  -- Basic oil processing makes petroleum gas from crude oil in a row of refineries. Advanced oil processing makes it with the other
+  -- two oils cracked into it, which takes more machines and water and makes more of it from the same crude oil (see `cracking`).
+  -- A fluid that is not named has no recipe the mod builds (water and crude oil are raw: they come in by a pipe). Coal liquefaction
+  -- makes petroleum gas too, with other inputs and other products, and is not named.
   fluid_makers = {
-    ["petroleum-gas"] = "basic-oil-processing",
+    ["petroleum-gas"] = {"basic-oil-processing", "advanced-oil-processing"},
   },
 
   -- The recipe that makes an item which several recipes make, by the item: solid fuel is made from petroleum gas, not from light or

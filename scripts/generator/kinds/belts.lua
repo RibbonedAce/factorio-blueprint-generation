@@ -18,8 +18,8 @@ local belts_kind = {}
 
 local in_order = accounting.in_order
 
--- The reason the part that makes the fluid of a step cannot be built, or nil. An oil blueprint needs a chest as a part: the belt of
--- what it leaves over would otherwise end inside the blueprint.
+-- The reason the part that makes the fluid of a step cannot be built, or nil. An oil blueprint that leaves something over needs a chest as a
+-- part: the belt of what it leaves over would otherwise end inside the blueprint.
 ---@param stage bpgen.StageData
 ---@return LocalisedString|nil
 local function supplier_problem(stage)
@@ -27,7 +27,7 @@ local function supplier_problem(stage)
   if not supplier then
     return nil
   end
-  if supplier.job.kind == "cracking" and not supplier.job.chest then
+  if supplier.job.leftover and not supplier.job.chest then
     return messages.made_fluid_chest(stage.item, supplier.fluid)
   end
   return dispatch.problem(supplier.job)

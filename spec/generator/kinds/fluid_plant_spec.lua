@@ -512,7 +512,7 @@ describe("generator", function()
 
       it("refuses a recipe whose two fluids the config has a recipe for each, which the layout does not take", function()
         _G.prototypes = sulfur_game()
-        config.fluid_makers["water"] = "basic-oil-processing"
+        config.fluid_makers["water"] = {"basic-oil-processing"}
 
         local result, error_message = generator.generate("sulfur", 100)
         config.fluid_makers["water"] = nil

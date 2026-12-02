@@ -316,6 +316,14 @@
 ---@field pole string  prototype name of the pole
 ---@field wire_distance number  the longest wire the pole holds, in tiles (see `bpgen.SharedNames.pole_wire_distance`)
 
+-- Where the product of a block leaves it: the belt of an item, or the pipe of a fluid.
+---@class bpgen.BlockProduct
+---@field column integer  the tile column of the belt or the pipe, the easternmost column of a block that makes a fluid
+---@field last_row integer  the row of its last tile
+---@field fluid? boolean  the product is a fluid: the pipe runs down to `last_row` and there is no belt
+---@field first_row? integer  of a pipe that plants of another part stand beside: the row where they start, which the pipe spans from there down
+---@field water? {x: integer, y: integer}  of a block that takes water: the end of the pipe that crosses to its plants along the top row, from which a pipe may go on east
+
 -- A chain or the column of a raw item, as `scripts/feeds.lua` sees it.
 -- A part of a blueprint made apart from the columns of machines of a recipe, which stands among them as a column of its own: plants that make an
 -- item from fluids and raw items, with the machines that make the fluids (see scripts/plants_block.lua). It is drawn in a frame whose column 0
@@ -323,7 +331,7 @@
 ---@class bpgen.PlantsBlock
 ---@field entities bpgen.Entity[]  numbered from 1, with the wires of its poles
 ---@field pole_groups bpgen.Entity[][]  its poles, in groups that are each wired inside
----@field product {column: integer, last_row: integer, fluid?: boolean}  the tile column of the belt its product leaves on, which runs south, and the row of its last tile: the block draws the belt down to it and the blueprint goes on. A block that makes a fluid (`fluid`) has no belt: the column is the one of the pipe the fluid leaves by, which runs down to that row from the row under it
+---@field product bpgen.BlockProduct  the tile column of the belt its product leaves on, which runs south, and the row of its last tile: the block draws the belt down to it and the blueprint goes on. A block that makes a fluid (`fluid`) has no belt: the column is the one of the pipe the fluid leaves by, which runs down to that row from the row under it
 ---@field width integer  tile columns from its west edge to its east edge: more than `product.column + 1` when the belt of the product winds, which has a column east of the one it leaves on
 ---@field height integer  rows
 ---@field starts bpgen.EntryStart[]  where what comes in starts: belts of raw items (running south, with their `feed` in the design with one belt of each material) and pipes (each with the `fluid` it brings)
@@ -472,6 +480,9 @@
 ---@field machine_speed number
 ---@field maker_recipe bpgen.Recipe  makes the fluid the recipe takes, from one fluid
 ---@field maker_speed number  the crafting speed of the machines that make it
+---@field maker_fluid? string  the fluid the makers make, when `maker_recipe` makes several (the oil blueprint of advanced oil processing); else the product of `maker_recipe`
+---@field maker_most? number  of a maker that is a block of several columns of machines: the most of the fluid it makes a minute; `makers_that_fit`, `maker_speed` and `maker_slower_speeds` are then not used
+---@field maker_supply? fun(fluid_per_minute: number): bpgen.MakerSupply  of such a maker: what it makes of the fluid when asked for that much a minute
 ---@field rate_per_minute number  of the item
 ---@field makers_that_fit integer  how many machines that make the fluid stand one under the other in the length a run of pipes may have
 ---@field plants_that_fit integer  the same for the plants
@@ -484,9 +495,15 @@
 ---@field maker_slower_speeds? number[]  the same for the machines that make the fluid
 ---@field faster_inserters? {fast?: number, bulk?: number}  what a fast and a bulk inserter move a minute, for plants that may take one (they take speed modules, which can make them outpace the plain one)
 
+-- What a maker that is a block of several columns of machines makes when asked for some of its fluid: the plan of that block.
+---@class bpgen.MakerSupply
+---@field output number  of the fluid a minute, at least what was asked for
+---@field block bpgen.PlannedBlock  the block planned for that, which draws it
+
 ---@class bpgen.FluidPlantPlan
 ---@field plants integer  machines that make the item
----@field makers integer  machines that make the fluid they take: as many as the rate asked takes
+---@field makers? integer  machines that make the fluid they take: as many as the rate asked takes; nil for a maker that is a block (`maker_block`)
+---@field maker_block? bpgen.PlannedBlock  of a maker that is a block of several columns of machines: planned for the fluid the rate asked takes
 ---@field output_per_minute number  what the blueprint makes: what all the plants make, or what the fluid of the makers allows, if less
 ---@field per_plant number  what one plant can make
 ---@field fluid_per_minute number  what all the plants take, making `output_per_minute`
@@ -603,6 +620,7 @@
 ---@field leftover? bpgen.LeftoverBuild  the plants that take the source's third fluid, of the layouts that have them
 ---@field consumer? bpgen.CrackingMachines  3 x 3, the plants at the east end that take what the layout makes, of a layout with a place for them
 ---@field outlet? boolean  whether it is a block of another blueprint, which takes what it makes from the pipe at its east end
+---@field beside_rows? integer  how many rows the plants of another part take, which stand beside that pipe from `first_row` of the product down: the pipe spans them
 ---@field pipe string
 ---@field pipe_to_ground string
 ---@field pole string
@@ -624,7 +642,8 @@
 
 -- What `fluid_plant.build` is asked for: the machines that make a fluid, and the machines that make an item from it.
 ---@class bpgen.FluidPlantBuild
----@field makers bpgen.FluidRowBuild  the machines that make the fluid, which stand turned (see `fluid_row.turn`)
+---@field makers bpgen.FluidRowBuild  the machines that make the fluid, which stand turned (see `fluid_row.turn`); with `maker_block` only the names of the pipe and the pole and the numbers of the pole are used
+---@field maker_block? bpgen.PlantsBlock  a block of several columns of machines that makes the fluid, instead of a row (the oil blueprint of advanced oil processing, with `outlet`): the plants stand beside its pipe, from `product.first_row`, and the pipe is made to span them (see `bpgen.CrackingBuild.beside_rows`)
 ---@field pump? string  prototype name of the pump each pipe entry starts with (none without it)
 ---@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, fluid_boxes?: {source: integer, supplied: integer}, modules?: bpgen.InsertPlan[]}  the machines that make the item from it, with the pipe connections they have as they face north; `fluid_boxes` for a recipe that takes a second fluid too: the input boxes (1-based among the input ones) that take the fluid the machines make and the one that comes in; `modules` what each asks for
 ---@field output_inserter? string  prototype name of the output inserters, when not `inserter`

@@ -33,12 +33,20 @@ describe("config", function()
   end)
 
   describe("the recipes that make the fluids that other recipes take", function()
-    it("makes petroleum gas by basic oil processing, which takes crude oil only", function()
-      assert.are.same({["petroleum-gas"] = "basic-oil-processing"}, config.fluid_makers)
+    it("makes petroleum gas by basic oil processing, and by advanced oil processing once that is unlocked", function()
+      assert.are.same({["petroleum-gas"] = {"basic-oil-processing", "advanced-oil-processing"}}, config.fluid_makers)
     end)
 
-    it("names a recipe that a player can ask for", function()
-      assert.is_true(config.recipes[config.fluid_makers["petroleum-gas"]])
+    it("names recipes that a player can ask for", function()
+      for _, name in ipairs(config.fluid_makers["petroleum-gas"]) do
+        assert.is_true(config.recipes[name], name)
+      end
+    end)
+
+    it("makes petroleum gas by advanced oil processing with the other two oils cracked into it", function()
+      local cracking = config.cracking["advanced-oil-processing"]["petroleum-gas"]
+
+      assert.are.same({crack = {"heavy-oil-cracking", "light-oil-cracking"}}, cracking)
     end)
   end)
 
