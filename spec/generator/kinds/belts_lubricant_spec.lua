@@ -85,3 +85,37 @@ describe("a recipe on belts that takes lubricant from the lubricant blueprint be
     end)
   end
 end)
+
+-- What is made of those: the robots take frames (with the advanced circuits of the logistic one, whose plastic has petroleum gas of its own), the
+-- equipment takes electric engine units and processing units, whose acid chain has its own too. Every part with petroleum gas is a system of its
+-- own (`oil_game.named_by_system`).
+describe("a recipe made of electric engine units or flying robot frames", function()
+  for _, case in ipairs({
+    {recipe = "construction-robot", most = "50", rate = 20, extra = {"construction-robot"}},
+    {recipe = "logistic-robot", most = "37.5", rate = 20, extra = {"logistic-robot", "advanced-circuit", "plastic-bar"}},
+    {recipe = "exoskeleton-equipment", most = "0.75", rate = 0.5, extra = {"exoskeleton-equipment", "processing-unit", "advanced-circuit", "plastic-bar"}},
+    {recipe = "power-armor", most = "0.18", rate = 0.1, extra = {"power-armor", "processing-unit", "advanced-circuit", "plastic-bar"}},
+  }) do
+    it("builds a " .. case.recipe .. " blueprint that passes the validator, with each part's petroleum gas apart", function()
+      local result = built(case.recipe, case.rate)
+
+      assert.are.same({}, validator.validate(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
+    end)
+
+    it("names the most " .. case.recipe .. " it makes", function()
+      _G.prototypes = oil_game.the_cracking_game()
+
+      assert.are.same({"blueprint-generation.max-rate", case.most}, generator.max_rate_message(case.recipe, fake_force{}))
+    end)
+
+    it("holds the lubricant blueprint and the parts " .. case.recipe .. " takes", function()
+      local found = recipes_in(built(case.recipe, case.rate))
+
+      for _, name in ipairs(case.extra) do
+        assert.is_true(found[name], name)
+      end
+      assert.is_true(found["electric-engine-unit"] == true or found["flying-robot-frame"] == true)
+      assert.is_true(found["lubricant"])
+    end)
+  end
+end)

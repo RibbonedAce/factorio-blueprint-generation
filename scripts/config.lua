@@ -226,6 +226,11 @@ local config = {
     -- Made through steel plate, so one belt of each material only.
     ["electric-engine-unit"] = true,
     ["flying-robot-frame"] = true,
+    -- Made of those: the robots, and the equipment that takes electric engine units and processing units (which take sulfuric acid).
+    ["logistic-robot"] = true,
+    ["construction-robot"] = true,
+    ["exoskeleton-equipment"] = true,
+    ["power-armor"] = true,
     -- Made through steel plate, so one belt of each material only.
     ["piercing-shotgun-shell"] = true,
     ["poison-capsule"] = true,

@@ -131,6 +131,12 @@ describe("config", function()
       end
     end)
 
+    it("has the robots and the armor made of electric engine units and flying robot frames", function()
+      for _, name in ipairs({"logistic-robot", "construction-robot", "exoskeleton-equipment", "power-armor"}) do
+        assert.is_true(config.recipes[name], name)
+      end
+    end)
+
     it("has rocket fuel, which takes solid fuel and light oil", function()
       assert.is_true(config.recipes["rocket-fuel"])
     end)

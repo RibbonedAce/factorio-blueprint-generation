@@ -114,6 +114,7 @@ oil_game.ITEMS = {
   "explosives", "rocket", "battery", "accumulator", "barrel", "water-barrel", "petroleum-gas-barrel", "sulfuric-acid-barrel", "gas-flask", "acid-flask", "gas-crate", "gas-gadget", "twin-flask", "circuit-box", "sulfur-pack",
   "iron-gear-wheel", "pipe", "engine-unit", "chemical-science-pack", "crate-stack", "flask-pair",
   "heavy-oil-barrel", "light-oil-barrel", "lubricant-barrel", "solid-fuel", "rocket-fuel", "electric-engine-unit", "flying-robot-frame",
+  "processing-unit", "logistic-robot", "construction-robot", "exoskeleton-equipment", "power-armor",
 }
 
 -- The machines of the game: the assembling machines, the refinery (with the fluid boxes given) and the chemical plant.
@@ -156,7 +157,7 @@ end
 
 -- Advanced oil processing, the crackings that turn its heavy and light oil into petroleum gas and the recipe that turns that into solid
 -- fuel (see `config.cracking`), the lubricant made of its heavy oil, the barrels of the three, rocket fuel with the other recipes of
--- solid fuel, and electric engine units and flying robot frames, as the base game has them: what `oil_game.the_cracking_game` adds to
+-- solid fuel, electric engine units, flying robot frames, processing units and what is made of them, as the base game has them: what `oil_game.the_cracking_game` adds to
 -- the recipes. The crackings are not recipes a player picks.
 oil_game.CRACKING_RECIPES = {
   ["solid-fuel-from-petroleum-gas"] = a_recipe{
@@ -193,6 +194,19 @@ oil_game.CRACKING_RECIPES = {
   ["flying-robot-frame"] = a_recipe{
     energy = 20, ingredients = {item("electric-engine-unit", 1), item("battery", 2), item("steel-plate", 1), item("electronic-circuit", 3)},
     products = {item("flying-robot-frame", 1)}, productivity = true,
+  },
+  -- The robots, and the equipment made of electric engine units and processing units (which take sulfuric acid).
+  ["processing-unit"] = a_recipe{
+    energy = 10, ingredients = {item("electronic-circuit", 20), item("advanced-circuit", 2), fluid("sulfuric-acid", 5)},
+    products = {item("processing-unit", 1)}, category = "crafting-with-fluid", productivity = true,
+  },
+  ["logistic-robot"] = a_recipe{energy = 0.5, ingredients = {item("flying-robot-frame", 1), item("advanced-circuit", 2)}, products = {item("logistic-robot", 1)}},
+  ["construction-robot"] = a_recipe{energy = 0.5, ingredients = {item("flying-robot-frame", 1), item("electronic-circuit", 2)}, products = {item("construction-robot", 1)}},
+  ["exoskeleton-equipment"] = a_recipe{
+    energy = 10, ingredients = {item("processing-unit", 10), item("electric-engine-unit", 30), item("steel-plate", 20)}, products = {item("exoskeleton-equipment", 1)},
+  },
+  ["power-armor"] = a_recipe{
+    energy = 20, ingredients = {item("processing-unit", 40), item("electric-engine-unit", 20), item("steel-plate", 40)}, products = {item("power-armor", 1)},
   },
   ["advanced-oil-processing"] = a_recipe{
     energy = 5, ingredients = {fluid("water", 50), fluid("crude-oil", 100)},
@@ -271,6 +285,49 @@ function oil_game.named_apart(entities)
   return copies
 end
 
+-- The petroleum gas systems a blueprint with several parts has, most: each part that makes or takes petroleum gas has pipes of its own.
+local GAS_SYSTEMS = 6
+local REFINERY_RECIPES = {["basic-oil-processing"] = true, ["advanced-oil-processing"] = true}
+
+-- Whether a catalog entry has a connection of the network "gas".
+local function takes_gas(entry)
+  for flow in pairs(entry.fluid_connections or {}) do
+    if ((entry.networks or {})[flow] or flow) == "gas" then
+      return true
+    end
+  end
+  return false
+end
+
+-- `named`, for a blueprint with several parts that make or take petroleum gas, each a system of pipes of its own (the robots: the sulfur of
+-- the batteries, the plastic of the advanced circuits, the oil blueprint of the lubricant): each machine that has a connection of the gas
+-- is named after its system, "name@1", "name@2", ... (see `oil_game.systems_catalog`). The parts are placed one after the other, each with
+-- its refineries first, so a refinery after the machines of a system starts the next one.
+---@param entities table[]
+---@return table[]
+function oil_game.named_by_system(entities)
+  local copies, catalog = oil_game.named(entities), oil_game.systems_catalog()
+  local ordered = {}
+  for _, entity in ipairs(copies) do
+    ordered[#ordered + 1] = entity
+  end
+  table.sort(ordered, function(first, second) return first.entity_number < second.entity_number end)
+  local system, has_machines = 1, false
+  for _, entity in ipairs(ordered) do
+    if entity.recipe == "basic-oil-processing" then
+      entity.name = "basic-refinery"
+    end
+    if catalog[entity.name] and takes_gas(catalog[entity.name]) then
+      if REFINERY_RECIPES[entity.recipe] and has_machines then
+        system, has_machines = system + 1, false
+      end
+      has_machines = has_machines or not REFINERY_RECIPES[entity.recipe]
+      entity.name = entity.name .. "@" .. system
+    end
+  end
+  return copies
+end
+
 -- The catalog of the validator: what the machines of the stand-in game take and give through their pipes. The plants of the plastic take the gas at
 -- one of their two connections and the plants that take two fluids name them (the sulfur, the acid), each fluid a network of its own. The machine that
 -- fills a barrel with water takes it in the middle of its input side (`fluid_input`); the ones that fill it with the gas or the acid that machines of the
@@ -336,6 +393,36 @@ function oil_game.cracking_catalog()
   entries["basic-sulfur-plant"] = machine(3, {water = {{x = 0, y = -1}}, ["basic-gas"] = {{x = 2, y = -1}}})
   entries[builders.NAMES.pipe_to_ground].caps = true
   return entries
+end
+
+-- The catalog of a blueprint with several systems of petroleum gas (see `named_by_system`): the machines with a connection of the gas
+-- once for each system, with the network "gas#1", "gas#2", ..., and the refinery of basic oil processing.
+---@return table
+function oil_game.systems_catalog()
+  local entries = oil_game.cracking_catalog()
+  entries["basic-refinery"] = {
+    kind = "machine", width = 5, height = 5, needs_power = true,
+    fluid_connections = {crude = {{x = 1, y = 5}, {x = 3, y = 5}}, gas = {{x = 0, y = -1}, {x = 2, y = -1}, {x = 4, y = -1}}},
+  }
+  local found = {}
+  for name, entry in pairs(entries) do
+    found[name] = entry
+    if takes_gas(entry) then
+      for system = 1, GAS_SYSTEMS do
+        local copy = {}
+        for key, value in pairs(entry) do
+          copy[key] = value
+        end
+        copy.networks = {}
+        for flow in pairs(entry.fluid_connections) do
+          local network = (entry.networks or {})[flow] or flow
+          copy.networks[flow] = network == "gas" and "gas#" .. system or network
+        end
+        found[name .. "@" .. system] = copy
+      end
+    end
+  end
+  return found
 end
 
 -- The catalog with the medium electric pole, which the design with one belt of each material uses.
