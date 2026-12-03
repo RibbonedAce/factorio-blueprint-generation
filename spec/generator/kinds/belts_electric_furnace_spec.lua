@@ -1,6 +1,6 @@
 -- spec/generator/kinds/belts_electric_furnace_spec.lua
 -- The electric furnace in the blueprints of recipes on belts, once the force has unlocked it (scripts/generator/kinds/belts.lua): it burns no
--- fuel, is 3 x 3, holds two modules, and is built wide like the furnaces that burn fuel but for the second belt.
+-- fuel, is 3 x 3, holds two modules, and is built wide like the furnaces that burn fuel, with a second input belt only for bricks.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
@@ -23,11 +23,14 @@ describe("generator", function()
     local recipes = {
       ["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting", productivity = true},
       ["steel-plate"] = a_recipe{energy = 16, ingredients = {amount_of(5, "iron-plate")}, products = {amount_of(1, "steel-plate")}, category = "smelting", productivity = true},
+      ["stone-brick"] = a_recipe{energy = 3.2, ingredients = {amount_of(2, "stone")}, products = {amount_of(1, "stone-brick")}, category = "smelting", productivity = true},
+      ["stone-wall"] = a_recipe{energy = 0.5, ingredients = {amount_of(5, "stone-brick")}, products = {amount_of(1, "stone-wall")}, category = "crafting"},
     }
 
-    -- The game with the furnaces `which` says (the stone furnace is always there), and the first tier of the modules.
+    -- The game with the furnaces `which` says (the stone furnace is always there), an assembling machine, and the first tier of
+    -- the modules.
     local function game(which, changes)
-      local machines = {}
+      local machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3}}
       if which.steel then
         machines["steel-furnace"] = a_machine{type = "furnace", crafting_speed = 2, size = 2, burns = {"chemical"}}
       end
@@ -167,6 +170,74 @@ describe("generator", function()
         local result, refusal = generator.generate("iron-plate", 901, no_modules())
 
         assert.are.same({24, nil, "blueprint-generation.error-rate-too-high"}, {at_most.machine_count, result, refusal[1]})
+      end)
+    end)
+
+    describe("bricks, two stone each, which take a second belt of stone when one is not enough", function()
+      -- An electric furnace makes 37.5 bricks a minute from 75 stone. A belt brings 900 stone (450 bricks, 12 furnaces); two bring
+      -- the 1800 of the 900 bricks that the two lanes of the winding belt take (24 furnaces).
+      local function layout_of(rate)
+        return helpers.layout_given("stone-brick", rate, no_modules())
+      end
+
+      local function most_of(product, force)
+        local message = generator.max_rate_message(product, force or no_modules())
+        return tostring(message[2])
+      end
+
+      it("builds a plain column with one belt of stone while that brings enough", function()
+        game{electric = true}
+
+        local given = layout_of(450)
+
+        assert.are.same({12, false, false}, {given.machine_count, given.shape.output_paired == true, given.shape.second_input_belt == true})
+      end)
+
+      it("takes a second belt of stone above that, with an input inserter on each belt and the output belt winding", function()
+        game{electric = true}
+
+        local given = layout_of(451)
+
+        assert.are.same({13, true, true, false, 2}, {given.machine_count, given.shape.output_paired, given.shape.second_input_belt, given.shape.fuel_belt, given.shape.input_inserters})
+      end)
+
+      it("brings half of the stone on each belt", function()
+        game{electric = true}
+
+        local given = layout_of(600)
+
+        assert.are.same({{{name = "stone", amount = 600}}, {{name = "stone", amount = 600}}}, {given.feed.items, given.second_feed.items})
+      end)
+
+      it("makes 900 bricks a minute at the most, and 180 walls, twice what one belt of stone gives", function()
+        game{electric = true}
+
+        assert.are.same({"900", "180"}, {most_of("stone-brick"), most_of("stone-wall")})
+      end)
+
+      it("keeps one belt, and so 450 bricks at the most, for a force without the underground belt the weave needs", function()
+        game{electric = true}
+
+        assert.are.equal("450", most_of("stone-brick", fake_force{locked = {"underground-belt", "speed-module", "efficiency-module", "productivity-module"}}))
+      end)
+
+      it("asks for two belts of stone", function()
+        game{electric = true}
+
+        local result = generator.generate("stone-brick", 900, no_modules())
+
+        assert.are.same(helpers.ready_message_with_belts("stone-brick", "900", {{"stone", "1800"}}, {"stone", "stone"}), result.message)
+      end)
+
+      it("builds walls at the most that pass the validator", function()
+        game{electric = true}
+        local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+        catalog["electric-furnace"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+        catalog["assembling-machine-1"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+        local result = generator.generate("stone-wall", 180, no_modules())
+
+        assert.are.same({}, validator.validate(result.entities, catalog))
       end)
     end)
 

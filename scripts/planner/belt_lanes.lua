@@ -11,6 +11,7 @@ local belt_lanes = {}
 local EPSILON = constants.EPSILON
 
 local WINDING_MACHINE_SIZE = constants.WINDING_MACHINE_SIZE
+local FUELLESS_TWO_BELT_SIZE = 3 -- of a machine that burns no fuel and takes from two input belts (see `gains_from_second_belt`)
 
 -- The input belt of a stage has two lanes, so a stage fed raw items takes at most this
 -- many items from it: its ingredients and its fuel. A stage fed by other stages has up to
@@ -425,7 +426,8 @@ end
 
 -- Whether a stage is of the kind that is built wide (see `bpgen.StageRequest.wide`): it asks for it and eats one ingredient. If it burns
 -- fuel it is fed raw items (its belt has a lane of each, and a second belt) or by a stage that is built wide (the plates on both lanes of the
--- belt, and a belt of its own for the fuel). If it burns none it is fed raw items: its one belt has the ingredient on both lanes already.
+-- belt, and a belt of its own for the fuel). If it burns none it is fed raw items: its belt has the ingredient on both lanes already, and it
+-- has a second belt of it only where the tree asks for that and it gains from one (see `gains_from_second_belt`).
 ---@param stage bpgen.StageRequest
 ---@param suppliers bpgen.StageContext[]
 ---@return boolean
@@ -456,9 +458,29 @@ local function can_be_wide(stage, suppliers, per_machine)
   return is_wide_kind(stage, suppliers) and has_wide_sides(stage, per_machine)
 end
 
+-- Whether a second belt of its ingredient gets a stage that burns no fuel past what one belt carries: it is of the kind
+-- that is built wide, and its machines eat more than they make (two stone for a brick), so that two lanes of the
+-- ingredient fill up before the two lanes of the winding output belt do. Each machine takes one inserter on each of the
+-- two belts, which move together what one or two on the one belt did, so it may have had no more than two; and the two
+-- belts are drawn for machines of 3 x 3 only, whose input side then keeps a free tile for the pole.
+---@param stage bpgen.StageRequest
+---@param suppliers bpgen.StageContext[]
+---@param per_machine bpgen.MachineRates
+---@return boolean
+local function gains_from_second_belt(stage, suppliers, per_machine)
+  if stage.fuel ~= nil or not is_wide_kind(stage, suppliers) then
+    return false
+  end
+  local limits = stage.inserters
+  return limits ~= nil and limits.machine_size == FUELLESS_TWO_BELT_SIZE
+    and per_machine.inputs[1].per_minute > per_machine.output + EPSILON
+    and per_machine.input_inserters <= 2 and per_machine.long_inserters == 0 and per_machine.output_inserters == 1
+end
+
 -- The four lanes of the two input belts of a stage built wide, from the two of the belt it would have. A stage fed raw
--- items keeps its ingredient and its fuel on belt a, and belt b carries the ingredient on both lanes. A stage fed by one
--- built wide has the ingredient on both lanes of the belt before it, and its fuel on both lanes of a belt of its own.
+-- items keeps its ingredient and its fuel on belt a (the ingredient on both lanes when it burns none), and belt b carries
+-- the ingredient on both lanes. A stage fed by one built wide has the ingredient on both lanes of the belt before it, and
+-- its fuel on both lanes of a belt of its own.
 ---@param lanes string[]  the ingredient and the fuel
 ---@param suppliers bpgen.StageContext[]
 ---@return string[]
@@ -485,20 +507,23 @@ end
 -- not). `may_widen` is whether the tree asks for it of this stage (see `stage_context` in stage_tree). (A stage that burns fuel and
 -- cannot be built wide after one that is, whose plates then fill both lanes of its belt and leave none for the fuel, is
 -- planned with the lanes of a plain stage, so it makes no more than the plain design: the rate asked is refused.) A stage that burns
--- no fuel keeps its lanes and its inserters: what it has built wide is its output belt, which winds.
+-- no fuel keeps its lanes and its inserters: what it has built wide is its output belt, which winds. It takes a second belt
+-- of its ingredient only when `second_belts` says the tree asks for it and it gains from one (see `gains_from_second_belt`).
 ---@param stage bpgen.StageRequest
 ---@param suppliers bpgen.StageContext[]
 ---@param lanes string[]
 ---@param per_machine bpgen.MachineRates
 ---@param may_widen boolean
+---@param second_belts? boolean
 ---@return boolean wide
 ---@return string[] lanes
 ---@return bpgen.MachineRates per_machine
-function belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen)
-  if not (may_widen and can_be_wide(stage, suppliers, per_machine)) then
+function belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen, second_belts)
+  local second = may_widen and second_belts and gains_from_second_belt(stage, suppliers, per_machine)
+  if not (second or may_widen and can_be_wide(stage, suppliers, per_machine)) then
     return false, lanes, per_machine
   end
-  if stage.fuel == nil then
+  if stage.fuel == nil and not second then
     return true, lanes, per_machine
   end
   return true, wide_lanes(lanes, suppliers), with_second_inserter(per_machine)

@@ -18,7 +18,8 @@ local north = defines.direction.north
 local INPUT_INSERTER_OFFSET = 1
 local MACHINE_OFFSET = 2
 
--- The rows of the pattern of the two input belts of a column built wide: a pair of furnaces (see the diagram in scripts/layout.lua).
+-- The rows of the pattern of the two input belts of a column built wide: a pair of 2 x 2 furnaces, and for 3 x 3 furnaces too (see
+-- the diagrams in scripts/layout.lua).
 local WEAVE_ROWS = 4
 
 -- Where things go, worked out once from the shape.
@@ -385,8 +386,8 @@ function Builder:last_long_row()
 end
 
 -- The tile row of the last tile of the input belts that the column draws. Belt a of a column built wide ends in the exit
--- of its hop under belt b's detour, which an odd number of furnaces leaves two rows under the last inserter (the pattern
--- is four rows for each pair of furnaces, and the last furnace takes its first two).
+-- of its hop under belt b's detour, which comes two rows under the last inserter when that inserter is in the second row of
+-- the pattern: after an odd number of 2 x 2 furnaces, and after one or two more than a multiple of four 3 x 3 furnaces.
 ---@return integer
 function Builder:last_input_belt_row()
   local last = self:last_input_row()

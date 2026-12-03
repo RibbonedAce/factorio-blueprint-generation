@@ -27,6 +27,8 @@ What it can miss: a fault that shows only at one bigger count of a configuration
 
 The electric furnace (5cb) is a regime that came after: a column of 3 x 3 furnaces with the ore on both lanes and no coal, the steel taking plates on both lanes, the output belt that winds in twos, and modules in the furnaces. Its 278 cases (`d` 139, `e` 81, `f` 58) are a cover of the classes of plans of 9, 5 and 3 products (the plates, the bricks, the steel and what stands in the ways the furnaces' belts can end: one ingredient, several, a made ingredient beside a made one), each at the first whole rate of each class (the machine counts 1 to 6 as they are and the bigger ones by parity, wide or not, the inserters and their tiers, the speed modules of a lone machine), the rate 1, the maximum and the maximum plus one. They were found with a throwaway sweep (not kept) that planned each product at every whole rate up to 60 and every 7th above, without building. A second throwaway sweep built 17 products at every whole rate up to 60 and every 5th above (3,663, 3,731 and 3,663 blueprints in `d`, `e` and `f`) and found nothing on the validator and the belt tracer.
 
+The second belt of stone for electric furnaces that smelt bricks (5cc) added 32 cases to `d`, `e` and `f`: bricks and walls just above what one belt of stone makes, in the middle, at the maximum and one above, and a gate and military science, which take walls, at their maximum. Three older cases that expected a refusal just above the one-belt maximum now expect a blueprint. Its sweeps built bricks, walls, gates and military science at every whole rate in `d`, and bricks and walls in `e` and `f`, and found nothing.
+
 ## The policy
 
 | Change | Run |

@@ -352,6 +352,7 @@ classDiagram
     rate_per_minute
     lane_items_per_minute
     most_per_minute
+    second_belts
   }
   class ChainRequest
   class PlanRequest

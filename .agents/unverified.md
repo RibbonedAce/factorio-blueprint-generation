@@ -337,3 +337,9 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That a plain inserter keeps up with a furnace eating 37.5 ore a minute from a belt with ore on both lanes (and a fast one with the 52.5 or the 75 of speed modules), and that the plates dropped on the lanes of the winding belt reach the next column in the order the planner assumes (a lane takes no more than it carries).
 - That the productivity of the furnaces (extra plates in bursts) does not stop an output inserter or the belt.
 - That the electric furnaces' power (180 kW each, as the game says: 24 of them 4.3 MW) is what the player's network provides: the blueprint's poles carry no more than the connection.
+
+## Unverified in the second belt of stone for electric furnaces (5cc)
+
+- That the weave of the two belts of stone works beside 3 x 3 furnaces: belt a going under for two rows of four, belt b coming into its column and back, and each furnace's two inserters (in its top two rows or its bottom two) taking one from the underground belt's entrance or exit and one from belt b's detour. It had only been drawn beside 2 x 2 furnaces before.
+- That two plain inserters, one on each belt, keep a furnace eating 75 stone a minute busy (and two fast ones with modules), and that the furnaces draw about half from each belt, so that neither of the two belts of stone the player brings runs short first.
+- That 48 electric furnaces make 1,800 bricks a minute on fast belts (900 on basic ones) onto the two lanes of the winding belt, and that the walls' assemblers take them from both lanes (360 walls a minute).

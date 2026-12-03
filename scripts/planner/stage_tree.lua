@@ -89,7 +89,7 @@ end
 -- it is asked for a rate, or nil when one of them does not fit (see `stage_lanes` in belt_lanes,
 -- `throughput.is_supported`). Only the root stage may wind its output belt, but for the stages built wide: a stage is built wide when
 -- `may_widen` (the tree is built that way, and the stage is the root or feeds a stage that takes its product on both
--- lanes) and it is of the kind that can be (see `can_be_wide` in belt_lanes).
+-- lanes) and it is of the kind that can be (see `can_be_wide` and `gains_from_second_belt` in belt_lanes).
 ---@param tree bpgen.StageTree
 ---@param request bpgen.TreeRequest
 ---@param is_root boolean
@@ -110,7 +110,7 @@ function stage_context(tree, request, is_root, widen, may_widen)
     return nil
   end
   local wide
-  wide, lanes, per_machine = belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen)
+  wide, lanes, per_machine = belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen, request.second_belts)
   ---@type bpgen.StageContext
   local context = {
     request = stage, suppliers = suppliers, lane_items_per_minute = request.lane_items_per_minute,
@@ -126,6 +126,19 @@ end
 ---@return bpgen.StageContext|nil
 local function root_context(request, widen)
   return stage_context(request.root, request, true, widen, widen)
+end
+
+-- The context of the tree built wide with a second ingredient belt for the stages that burn no fuel and gain from one: the
+-- design that makes the most. The stages are those of `root_context`, so it fits when they do.
+---@param request bpgen.TreeRequest
+---@return bpgen.StageContext
+local function widest_context(request)
+  local asked = {}
+  for key, value in pairs(request) do
+    asked[key] = value
+  end
+  asked.second_belts = true
+  return root_context(asked, true) --[[@as bpgen.StageContext]]
 end
 
 -- What the rate asks of every stage of a tree.
@@ -365,6 +378,9 @@ function stage_tree.plan_tree(request)
   if request.rate_per_minute > final_output(root, 1) + EPSILON then
     root = root_context(request, true) --[[@as bpgen.StageContext]] -- it fits when the same stages do, narrow
   end
+  if request.rate_per_minute > final_output(root, 1) + EPSILON then
+    root = widest_context(request) -- the second ingredient belt only for a rate that needs it
+  end
   local most = math.min(final_output(root, 1), request.most_per_minute or math.huge)
   if request.rate_per_minute > most + EPSILON then
     return nil, "rate-too-high", most
@@ -380,11 +396,10 @@ end
 ---@return number|nil max_rate
 ---@return bpgen.PlanReason|nil reason
 function stage_tree.max_tree_rate(request)
-  local root = root_context(request, true)
-  if not root then
+  if not root_context(request, false) then
     return nil, "unsupported-recipe"
   end
-  return math.min(final_output(root, 1), request.most_per_minute or math.huge), nil
+  return math.min(final_output(widest_context(request), 1), request.most_per_minute or math.huge), nil
 end
 
 -- A chain is a tree in which every stage is fed by the one before it. Nil for no stages.

@@ -422,7 +422,7 @@ describe("planner", function()
 
     describe("a machine that burns no fuel (the electric furnace), which has only the output belt that winds in twos", function()
       -- Its one belt has the ore on both lanes already, so what built wide adds is the two lanes of plates: 48 machines fill them, as
-      -- the 48 that burn fuel do, and no second belt or second inserter.
+      -- the 48 that burn fuel do, and no second belt or second inserter for plates (bricks, below, take a second belt).
       local steel_recipe = {energy = 16, ingredients = {amount_of(5, "iron-plate")}, products = {amount_of(1, "steel-plate")}}
       local steel = {product = "steel-plate", recipe = steel_recipe, machine_speed = 1, inserters = furnace_inserters, wide = true}
 
@@ -473,6 +473,99 @@ describe("planner", function()
         local stage = furnace{wide = true, fuel = false, inserters = {items_per_minute = 50.4, max_input = 1, max_output = 1}}
 
         assert.are.equal(450, planner.max_rate{rate_per_minute = 1, lane_items_per_minute = 450, stages = {stage}})
+      end)
+
+      describe("that eats more than it makes (two stone for a brick), which takes a second belt of ore when one is not enough", function()
+        -- A machine at speed 2 makes 37.5 bricks a minute from 75 stone. One belt brings 900 stone, 450 bricks (12 machines);
+        -- two bring 1800, the 900 bricks that the two lanes of the winding belt take (24 machines).
+        local brick_recipe = {energy = 3.2, ingredients = {amount_of(2, "stone")}, products = {amount_of(1, "stone-brick")}}
+        local three_by_three = {items_per_minute = 50.4, max_input = 3, max_output = 3, machine_size = 3}
+
+        local function bricks(options)
+          options = options or {}
+          return {
+            product = "stone-brick", recipe = options.recipe or brick_recipe, machine_speed = options.speed or 2,
+            inserters = options.inserters or three_by_three, wide = options.wide ~= false,
+          }
+        end
+
+        local function most_of(stage)
+          return planner.max_rate{rate_per_minute = 1, lane_items_per_minute = 450, stages = {stage}}
+        end
+
+        local function planned(rate, stage)
+          return planner.plan_chain{rate_per_minute = rate, lane_items_per_minute = 450, stages = {stage}}[1]
+        end
+
+        it("keeps one plain column at a rate one belt of ore brings", function()
+          local plan = planned(450, bricks())
+
+          assert.are.same({12, false, {"stone", "stone"}, 2}, {plan.machines, plan.wide, plan.lanes, plan.input_inserters})
+        end)
+
+        it("takes a second belt of ore above that, one of the two inserters of every machine on each belt", function()
+          local plan = planned(451, bricks())
+
+          assert.are.same({13, true, {"stone", "stone", "stone", "stone"}, 2, "plain"},
+            {plan.machines, plan.wide, plan.lanes, plan.input_inserters, plan.input_tier})
+        end)
+
+        it("makes 900 bricks a minute at the most, where one belt of ore made 450", function()
+          assert.are.same({900, 450}, {most_of(bricks()), most_of(bricks{wide = false})})
+        end)
+
+        local with_fast = {items_per_minute = 50.4, fast_items_per_minute = 144, max_input = 3, max_output = 3, machine_size = 3}
+
+        it("takes a second inserter for the second belt where one fast inserter fed the machine", function()
+          local plain, wide = planned(450, bricks{inserters = with_fast}), planned(900, bricks{inserters = with_fast})
+
+          assert.are.same({{1, "fast"}, {2, "fast"}}, {{plain.input_inserters, plain.input_tier}, {wide.input_inserters, wide.input_tier}})
+        end)
+
+        it("keeps the one belt when the winding output belt alone makes the rate, as with productivity", function()
+          -- 1.2 bricks from 2 stone: the one belt of 900 stone brings 540 bricks, more than the 450 of a lane of them.
+          local productive = {energy = 3.2, ingredients = {amount_of(2, "stone")}, products = {amount_of(1.2, "stone-brick")}}
+
+          local wide, widest = planned(540, bricks{recipe = productive, inserters = with_fast}), planned(541, bricks{recipe = productive, inserters = with_fast})
+
+          assert.are.same({{true, {"stone", "stone"}}, {true, {"stone", "stone", "stone", "stone"}}},
+            {{wide.wide, wide.lanes}, {widest.wide, widest.lanes}})
+        end)
+
+        it("takes no second belt for machines that are not 3 x 3", function()
+          assert.are.equal(450, most_of(bricks{inserters = {items_per_minute = 50.4, max_input = 2, max_output = 2, machine_size = 2}}))
+        end)
+
+        it("takes no second belt for a machine that needs three inserters for what it eats, which two belts cannot give it", function()
+          assert.are.equal(450, most_of(bricks{speed = 4})) -- 150 stone a minute
+        end)
+
+        it("feeds a stage that takes the bricks on both lanes: 180 walls a minute, where one belt of ore made 90", function()
+          -- A wall takes 5 bricks; an assembler makes 7.5 a minute, so it eats 37.5 bricks.
+          local wall_recipe = {energy = 4, ingredients = {amount_of(5, "stone-brick")}, products = {amount_of(1, "stone-wall")}}
+          local wall = {product = "stone-wall", recipe = wall_recipe, machine_speed = 0.5, inserters = assembler_inserters}
+          local function most(wide)
+            return planner.max_rate{rate_per_minute = 1, lane_items_per_minute = 450, stages = {bricks{wide = wide}, wall}}
+          end
+
+          assert.are.same({180, 90}, {most(true), most(false)})
+        end)
+
+        it("keeps the one belt of ore for bricks when the tree is built wide for another stage and they fit it", function()
+          -- A widget takes 100 gears and a wall. Three widgets a minute are 600 plates for the gears, which only wide plate
+          -- machines make, and 15 bricks, which one belt of ore brings.
+          local wall_recipe = {energy = 4, ingredients = {amount_of(5, "stone-brick")}, products = {amount_of(1, "stone-wall")}}
+          local wall = {product = "stone-wall", recipe = wall_recipe, machine_speed = 0.5, inserters = assembler_inserters}
+          local widget_recipe = {energy = 1, ingredients = {amount_of(100, "iron-gear-wheel"), amount_of(1, "stone-wall")}, products = {amount_of(1, "widget")}}
+          local widget = {product = "widget", recipe = widget_recipe, machine_speed = 1, inserters = assembler_inserters}
+          local gears = {stage = gear_assembler(), suppliers = {{stage = furnace{wide = true, fuel = false}, suppliers = {}}}}
+          local walls = {stage = wall, suppliers = {{stage = bricks(), suppliers = {}}}}
+
+          local plans = planner.plan_tree{rate_per_minute = 3, lane_items_per_minute = 450, root = {stage = widget, suppliers = {gears, walls}}}
+
+          local plates, brick_plan = plans.suppliers[1].suppliers[1].plan, plans.suppliers[2].suppliers[1].plan
+          assert.are.same({true, {"stone", "stone"}}, {plates.wide, brick_plan.lanes})
+        end)
       end)
     end)
 

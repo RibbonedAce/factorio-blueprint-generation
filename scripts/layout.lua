@@ -113,13 +113,13 @@
 --        v (  }  [F F]  }   v  <
 --        > v  }  [F F]  +   >  v
 --        v <  }  [F F]  .   .  v
---        v )  }  [F F]  }   >  v     <- an odd number of furnaces ends in an exit two rows under the last inserter
+--        v )  }  [F F]  }   >  v     <- an odd number of these furnaces ends in an exit two rows under the last inserter
 --
 -- The belt to the next column runs north or south as the plates need (see below): the north one is the south one reflected
 -- (`Builder:add_winding_tile`) and starts a tile past its last row.
 --
--- Machines of 3 x 3 that burn no fuel (the electric furnace) are built wide with the output belt alone: the belt of ore stays the one belt
--- it was, with the ore on both lanes, one inserter on each side of a machine, poles on both sides, and the belt winds in twos as above
+-- Machines of 3 x 3 that burn no fuel (the electric furnace) are mostly built wide with the output belt alone: the belt of ore stays the
+-- one belt it was, with the ore on both lanes, one inserter on each side of a machine, poles on both sides, and the belt winds in twos as above
 -- (`Shape.output_paired` without `second_input_belt`; the picture is in `spec/layout/builder_belts_paired_spec.lua`). Four of them (F),
 -- the first machine's output inserter in its top row and the second's in its bottom row, so that the second's and the third's are in
 -- adjacent rows, which is where the belt has a seam:
@@ -133,6 +133,21 @@
 --        v  }  F  F  F  }  >  v      row 5: the second machine's inserter drops on the stub
 --        v  }  F  F  F  }  v  <      row 6: the third machine's drops on the curve
 --        v  .  F  F  F  .  >  v      and so on: the belt hops back to the outer column
+--
+-- Bricks eat two stone each, more than one belt of ore brings the winding belt, so such a column takes a second belt of ore, woven with
+-- the first as the two input belts of burner furnaces are above (`Shape.second_input_belt`): each furnace has two input inserters, one
+-- for each belt, in its top two rows or its bottom two (`Builder:plain_input_top`), and the free tile of its input side holds a pole. The
+-- weave's four rows beside machines of three work because those two rows always fall in its rows 0 and 1 (an entrance of belt a, then
+-- belt b) or 2 and 3 (belt b, then an exit of belt a). Four furnaces from column -1 (the pictures are in
+-- `spec/layout/builder_belts_wide_fuelless_spec.lua`):
+--
+--        .  .  .  .  .  .  .  v  .      row -1
+--        v  (  }  F  F  F  }  >  v      row 0: the first furnace takes belt a, whose entrance this is
+--        >  v  }  F  F  F  +  .  v      row 1: belt b comes into the column of belt a, where the first furnace takes it
+--        v  <  +  F  F  F  .  .  v      row 2: the free tile of the first furnace holds its pole
+--        v  )  .  F  F  F  .  .  v      row 3: the second furnace starts
+--        v  (  }  F  F  F  +  .  v      row 4: the second furnace takes belt a
+--        >  v  }  F  F  F  }  >  v      row 5: and belt b
 --
 -- A column of steel furnaces after such a column (`Shape.fuel_belt`) takes its fuel on a belt of its own, woven the same
 -- way with the belt of plates before it: the plates have both lanes of that belt (the iron furnaces wind it), so the fuel

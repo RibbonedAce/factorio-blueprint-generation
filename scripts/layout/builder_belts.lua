@@ -117,11 +117,11 @@ function Builder:add_weave_hop(inner)
 end
 
 -- The input belts of a column built wide (see `Shape.second_input_belt`), which both come down from the band, woven so
--- that the two plain inserters of every furnace reach both. In the inner column, beside the inserters, belt a goes
+-- that the two input inserters of every furnace reach both. In the inner column, beside the inserters, belt a goes
 -- under for two rows (see `add_weave_hop`), and in those two rows belt b comes into the inner column from the outer one
 -- and goes back (only curves, so that its lanes stay as they are): the outer column turns east in step 1. The inserters
 -- take from the tiles of the entrances and exits (belt a) and from the tiles of the detour (belt b). The pattern is
--- `WEAVE_ROWS` (builder.lua) rows for each pair of furnaces.
+-- `WEAVE_ROWS` (builder.lua) rows long, whatever the size of the furnaces.
 function Builder:add_woven_input_belts()
   local geometry = self.geometry
   self:add_weave_hop(geometry.input_belt_column)

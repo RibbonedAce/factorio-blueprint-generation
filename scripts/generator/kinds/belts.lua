@@ -58,8 +58,8 @@ end
 -- Whether the planner may build a step wide (see `bpgen.StageRequest.wide`): the blueprint is of the design with one belt of
 -- each material (which has the underground belts the woven input belts need) and the step has no raw item next to a made one. A step
 -- that burns fuel needs the pole of the blueprint to reach the inserters of the input side of its machine from the output side;
--- one that burns none (the electric furnace) needs to be a furnace, whose plates go to other columns and so are the ones that need
--- both lanes. The planner decides the rest: a step fed raw items, or by one that it builds wide (steel plate from iron plate).
+-- one that burns none (the electric furnace) needs to be a furnace, whose plates and bricks go to other columns and so are the ones
+-- that need both lanes. The planner decides the rest: a step fed raw items, or by one that it builds wide (steel plate from iron plate).
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData
 ---@param machine_size integer
@@ -300,8 +300,32 @@ local function feed_of(planned)
   return {items = items}
 end
 
--- What a step built wide takes from its two input belts: of its ingredient, as much as one lane carries on the first belt
--- (the fuel on the other lane) and the rest on both lanes of the second.
+-- Whether a step takes from two input belts: the planner then gives the four lanes of both.
+---@param planned bpgen.PlannedStage
+---@return boolean
+local function takes_two_belts(planned)
+  return planned.plan.wide and #planned.plan.lanes == 4
+end
+
+-- How much of what a step takes of an item comes on the first of its two input belts. The fuel comes on it alone. Of
+-- the ingredient of a step that burns fuel it takes what one lane carries, since the fuel has the other. A step that
+-- burns none has the ingredient on both lanes of both belts and an inserter of each machine on each, so each brings half.
+---@param planned bpgen.PlannedStage
+---@param entry bpgen.Demand
+---@param lane number  what one lane of a belt carries a minute
+---@return number
+local function on_first_belt(planned, entry, lane)
+  if entry.is_fuel then
+    return entry.amount
+  end
+  if planned.stage.fuel == nil then
+    return entry.amount / 2
+  end
+  return math.min(entry.amount, lane)
+end
+
+-- What a step takes from its two input belts: what `on_first_belt` says on the first, and the rest of its ingredient on
+-- the second.
 ---@param planned bpgen.PlannedStage  with its `demand`
 ---@param lane number  what one lane of a belt carries a minute
 ---@return bpgen.Feed first
@@ -309,7 +333,7 @@ end
 local function wide_feeds(planned, lane)
   local first, second = {}, {}
   for _, entry in ipairs(planned.demand) do
-    local on_first = entry.is_fuel and entry.amount or math.min(entry.amount, lane)
+    local on_first = on_first_belt(planned, entry, lane)
     first[#first + 1] = {name = entry.name, amount = on_first}
     if not entry.is_fuel then
       second[#second + 1] = {name = entry.name, amount = entry.amount - on_first}
@@ -331,7 +355,7 @@ local function feeds_of(planned, lane)
   if #planned.suppliers > 0 then
     return nil, nil, planned.stage.fuel and feed_of(planned) or nil
   end
-  if planned.plan.wide and planned.stage.fuel then
+  if takes_two_belts(planned) then
     local feed, second_feed = wide_feeds(planned, lane)
     return feed, second_feed, nil
   end
@@ -339,27 +363,26 @@ local function feeds_of(planned, lane)
 end
 
 -- The belts that a step built wide has besides its output belt: a second input belt, or, for a step fed by another one (steel plate from iron
--- plate), a belt of fuel of its own instead. A step that burns no fuel (the electric furnace) has neither, whatever else it is.
+-- plate), a belt of fuel of its own instead. A step that burns no fuel (the electric furnace) and gets enough from one belt has neither.
 ---@param planned bpgen.PlannedStage
 ---@return boolean second_input_belt
 ---@return boolean fuel_belt
 local function belts_of_wide(planned)
-  if not (planned.plan.wide and planned.stage.fuel) then
+  if not takes_two_belts(planned) then
     return false, false
   end
   local fuel_belt = #planned.suppliers > 0
   return not fuel_belt, fuel_belt
 end
 
--- The size of a step's machines and how many inserters each has, as the layout wants it: a step built wide has its second
--- input belt, its poles beside the output side and its output belt winding for machines in twos. A step built wide that is
--- fed by another one (steel plate from iron plate) has a belt of fuel of its own, woven with the belt before it, instead. A step that
--- burns no fuel (the electric furnace) has only the output belt winding for machines in twos, and its poles where they are for any
--- machine of its size.
+-- The size of a step's machines and how many inserters each has, as the layout wants it: a step built wide has its output
+-- belt winding for machines in twos and, when it takes from two input belts (see `takes_two_belts`), its second input belt,
+-- or, fed by another step (steel plate from iron plate), a belt of fuel of its own, woven with the belt before it.
 -- The poles of a column stand beside the output side alone when one there reaches the input inserters (a medium pole
 -- does for a 2 x 2 machine: they are 3 tiles away) and so also powers the machine and the output inserters, which
--- takes half the poles; a column built wide needs it, as its input side is full (it is only built wide when the pole
--- reaches, see `may_be_wide`). A column that takes a fluid keeps poles of its own beside its pipes, whatever the pole reaches.
+-- takes half the poles; a column of 2 x 2 furnaces built wide needs it, as its input side is full (it is only built wide
+-- when the pole reaches, see `may_be_wide`). A 3 x 3 furnace keeps a free tile on its input side for a pole. A column that
+-- takes a fluid keeps poles of its own beside its pipes, whatever the pole reaches.
 ---@param planned bpgen.PlannedStage
 ---@param pole_reach integer  how many tiles away from its own a pole of the blueprint powers (`layout.pole_reach`)
 ---@return bpgen.Shape
