@@ -221,7 +221,7 @@ local function leftover_request(job)
   local request = column_request(stage) --[[@as bpgen.LeftoverRequest]]
   request.product, request.output_inserters_max = stage.item, fluid_plant_kind.output_inserters_max(stage)
   request.inserter_items_per_minute = planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed)
-  request.faster_inserters = fluid_plant_kind.faster_rates(job, stage)
+  request.faster_inserters = fluid_plant_kind.faster_rates(job)
   request.lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed)
   request.unload_items_per_minute = unloader and unloader.rate
   return request

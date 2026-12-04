@@ -31,8 +31,8 @@ local CASES = {
     described_at = 30, described = "rocket: 30 per minute from 1 x oil-refinery, 2 x chemical-plant, 4 x stone-furnace, 4 x assembling-machine-1",
   },
   {
-    recipe = "accumulator", what = "battery", alone = "battery", needs = 5, rates = {1, 4, 42}, most = "42", panels = {"coal", "copper-ore", "crude-oil", "iron-ore", "water"},
-    -- five batteries for each accumulator, and the part makes 210 a minute at the most
+    recipe = "accumulator", what = "battery", alone = "battery", needs = 5, rates = {1, 4, 45}, most = "45", panels = {"coal", "copper-ore", "crude-oil", "iron-ore", "water"},
+    -- five batteries for each accumulator, and the part makes 225 a minute at the most
     described_at = 4, described = "accumulator: 4.2 per minute from 1 x stone-furnace, 5 x stone-furnace, 2 x oil-refinery, 4 x chemical-plant, 2 x assembling-machine-1",
   },
 }

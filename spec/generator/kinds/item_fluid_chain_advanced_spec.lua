@@ -54,9 +54,9 @@ end
 local CRACKED = {ADVANCED, "heavy-oil-cracking", "light-oil-cracking", "sulfur"}
 
 local CASES = {
-  {recipe = "sulfuric-acid", recipes = set_of(CRACKED, {"sulfuric-acid"}), rates = {1, 100, 1000}, most = 4200},
+  {recipe = "sulfuric-acid", recipes = set_of(CRACKED, {"sulfuric-acid"}), rates = {1, 100, 1000}, most = 4500},
   {recipe = "explosives", recipes = set_of(CRACKED, {"explosives"}), rates = {1, 100, 500}, most = 900},
-  {recipe = "battery", recipes = set_of(CRACKED, {"sulfuric-acid", "battery"}), rates = {1, 20, 100}, most = 210},
+  {recipe = "battery", recipes = set_of(CRACKED, {"sulfuric-acid", "battery"}), rates = {1, 20, 100}, most = 225},
 }
 
 describe("a chain whose sulfur is made from the petroleum gas of advanced oil processing", function()
@@ -109,14 +109,14 @@ describe("a chain whose sulfur is made from the petroleum gas of advanced oil pr
   end
 
   describe("what each makes and takes", function()
-    it("takes the water of the crackings, of the sulfur and of the acid, and the crude oil of one refinery for 420 acid", function()
+    it("takes the water of the crackings, of the sulfur and of the acid, and the crude oil of one refinery for 780 acid", function()
       local result = built("sulfuric-acid", 100)
 
-      -- 420 acid take 42 sulfur, which the gas of one refinery makes 78 of (2 for 30 gas): its crackings take 1,590 water, the sulfur 1,170 and the acid
-      -- 840
-      assert.are.same({"blueprint-generation.generated-with-belts", "420"}, {result.message[1], result.message[2]})
-      assert.are.same({["iron-ore"] = "18.75", coal = "1.35", water = "3600", ["crude-oil"] = "1200"}, oil_game.taken(result))
-      assert.are.equal("sulfuric-acid: 420 per minute from 1 x oil-refinery, 4 x chemical-plant, 1 x stone-furnace", result.description)
+      -- one acid plant could make more, but 10 sulfur take one refinery, whose gas makes 78 sulfur (2 for 30 gas), enough for 780 acid: its crackings take
+      -- 1,590 water, the sulfur 1,170 and the acid 1,560
+      assert.are.same({"blueprint-generation.generated-with-belts", "780"}, {result.message[1], result.message[2]})
+      assert.are.same({["iron-ore"] = "18.75", coal = "1.35", water = "4320", ["crude-oil"] = "1200"}, oil_game.taken(result))
+      assert.are.equal("sulfuric-acid: 780 per minute from 1 x oil-refinery, 4 x chemical-plant, 1 x stone-furnace", result.description)
     end)
 
     it("takes the coal of the explosives beside the water and the crude oil", function()
@@ -129,15 +129,15 @@ describe("a chain whose sulfur is made from the petroleum gas of advanced oil pr
     it("takes the crude oil and the water of the chain of the acid for batteries, and no acid", function()
       local result = built("battery", 100)
 
-      assert.are.same({"blueprint-generation.generated-with-belts", "100.8"}, {result.message[1], result.message[2]})
-      assert.are.same({"3600", "11826"}, {oil_game.taken(result)["crude-oil"], oil_game.taken(result).water})
+      assert.are.same({"blueprint-generation.generated-with-belts", "105"}, {result.message[1], result.message[2]})
+      assert.are.same({"3600", "12960"}, {oil_game.taken(result)["crude-oil"], oil_game.taken(result).water})
       assert.is_nil(oil_game.taken(result)["sulfuric-acid"])
     end)
 
     it("counts the machines of the oil blueprint and of the plants it feeds with those of the same kind, in the description", function()
       local result = built("battery", 100)
 
-      assert.are.equal("battery: 100.8 per minute from 15 x stone-furnace, 3 x oil-refinery, 18 x chemical-plant", result.description)
+      assert.are.equal("battery: 105 per minute from 15 x stone-furnace, 3 x oil-refinery, 15 x chemical-plant", result.description)
     end)
   end)
 end)

@@ -980,7 +980,7 @@ classDiagram
 | `scripts/config.lua` | Config, CrackingRecipes |
 | `scripts/generator/dispatch.lua` | Kind, PlannedBlock |
 | `scripts/generator/kinds/belts.lua` | PlannedStage |
-| `scripts/generator/kinds/item_fluid_chain.lua` | ItemFluidChainPlans |
+| `scripts/generator/kinds/item_fluid_chain.lua` | ChainLimit, ItemFluidChainPlans |
 | `scripts/generator/kinds/nested_chain.lua` | NestedChainPlans, NestedPart |
 | `scripts/generator/game_data.lua` | EnergySource, InserterData |
 | `scripts/generator/module_data.lua` | Module, AvailableModules |

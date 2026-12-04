@@ -236,10 +236,18 @@ describe("generator", function()
         {requests_of(result, "chemical-plant"), count_named(result.entities, "fast-inserter") > 0})
     end)
 
-    it("keeps plain inserters beside plants without speed modules", function()
+    it("gives plants without speed modules a fast inserter too, when a plain one cannot take what they make", function()
       a_game()
 
       local result = generator.generate("sulfur", 300, fake_force{})
+
+      assert.is_true(count_named(result.entities, "fast-inserter") > 0)
+    end)
+
+    it("keeps plain inserters beside the plants for a force without the fast inserter", function()
+      a_game()
+
+      local result = generator.generate("sulfur", 300, fake_force{locked = {"fast-inserter"}})
 
       assert.are.equal(0, count_named(result.entities, "fast-inserter"))
     end)

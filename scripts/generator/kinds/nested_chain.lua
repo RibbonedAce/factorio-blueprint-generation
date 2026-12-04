@@ -13,7 +13,6 @@ local messages = require("scripts.messages")
 local job_reader = require("scripts.generator.job_reader")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local stage_checks = require("scripts.generator.stage_checks")
-local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 local belts_kind = require("scripts.generator.kinds.belts")
 local item_fluid_chain_kind = require("scripts.generator.kinds.item_fluid_chain")
@@ -37,19 +36,6 @@ local function nested_chain_problem(job)
     end
   end
   return item_fluid_chain_kind.item_fluid_chain_problem(job.chain_job --[[@as bpgen.Job]]) or item_fluid_chain_kind.item_fluid_plants_problem(job, job.root)
-end
-
--- How much of a fluid the plants of a plan take a minute.
----@param plan bpgen.ItemFluidPlantsPlan
----@param name string
----@return number
-local function fluid_amount(plan, name)
-  for _, fluid in ipairs(plan.fluids) do
-    if fluid.name == name then
-      return fluid.amount
-    end
-  end
-  error("generator: the plants take no " .. name)
 end
 
 -- The jobs of the parts of a nested chain for the rates they are given: the steps on belts that make each item, and the chain that makes the
@@ -81,10 +67,10 @@ local function nested_most(job)
   return {first = math.min(first, lane), second = math.min(second, lane), fluid = fluid}
 end
 
--- How many plants a nested chain can feed with what its parts make, at most, and what one of them makes a minute: as many as each part can
--- feed, and as stand in the length a run of pipes may have. Nil and the reason when a part has a recipe the planner cannot handle.
+-- The limit of the plants of a nested chain (see `item_fluid_chain.plant_limit`): what its parts supply. Nil and the
+-- reason when a part has a recipe the planner cannot handle.
 ---@param job bpgen.Job
----@return {plants: integer, per_plant: number}|nil
+---@return bpgen.ChainLimit|nil
 ---@return bpgen.PlanReason|nil reason
 local function most_nested_plants(job)
   local request = item_fluid_chain_kind.item_fluid_request(job, 1)
@@ -95,10 +81,10 @@ local function most_nested_plants(job)
     return nil, reason or "unsupported-recipe"
   end
   local nested = job.nested --[[@as bpgen.NestedParts]]
-  local by_first = math.floor(most.first / item_fluid_chain_kind.item_amount(one, nested.first.item) + constants.EPSILON)
-  local by_second = math.floor(most.second / item_fluid_chain_kind.item_amount(one, nested.second.item) + constants.EPSILON)
-  local by_fluid = math.floor(most.fluid / fluid_amount(one, job.root.recipe.fluids[1].name) + constants.EPSILON)
-  return {plants = math.max(1, math.min(fluid_row_kind.machines_that_fit(job.root), by_first, by_second, by_fluid)), per_plant = one.per_plant}, nil
+  local supplied = planner.most_from(job.root.recipe, job.root.item, {
+    [nested.first.item] = most.first, [nested.second.item] = most.second, [job.root.recipe.fluids[1].name] = most.fluid,
+  })
+  return item_fluid_chain_kind.plant_limit(job, supplied, one.per_plant), nil
 end
 
 ---@class bpgen.NestedChainPlans
@@ -139,6 +125,9 @@ local function plan_nested_chain(job)
   if not limit then
     return nil, reason
   end
+  if job.rate_per_minute > limit.most + constants.EPSILON then
+    return nil, "rate-too-high", limit.most
+  end
   local final, why, max_rate = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(job, limit.plants))
   if not final then
     return nil, why, max_rate
@@ -155,7 +144,7 @@ local function nested_chain_max_rate(job)
   if not limit then
     return nil, reason
   end
-  return planner.max_item_fluid_plants_rate(item_fluid_chain_kind.item_fluid_request(job, limit.plants)), nil
+  return limit.most, nil
 end
 
 -- One part of a nested chain, made apart, with what it takes a minute, what its entries bring, the tiles on a side of its machines and what

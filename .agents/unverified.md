@@ -343,3 +343,9 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the weave of the two belts of stone works beside 3 x 3 furnaces: belt a going under for two rows of four, belt b coming into its column and back, and each furnace's two inserters (in its top two rows or its bottom two) taking one from the underground belt's entrance or exit and one from belt b's detour. It had only been drawn beside 2 x 2 furnaces before.
 - That two plain inserters, one on each belt, keep a furnace eating 75 stone a minute busy (and two fast ones with modules), and that the furnaces draw about half from each belt, so that neither of the two belts of stone the player brings runs short first.
 - That 48 electric furnaces make 1,800 bricks a minute on fast belts (900 on basic ones) onto the two lanes of the winding belt, and that the walls' assemblers take them from both lanes (360 walls a minute).
+
+## Unverified in the inserters of the plants (5cd)
+
+- That one fast inserter takes the 120 plastic bars or sulfur a minute of a plant, and the solid fuel's 60, without stalling the plant, and that a fast input inserter keeps a plastic plant supplied with coal.
+- That a fast input inserter brings an acid plant its sulfur and iron plates fast enough for what the planner counts (24 crafts a minute, 1,200 acid with a hand of one), and the batteries' and explosives' plants likewise.
+- That the chains at their new most (4,500 acid a minute on basic belts) run as counted with the last plant working part of the time, the others not starved by it.

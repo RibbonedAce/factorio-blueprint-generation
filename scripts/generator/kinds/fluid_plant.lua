@@ -152,22 +152,11 @@ function fluid_plant_kind.output_inserters_max(stage)
   return stage.machine_size == constants.WINDING_MACHINE_SIZE and constants.WINDING_OUTPUT_INSERTERS or 1
 end
 
--- Whether the plants of a step may take faster inserters than the plain one: when speed modules can go in their machines,
--- which can then make more than plain inserters move.
----@param stage bpgen.StageData
----@return boolean
-local function takes_speed(stage)
-  return stage.modules ~= nil and stage.modules.speed ~= nil
-end
-
--- What each faster inserter the force has researched moves a minute, for plants that may take one; nil for others.
+-- What each faster inserter the force has researched moves a minute. The plants choose theirs as the assembling machines
+-- do (see `inserter_flow.tier_for`): the slowest of which one moves their items, else the best.
 ---@param job bpgen.Job
----@param stage bpgen.StageData
----@return {fast?: number, bulk?: number}|nil
-local function faster_rates(job, stage)
-  if not takes_speed(stage) then
-    return nil
-  end
+---@return {fast?: number, bulk?: number}
+local function faster_rates(job)
   local rates = {}
   for tier, inserter in pairs({fast = job.fast_inserter, bulk = job.bulk_inserter}) do
     rates[tier] = planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
@@ -177,14 +166,11 @@ end
 
 fluid_plant_kind.faster_rates = faster_rates
 
--- The faster inserters the force has researched, slowest first, for plants of two items that may take one; nil for others.
+-- The faster inserters the force has researched, slowest first, which plants of two items choose from as the assembling
+-- machines do.
 ---@param job bpgen.Job
----@param stage bpgen.StageData
----@return bpgen.HandInserter[]|nil
-function fluid_plant_kind.faster_inserters(job, stage)
-  if not takes_speed(stage) then
-    return nil
-  end
+---@return bpgen.HandInserter[]
+function fluid_plant_kind.faster_inserters(job)
   local faster = {}
   for _, tier in ipairs({"fast", "bulk"}) do
     local inserter = job[tier .. "_inserter"]
@@ -235,7 +221,7 @@ function fluid_plant_kind.fluid_plant_request(job)
     lane_items_per_minute = lane, output_inserters_max = fluid_plant_kind.output_inserters_max(stage),
     inserter_items_per_minute = planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed),
     input_inserter_items_per_minute = with_item and planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed) or nil,
-    item_belt_items_per_minute = with_item and 2 * lane or nil, faster_inserters = faster_rates(job, stage),
+    item_belt_items_per_minute = with_item and 2 * lane or nil, faster_inserters = faster_rates(job),
   }
   for key, value in pairs(job.maker_part and block_maker(job) or {}) do
     request[key] = value

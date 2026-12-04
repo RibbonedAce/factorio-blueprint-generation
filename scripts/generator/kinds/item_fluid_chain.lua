@@ -96,7 +96,7 @@ function item_fluid_chain_kind.item_fluid_request(job, fit)
   local stage, inserter = job.root, job.inserter
   return {
     product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, rate_per_minute = job.rate_per_minute,
-    slower_speeds = stage.slower_speeds, faster_inserters = fluid_plant_kind.faster_inserters(job, stage),
+    slower_speeds = stage.slower_speeds, faster_inserters = fluid_plant_kind.faster_inserters(job),
     inserter_rotation_speed = inserter.rotation_speed, inserter_stack_size = inserter.stack_size, belt_speed = job.belt_speed,
     plants_that_fit = fit, lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed), output_inserters_max = fluid_plant_kind.output_inserters_max(stage),
   }
@@ -150,11 +150,28 @@ local function most_second_item(job, belts_job)
   return planner.lane_items_per_minute(job.belt_speed)
 end
 
--- How many plants that make the fluid the parts of a chain can feed with their items, at most, and what one of them makes a minute: as many as
--- the plants that make the first item can make it for, as the steps on belts make the second, and as stand in the length a run of pipes
--- may have. Nil and the reason when a part has a recipe the planner cannot handle.
+---@class bpgen.ChainLimit  what limits the plants of a chain
+---@field plants integer  at most
+---@field most number  what the chain makes a minute at the most
+
+-- What limits the plants of a chain whose parts supply what `supplied` a minute of its product takes: as many plants of
+-- `per_plant` a minute as take it, the last of them working part of the time (as the last machine of a column whose belt
+-- sets its limit does), at most as many as stand in the length a run of pipes may have; the most is what they are
+-- supplied, no more than they make and the belt of an item they make carries.
 ---@param job bpgen.Job
----@return {plants: integer, per_plant: number}|nil
+---@param supplied number
+---@param per_plant number  what one plant makes a minute, with a speed module in every slot
+---@return bpgen.ChainLimit
+function item_fluid_chain_kind.plant_limit(job, supplied, per_plant)
+  local plants = math.max(1, math.min(fluid_row_kind.machines_that_fit(job.root), math.ceil(supplied / per_plant - constants.EPSILON)))
+  local made = assert(planner.max_item_fluid_plants_rate(item_fluid_chain_kind.item_fluid_request(job, plants)), "generator: the plants of a chain say no most")
+  return {plants = plants, most = math.min(supplied, made)}
+end
+
+-- The limit of the plants that make the fluid of a chain (see `plant_limit`): what the plants that make the first item
+-- and the steps on belts that make the second supply. Nil and the reason when a part has a recipe the planner cannot handle.
+---@param job bpgen.Job
+---@return bpgen.ChainLimit|nil
 ---@return bpgen.PlanReason|nil reason
 local function most_item_fluid_plants(job)
   local request = item_fluid_chain_kind.item_fluid_request(job, 1)
@@ -172,9 +189,8 @@ local function most_item_fluid_plants(job)
   local lane = planner.lane_items_per_minute(job.belt_speed)
   made_in_plants, made_on_belts = math.min(made_in_plants, lane), math.min(made_on_belts, lane)
   local parts = job.parts --[[@as bpgen.ChainParts]]
-  local by_plants = math.floor(made_in_plants / item_fluid_chain_kind.item_amount(one, parts.plants.item) + constants.EPSILON)
-  local by_belts = math.floor(made_on_belts / item_fluid_chain_kind.item_amount(one, belts_item_of(parts)) + constants.EPSILON)
-  return {plants = math.max(1, math.min(fluid_row_kind.machines_that_fit(job.root), by_plants, by_belts)), per_plant = one.per_plant}, nil
+  local supplied = planner.most_from(job.root.recipe, job.root.item, {[parts.plants.item] = made_in_plants, [belts_item_of(parts)] = made_on_belts})
+  return item_fluid_chain_kind.plant_limit(job, supplied, one.per_plant), nil
 end
 
 ---@class bpgen.ItemFluidChainPlans
@@ -222,6 +238,9 @@ function item_fluid_chain_kind.plan_item_fluid_chain(job)
   if not limit then
     return nil, reason
   end
+  if job.rate_per_minute > limit.most + constants.EPSILON then
+    return nil, "rate-too-high", limit.most
+  end
   local final, why, max_rate = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(job, limit.plants))
   if not final then
     return nil, why, max_rate
@@ -240,7 +259,7 @@ function item_fluid_chain_kind.item_fluid_chain_max_rate(job)
   if not limit then
     return nil, reason
   end
-  return planner.max_item_fluid_plants_rate(item_fluid_chain_kind.item_fluid_request(job, limit.plants)), nil
+  return limit.most, nil
 end
 
 -- What `item_fluid_plants.build` is asked for the plans' plants of the fluid.

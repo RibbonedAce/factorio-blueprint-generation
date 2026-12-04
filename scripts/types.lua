@@ -494,7 +494,7 @@
 ---@field output_inserters_max? integer  how many output inserters a machine may get: 2 for the machines of 3 x 3 that the winding output belt serves (see scripts/output_side.lua), 1 (or nil) for the others
 ---@field slower_speeds? number[]  of the plants: see `bpgen.StageRequest.slower_speeds`
 ---@field maker_slower_speeds? number[]  the same for the machines that make the fluid
----@field faster_inserters? {fast?: number, bulk?: number}  what a fast and a bulk inserter move a minute, for plants that may take one (they take speed modules, which can make them outpace the plain one)
+---@field faster_inserters? {fast?: number, bulk?: number}  what a fast and a bulk inserter move a minute, of those the force has researched; the plants choose their inserters as the assembling machines do
 
 -- What a maker that is a block of several columns of machines makes when asked for some of its fluid: the plan of that block.
 ---@class bpgen.MakerSupply
@@ -532,7 +532,7 @@
 ---@field lane_items_per_minute? number  of a recipe that makes an item: what a lane of the belt it leaves on carries, which limits the plants (two lanes with two output inserters)
 ---@field output_inserters_max? integer  how many output inserters a plant that makes an item may get: 2 for plants of 3 x 3, which the winding output belt serves
 ---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
----@field faster_inserters? bpgen.HandInserter[]  the faster inserters the plants may take, slowest first, for plants that take speed modules
+---@field faster_inserters? bpgen.HandInserter[]  the faster inserters the force has researched, slowest first, which the plants may take
 
 ---@class bpgen.HandInserter : bpgen.InserterData  an inserter of a tier
 ---@field tier bpgen.InserterTier
@@ -575,7 +575,7 @@
 ---@field product string  the item
 ---@field output_inserters_max integer  see `bpgen.FluidPlantRequest.output_inserters_max`
 ---@field inserter_items_per_minute number  what one plain inserter moves beside a plant
----@field faster_inserters? {fast?: number, bulk?: number}  what each faster one moves, for plants that may take one
+---@field faster_inserters? {fast?: number, bulk?: number}  what each faster one moves, of those the force has researched
 ---@field lane_items_per_minute number
 ---@field unload_items_per_minute? number  what one inserter takes off the end of the belt into a chest; nil when the belt ends open
 

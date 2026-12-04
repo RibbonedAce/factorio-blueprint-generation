@@ -125,13 +125,13 @@ describe("plants whose petroleum gas advanced oil processing makes", function()
 
   -- The numbers of the stand-in recipes: a refinery's work at speed 1 takes 1,200 crude oil and 1,590 water a minute and makes 1,170 petroleum gas.
   describe("what it makes and takes", function()
-    it("makes 100.8 sulfur from 2 refineries and the plants that crack and make it, taking the water of the cracking and of the sulfur", function()
+    it("makes 120 sulfur from 2 refineries and the plants that crack and make it, taking the water of the cracking and of the sulfur", function()
       local result = built("sulfur", 100)
 
-      -- 100.8 sulfur take 1,512 gas (30 for 2), which 2 refineries make (2,340); their crackings take 2 x 1,590 water and the sulfur 1,512
-      assert.are.same({"blueprint-generation.generated", "100.8"}, {result.message[1], result.message[2]})
-      assert.are.same({["crude-oil"] = "2400", water = "4692"}, oil_game.taken(result))
-      assert.are.equal("sulfur: 100.8 per minute from 2 x oil-refinery, 4 x chemical-plant", result.description)
+      -- one plant makes 120 sulfur, which takes 1,800 gas (30 for 2), from 2 refineries (2,340); their crackings take 2 x 1,590 water and the sulfur 1,800
+      assert.are.same({"blueprint-generation.generated", "120"}, {result.message[1], result.message[2]})
+      assert.are.same({["crude-oil"] = "2400", water = "4980"}, oil_game.taken(result))
+      assert.are.equal("sulfur: 120 per minute from 2 x oil-refinery, 4 x chemical-plant", result.description)
     end)
 
     it("makes 117 solid fuel from the gas of 2 refineries, 20 a solid fuel, and takes the water of the crackings", function()
@@ -142,27 +142,27 @@ describe("plants whose petroleum gas advanced oil processing makes", function()
       assert.are.equal("solid-fuel: 117 per minute from 2 x oil-refinery, 5 x chemical-plant", result.description)
     end)
 
-    it("makes 100.8 plastic bars, the most that a plant moves, from the gas of one refinery, and takes the coal beside the crude oil and the water", function()
+    it("makes 117 plastic bars from the gas of one refinery, and takes the coal beside the crude oil and the water", function()
       local result = built("plastic-bar", 100)
 
-      assert.are.same({"blueprint-generation.generated-with-belts", "100.8"}, {result.message[1], result.message[2]})
-      assert.are.same({["crude-oil"] = "1200", water = "1590", coal = "50.4"}, oil_game.taken(result))
-      assert.are.equal("plastic-bar: 100.8 per minute from 1 x oil-refinery, 3 x chemical-plant", result.description)
+      assert.are.same({"blueprint-generation.generated-with-belts", "117"}, {result.message[1], result.message[2]})
+      assert.are.same({["crude-oil"] = "1200", water = "1590", coal = "58.5"}, oil_game.taken(result))
+      assert.are.equal("plastic-bar: 117 per minute from 1 x oil-refinery, 3 x chemical-plant", result.description)
     end)
 
-    it("takes less crude oil than basic oil processing does for the same sulfur: 1,200 for a gas that takes 2,240 there", function()
+    it("takes less crude oil than basic oil processing does for the same plastic: 1,200 for a gas that takes 2,400 there", function()
       _G.prototypes = oil_game.the_cracking_game{pumping_speed = 100}
       local basic = generator.generate("plastic-bar", 100, fake_force{locked = {ADVANCED}})
       local advanced = generator.generate("plastic-bar", 100, fake_force{})
 
-      assert.are.same({"2240", "1200"}, {oil_game.taken(basic)["crude-oil"], oil_game.taken(advanced)["crude-oil"]})
+      assert.are.same({"2400", "1200"},{oil_game.taken(basic)["crude-oil"], oil_game.taken(advanced)["crude-oil"]})
     end)
 
     it("names the most of each, which the lanes of the belt of its item hold", function()
       _G.prototypes = oil_game.the_cracking_game{pumping_speed = 100}
       local force = fake_force{}
 
-      assert.are.same({"900", "806.4", "806.4"}, {
+      assert.are.same({"900", "900", "900"}, {
         generator.max_rate_message("solid-fuel-from-petroleum-gas", force)[2], generator.max_rate_message("sulfur", force)[2],
         generator.max_rate_message("plastic-bar", force)[2],
       })
@@ -171,9 +171,9 @@ describe("plants whose petroleum gas advanced oil processing makes", function()
     it("refuses a rate above it, naming it", function()
       _G.prototypes = oil_game.the_cracking_game{pumping_speed = 100}
 
-      local result, message = generator.generate("sulfur", 806.5, fake_force{})
+      local result, message = generator.generate("sulfur", 900.5, fake_force{})
 
-      assert.are.same({nil, {"blueprint-generation.error-rate-too-high", "806.4"}}, {result, message})
+      assert.are.same({nil, {"blueprint-generation.error-rate-too-high", "900"}}, {result, message})
     end)
   end)
 
@@ -196,11 +196,11 @@ describe("plants whose petroleum gas advanced oil processing makes", function()
     it("puts the plants of solid fuel beside the pipe of the gas, as high as the plants that crack, with the pipe going down to the row of the gas", function()
       assert.are.same({
         "=wt...e=============............",
-        "=............t.....t........v...",
-        "=.....+....===HHH===LLL=SSS}>v..",
-        "=..RRRRR====.bHHH=.bLLL=SSS}>v..",
-        "===RRRRR.b..+=HHH=+=LLL=SSS+.v..",
-        "..bRRRRR==...t...=.t...=+.......",
+        "=............t.....t....+.......",
+        "=.....+....===HHH===LLL=SSS}v...",
+        "=..RRRRR====.bHHH=.bLLL=SSS+v...",
+        "===RRRRR.b..+=HHH=+=LLL=SSS.v...",
+        "..bRRRRR==...t...=.t...=........",
         "..=RRRRRbt.......=.....=........",
         "..tRRRRR=........=.....=........",
         "...+....tb.......=.....=........",
@@ -213,10 +213,10 @@ describe("plants whose petroleum gas advanced oil processing makes", function()
     it("takes the water of the plants of sulfur from the row the water crosses along, down the column of the pipes of the water beside them", function()
       assert.are.same({
         "=wt...e===================......",
-        "=............t.....t.....=....v.",
-        "=.....+....===HHH===LLL=.=UUU}>v",
-        "=..RRRRR====.bHHH=.bLLL=+.UUU}>v",
-        "===RRRRR.b..+=HHH=+=LLL===UUU+.v",
+        "=............t.....t.....=......",
+        "=.....+....===HHH===LLL=.=UUU}v.",
+        "=..RRRRR====.bHHH=.bLLL=+.UUU+v.",
+        "===RRRRR.b..+=HHH=+=LLL===UUU.v.",
         "..bRRRRR==...t...=.t...=........",
         "..=RRRRRbt.......=.....=........",
         "..tRRRRR=........=.....=........",
@@ -230,10 +230,10 @@ describe("plants whose petroleum gas advanced oil processing makes", function()
     it("takes the coal of the plants of plastic bar on a belt that comes down beside them, with the pipe of the gas under it", function()
       assert.are.same({
         "=wt...e=============.....v.......",
-        "=............t.....t.....v.....v.",
-        "=.....+....===HHH===LLL=wveCCC}>v",
-        "=..RRRRR====.bHHH=.bLLL=+v}CCC}>v",
-        "===RRRRR.b..+=HHH=+=LLL=wveCCC+.v",
+        "=............t.....t.....v.......",
+        "=.....+....===HHH===LLL=wveCCC}v.",
+        "=..RRRRR====.bHHH=.bLLL=+v}CCC+v.",
+        "===RRRRR.b..+=HHH=+=LLL=wveCCC.v.",
         "..bRRRRR==...t...=.t...=.........",
         "..=RRRRRbt.......=.....=.........",
         "..tRRRRR=........=.....=.........",

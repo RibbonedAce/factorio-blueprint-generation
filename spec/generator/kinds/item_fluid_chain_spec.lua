@@ -490,29 +490,29 @@ describe("the generator for a fluid made from two items and a fluid", function()
   end)
 
   describe("the most one blueprint makes", function()
-    it("is what as many acid plants as the lane of sulfur can feed make: 450 sulfur, 10 plants of the acid of 42", function()
+    it("is what the lane of sulfur feeds, the last acid plant working part of the time", function()
       _G.prototypes = acid_game()
 
       -- the sulfur plants could make 806.4 a minute (8 of 100.8) but the belt of the sulfur side-loads one lane of the belt b, which carries 450;
-      -- an acid plant takes 42: 10 plants, 4,200 acid
-      assert.are.same({"blueprint-generation.max-rate", "4200"}, generator.max_rate_message("sulfuric-acid"))
+      -- 4,500 acid take it: 10 acid plants of 420 and part of an eleventh
+      assert.are.same({"blueprint-generation.max-rate", "4500"}, generator.max_rate_message("sulfuric-acid"))
     end)
 
     it("is refused above, naming the most", function()
       _G.prototypes = acid_game()
 
-      local result, error_message = generator.generate("sulfuric-acid", 4201)
+      local result, error_message = generator.generate("sulfuric-acid", 4501)
 
-      assert.are.same({nil, {"blueprint-generation.error-rate-too-high", "4200"}}, {result, error_message})
+      assert.are.same({nil, {"blueprint-generation.error-rate-too-high", "4500"}}, {result, error_message})
     end)
 
     it("is allowed", function()
       _G.prototypes = acid_game()
 
-      local result = generator.generate("sulfuric-acid", 4200)
+      local result = generator.generate("sulfuric-acid", 4500)
 
-      -- 10 plants of the acid take 420 sulfur a minute: 5 plants of the sulfur
-      assert.are.same({sulfur = 5, ["sulfuric-acid"] = 10}, plants_by_recipe(result.entities))
+      -- 11 plants of the acid take 450 sulfur a minute: 5 plants of the sulfur
+      assert.are.same({sulfur = 5, ["sulfuric-acid"] = 11}, plants_by_recipe(result.entities))
     end)
   end)
 
@@ -681,14 +681,14 @@ describe("the generator for a fluid made from two items and a fluid", function()
 
     it("is limited by the steps on belts when the plates are what the plants of the acid need most", function()
       -- 100 plates and 5 sulfur for a craft: the one inserter brings the 105 items in 0.48 crafts a minute, which takes 48 plates a minute
-      -- and 2.4 sulfur and makes 24 acid; the plates a blueprint makes are what one lane of a belt carries, which is 9 plants of them
+      -- and 2.4 sulfur and makes 24 acid; the plates a blueprint makes are what one lane of a belt carries, 450, which is 225 acid
       local heavy = a_recipe{
         energy = 1, ingredients = {amount_of(5, "sulfur"), amount_of(100, "iron-plate"), fluid_of(100, "water")}, products = {fluid_of(50, "sulfuric-acid")},
         category = "chemistry",
       }
       _G.prototypes = acid_game{recipes = {["basic-oil-processing"] = gas, ["sulfur"] = sulfur, ["sulfuric-acid"] = heavy, ["iron-plate"] = plate}}
 
-      assert.are.same({"blueprint-generation.max-rate", "216"}, generator.max_rate_message("sulfuric-acid"))
+      assert.are.same({"blueprint-generation.max-rate", "225"}, generator.max_rate_message("sulfuric-acid"))
     end)
 
     it("refuses an acid whose recipe the force has not unlocked, naming it", function()

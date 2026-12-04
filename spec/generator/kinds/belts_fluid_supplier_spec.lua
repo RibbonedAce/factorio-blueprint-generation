@@ -29,10 +29,10 @@ local CASES = {
     taken = {coal = "1.56", ["crude-oil"] = "1200", ["iron-ore"] = "21.6"}, order = {"iron-ore", "coal", "crude-oil"},
   },
   {
-    recipe = "acid-flask", fluid = "sulfuric-acid", alone = "sulfuric-acid", designs = {"original", "new"}, rates = {1, 10, 84}, most = "84", pumps = 2,
-    -- the chain that makes the acid makes 4,200 a minute at the most, which is 84 flasks of 50 units
+    recipe = "acid-flask", fluid = "sulfuric-acid", alone = "sulfuric-acid", designs = {"original", "new"}, rates = {1, 10, 90}, most = "90", pumps = 2,
+    -- the chain that makes the acid makes 4,500 a minute at the most, which is 90 flasks of 50 units
     panels = {"coal", "crude-oil", "iron-ore", "water"},
-    described = "acid-flask: 14.4 per minute from 2 x stone-furnace, 2 x oil-refinery, 3 x chemical-plant, 1 x stone-furnace, 1 x assembling-machine-2",
+    described = "acid-flask: 14.4 per minute from 2 x stone-furnace, 2 x oil-refinery, 2 x chemical-plant, 1 x stone-furnace, 1 x assembling-machine-2",
     taken = {coal = "3.42", ["crude-oil"] = "2400", ["iron-ore"] = "47.55", water = "2520"}, order = {"iron-ore", "coal", "water", "crude-oil"},
   },
   {
@@ -42,9 +42,9 @@ local CASES = {
     taken = {coal = "7.78", ["crude-oil"] = "1200", ["iron-ore"] = "54"}, order = {"iron-ore", "coal", "crude-oil"},
   },
   {
-    recipe = "sulfuric-acid-barrel", fluid = "sulfuric-acid", alone = "sulfuric-acid", designs = {"new"}, rates = {1, 10, 84}, most = "84", pumps = 2,
+    recipe = "sulfuric-acid-barrel", fluid = "sulfuric-acid", alone = "sulfuric-acid", designs = {"new"}, rates = {1, 10, 90}, most = "90", pumps = 2,
     panels = {"coal", "crude-oil", "iron-ore", "water"},
-    described = "sulfuric-acid-barrel: 11.25 per minute from 3 x stone-furnace, 3 x stone-furnace, 1 x assembling-machine-2, 2 x oil-refinery, 3 x chemical-plant, "
+    described = "sulfuric-acid-barrel: 11.25 per minute from 3 x stone-furnace, 3 x stone-furnace, 1 x assembling-machine-2, 2 x oil-refinery, 2 x chemical-plant, "
       .. "1 x stone-furnace, 1 x assembling-machine-2",
     taken = {coal = "9.45", ["crude-oil"] = "2400", ["iron-ore"] = "75", water = "2520"}, order = {"iron-ore", "coal", "water", "crude-oil"},
   },
@@ -317,7 +317,7 @@ describe("a recipe on belts with a step that takes a fluid that machines make", 
       it("builds two ingredients that take two fluids in the " .. design .. " design, each fluid made by machines of its own", function()
         _G.prototypes = the_game()
 
-        for _, rate in ipairs({1, 10, 84}) do
+        for _, rate in ipairs({1, 10, 90}) do
           local result, error_message = generator.generate("flask-pair", rate, force_for(design))
 
           assert.is_not_nil(result, error_message and error_message[1])
@@ -356,10 +356,10 @@ describe("a recipe on belts with a step that takes a fluid that machines make", 
     it("refuses above the most that the tightest of the two fluids allows", function()
       _G.prototypes = the_game()
 
-      local result, error_message = generator.generate("flask-pair", 85, fake_force{})
+      local result, error_message = generator.generate("flask-pair", 91, fake_force{})
 
       assert.is_nil(result)
-      assert.are.same({"blueprint-generation.error-rate-too-high", "84"}, error_message) -- the acid of its flask, 50 units, from a chain that makes 4,200
+      assert.are.same({"blueprint-generation.error-rate-too-high", "90"}, error_message) -- the acid of its flask, 50 units, from a chain that makes 4,500
     end)
 
     it("refuses when the game has no recipe that makes the fluid of a step below the last", function()

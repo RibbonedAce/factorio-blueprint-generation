@@ -257,26 +257,25 @@ describe("the generator for an item made from two items on belts and a fluid tha
   end)
 
   describe("the most one blueprint makes", function()
-    it("is what the acid chain makes: 4,200 acid a minute, which are 210 batteries of 20", function()
+    it("is what the acid chain makes: 4,500 acid a minute, which are 225 batteries of 20", function()
       _G.prototypes = battery_game()
 
       local max = generator.max_rate_message("battery")
 
-      assert.are.same({"blueprint-generation.max-rate", "210"}, max)
+      assert.are.same({"blueprint-generation.max-rate", "225"}, max)
     end)
 
     it("is refused above, naming the most", function()
       _G.prototypes = battery_game()
 
-      local result, error_message = generator.generate("battery", 211)
+      local result, error_message = generator.generate("battery", 226)
 
-      assert.are.same({nil, "blueprint-generation.error-rate-too-high", "210"}, {result, error_message[1], error_message[2]})
+      assert.are.same({nil, "blueprint-generation.error-rate-too-high", "225"}, {result, error_message[1], error_message[2]})
     end)
   end)
 
   describe("when a plate, not the acid, is what limits it", function()
-    -- a plant of speed 1 makes 15 a minute, so a recipe of 3 plates of one kind takes 45 of them a minute from each plant; the furnaces of that plate and
-    -- the lane of the belt b carry 415.8 of them a minute, which feed 9.24 plants, that is 138.6 batteries
+    -- a recipe of 3 plates of one kind takes 3 of them for each battery; the lane of the belt b carries 450 of them a minute, which are 150 batteries
     local function with_plates(iron_plates, copper_plates)
       return battery_game{recipes = recipes_with{["battery"] = a_recipe{
         energy = 4, ingredients = {amount_of(iron_plates, "iron-plate"), amount_of(copper_plates, "copper-plate"), fluid_of(20, "sulfuric-acid")},
@@ -284,22 +283,22 @@ describe("the generator for an item made from two items on belts and a fluid tha
       }}}
     end
 
-    it("makes 138.6 a minute at the most when the battery takes 3 iron plates: the lane of the belt b carries 415.8 of them", function()
+    it("makes 150 a minute at the most when the battery takes 3 iron plates: the lane of the belt b carries 450 of them", function()
       _G.prototypes = with_plates(3, 1)
 
-      assert.are.same({"blueprint-generation.max-rate", "138.6"}, generator.max_rate_message("battery"))
+      assert.are.same({"blueprint-generation.max-rate", "150"}, generator.max_rate_message("battery"))
     end)
 
-    it("makes 138.6 a minute at the most when the battery takes 3 copper plates", function()
+    it("makes 150 a minute at the most when the battery takes 3 copper plates", function()
       _G.prototypes = with_plates(1, 3)
 
-      assert.are.same({"blueprint-generation.max-rate", "138.6"}, generator.max_rate_message("battery"))
+      assert.are.same({"blueprint-generation.max-rate", "150"}, generator.max_rate_message("battery"))
     end)
 
     it("builds a blueprint at that most, which passes the validator", function()
       _G.prototypes = with_plates(3, 1)
 
-      local result = generator.generate("battery", 138.6)
+      local result = generator.generate("battery", 150)
 
       assert.are.same({}, validator.validate(renamed(result.entities), catalog()))
     end)
@@ -307,9 +306,9 @@ describe("the generator for an item made from two items on belts and a fluid tha
     it("refuses a rate above that most, naming it", function()
       _G.prototypes = with_plates(3, 1)
 
-      local result, error_message = generator.generate("battery", 140)
+      local result, error_message = generator.generate("battery", 151)
 
-      assert.are.same({nil, "blueprint-generation.error-rate-too-high", "138.6"}, {result, error_message[1], error_message[2]})
+      assert.are.same({nil, "blueprint-generation.error-rate-too-high", "150"},{result, error_message[1], error_message[2]})
     end)
   end)
 
