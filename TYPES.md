@@ -353,6 +353,7 @@ classDiagram
     lane_items_per_minute
     most_per_minute
     second_belts
+    double_lanes
   }
   class ChainRequest
   class PlanRequest
@@ -378,6 +379,7 @@ classDiagram
     output_inserters
     output_tier
     wide
+    paired
     speed_modules
   }
   class PlanInput {
@@ -991,6 +993,7 @@ classDiagram
 | `scripts/generator/accounting.lua` | Demand, DemandTotals |
 | `scripts/planner/inserter_flow.lua` | InputInserters, MachineRates |
 | `scripts/planner/stage_tree.lua` | StageContext, Sizes |
+| `scripts/planner/double_lanes.lua` | DoubledLanes |
 | `scripts/planner/cracking.lua` | CrackingFlows |
 | `scripts/cracking.lua` | CrackingShape |
 | `scripts/cracking_pipes.lua` | CrackingDraw |

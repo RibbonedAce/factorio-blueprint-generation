@@ -215,7 +215,7 @@ function Builder.new(machine_count, names, shape, entities, place)
     machine_count = machine_count,
     poles = {input = {}, output = {}},
     draws_input_belt = place.draws_input_belt,
-    draws_output_belt = place.draws_output_belt,
+    draws_output_belt = place.draws_output_belt or geometry.output_winds, -- a belt that winds is drawn with the column, whoever takes the product on
     load = place.load,
     takes_fuel = place.takes_fuel,
     beside_pipe = place.beside_pipe,

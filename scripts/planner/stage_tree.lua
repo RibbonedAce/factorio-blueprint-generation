@@ -6,6 +6,7 @@ local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
 local inserter_flow = require("scripts.planner.inserter_flow")
 local belt_lanes = require("scripts.planner.belt_lanes")
+local double_lanes = require("scripts.planner.double_lanes")
 local modules = require("scripts.planner.modules")
 
 local stage_tree = {}
@@ -47,22 +48,26 @@ end
 ---@field winds boolean  whether this stage's output belt may wind (only the root stage's can)
 ---@field per_machine bpgen.MachineRates
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`)
+---@field paired boolean  whether the stage puts its product on both lanes of its output belt, for the stage that takes it so (see scripts/planner/double_lanes.lua)
 ---@field machines_worth number  how many machines' worth of work the belts of a column carry before a lane is full (not a whole number)
 
 local stage_context -- defined below: a stage is worked out with the stages that feed it
 
 -- The contexts of the stages that feed a stage, or nil when one of them does not fit. A stage that feeds a stage that takes
--- its product on both lanes (see `belt_lanes.takes_both_lanes`) may be built wide where `widen` says so.
+-- its product on both lanes (see `belt_lanes.takes_both_lanes`) may be built wide where `widen` says so, and the stage that makes the
+-- ingredient that `doubled` takes on both lanes puts its product on both.
 ---@param tree bpgen.StageTree
 ---@param request bpgen.TreeRequest
 ---@param widen boolean
 ---@param may_widen boolean  whether the tree allows the stage itself to be built wide
+---@param doubled? bpgen.DoubledLanes
 ---@return bpgen.StageContext[]|nil
-local function supplier_contexts(tree, request, widen, may_widen)
+local function supplier_contexts(tree, request, widen, may_widen, doubled)
   local suppliers = {}
   local suppliers_may_widen = widen and belt_lanes.takes_both_lanes(tree.stage, may_widen)
   for index, supplier in ipairs(tree.suppliers) do
-    suppliers[index] = stage_context(supplier, request, false, widen, suppliers_may_widen)
+    local paired = doubled ~= nil and supplier.stage.product == doubled.item
+    suppliers[index] = stage_context(supplier, request, false, widen, suppliers_may_widen, paired)
     if not suppliers[index] then
       return nil
     end
@@ -80,9 +85,37 @@ local function block_context(stage, request)
   local most = assert(stage.block).max_output
   return {
     request = stage, suppliers = {}, lane_items_per_minute = request.lane_items_per_minute, lanes = {stage.product}, belts = {a = {}}, winds = false,
-    wide = false, machines_worth = math.min(1, request.lane_items_per_minute / most),
+    wide = false, paired = false, machines_worth = math.min(1, request.lane_items_per_minute / most),
     per_machine = {output = most, inputs = {}, input_inserters = 0, input_tier = "plain", long_inserters = 0, output_inserters = 0, output_tier = "plain"},
   }
+end
+
+-- The request of a stage as it is built, which has one output inserter on each machine when it is `paired`, and how it takes its
+-- heavier ingredient on both lanes, when the tree asks for that and the stage is of the kind (see scripts/planner/double_lanes.lua).
+---@param tree bpgen.StageTree
+---@param request bpgen.TreeRequest
+---@param paired? boolean
+---@return bpgen.StageRequest stage
+---@return bpgen.DoubledLanes|nil doubled
+local function built_stage(tree, request, paired)
+  local stage = paired and double_lanes.paired_request(tree.stage) or tree.stage
+  return stage, request.double_lanes and double_lanes.setup(tree, stage) or nil
+end
+
+-- The lanes, the belts and what one machine does for a stage fed by `suppliers`: those of `belt_lanes.machine_setup`, or the ones
+-- that take the heavier ingredient on both lanes. Nil when the stage does not fit.
+---@param stage bpgen.StageRequest
+---@param suppliers bpgen.StageContext[]
+---@param doubled? bpgen.DoubledLanes
+---@return string[]|nil lanes
+---@return bpgen.Belts|nil belts
+---@return bpgen.MachineRates|nil per_machine
+local function setup_of(stage, suppliers, doubled)
+  local lanes, belts, per_machine = belt_lanes.machine_setup(stage, suppliers)
+  if lanes and doubled then
+    return doubled.lanes, doubled.belts, doubled.per_machine
+  end
+  return lanes, belts, per_machine
 end
 
 -- Everything the planner works out about a stage and the stages that feed it before
@@ -95,17 +128,18 @@ end
 ---@param is_root boolean
 ---@param widen boolean  build the stages that can be built wide that way
 ---@param may_widen boolean  this stage may be one of them
+---@param paired? boolean  the stage that eats this one's product takes it on both lanes (see `bpgen.TreeRequest.double_lanes`), so its machines have one output inserter each and their belt winds
 ---@return bpgen.StageContext|nil
-function stage_context(tree, request, is_root, widen, may_widen)
+function stage_context(tree, request, is_root, widen, may_widen, paired)
   if tree.stage.block then
     return block_context(tree.stage, request)
   end
-  local suppliers = supplier_contexts(tree, request, widen, may_widen)
+  local stage, doubled = built_stage(tree, request, paired)
+  local suppliers = supplier_contexts(tree, request, widen, may_widen, doubled)
   if not suppliers then
     return nil
   end
-  local stage = tree.stage
-  local lanes, belts, per_machine = belt_lanes.machine_setup(stage, suppliers)
+  local lanes, belts, per_machine = setup_of(stage, suppliers, doubled)
   if not (lanes and belts and per_machine) then
     return nil
   end
@@ -114,7 +148,7 @@ function stage_context(tree, request, is_root, widen, may_widen)
   ---@type bpgen.StageContext
   local context = {
     request = stage, suppliers = suppliers, lane_items_per_minute = request.lane_items_per_minute,
-    lanes = lanes, belts = belts, winds = is_root, wide = wide, per_machine = per_machine, machines_worth = 0,
+    lanes = lanes, belts = belts, winds = is_root, wide = wide, paired = paired == true, per_machine = per_machine, machines_worth = 0,
   }
   context.machines_worth = belt_lanes.machines_per_belt(context)
   return context
@@ -128,16 +162,19 @@ local function root_context(request, widen)
   return stage_context(request.root, request, true, widen, widen)
 end
 
--- The context of the tree built wide with a second ingredient belt for the stages that burn no fuel and gain from one: the
--- design that makes the most. The stages are those of `root_context`, so it fits when they do.
+-- The context of the tree built wide with a second ingredient belt for the stages that burn no fuel and gain from one, and, when `double`,
+-- with the heavier ingredient of the stages that eat two made items on both lanes: the designs that make the most. The stages are those of
+-- `root_context`, so it fits when they do.
 ---@param request bpgen.TreeRequest
+---@param double boolean
 ---@return bpgen.StageContext
-local function widest_context(request)
+local function widest_context(request, double)
   local asked = {}
   for key, value in pairs(request) do
     asked[key] = value
   end
   asked.second_belts = true
+  asked.double_lanes = double or nil
   return root_context(asked, true) --[[@as bpgen.StageContext]]
 end
 
@@ -263,6 +300,14 @@ local function final_output(stage, needed, sizes)
   return most
 end
 
+-- The one of two contexts of a tree that makes more, the first when they make the same: a design with more lanes is taken only where it makes more.
+---@param first bpgen.StageContext
+---@param second bpgen.StageContext
+---@return bpgen.StageContext
+local function more_of(first, second)
+  return final_output(second, 1) > final_output(first, 1) + EPSILON and second or first
+end
+
 -- `machines` machines are built, but those past what the belts carry only wait, so
 -- the stage makes and eats what its belts carry. A stage shown making less than that
 -- (the root, when the stages before it cannot feed it fully) eats less as well.
@@ -288,6 +333,7 @@ local function stage_plan(stage, machines, load, rates, output)
     output_inserters = rates.output_inserters,
     output_tier = rates.output_tier,
     wide = stage.wide,
+    paired = stage.paired,
   }
 end
 
@@ -326,7 +372,8 @@ end
 --           side (`max_woven_input` for a stage whose belts are woven, nil when they
 --           are not) and the output side of a machine get. A machine that would need
 --           more runs slower, at what they can move. Two output inserters put the
---           product on both lanes of the output belt, but only for the root stage}
+--           product on both lanes of the output belt, but only for the root stage (and
+--           the stages the designs below put on both lanes)}
 --
 -- A stage fed raw items shares the two lanes of its input belt among them and its
 -- fuel: one item fills both lanes, two items get a lane each, and more are refused. A
@@ -342,6 +389,11 @@ end
 -- long-handed inserters take from it over belt a, and there are two belts. The planner
 -- splits the ingredients between the belts, at most two on each and a raw one only on
 -- belt a, so that a machine runs fastest (`choose_belts` in belt_lanes), with as few belts as it takes.
+--
+-- The plain design is tried first, then the stages built wide, then those with a second ingredient belt, and
+-- last, when the belts are woven, the stages that eat two made items take the heavier of them on both lanes of
+-- belt a and the stage that makes it puts it on both lanes (scripts/planner/double_lanes.lua): each only for a
+-- rate that the one before cannot make, so what an earlier design makes is planned as it was.
 --
 -- On success returns a tree of plans in the shape of the request's: for each stage
 --   {machines, output_per_minute, inputs, lanes, belts, input_inserters,
@@ -379,7 +431,10 @@ function stage_tree.plan_tree(request)
     root = root_context(request, true) --[[@as bpgen.StageContext]] -- it fits when the same stages do, narrow
   end
   if request.rate_per_minute > final_output(root, 1) + EPSILON then
-    root = widest_context(request) -- the second ingredient belt only for a rate that needs it
+    root = widest_context(request, false) -- the second ingredient belt only for a rate that needs it
+  end
+  if request.rate_per_minute > final_output(root, 1) + EPSILON then
+    root = more_of(root, widest_context(request, true)) -- and the heavier ingredient of a stage on both lanes, only for a rate that needs that
   end
   local most = math.min(final_output(root, 1), request.most_per_minute or math.huge)
   if request.rate_per_minute > most + EPSILON then
@@ -399,7 +454,8 @@ function stage_tree.max_tree_rate(request)
   if not root_context(request, false) then
     return nil, "unsupported-recipe"
   end
-  return math.min(final_output(widest_context(request), 1), request.most_per_minute or math.huge), nil
+  local widest = more_of(widest_context(request, false), widest_context(request, true))
+  return math.min(final_output(widest, 1), request.most_per_minute or math.huge), nil
 end
 
 -- A chain is a tree in which every stage is fed by the one before it. Nil for no stages.

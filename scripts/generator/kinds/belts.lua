@@ -398,7 +398,7 @@ local function shape_of(planned, pole_reach)
     input_belts = planned.plan.belt_inserters,
     output_inserters = planned.plan.output_inserters,
     output_tier = planned.plan.output_tier,
-    output_paired = planned.plan.wide,
+    output_paired = planned.plan.wide or planned.plan.paired,
     powered_from_output = pole_reach > machine_size and not fluid,
     second_input_belt = second_input_belt,
     fuel_belt = fuel_belt,

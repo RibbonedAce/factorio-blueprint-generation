@@ -5,6 +5,7 @@
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
 local grid = require("scripts.grid")
+local picture = require("spec.support.picture")
 local validator = require("spec.support.blueprint_validator")
 
 local NAMES = builders.NAMES
@@ -487,6 +488,44 @@ describe("layout", function()
       local block = furnaces_and_assemblers{product_belt = false}
 
       assert.are.same({first = 0, last = 5}, block.output_rows) -- the assemblers' two output inserters, in rows 0 and 1 and 4 and 5
+    end)
+
+    describe("a last column of machines in twos, whose belt winds, when whoever uses the block takes the product on from the end of the belt", function()
+      local MEDIUM = builders.medium_pole_names()
+      local paired = {machine_size = 3, input_inserters = 1, output_inserters = 1, output_paired = true}
+      local machines = {[ASSEMBLER] = {size = 3, glyph = "A"}}
+
+      local function four_machines(options)
+        return layout.chain_block({{machine_count = 4, load = 4, machine = ASSEMBLER, shape = paired}}, MEDIUM, options)
+      end
+
+      -- The column of the output inserters and the two of the belt, from the row above the first machine to the row under the last: the belt starts
+      -- in the inner column, winds between the machines that stand together (the second and the third, in rows 5 and 6) and leaves by the outer column.
+      it("draws the winding belt itself, since nobody else can: the belt of the last column is a belt of its own", function()
+        local block = four_machines{product_belt = false}
+
+        assert.are.same({
+          ".v.", "}>v", "+.v", "..v", "..v", "+.v", "}>v", "}v<", ".>v", "..v", "..v", "+.v", "}>v", "...",
+        }, picture.draw(block.entities, machines, 5, -1, 7, 12))
+      end)
+
+      it("draws the same belt as when the block is the last one, which draws its own product belt", function()
+        local own, other = four_machines{product_belt = false}, four_machines{product_belt = true}
+
+        assert.are.same(picture.draw(other.entities, machines, 5, -1, 7, 12), picture.draw(own.entities, machines, 5, -1, 7, 12))
+      end)
+
+      it("gives the rows after the belt as those of the output rows, so that what takes the product on starts from the end of the belt", function()
+        local block = four_machines{product_belt = false}
+
+        assert.are.same({first = 12, last = 11}, block.output_rows) -- the belt covers rows 0 to 11 and leaves by the outer column: no row of inserters, and row 12 is the first after it
+      end)
+
+      it("gives the rows of the output inserters when the block draws the product belt itself", function()
+        local block = four_machines{product_belt = true}
+
+        assert.are.same({first = 0, last = 11}, block.output_rows)
+      end)
     end)
 
     it("gives the rows of the first and the last long-handed inserter of the first column", function()

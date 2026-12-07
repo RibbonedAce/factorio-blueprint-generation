@@ -349,3 +349,10 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That one fast inserter takes the 120 plastic bars or sulfur a minute of a plant, and the solid fuel's 60, without stalling the plant, and that a fast input inserter keeps a plastic plant supplied with coal.
 - That a fast input inserter brings an acid plant its sulfur and iron plates fast enough for what the planner counts (24 crafts a minute, 1,200 acid with a hand of one), and the batteries' and explosives' plants likewise.
 - That the chains at their new most (4,500 acid a minute on basic belts) run as counted with the last plant working part of the time, the others not starved by it.
+
+## Unverified in the heavier ingredient on both lanes (5ce)
+
+- That the output belt that winds in twos, drawn for a column whose product an arc takes on (the cable assemblers, with one output inserter each), puts the cables on both lanes of the belt, and that the arc from its end into belt a of the circuit column keeps both lanes through its curves: the head of a belt alone has no lane gadget, so the belt tracer says the cables ride both lanes at the inserters of the circuits, but no game has run it.
+- That two plain inserters on belt a and one on belt b of the woven belts (`a b a | a b a`) keep a circuit assembler at 33.6 circuits a minute, taking the cables from both lanes of the belt at the tiles of belt a and the plates from the tap of belt b, and that the plates on one lane of belt b are enough (they are 33.6 a minute for a machine).
+- That the column of cable assemblers keeps up with what is counted: 900 cables a minute from 18 assemblers with a plain output inserter each, 9 on each lane (453.6 a minute for a lane that carries 450), so the last ones wait a little for room on the belt.
+- That the blueprints the design makes above the old most, which are larger (43 tiles wide for the circuit instead of 35, the frames 270 by 360 tiles), place and are powered as the validator says, with the poles of the new columns reaching their inserters.

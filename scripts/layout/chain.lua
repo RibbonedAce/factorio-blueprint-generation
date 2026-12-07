@@ -206,6 +206,19 @@ local function add_input_rows(block, first)
   end
 end
 
+-- The rows where the output inserters of the last column drop onto the product belt, which whoever uses the block takes on from the end
+-- of the belt: the rows of the inserters when the belt is theirs to draw, and none (the rows after the belt) when the column drew a belt that
+-- winds, which runs to the end of the column and leaves by its outer column.
+---@param last bpgen.Builder
+---@param options bpgen.BlockOptions
+---@return {first: integer, last: integer}
+local function output_rows_of(last, options)
+  if last.geometry.output_winds and not options.product_belt then
+    return {first = last:output_belt_end_row(), last = last:output_belt_end_row() - 1}
+  end
+  return {first = last:machine_top(0), last = last:last_output_row()}
+end
+
 -- `stages` go from the one fed raw items (or, for a column that eats what other columns
 -- make, that column alone, whose input belt whoever uses it extends) to the last. Returns the
 -- chain as a block: its entities, which are numbered from 1 in
@@ -231,7 +244,7 @@ function chain.chain_block(stages, names, options)
     entities = entities,
     poles = poles_of(builders),
     product_column = last.geometry.output_belt_column,
-    output_rows = {first = last:machine_top(0), last = last:last_output_row()},
+    output_rows = output_rows_of(last, options),
     height = tallest_end_row(builders, stages[1].suppliers == nil or stages[1].feed ~= nil),
     raw_belts = raw_belts_of(stages[1], first),
     fuel_feeds = fuel_feeds_of(stages, builders),

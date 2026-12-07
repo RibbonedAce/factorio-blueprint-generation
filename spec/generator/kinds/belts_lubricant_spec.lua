@@ -52,9 +52,9 @@ end
 
 describe("a recipe on belts that takes lubricant from the lubricant blueprint beside its column", function()
   for _, case in ipairs({
-    -- the lane of cable of the circuits holds both: 450 a minute, 6 for each engine, 9 for each frame's own circuits
-    {recipe = "electric-engine-unit", rates = {1, 20, 75}, most = "75", recipes = set_of(ENGINE_RECIPES)},
-    {recipe = "flying-robot-frame", rates = {1, 20, 50}, most = "50", recipes = set_of(ENGINE_RECIPES, FRAME_RECIPES)},
+    -- the lane of iron plates of the steel: 450 a minute, 5 for each steel plate (the cables of the circuits are on both lanes, which makes 150)
+    {recipe = "electric-engine-unit", rates = {1, 20, 90}, most = "90", recipes = set_of(ENGINE_RECIPES)},
+    {recipe = "flying-robot-frame", rates = {1, 20, 90}, most = "90", recipes = set_of(ENGINE_RECIPES, FRAME_RECIPES)},
   }) do
     for _, rate in ipairs(case.rates) do
       it("builds a " .. case.recipe .. " blueprint that passes the validator, with the rate " .. rate, function()
@@ -92,10 +92,10 @@ end)
 -- own (`oil_game.named_by_system`).
 describe("a recipe made of electric engine units or flying robot frames", function()
   for _, case in ipairs({
-    {recipe = "construction-robot", most = "50", rate = 20, extra = {"construction-robot"}},
-    {recipe = "logistic-robot", most = "37.5", rate = 20, extra = {"logistic-robot", "advanced-circuit", "plastic-bar"}},
-    {recipe = "exoskeleton-equipment", most = "0.75", rate = 0.5, extra = {"exoskeleton-equipment", "processing-unit", "advanced-circuit", "plastic-bar"}},
-    {recipe = "power-armor", most = "0.18", rate = 0.1, extra = {"power-armor", "processing-unit", "advanced-circuit", "plastic-bar"}},
+    {recipe = "construction-robot", most = "90", rate = 20, extra = {"construction-robot"}},
+    {recipe = "logistic-robot", most = "56.25", rate = 20, extra = {"logistic-robot", "advanced-circuit", "plastic-bar"}},
+    {recipe = "exoskeleton-equipment", most = "1.5", rate = 0.5, extra = {"exoskeleton-equipment", "processing-unit", "advanced-circuit", "plastic-bar"}},
+    {recipe = "power-armor", most = "0.37", rate = 0.1, extra = {"power-armor", "processing-unit", "advanced-circuit", "plastic-bar"}},
   }) do
     it("builds a " .. case.recipe .. " blueprint that passes the validator, with each part's petroleum gas apart", function()
       local result = built(case.recipe, case.rate)

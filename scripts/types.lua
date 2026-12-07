@@ -144,6 +144,7 @@
 ---@field root bpgen.StageTree  the stage that makes what the player wants
 ---@field most_per_minute? number  a limit from outside the planner on what the root can make a minute: the fluid it takes comes from a block that makes only so much
 ---@field second_belts? boolean  set by the planner alone, on its own copy: the stages that burn no fuel take a second ingredient belt where they gain from it (see `bpgen.StageRequest.wide`)
+---@field double_lanes? boolean  set by the planner alone, on its own copy: the stages that eat two made items take the heavier on both lanes of belt a and the other on belt b, which the stage that makes the heavier one puts on both lanes of its output belt (see scripts/planner/double_lanes.lua)
 
 ---@class bpgen.PlanTree  the plans for a tree of stages
 ---@field plan bpgen.Plan  the plan of the stage
@@ -173,7 +174,7 @@
 ---@field load number  how many machines' worth of work the rate asks of the stage: less than `machines` when the last machine is only partly used
 ---@field output_per_minute number
 ---@field inputs bpgen.PlanInput[]  per ingredient, in the recipe's order
----@field lanes string[]  the item on each lane of the input belt: two for a stage fed raw items, one for each ingredient of any other
+---@field lanes string[]  the item on each lane of the input belt: two for a stage fed raw items, one for each ingredient of any other, but for a stage that takes its heavier ingredient on both lanes of belt a (three: that one twice, then the other)
 ---@field belts bpgen.Belts  which ingredients ride which input belt: all on belt a, except for a stage with more than two ingredients, which takes from woven belts or from belt b, reached by long-handed inserters
 ---@field input_inserters integer  inserters per machine on its input side that take from the column in front of them: all of them, on every belt, for a stage that takes from one belt or from woven belts, and the ones that are not long-handed, for belt a, for a stage whose belt b is reached by long-handed inserters
 ---@field input_tier bpgen.InserterTier  the tier of those
@@ -182,6 +183,7 @@
 ---@field output_inserters integer  per machine
 ---@field output_tier bpgen.InserterTier  the tier of those
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`): with two input belts `lanes` has their four lanes and each machine has two input inserters, one for each belt; a stage that burns no fuel and has one belt keeps its two lanes and its inserters
+---@field paired? boolean  whether the stage puts its product on both lanes of its output belt, because the stage that eats it takes it on both (see `bpgen.TreeRequest.double_lanes`): one output inserter on each machine, and the machines in twos fill a lane each
 ---@field speed_modules? integer  of a stage whose lone machine does with fewer speed modules than it has slots: how many it takes; nil for a speed module in every slot (and for machines that take none)
 
 ---@class bpgen.Position  the centre of an entity, in tiles
@@ -242,7 +244,7 @@
 
 -- What a block is told about the product belt of its chain.
 ---@class bpgen.BlockOptions
----@field product_belt boolean  whether the chain draws its product belt, and may wind it (the last block of a blueprint), or whoever uses the block draws it
+---@field product_belt boolean  whether the chain draws its product belt, and may wind it (the last block of a blueprint), or whoever uses the block draws it; a last column whose belt winds in twos (`bpgen.Shape.output_paired`) draws it either way
 ---@field beside_pipe? boolean  of a column that takes a fluid: the pipe of the block that makes it stands right west of the column's underground pipes, which draw from it, so the column draws no trunk of pipes of its own
 
 -- A part of a blueprint that makes one item: the columns of a chain (or one column, which
@@ -254,7 +256,7 @@
 ---@field product_column integer  tile column of the product belt, the rightmost column. The block does not draw it unless it is the last block of the blueprint
 ---@field height integer  rows
 ---@field width? integer  of a block made apart: its tile columns (see `bpgen.PlantsBlock.width`), which can be more than the product column and one; for the other blocks the product belt is the rightmost column
----@field output_rows {first: integer, last: integer}  the rows where the output inserters of the last column drop onto the product belt
+---@field output_rows {first: integer, last: integer}  the rows where the output inserters of the last column drop onto the product belt; for a last column that draws a winding belt of its own, the rows after it (`last` one row before `first`), where whoever takes the product on starts
 ---@field long_rows? {first: integer, last: integer}  the rows of the first and the last long-handed input inserter of the first column, nil when it has none
 ---@field trunk_rows? table<string, integer>  of a column that takes from woven belts: the tile row, in the frame of the block, of the first tile of each belt (by letter "a", "b" and "c"), which the belt that brings it must end under (see `Builder:trunk_rows`); nil for a column that takes from one belt
 ---@field pole_groups? bpgen.Entity[][]  of a block made apart: its poles in the groups that are each wired inside, which the poles of the blueprint are wired to by their nearest pairs (the block has no `poles` list then)

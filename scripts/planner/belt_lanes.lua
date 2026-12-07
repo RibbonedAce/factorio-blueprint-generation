@@ -100,7 +100,8 @@ end
 -- How the output belt of the stage takes the product of its machines (see layout.lua), as "double" when it winds so
 -- that the two output inserters of a machine fill a lane each, "paired" when it winds so that machines side by side, each
 -- with one output inserter, fill a lane each, and nil when it is a plain belt with the product on one lane. The belt of a
--- stage built wide is paired, for any machine and whatever it feeds. Otherwise only the root stage's belt winds, and only
+-- stage built wide is paired, for any machine and whatever it feeds, and so is that of a stage whose product the stage that eats it takes
+-- on both lanes (`paired`, see scripts/planner/double_lanes.lua). Otherwise only the root stage's belt winds, and only
 -- on a 3x3 machine whose sides are not full: a full side takes a row of poles between the
 -- machines (a machine fits a pole when an inserter does not take every tile beside it), and a winding belt has no room for
 -- that. `limits.machine_size` is nil when the caller does not say, which leaves out the size and the rows of poles, and
@@ -108,7 +109,7 @@ end
 ---@param stage bpgen.StageContext
 ---@return "double"|"paired"|nil
 local function output_winding(stage)
-  if stage.wide then
+  if stage.wide or stage.paired then
     return "paired"
   end
   local limits, rates = stage.request.inserters, stage.per_machine

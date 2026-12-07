@@ -95,7 +95,7 @@ describe("generator", function()
       it("makes up to twice as many: the lanes of the fast belt carry twice what the basic belt's carry", function()
         _G.prototypes = circuit_game{fast_belts = true}
 
-        assert.are.same({{"blueprint-generation.max-rate", "300"}, {"blueprint-generation.max-rate", "150"}},
+        assert.are.same({{"blueprint-generation.max-rate", "600"}, {"blueprint-generation.max-rate", "300"}},
           {generator.max_rate_message("electronic-circuit", fake_force{}), generator.max_rate_message("electronic-circuit", fake_force{locked = {"fast-splitter"}})})
       end)
 
@@ -104,7 +104,7 @@ describe("generator", function()
         local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
         catalog["assembling-machine-1"] = {kind = "machine", width = 3, height = 3, needs_power = true}
 
-        local result = generator.generate("electronic-circuit", 300, fake_force{})
+        local result = generator.generate("electronic-circuit", 600, fake_force{})
 
         assert.are.same({}, validator.validate(result.entities, catalog))
       end)
@@ -112,9 +112,9 @@ describe("generator", function()
       it("refuses a rate above that, naming the most", function()
         _G.prototypes = circuit_game{fast_belts = true}
 
-        local result, message = generator.generate("electronic-circuit", 301, fake_force{})
+        local result, message = generator.generate("electronic-circuit", 601, fake_force{})
 
-        assert.are.same({nil, {"blueprint-generation.error-rate-too-high", "300"}}, {result, message})
+        assert.are.same({nil, {"blueprint-generation.error-rate-too-high", "600"}}, {result, message})
       end)
 
       it("builds it when the fast underground belt spans exactly the fewest tiles the hops need", function()
@@ -204,6 +204,26 @@ describe("generator", function()
       assert.are.same({}, validator.validate(result.entities, catalog))
     end)
 
+    it("builds circuits at twice what one lane of cables feeds, with the cables on both lanes, and the blueprint passes the validator", function()
+      _G.prototypes = circuit_game()
+      local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+      catalog["assembling-machine-1"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+      for _, rate in ipairs({151, 200, 300}) do
+        local result = generator.generate("electronic-circuit", rate, fake_force{})
+
+        assert.are.same({}, validator.validate(result.entities, catalog))
+      end
+    end)
+
+    it("refuses a rate above that, naming the most", function()
+      _G.prototypes = circuit_game()
+
+      local result, message = generator.generate("electronic-circuit", 301, fake_force{})
+
+      assert.are.same({nil, {"blueprint-generation.error-rate-too-high", "300"}}, {result, message})
+    end)
+
     it("builds it when the underground belt spans exactly the fewest tiles the hops need", function()
       _G.prototypes = circuit_game{underground_distance = 3}
 
@@ -235,10 +255,26 @@ describe("generator", function()
       end)
     end
 
-    it("takes the original design for the line under the rate field too, which does not depend on the layout", function()
+    for _, case in ipairs(original_design) do
+      it("names the most of the original design under the rate field too, when " .. case.label, function()
+        _G.prototypes = circuit_game(case.game)
+
+        assert.are.same({"blueprint-generation.max-rate", "150"}, generator.max_rate_message("electronic-circuit", case.force))
+      end)
+
+      it("refuses a rate that only the cables on both lanes make, when " .. case.label, function()
+        _G.prototypes = circuit_game(case.game)
+
+        local result, message = generator.generate("electronic-circuit", 151, case.force)
+
+        assert.are.same({nil, {"blueprint-generation.error-rate-too-high", "150"}}, {result, message})
+      end)
+    end
+
+    it("names the most of the design with one belt of each material under the rate field, which takes the cables on both lanes", function()
       _G.prototypes = circuit_game()
 
-      assert.are.same({"blueprint-generation.max-rate", "150"}, generator.max_rate_message("electronic-circuit", fake_force{}))
+      assert.are.same({"blueprint-generation.max-rate", "300"}, generator.max_rate_message("electronic-circuit", fake_force{}))
     end)
 
     it("brings in one belt for a machine that eats only one raw item, which rides both lanes", function()
