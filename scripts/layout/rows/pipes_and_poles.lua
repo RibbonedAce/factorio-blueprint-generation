@@ -367,12 +367,11 @@ local function join_one_fluid(starts)
   end
 end
 
--- The starts of the pipes of the blocks made apart, in the tiles of the blueprint, with the fluid of each entry by its key.
+-- The starts of the pipes of the blocks made apart, in the tiles of the blueprint.
 ---@param columns bpgen.Column[]  with their places
----@return bpgen.EntryStart[] starts
----@return table<string, string> fluid_of
-local function pipe_starts_of(columns)
-  local starts, fluid_of = {}, {}
+---@return bpgen.EntryStart[]
+local function block_starts_of(columns)
+  local starts = {}
   for _, column in ipairs(columns) do
     for _, start in ipairs(column.kind == "plants" and column.starts or {}) do
       if not start.belt then
@@ -380,28 +379,65 @@ local function pipe_starts_of(columns)
       end
     end
   end
+  return starts
+end
+
+-- The trunks of the columns that take their fluid from the water inlet, as starts of pipes that the entries of the blocks can bring in.
+---@param columns bpgen.Column[]  with their places
+---@param names bpgen.SharedNames
+---@return bpgen.EntryStart[]
+local function trunk_starts_of(columns, names)
+  local starts = {}
+  for _, column in ipairs(columns) do
+    local trunk = pipes_and_poles.pumped_trunk(column)
+    if trunk then
+      starts[#starts + 1] = {
+        key = "trunk:" .. column.index, x = column.x0 + trunk.column, y = column.top + trunk.row, name = names.pipe,
+        fluid = assert(column.fed.inlet_fluid, "rows: a column that takes a fluid from the water inlet does not say which"),
+      }
+    end
+  end
+  return starts
+end
+
+-- Whether one of the starts of the blocks brings a fluid that one of the trunks takes (the water of concrete and of advanced oil processing).
+---@param trunks bpgen.EntryStart[]
+---@param block_starts bpgen.EntryStart[]
+---@return boolean
+local function share_a_fluid(trunks, block_starts)
+  local taken = {}
+  for _, trunk in ipairs(trunks) do
+    taken[trunk.fluid] = true
+  end
+  for _, start in ipairs(block_starts) do
+    if taken[start.fluid] then
+      return true
+    end
+  end
+  return false
+end
+
+-- Brings in the pipes of the blocks made apart, and the trunks of the columns given with them, at the top left corner where the belts come in:
+-- each fluid once (see `join_one_fluid`), on a row of its own above the blueprint (above the pipe of the water inlet, when it has one) and down to
+-- where it starts, under the belts that run over its column with an underground pipe (see scripts/corner_entries.lua). Gives the entries, from the
+-- top.
+---@param entities bpgen.Entity[]
+---@param columns bpgen.Column[]  with their places
+---@param names bpgen.SharedNames
+---@param starts bpgen.EntryStart[]  of the pipes to bring in
+---@param inlet_pole? bpgen.Entity  the pole of the pump of the water inlet
+---@return bpgen.Supply[]
+---@return bpgen.Entity[] poles  of the pumps of the entries
+local function add_entries(entities, columns, names, starts, inlet_pole)
+  if #starts == 0 then
+    return {}, {}
+  end
   join_one_fluid(starts)
+  local fluid_of = {}
   for _, start in ipairs(starts) do
     if not start.joins then
       fluid_of[start.key] = start.fluid
     end
-  end
-  return starts, fluid_of
-end
-
--- Brings in the pipes of the blocks made apart, at the top left corner where the belts come in: each fluid once (see `join_one_fluid`), on a row
--- of its own above the blueprint (above the pipe of the water inlet, when it has one) and down to where it starts, under the belts that run over
--- its column with an underground pipe (see scripts/corner_entries.lua). Gives the entries, from the top.
----@param entities bpgen.Entity[]
----@param columns bpgen.Column[]  with their places
----@param names bpgen.SharedNames
----@param inlet_pole? bpgen.Entity  the pole of the pump of the water inlet
----@return bpgen.Supply[]
----@return bpgen.Entity[] poles  of the pumps of the entries
-function pipes_and_poles.add_block_pipes(entities, columns, names, inlet_pole)
-  local starts, fluid_of = pipe_starts_of(columns)
-  if #starts == 0 then
-    return {}, {}
   end
   local taken, left = covered_by(entities, columns, names)
   local top = inlet_pole and grid.top_left_tile(inlet_pole.position).y - 1 or ENTRY_TOP
@@ -415,6 +451,31 @@ function pipes_and_poles.add_block_pipes(entities, columns, names, inlet_pole)
     poles_of_pumps[#poles_of_pumps + 1] = entry.pole
   end
   return supplies, poles_of_pumps
+end
+
+-- Brings in the fluids: the water inlet of the columns that take a fluid, and the entries of the pipes of the blocks made apart. When a block brings
+-- a fluid that a column takes too (the water of concrete and of advanced oil processing), the columns have no inlet of their own: their trunks join
+-- the entries, so that the player brings each fluid once.
+---@param entities bpgen.Entity[]
+---@param columns bpgen.Column[]  with their places
+---@param names bpgen.SharedNames
+---@return bpgen.Supply[] entries  the pipes that come in, from the top (none for the water inlet)
+---@return bpgen.Entity[] poles  of the pumps, the water inlet's last
+---@return bpgen.Entity|nil inlet_pole
+function pipes_and_poles.add_fluid_inlets(entities, columns, names)
+  local starts = block_starts_of(columns)
+  local trunks = #starts > 0 and trunk_starts_of(columns, names) or {}
+  local inlet_pole
+  if share_a_fluid(trunks, starts) then
+    for _, trunk in ipairs(trunks) do
+      starts[#starts + 1] = trunk
+    end
+  elseif #pipes_and_poles.pipe_trunks_of(columns) > 0 then
+    inlet_pole = pipes_and_poles.add_water_inlet(entities, columns, names)
+  end
+  local supplies, poles_of_pumps = add_entries(entities, columns, names, starts, inlet_pole)
+  poles_of_pumps[#poles_of_pumps + 1] = inlet_pole
+  return supplies, poles_of_pumps, inlet_pole
 end
 
 return pipes_and_poles

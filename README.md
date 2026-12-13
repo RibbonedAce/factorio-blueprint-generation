@@ -33,6 +33,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Cannon shell
 - Car
 - Cargo wagon
+- Centrifuge
 - Chemical plant
 - Chemical science pack
 - Cliff explosives
@@ -74,6 +75,8 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Grenade
 - Gun turret
 - Hazard concrete
+- Heat exchanger
+- Heat pipe
 - Heavy armor
 - Heavy oil barrel
 - Inserter
@@ -98,6 +101,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Military science pack
 - Modular armor
 - Nightvision
+- Nuclear reactor
 - Offshore pump
 - Oil refinery
 - Passive provider chest
@@ -162,6 +166,8 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Train stop
 - Transport belt
 - Underground belt
+- Uranium fuel cell
+- Uranium processing
 - Water barrel
 - Wooden chest
 

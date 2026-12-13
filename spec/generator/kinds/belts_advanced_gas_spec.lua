@@ -149,4 +149,55 @@ describe("a recipe on belts whose petroleum gas advanced oil processing makes", 
       assert.are.equal(2, machines_of(result, ADVANCED) > 0 and 2 or 0)
     end)
   end)
+
+  -- Concrete takes water from a pump, and so does the cracking of the plastic's gas: the player brings the water once.
+  describe("with a step that takes water on its own besides the plants that take it (concrete and plastic)", function()
+    local a_recipe, amount_of, fluid_of = builders.a_recipe, builders.amount_of, builders.fluid_of
+    local wet = {
+      ["stone-brick"] = a_recipe{energy = 3.2, ingredients = {amount_of(2, "stone")}, products = {amount_of(1, "stone-brick")}, category = "smelting"},
+      ["concrete"] = a_recipe{
+        energy = 10, ingredients = {amount_of(5, "stone-brick"), amount_of(1, "iron-ore"), fluid_of(100, "water")}, products = {amount_of(10, "concrete")},
+        category = "crafting-with-fluid",
+      },
+      ["wet-gadget"] = a_recipe{energy = 2, ingredients = {amount_of(5, "concrete"), amount_of(2, "plastic-bar")}, products = {amount_of(1, "wet-gadget")}},
+    }
+    require("scripts.config").recipes["wet-gadget"] = true
+
+    local function built_wet(rate)
+      local items = {table.unpack(oil_game.ITEMS)}
+      for _, name in ipairs({"stone", "stone-brick", "concrete", "wet-gadget"}) do
+        items[#items + 1] = name
+      end
+      local recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), wet)
+      _G.prototypes = oil_game.the_cracking_game{pumping_speed = 100, items = items, recipes = recipes}
+      local result = generator.generate("wet-gadget", rate, fake_force{})
+      assert.is_not_nil(result)
+      return result
+    end
+
+    -- The concrete assemblers take their water at the middle of the side they face.
+    local function passes_wet(result)
+      local entities, catalog = oil_game.named_by_system(result.entities), oil_game.systems_catalog()
+      for _, entity in ipairs(entities) do
+        if entity.recipe == "concrete" then
+          entity.name = "concrete-assembler"
+        end
+      end
+      catalog["concrete-assembler"] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_connections = {water = {{x = 1, y = -1}}}}
+      return validator.validate(entities, catalog)
+    end
+
+    for _, rate in ipairs({1, 20, 60}) do
+      it("brings the water in once, by one pump with a panel of its own, at the rate " .. rate, function()
+        local result = built_wet(rate)
+
+        local water_panels = 0
+        for _, panel in ipairs(oil_game.panels_of(result.entities)) do
+          water_panels = water_panels + (panel == "water" and 1 or 0)
+        end
+        assert.are.same({}, passes_wet(result))
+        assert.are.same({2, 1}, {count_named(result.entities, "pump"), water_panels})
+      end)
+    end
+  end)
 end)

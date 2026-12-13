@@ -477,6 +477,7 @@ classDiagram
     recipe
     plants
     fluid_supplier
+    inlet_fluid
   }
   class PlantsBlock {
     entities

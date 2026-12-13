@@ -375,3 +375,9 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the belt, which ends at the assembling machines here, backs up on the uranium-238 lane (a cell takes 19 of it for each uranium-235, the centrifuges make 142) while the uranium-235 lane keeps moving, so that the excess inserters of the centrifuges keep them all working and the cells get their uranium-235 (6.3 a minute at the most on basic belts).
 - That the chests fill with what the cells do not take, most of what the centrifuges make (about 77 uranium-238 a minute at the most on basic belts, 155 on fast ones), and that a full chest stops the column: nothing empties them.
 - That the message after a blueprint is made shows its second line, what the centrifuges make of uranium-238 (a list of the two parts with a line break, `messages.with_excess`).
+
+## Unverified in the buildings of nuclear power and the centrifuge (5ch)
+
+- That the water of the concrete column, whose pipe goes up to the entry that the cracking's water comes in by, reaches both, through one pump, in a reactor and a centrifuge blueprint with advanced oil processing unlocked.
+- That the last assembling machine of the reactor and of the centrifuge keeps up at the most: it is one machine, fed by inserters on two woven belts, which at 0.36 reactors a minute move 720 items a minute through two bulk inserters (500 of each of four items a reactor), and at 2.25 centrifuges about 790 through three.
+- That the five buildings are made at the rates the message says, the most above all: 0.36 reactors and 2.25 centrifuges a minute on fast belts.

@@ -187,6 +187,12 @@ describe("config", function()
       assert.is_true(config.recipes["uranium-fuel-cell"])
     end)
 
+    for _, recipe in ipairs({"nuclear-reactor", "heat-pipe", "heat-exchanger", "steam-turbine", "centrifuge"}) do
+      it("has the " .. recipe .. ", of nuclear power", function()
+        assert.is_true(config.recipes[recipe])
+      end)
+    end
+
     it("has no recipe of the Kovarex process, which takes the items that uranium processing makes", function()
       assert.is_nil(config.recipes["kovarex-enrichment-process"])
     end)

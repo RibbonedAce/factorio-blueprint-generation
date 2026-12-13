@@ -319,9 +319,40 @@ describe("a block made apart, as a column of the row", function()
     local function fluid_root_of(block)
       return {
         machine_count = 1, machine = "fluid-gadget", shape = {machine_size = 3, input_inserters = 2, output_inserters = 1, fluid_input = true},
-        suppliers = {{plants = block, belt = "a"}, furnaces(1)},
+        inlet_fluid = "water", suppliers = {{plants = block, belt = "a"}, furnaces(1)},
       }
     end
+
+    -- The catalog with the fluid gadget taking its water at the middle of the side it faces.
+    local function water_catalog()
+      local entries = catalog()
+      entries["fluid-gadget"] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_connections = {water = {{x = 1, y = -1}}}}
+      return entries
+    end
+
+    it("brings the water once when the block takes water too: the pipe of the column joins the entry of the block's", function()
+      local result, _, entries = rows.build(fluid_root_of(a_block{fluid = "water"}), NAMES)
+
+      assert.are.same({{x = -2, y = -3, item = "water", type = "fluid"}}, entries)
+      assert.are.equal(1, #builders.entities_named(result, NAMES.pump))
+      assert.are.same({}, validator.validate(result, water_catalog()))
+    end)
+
+    it("does so in the design with one belt of each material too, saying the water once", function()
+      local block = a_block{fluid = "water", feed = COAL}
+
+      local result, supplies = build_pure(fluid_root_of(block))
+
+      local fluids = {}
+      for _, supply in ipairs(supplies) do
+        if supply.type == "fluid" then
+          fluids[#fluids + 1] = supply.item
+        end
+      end
+      assert.are.same({"water"}, fluids)
+      assert.are.equal(1, #builders.entities_named(result, NAMES.pump))
+      assert.are.same({}, validator.validate(result, water_catalog()))
+    end)
 
     it("puts the entry of the pipe of the block above the pump of the column, in the original design", function()
       local result, _, entries = rows.build(fluid_root_of(a_block()), NAMES)

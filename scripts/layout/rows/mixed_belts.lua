@@ -244,9 +244,7 @@ function mixed_belts.build(root, names)
   add_raw_belts(entities, names, runs)
   arcs.add_arcs(entities, names, top)
   pipes_and_poles.add_supplier_links(entities, columns, names)
-  local inlet_pole = #pipes_and_poles.pipe_trunks_of(columns) > 0 and pipes_and_poles.add_water_inlet(entities, columns, names) or nil
-  local entries, entry_poles = pipes_and_poles.add_block_pipes(entities, columns, names, inlet_pole)
-  entry_poles[#entry_poles + 1] = inlet_pole
+  local entries, entry_poles, inlet_pole = pipes_and_poles.add_fluid_inlets(entities, columns, names)
   pipes_and_poles.join_poles(columns, (inlet_pole or has_plants(columns)) and pipes_and_poles.pole_bridge(entities, columns, names) or nil, entry_poles)
   return entities, raw_stages_of(runs), entries
 end

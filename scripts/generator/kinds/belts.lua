@@ -458,6 +458,17 @@ local function layout_suppliers(planned, lane, pole_reach)
   return suppliers
 end
 
+-- The fluid a step takes that comes in from outside, one that no machines of the blueprint make (the water of concrete); nil for any other step.
+---@param planned bpgen.PlannedStage
+---@return string|nil
+local function inlet_fluid_of(planned)
+  local fluid = planned.stage.recipe.fluids[1]
+  if fluid and not planned.fluid_block then
+    return fluid.name
+  end
+  return nil
+end
+
 -- What the layout is told about a step and what it eats: the steps that make its
 -- ingredients, each saying which belt of this step it rides, then the raw item that goes
 -- with them, if any, which has no machines and only a belt (on belt a). A step that eats only
@@ -483,6 +494,7 @@ function layout_stage(planned, lane, pole_reach)
     second_feed = second_feed,
     fuel_feed = fuel_feed,
     fluid_supplier = planned.fluid_block and planned.fluid_block.build() or nil,
+    inlet_fluid = inlet_fluid_of(planned),
   }
 end
 

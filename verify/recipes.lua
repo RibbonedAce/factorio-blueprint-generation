@@ -36,6 +36,8 @@ return {
   ["grenade"] = {energy = 8, categories = {"crafting"}, ingredients = {{"iron-plate", 5}, {"coal", 10}}, results = {{"grenade", 1}}},
   ["gun-turret"] = {energy = 8, categories = {"crafting"}, ingredients = {{"iron-gear-wheel", 10}, {"copper-plate", 10}, {"iron-plate", 20}}, results = {{"gun-turret", 1}}},
   ["hazard-concrete"] = {energy = 0.25, categories = {"crafting"}, ingredients = {{"concrete", 10}}, results = {{"hazard-concrete", 10}}},
+  ["heat-exchanger"] = {energy = 3, categories = {"crafting"}, ingredients = {{"steel-plate", 10}, {"copper-plate", 100}, {"pipe", 10}}, results = {{"heat-exchanger", 1}}},
+  ["heat-pipe"] = {energy = 1, categories = {"crafting"}, ingredients = {{"steel-plate", 10}, {"copper-plate", 20}}, results = {{"heat-pipe", 1}}},
   ["heavy-armor"] = {energy = 8, categories = {"crafting"}, ingredients = {{"copper-plate", 100}, {"steel-plate", 50}}, results = {{"heavy-armor", 1}}},
   ["inserter"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"electronic-circuit", 1}, {"iron-gear-wheel", 1}, {"iron-plate", 1}}, results = {{"inserter", 1}}},
   ["iron-chest"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"iron-plate", 8}}, results = {{"iron-chest", 1}}},
