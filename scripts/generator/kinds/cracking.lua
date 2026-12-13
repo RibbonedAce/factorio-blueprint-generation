@@ -179,28 +179,6 @@ function cracking_kind.problem(job)
   return not poles_fit(job) and messages.fluid_row_poles(job.item_name) or nil
 end
 
--- The inserter that takes the leftover's item off the end of its belt into a chest: the one of those the force has that moves the
--- most. Nil without the chest: the belt then ends open.
----@param job bpgen.Job
----@return {tier: bpgen.InserterTier, rate: number}|nil
-local function unloader_of(job)
-  if not job.chest then
-    return nil
-  end
-  local inserters = {plain = job.inserter, fast = job.fast_inserter, bulk = job.bulk_inserter}
-  local best
-  for _, tier in ipairs({"plain", "fast", "bulk"}) do
-    local inserter = inserters[tier]
-    if inserter then
-      local rate = planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
-      if not best or rate > best.rate then
-        best = {tier = tier, rate = rate}
-      end
-    end
-  end
-  return best
-end
-
 -- What the planner is asked of a column of machines of a step.
 ---@param stage bpgen.StageData
 ---@return bpgen.CrackingStep
@@ -217,7 +195,7 @@ end
 ---@return bpgen.LeftoverRequest
 local function leftover_request(job)
   local stage, plain = job.leftover --[[@as bpgen.StageData]], job.inserter
-  local unloader = unloader_of(job)
+  local unloader = game_data.unloader_of(job)
   local request = column_request(stage) --[[@as bpgen.LeftoverRequest]]
   request.product, request.output_inserters_max = stage.item, fluid_plant_kind.output_inserters_max(stage)
   request.inserter_items_per_minute = planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed)
@@ -257,7 +235,7 @@ end
 ---@param column bpgen.LeftoverPlan
 ---@return bpgen.LeftoverBuild
 local function leftover_build(job, column)
-  local unloader = unloader_of(job)
+  local unloader = game_data.unloader_of(job)
   local build = machines_of(job.leftover --[[@as bpgen.StageData]], column) --[[@as bpgen.LeftoverBuild]]
   build.belt, build.inserter = job.names.belt, fluid_plant_kind.inserter_name(job.names, column.output_tier)
   build.inserters, build.winds = column.output_inserters, column.output_winds

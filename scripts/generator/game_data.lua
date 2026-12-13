@@ -205,10 +205,12 @@ function game_data.read_fuel_use(machine, fuel)
   return 60 * 60 * usage / (item.fuel_value * burner.effectivity)
 end
 
--- What the planner counts of one kind of inserter: how fast it swings and how many items one swing moves.
+-- What the planner counts of one kind of inserter: how fast it swings and how many items one swing moves, and what the layout counts of it:
+-- whether it can be set to take some items only.
 ---@class bpgen.InserterData
 ---@field rotation_speed number  in turns a tick
 ---@field stack_size integer  the items its hand holds: one, the bonus built into the inserter and the force's inserter capacity bonus
+---@field filters integer  how many items it can be set to take (5 for every inserter of the base game and Space Age; 0 would be an inserter that takes whatever it finds)
 
 -- The capacity bonus of the force that counts for an inserter: the force keeps one for the bulk inserters (the prototypes
 -- that say they are) and another for the rest.
@@ -253,7 +255,8 @@ local function read_inserter(name, force)
     return nil
   end
   local built_in = assert(prototype.inserter_stack_size_bonus, "generator: the game does not give the stack size bonus of " .. name)
-  return {rotation_speed = rotation_speed, stack_size = 1 + built_in + researched_stack_bonus(name, prototype, force)}
+  local filters = assert(prototype.filter_count, "generator: the game does not give the number of filters of " .. name)
+  return {rotation_speed = rotation_speed, stack_size = 1 + built_in + researched_stack_bonus(name, prototype, force), filters = filters}
 end
 
 -- A faster inserter (the fast or the bulk one) when the blueprint may use it: the force has unlocked its recipe (nothing is
@@ -373,6 +376,40 @@ function game_data.read_buildings(force)
   end
   add_pole_distances(names)
   return {names = names, belt_speed = belt_speed, inserter = inserter, long_inserter = long_inserter}
+end
+
+-- What one inserter of each tier the force has moves a minute, from the belts it takes from and drops on.
+---@param inserters table<bpgen.InserterTier, bpgen.InserterData|nil>
+---@param belt_speed number
+---@return bpgen.InserterRates
+function game_data.rates_of(inserters, belt_speed)
+  local rates = {}
+  for tier, inserter in pairs(inserters) do
+    rates[tier] = planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, belt_speed)
+  end
+  return rates
+end
+
+-- The inserter that takes items off the end of a belt into a chest: the one of those the force has that moves the most. Nil without the chest:
+-- the belt then ends open.
+---@param job bpgen.Job
+---@return {tier: bpgen.InserterTier, rate: number}|nil
+function game_data.unloader_of(job)
+  if not job.chest then
+    return nil
+  end
+  local inserters = {plain = job.inserter, fast = job.fast_inserter, bulk = job.bulk_inserter}
+  local best
+  for _, tier in ipairs({"plain", "fast", "bulk"}) do
+    local inserter = inserters[tier]
+    if inserter then
+      local rate = planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
+      if not best or rate > best.rate then
+        best = {tier = tier, rate = rate}
+      end
+    end
+  end
+  return best
 end
 
 -- The pipe connections of the machine of a step, as the game gives them (see scripts/generator/fluid_boxes.lua).

@@ -60,6 +60,9 @@ local function every_message()
     fluid_row_recipe = messages.fluid_row_recipe("petroleum-gas"),
     fluid_row_pipes = messages.fluid_row_pipes("petroleum-gas"),
     fluid_row_poles = messages.fluid_row_poles("petroleum-gas"),
+    centrifuge_inserters = messages.centrifuge_inserters("uranium-235"),
+    centrifuge_chest = messages.centrifuge_chest("uranium-235"),
+    centrifuge_poles = messages.centrifuge_poles("uranium-235"),
     fuel_mismatch = messages.fuel_mismatch({"entity-name.stone-furnace"}),
     locked = messages.locked("iron-plate"),
     rate_too_high = messages.rate_too_high(450),
@@ -70,6 +73,7 @@ local function every_message()
     ready = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}, {name = "coal", amount = 1}}),
     ready_with_belts = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}, {name = "coal", amount = 1}}, {"coal", "iron-ore"}),
     ready_with_leftover = messages.ready_with_leftover(10, "heavy-oil", {{name = "water", amount = 10}}, {name = "solid-fuel", amount = 1}),
+    ready_with_excess = messages.ready_with_excess(0.7, "uranium-235", {{name = "uranium-ore", amount = 100}}, {name = "uranium-238", amount = 99}),
   }
 end
 

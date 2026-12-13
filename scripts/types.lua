@@ -289,6 +289,9 @@
 ---@field type? "input"|"output"  of an underground belt: the entrance or the exit
 ---@field mirror? boolean  the machine is flipped across the way it faces (the fluid connections of a chemical plant swap sides)
 ---@field items? bpgen.InsertPlan[]  the items a machine asks for when it is built: its modules
+---@field filters? {index: integer, name: string, quality: string, comparator: string}[]  of an inserter: the items it is set to take, as the game's blueprint says them
+---@field use_filters? boolean  of an inserter: it takes only what `filters` names
+---@field control_behavior? table  of an entity on a circuit network: what it reads and does with the signals, as the game's blueprint says it (the centrifuges read their contents, the inserters that empty their excess have a condition on it; see scripts/centrifuges.lua)
 
 ---@class bpgen.InsertPlan  one item a blueprint entity asks for and the slots it goes in, as the game's `BlueprintInsertPlan`
 ---@field id {name: string}
@@ -296,7 +299,7 @@
 
 ---@class bpgen.Entity : bpgen.NewEntity  one entity of a blueprint, as Factorio's set_blueprint_entities wants it
 ---@field entity_number integer
----@field wires? bpgen.Wire[]  stored on the pole the wire starts from
+---@field wires? bpgen.Wire[]  stored on the entity (a pole, or an inserter or a machine on a circuit network) the wire starts from
 
 -- The input design that brings in one belt of each material (see .agents/inputs-plan.md) is asked for
 -- by passing these to `rows.build_pure`; the original design is `rows.build` without them.
@@ -438,6 +441,7 @@
 ---@field pole_reach integer  how many tiles each way a pole powers (see `layout.pole_reach`)
 ---@field pole_wire_distance number  how far a wire between two poles reaches
 ---@field inserter_column integer  the tile column of the inserters; the belt is in the next one, or in the next two when it winds
+---@field filter_of? fun(index: integer, number: integer): string|nil  the item the inserter number `number` (from 1, top to bottom) of machine number `index` (from 0) is set to take, when it is set to one; nil for no filter on any (see `output_side.lane_of` for the lane each fills)
 
 -- The input side of a column of machines that take a fluid (scripts/input_side.lua) ----
 
@@ -557,6 +561,35 @@
 ---@field output_per_minute number  what all the machines make
 ---@field per_machine number  what one machine makes
 ---@field speed_modules? integer  of a lone machine: see `bpgen.Plan.speed_modules`
+
+-- Machines that split one raw item into two by chance (scripts/planner/centrifuges.lua) --------------------
+
+---@class bpgen.InserterRates  what one inserter of each tier moves a minute, of the tiers there are
+---@field plain? number
+---@field fast? number
+---@field bulk? number
+
+-- What `planner.plan_centrifuges` is asked for: a column of machines that take one item and make two others, a belt of the item that comes in,
+-- and what takes the excess of the second item to chests.
+---@class bpgen.CentrifugeRequest
+---@field recipe bpgen.Recipe  one item in, two items out (see `planner.is_centrifuge_recipe`), with the amounts the modules of the machines make of them
+---@field product string  the item the rate is of: the one the recipe makes less of
+---@field machine_speed number  with the modules of the machines
+---@field rate_per_minute number  of the product
+---@field other_rate_per_minute? number  of the other item, when the blueprint is asked for some of it too (the machines are then as many as the larger rate needs)
+---@field lane_items_per_minute number  what one lane of a belt carries
+---@field inserters bpgen.InserterRates  every tier the force has, which the inserter that takes the item in chooses from
+---@field filtering bpgen.InserterRates  those of them that can be set to an item (every inserter of the game's data can), which the inserters that take the items out choose from
+---@field unload_items_per_minute number  what one inserter moves from the end of a belt into a chest
+
+---@class bpgen.CentrifugePlan
+---@field machines integer
+---@field output_per_minute number  of the item the rate is of: what all the machines make
+---@field other_per_minute number  of the other item: what all the machines make
+---@field ore_per_minute number  what all the machines take
+---@field input_tier bpgen.InserterTier  of the inserter that takes the item in, one for each machine
+---@field filter_tier bpgen.InserterTier  of the inserters that are set to an item: for each machine the two that take the items out and the one that takes the excess of the other item out
+---@field unloaders integer  the inserters that put what the belt of the excess carries into chests at its end
 
 ---@class bpgen.CrackingStep  one column of machines of `planner.plan_cracking`: the source, or a cracking
 ---@field recipe bpgen.Recipe

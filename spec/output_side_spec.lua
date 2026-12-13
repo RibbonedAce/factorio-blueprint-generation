@@ -242,5 +242,52 @@ describe("output_side", function()
 
       assert.has_consecutive_numbers(entities)
     end)
+
+    it("sets each inserter to the item `filter_of` names for it, and none that it names no item for", function()
+      local entities = {}
+      local named = {["0,1"] = "rare", ["1,2"] = "common"}
+
+      output_side.add(entities, request(2, {inserters = 2, winds = true, filter_of = function(index, number) return named[index .. "," .. number] end}))
+
+      local names = {}
+      for _, entity in ipairs(entities) do
+        if entity.name == NAMES.inserter then
+          names[#names + 1] = entity.filters and entity.filters[1].name or "-"
+        end
+      end
+      assert.are.equal("rare - - common", table.concat(names, " "))
+    end)
+
+    it("sets an inserter to one item of normal quality, with the filters on", function()
+      local entities = {}
+
+      output_side.add(entities, request(1, {filter_of = function() return "rare" end}))
+
+      assert.are.same({{{index = 1, name = "rare", quality = "normal", comparator = "="}}, true}, {entities[1].filters, entities[1].use_filters})
+    end)
+
+    it("sets no filter when there is no `filter_of`", function()
+      local entities = {}
+
+      output_side.add(entities, request(2, {inserters = 2, winds = true}))
+
+      assert.are.same({nil, nil}, {entities[1].filters, entities[1].use_filters})
+    end)
+  end)
+
+  describe("lane_of", function()
+    it("puts the first inserter of the first machine on the outer lane, which the curve gives, and its second on the inner lane, the stub's", function()
+      assert.are.same({"outer", "inner"}, {output_side.lane_of(0, 1), output_side.lane_of(0, 2)})
+    end)
+
+    it("turns it round for the next machine, whose seam is the other way round, and again for the one after", function()
+      assert.are.same({"inner", "outer", "outer", "inner"}, {output_side.lane_of(1, 1), output_side.lane_of(1, 2), output_side.lane_of(2, 1), output_side.lane_of(2, 2)})
+    end)
+
+    it("always gives a machine's two inserters different lanes", function()
+      for index = 0, 9 do
+        assert.are_not.equal(output_side.lane_of(index, 1), output_side.lane_of(index, 2))
+      end
+    end)
   end)
 end)

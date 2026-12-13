@@ -3,14 +3,15 @@
 -- Factorio. The caller passes in plain tables with the numbers. These are the planner's public functions; the work is in the modules of
 -- scripts/planner/: throughput (belts, inserters, machine counts), inserter_flow (the inserters of a machine), belt_lanes (the belts of a stage),
 -- fluid_blocks and item_fluid_blocks (the recipes with fluids; fluid_shared has what both use), cracking (the products of a recipe cracked into
--- one), stage_tree (the plans of a tree of stages on belts, with double_lanes: the stages that take their heavier ingredient on both lanes) and
--- modules (the modules of the machines).
+-- one), centrifuges (the machines that split one item into two by chance), stage_tree (the plans of a tree of stages on belts, with
+-- double_lanes: the stages that take their heavier ingredient on both lanes) and modules (the modules of the machines).
 
 local throughput = require("scripts.planner.throughput")
 local belt_lanes = require("scripts.planner.belt_lanes")
 local fluid_blocks = require("scripts.planner.fluid_blocks")
 local item_fluid_blocks = require("scripts.planner.item_fluid_blocks")
 local cracking = require("scripts.planner.cracking")
+local centrifuges = require("scripts.planner.centrifuges")
 local stage_tree = require("scripts.planner.stage_tree")
 local modules = require("scripts.planner.modules")
 
@@ -40,6 +41,9 @@ planner.plan_item_fluid_plants = item_fluid_blocks.plan_item_fluid_plants
 planner.held_to = item_fluid_blocks.held_to
 planner.max_cracking_rate = cracking.max_cracking_rate
 planner.plan_cracking = cracking.plan_cracking
+planner.is_centrifuge_recipe = centrifuges.is_centrifuge_recipe
+planner.max_centrifuge_rate = centrifuges.max_centrifuge_rate
+planner.plan_centrifuges = centrifuges.plan_centrifuges
 
 planner.plan_tree = stage_tree.plan_tree
 planner.max_tree_rate = stage_tree.max_tree_rate

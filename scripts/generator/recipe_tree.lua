@@ -11,9 +11,28 @@ local recipes = require("scripts.recipes")
 
 local recipe_tree = {}
 
+-- The average amount of a product in a craft, as the game gives it. It has to count the chance of a product that is not always made (the
+-- uranium-235 of uranium processing comes in 7 crafts of a thousand): a game whose average leaves the chance out would be planned 140 times
+-- too small, so that is a stop with a message and not a number taken as it comes. A product with an extra count is left to the game.
+---@param prototype LuaRecipePrototype
+---@param index integer
+---@return number
+local function average_amount(prototype, index)
+  local average, product = prototype.get_product_amount(index), prototype.products[index]
+  local chance = product.probability
+  if chance and chance < 1 and not product.extra_count_fraction then
+    local made = product.amount or (product.amount_min + product.amount_max) / 2
+    assert(math.abs(average - made * chance) <= 1e-9 * math.max(1, made),
+      "generator: the average amount of " .. product.name .. " in " .. prototype.name .. " does not count its chance of " .. chance)
+  end
+  return average
+end
+
 -- Copy a recipe prototype into a plain table for the planner: the items it takes in `ingredients`, the fluids in `fluids` (the
 -- layout brings them in through pipes, which only a step with two or more inputs can have: see `fluid_problem` in scripts/generator/stage_checks.lua). Each product
--- says whether it is an item or a fluid (only the planner of cracking, scripts/planner/cracking.lua, takes a recipe with more than one).
+-- says whether it is an item or a fluid (the planner of cracking, scripts/planner/cracking.lua, takes a recipe that makes several fluids, and
+-- the one of the centrifuges, scripts/planner/centrifuges.lua, one that makes two items). The amount of a product is its average in a craft
+-- (`average_amount`), which also covers products with a random or ranged amount and a chance.
 ---@param prototype LuaRecipePrototype
 ---@return bpgen.Recipe
 local function read_recipe(prototype)
@@ -24,10 +43,8 @@ local function read_recipe(prototype)
     list[#list + 1] = {name = ingredient.name, amount = ingredient.amount, fluidbox_index = ingredient.fluidbox_index}
   end
   for index, product in ipairs(prototype.products) do
-    -- get_product_amount gives the average amount per craft, which also covers
-    -- products with a random or ranged amount.
     recipe.products[#recipe.products + 1] = {
-      name = product.name, amount = prototype.get_product_amount(index), type = product.type, fluidbox_index = product.fluidbox_index,
+      name = product.name, amount = average_amount(prototype, index), type = product.type, fluidbox_index = product.fluidbox_index,
     }
   end
   return recipe
@@ -192,8 +209,40 @@ local function read_stage(stage, modules)
   return read
 end
 
+-- Whether a product of the recipe comes only some of the time: its chance is below one.
+---@param prototype LuaRecipePrototype
+---@return boolean
+local function has_chance_product(prototype)
+  for _, product in ipairs(prototype.products) do
+    if product.probability and product.probability < 1 then
+      return true
+    end
+  end
+  return false
+end
+
+-- The product of a recipe that makes several, which a rate is of when nothing says which: its first, but for a recipe whose products come by
+-- chance the one it makes least of in a craft (the first of equals), so that the rate is of the scarce one. For uranium processing that is the
+-- uranium-235, and the common uranium-238 is what the machines have in excess. Nil for a recipe that makes nothing.
+---@param prototype LuaRecipePrototype
+---@return Product|nil
+local function default_product(prototype)
+  if not has_chance_product(prototype) then
+    return prototype.products[1]
+  end
+  local least, least_amount
+  for index, product in ipairs(prototype.products) do
+    local amount = prototype.get_product_amount(index)
+    if not least or amount < least_amount then
+      least, least_amount = product, amount
+    end
+  end
+  return least
+end
+
 -- The product of a recipe that is asked for: the one named, which the recipe has to make, or else the one picked at the start for a
--- recipe whose product the player picks (see `recipes.product_choice`), or else its first. Nil for a recipe that makes nothing.
+-- recipe whose product the player picks (see `recipes.product_choice`), or else the one that `default_product` gives (the only one of most
+-- recipes). Nil for a recipe that makes nothing.
 ---@param prototype LuaRecipePrototype
 ---@param product_name string|nil
 ---@return Product|nil
@@ -201,7 +250,7 @@ local function product_of(prototype, product_name)
   local choice = recipes.product_choice(prototype.name)
   local wanted = product_name or (choice and choice.default)
   if not wanted then
-    return prototype.products[1]
+    return default_product(prototype)
   end
   for _, product in ipairs(prototype.products) do
     if product.name == wanted then

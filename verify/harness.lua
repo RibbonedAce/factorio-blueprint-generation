@@ -9,7 +9,7 @@
 -- The game's constants, which the modules read when they load (spec/helper.lua does the same for busted).
 rawset(_G, "defines", {
   direction = {north = "north", east = "east", south = "south", west = "west"},
-  wire_connector_id = {pole_copper = "pole_copper"},
+  wire_connector_id = {pole_copper = "pole_copper", circuit_green = "circuit_green"},
   inventory = {crafter_modules = "crafter_modules"},
 })
 
@@ -37,8 +37,11 @@ local ALLOWS_PRODUCTIVITY = {
   ["advanced-circuit"] = true, ["automation-science-pack"] = true, ["barrel"] = true, ["copper-cable"] = true,
   ["copper-plate"] = true, ["electronic-circuit"] = true, ["engine-unit"] = true, ["iron-gear-wheel"] = true,
   ["iron-plate"] = true, ["iron-stick"] = true, ["logistic-science-pack"] = true, ["military-science-pack"] = true,
-  ["steel-plate"] = true, ["stone-brick"] = true,
+  ["steel-plate"] = true, ["stone-brick"] = true, ["uranium-processing"] = true,
 }
+
+-- The chests that a column of centrifuges puts its excess into, which the validator has to know.
+local CHESTS = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest"}
 
 -- The fake game's recipes, items and machines for an environment.
 ---@param environment table
@@ -56,7 +59,7 @@ local function fake_game(environment)
       end
     end
     for _, result in ipairs(recipe.results) do
-      products[#products + 1] = builders.amount_of(result[2], result[1])
+      products[#products + 1] = result[3] and builders.chance_of(result[3], result[1], result[2]) or builders.amount_of(result[2], result[1])
       items[#items + 1] = result[1]
     end
     recipes[name] = builders.a_recipe{
@@ -68,6 +71,7 @@ local function fake_game(environment)
     machines = {
       ["assembling-machine-1"] = {crafting_speed = 0.5, width = 3, height = 3},
       ["assembling-machine-2"] = {crafting_speed = 0.75, width = 3, height = 3, fluid_input = true, module_slots = 2},
+      ["centrifuge"] = {crafting_speed = 1, width = 3, height = 3, module_slots = 2},
       ["steel-furnace"] = environment.steel and {type = "furnace", crafting_speed = 2, width = 2, height = 2, burns = {"chemical"}, energy_usage = 1500} or nil,
       ["electric-furnace"] = environment.electric and {type = "furnace", crafting_speed = 2, width = 3, height = 3, module_slots = 2, energy_usage = 3000} or nil,
     },
@@ -98,6 +102,16 @@ local function note_machines(inst, root, request)
     end
   end
   walk(root, request)
+end
+
+-- Remembers what the machines of a column of centrifuges eat and make, which the tracer needs. The column's one supply is its belt of ore,
+-- which starts at the top of the second column.
+---@param inst table
+---@param build table  what `centrifuges.build` is given
+local function note_column(inst, build)
+  local ore = recipe_data[build.recipe].ingredients[1][1]
+  inst.info[build.machine] = {size = 3, product = build.product, others = {build.other}, eats = {ore}, raw = true, circuit = true}
+  inst.inputs = {{x = 1, y = 1, item = ore}}
 end
 
 -- The belts of raw items that no furnace smelts (wood) start at the west end of their row.
@@ -148,6 +162,12 @@ local function instance(environment, design)
     inst.inputs = supplies
     return entities, supplies
   end
+  local centrifuges = require("scripts.centrifuges")
+  local build_column = centrifuges.build
+  centrifuges.build = function(build)
+    note_column(inst, build)
+    return build_column(build)
+  end
   local locked = environment.assembler2 and {} or {"assembling-machine-2"}
   if environment.no_productivity then
     locked[#locked + 1] = "productivity-module"
@@ -171,18 +191,24 @@ end
 ---@return string[]
 function harness.problems(result, environment, design)
   local catalog = builders.a_catalog{pole_supply_radius = 2.5, pole_wire_reach = 7.5}
-  local machines, raw, raw_lanes, raw_second_lanes = {}, {}, {}, {}
+  local machines, raw, raw_lanes, raw_second_lanes, other_products = {}, {}, {}, {}, {}
   for id, info in pairs(result.info) do
-    catalog[id] = {kind = "machine", width = info.size, height = info.size, needs_power = info.burns == nil, fluid_input = info.fluid or nil}
+    catalog[id] = {kind = "machine", width = info.size, height = info.size, needs_power = info.burns == nil, fluid_input = info.fluid or nil, circuit = info.circuit}
     machines[id] = {size = info.size, eats = info.eats, makes = info.product}
+    for _, other in ipairs(info.others or {}) do
+      other_products[#other_products + 1] = other
+    end
     if info.raw then
       raw[id] = true
       raw_lanes[id] = info.burns and {info.eats[1], info.burns} or info.eats
       if info.wide then raw_second_lanes[id] = {info.eats[1]} end
     end
   end
+  for _, chest in ipairs(CHESTS) do
+    catalog[chest] = {kind = "chest", width = 1, height = 1}
+  end
   local problems = validator.validate(result.entities, catalog)
-  local options = {machines = machines, raw = raw, product = result.product, supplies = result.inputs}
+  local options = {machines = machines, raw = raw, product = result.product, other_products = other_products, supplies = result.inputs}
   if design == "new" then
     options.raw_lanes, options.raw_second_lanes, options.underground_reach = raw_lanes, raw_second_lanes, environment.fast and 7 or 5
     if environment.fast then

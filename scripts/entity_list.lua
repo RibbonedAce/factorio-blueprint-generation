@@ -25,9 +25,19 @@ function entity_list.connect_poles(from, to)
   from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}
 end
 
+-- Records a green circuit wire between two entities that have a circuit connection (a machine and an inserter that reads it, say). Stored
+-- once, on the entity it starts from, as the copper wires of the poles are.
+---@param from bpgen.Entity
+---@param to bpgen.Entity
+function entity_list.connect_circuit(from, to)
+  local connector = defines.wire_connector_id.circuit_green
+  from.wires = from.wires or {}
+  from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}
+end
+
 -- Adds the entities of `source` to `target`, each moved `dx` tiles east and `dy` tiles south and numbered after the ones in `target`,
--- and the wires of the poles of `source` with them (a wire says the numbers of the two poles it joins, which are not the same any
--- more). The entities of `source` are left as they are. For putting blueprints made apart into one (see scripts/item_fluid_chain.lua).
+-- and the wires of `source` with them (a wire says the numbers of the two entities it joins, which are not the same any more). The
+-- entities of `source` are left as they are. For putting blueprints made apart into one (see scripts/item_fluid_chain.lua).
 ---@param target bpgen.Entity[]
 ---@param source bpgen.Entity[]  numbered from 1 with no gap, as an entity list is
 ---@param dx number

@@ -2,8 +2,9 @@
 -- The output side of a column of machines: the inserters that take the product out of each machine, the poles that power them and
 -- the belt they drop it on. The one place that decides where those stand, for every column of machines whose product leaves by
 -- inserters onto a belt: the assembling machines and furnaces of `scripts/layout.lua` (which asks for the rows and the tiles) and the
--- chemical plants that make an item (`scripts/fluid_plant.lua` and `scripts/item_fluid_plants.lua`, which call `output_side.add`). What
--- the machines take in is another matter, and each of them has its own. Pure, like scripts/layout.lua.
+-- chemical plants that make an item (`scripts/fluid_plant.lua` and `scripts/item_fluid_plants.lua`, which call `output_side.add`) and the
+-- centrifuges (`scripts/centrifuges.lua`), whose two inserters are each set to one of the two items they make. What the machines take in is
+-- another matter, and each of them has its own. Pure, like scripts/layout.lua.
 --
 -- The machines go in twos: the inserters of the first machine of a pair (the first, third, ... machine) stand in its top rows, those of
 -- the second (the second, fourth, ...) in its bottom rows, so that the second machine of a pair and the first of the next have theirs
@@ -287,14 +288,43 @@ function output_side.winding_tiles(request)
   return drawn.tiles, column
 end
 
--- The inserters of each machine, picking up from it (an inserter faces the side it picks up from: west).
+-- Which lane of the winding belt the inserter number `number` (from 1, top to bottom) of machine number `index` (from 0) fills, when each machine
+-- has two: "outer" (the lane away from the inserters, the left lane of a belt that runs south) or "inner". The seams go by turns (see
+-- `add_seam`): in the first machine's the first inserter drops on the curve (outer) and the second on the stub (inner), in the next machine's
+-- the first on its stub (inner) and the second on the curve (outer), and so on down the column. For a column whose inserters are set to an item
+-- each (`bpgen.OutputSideRequest.filter_of`), so that one item is on one lane all the way.
+---@param index integer
+---@param number integer  1 or 2
+---@return "inner"|"outer"
+function output_side.lane_of(index, number)
+  return ((index % 2 == 0) == (number == 1)) and "outer" or "inner"
+end
+
+-- Sets an inserter to take one item only (of normal quality), as the game's blueprint says it.
+---@param inserter bpgen.Entity
+---@param item string
+local function set_to(inserter, item)
+  inserter.filters, inserter.use_filters = {{index = 1, name = item, quality = "normal", comparator = "="}}, true
+end
+
+-- The inserters of each machine, picking up from it (an inserter faces the side it picks up from: west), each set to the item `filter_of`
+-- names for it, if it is given and names one.
 ---@param entities bpgen.Entity[]
 ---@param request bpgen.OutputSideRequest
 ---@return integer[] rows  of the inserters, top to bottom
 local function add_inserters(entities, request)
-  local rows = output_side.inserter_rows(request.column, request.inserters)
-  for _, row in ipairs(rows) do
-    entity_list.append(entities, {name = request.inserter, position = grid.position(request.inserter_column, row), direction = west})
+  local rows, count = {}, request.inserters
+  for index = 0, request.column.count - 1 do
+    local first = output_side.inserter_top(request.column, index, count)
+    for number = 1, count do
+      local row = first + number - 1
+      local inserter = entity_list.append(entities, {name = request.inserter, position = grid.position(request.inserter_column, row), direction = west})
+      local item = request.filter_of and request.filter_of(index, number)
+      if item then
+        set_to(inserter, item)
+      end
+      rows[#rows + 1] = row
+    end
   end
   return rows
 end

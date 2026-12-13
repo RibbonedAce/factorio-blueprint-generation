@@ -86,5 +86,7 @@ return {
   ["train-stop"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"electronic-circuit", 5}, {"iron-plate", 6}, {"iron-stick", 6}, {"steel-plate", 3}}, results = {{"train-stop", 1}}},
   ["transport-belt"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"iron-plate", 1}, {"iron-gear-wheel", 1}}, results = {{"transport-belt", 2}}},
   ["underground-belt"] = {energy = 1, categories = {"crafting"}, ingredients = {{"iron-plate", 10}, {"transport-belt", 5}}, results = {{"underground-belt", 2}}},
+  -- A result with a third number is made by chance, that likely: {name, amount, probability}.
+  ["uranium-processing"] = {energy = 12, categories = {"centrifuging"}, ingredients = {{"uranium-ore", 10}}, results = {{"uranium-235", 1, 0.007}, {"uranium-238", 1, 0.993}}},
   ["wooden-chest"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"wood", 2}}, results = {{"wooden-chest", 1}}},
 }

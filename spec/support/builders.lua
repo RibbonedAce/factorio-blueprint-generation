@@ -61,6 +61,16 @@ function builders.amount_of(amount, name)
   return {name = name, amount = amount}
 end
 
+-- A product that is made with a chance, as the game's `probability`: `{name = "uranium-235", amount = 1, probability = 0.007}` written as
+-- `chance_of(0.007, "uranium-235")`, for a recipe's `products` (see `a_recipe`).
+---@param probability number  between 0 and 1
+---@param name string
+---@param amount? number  default 1
+---@return bpgen.RecipeItem
+function builders.chance_of(probability, name, amount)
+  return {name = name, amount = amount or 1, probability = probability} --[[@as bpgen.RecipeItem]]
+end
+
 --------------------------------------------------------------------------------
 -- Blueprint entities. Positions are given as TILES: the top-left tile the entity
 -- covers (see scripts/grid.lua), so `furnace(2, 0)` covers tiles x 2 to 3 and
@@ -405,6 +415,17 @@ function builders.wire_between(from, to)
   from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}
 end
 
+-- Adds a green circuit wire from entity `from` to entity `to`, which both have a circuit connection. Both must already be numbered (see
+-- `blueprint_of`). The wire is stored on `from`, as the layout stores it.
+---@param from bpgen.Entity  already numbered
+---@param to bpgen.Entity  already numbered
+function builders.circuit_between(from, to)
+  local connector = defines.wire_connector_id.circuit_green
+  from.wires = from.wires or {}
+  ---@diagnostic disable-next-line: assign-type-mismatch  -- the fake `defines` uses strings, not Factorio's numbers
+  from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}
+end
+
 --------------------------------------------------------------------------------
 -- The validator's catalog (see spec/support/blueprint_validator.lua).
 --------------------------------------------------------------------------------
@@ -433,10 +454,10 @@ function builders.a_catalog(options)
     ["fast-transport-belt"] = {kind = "belt", width = 1, height = 1},
     ["fast-splitter"] = {kind = "belt", width = 2, height = 1, turns = true},
     ["fast-underground-belt"] = {kind = "belt", width = 1, height = 1},
-    [names.inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true},
-    [names.fast_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true},
-    [builders.NAMES.bulk_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true},
-    [names.long_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, reach = 2},
+    [names.inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, circuit = true, filters = true},
+    [names.fast_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, circuit = true, filters = true},
+    [builders.NAMES.bulk_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, circuit = true, filters = true},
+    [names.long_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, reach = 2, circuit = true, filters = true},
     [builders.POLES.small.name] = {
       kind = "pole", width = 1, height = 1,
       supply_radius = options.pole_supply_radius or builders.POLES.small.supply_distance,
@@ -476,7 +497,7 @@ end
 --     a_recipe{energy = 3.2, ingredients = {amount_of(2, "stone")}, products = {amount_of(1, "stone-brick")}, category = "smelting"}
 -- `productivity = true` lets the recipe take productivity modules (the game's `allow_productivity`), up to a bonus of
 -- `maximum_productivity` (the game's own default is 3); a product may say how much of it productivity leaves out
--- (`ignored_by_productivity`).
+-- (`ignored_by_productivity`) and, made with `chance_of`, how likely it is made: the game's average amount of it counts that.
 ---@param options {energy: number, ingredients: bpgen.RecipeItem[], products: bpgen.RecipeItem[], category?: string, categories?: string[], productivity?: boolean, maximum_productivity?: number}
 ---@return table
 function builders.a_recipe(options)
@@ -485,7 +506,7 @@ function builders.a_recipe(options)
     for _, amount in ipairs(amounts) do
       items[#items + 1] = {
         type = amount.type or "item", name = amount.name, amount = amount.amount, fluidbox_index = amount.fluidbox_index,
-        ignored_by_productivity = amount.ignored_by_productivity,
+        ignored_by_productivity = amount.ignored_by_productivity, probability = amount.probability,
       }
     end
     return items
@@ -497,7 +518,7 @@ function builders.a_recipe(options)
     categories = options.categories or {options.category or "crafting"},
     ingredients = as_prototype_items(options.ingredients),
     products = products,
-    get_product_amount = function(index) return products[index].amount end,
+    get_product_amount = function(index) return products[index].amount * (products[index].probability or 1) end,
     allowed_effects = {speed = true, consumption = true, pollution = true, quality = true, productivity = options.productivity == true},
     maximum_productivity = options.maximum_productivity or 3,
   }
@@ -694,6 +715,7 @@ function builders.fake_prototypes(options)
       get_inserter_rotation_speed = function() return fields.rotation_speed or nil end,
       inserter_stack_size_bonus = fields.stack_size_bonus,
       uses_inserter_stack_size_bonus = fields.uses_stack_size_bonus,
+      filter_count = fields.filter_count,
       bulk = fields.bulk,
       get_max_energy_usage = function() return fields.energy_usage or nil end,
       belt_speed = fields.belt_speed or nil,
@@ -730,6 +752,7 @@ function builders.fake_prototypes(options)
       rotation_speed = speed,
       stack_size_bonus = option(stack.built_in, 0) or nil,
       uses_stack_size_bonus = takes_research,
+      filter_count = 5, -- every inserter of the game's data can be set to five items (data-raw: inserter, long-handed, fast, bulk, burner and stack)
     })
   end
 

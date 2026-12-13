@@ -16,7 +16,8 @@
 --     (side-loading);
 --   * a belt with one belt feeding it from a side and none behind it is a curve, and
 --     keeps each lane's identity;
---   * an inserter takes from both lanes of a belt;
+--   * an inserter takes from both lanes of a belt; one that takes from a machine puts on the belt the item it is set to take
+--     (`use_filters`) or, when it is set to none, the one its machine makes (`makes`);
 --   * a splitter (two tiles side by side across its way) gives each of its two output tiles,
 --     lane for lane, what its two input tiles bring: it keeps the lanes (not yet seen in game);
 --   * an underground belt entrance gives its exit, which stands in line with it, facing the
@@ -33,7 +34,9 @@
 -- `options.machines` says, by entity name, what each machine is: {size, eats = items,
 -- makes = item}. `options.raw` lists, by name, the machines fed by belts of raw items,
 -- which the player supplies (those belts hold nothing of ours). `options.product` is the
--- item of the blueprint. The names of belts and inserters are "transport-belt" and
+-- item of the blueprint; `options.other_products` (optional) lists the other items it makes for the player, which
+-- reach the end of the belt like the product, each on a lane of its own (the uranium-238 of uranium processing).
+-- The names of belts and inserters are "transport-belt" and
 -- "inserter" unless `options.belt` and `options.inserter` say otherwise; those of the splitter and
 -- the underground belt are "splitter" and "underground-belt" unless `options.splitter` and
 -- `options.underground` say otherwise (an underground belt entity has `type` "input" for its
@@ -333,13 +336,24 @@ local function classify(index, inserter, reach)
   end
 end
 
+-- The item an inserter that takes from a machine puts on the belt: the one it is set to take (`use_filters`), else the one its machine makes.
+---@param index bpgen.TraceIndex
+---@param maker table  {inserter, machine, belt}
+---@return string
+local function item_of(index, maker)
+  if maker.inserter.use_filters then
+    return maker.inserter.filters[1].name
+  end
+  return index.options.machines[maker.machine.name].makes
+end
+
 -- What the inserters that fill belts put on which lane.
 ---@param index bpgen.TraceIndex
 local function note_drops(index)
   for _, maker in ipairs(index.makers) do
     local lanes = index.drops[maker.belt] or new_lanes()
     index.drops[maker.belt] = lanes
-    lanes[drop_lane(index, maker.inserter, maker.belt)][index.options.machines[maker.machine.name].makes] = true
+    lanes[drop_lane(index, maker.inserter, maker.belt)][item_of(index, maker)] = true
   end
 end
 
@@ -556,28 +570,49 @@ local function check_inputs(index)
   return eaten
 end
 
--- Everything a machine makes is eaten by some machine, except the product.
+-- Whether an item is one of the blueprint's products: `options.product`, or one of `options.other_products`.
+---@param index bpgen.TraceIndex
+---@param item string
+---@return boolean
+local function is_product(index, item)
+  if item == index.options.product then
+    return true
+  end
+  for _, other in ipairs(index.options.other_products or {}) do
+    if item == other then
+      return true
+    end
+  end
+  return false
+end
+
+-- Everything a machine makes is eaten by some machine, except the products.
 ---@param index bpgen.TraceIndex
 ---@param eaten table<string, true>
 local function check_outputs(index, eaten)
   local reported = {}
   for _, maker in ipairs(index.makers) do
-    local item = index.options.machines[maker.machine.name].makes
-    if item ~= index.options.product and not eaten[item] and not reported[item] then
+    local item = item_of(index, maker)
+    if not is_product(index, item) and not eaten[item] and not reported[item] then
       reported[item] = true
       report(index, "nothing eats " .. item)
     end
   end
 end
 
--- A belt that carries the product carries nothing else.
+-- A belt that carries the product carries nothing else, but the other products of the blueprint.
 ---@param index bpgen.TraceIndex
 local function check_product(index)
   for _, node in pairs(index.flow) do
     local items = items_on(index, node)
-    if items[index.options.product] and #sorted_items(items) > 1 then
-      local tile = index.tile[node]
-      report(index, string.format("the belt at %g,%g carries the product together with something else", tile.x, tile.y))
+    if items[index.options.product] then
+      for _, item in ipairs(sorted_items(items)) do
+        if not is_product(index, item) then
+          local tile = index.tile[node]
+          report(index, string.format("the belt at %g,%g carries the product together with something else", tile.x, tile.y))
+          break
+        end
+      end
     end
   end
 end

@@ -419,6 +419,98 @@ describe("blueprint validator", function()
     end)
   end)
 
+  describe("circuit wires, which join an inserter and a machine that both have a circuit connection", function()
+    -- A belt at (0, 0) feeds the furnace at (2, 0) through the inserter at (1, 0); a pole powers them; a circuit wire joins the inserter and
+    -- the furnace. The catalog gives the furnace a circuit connection, which the inserters of the builders' catalog have.
+    local function circuit_catalog()
+      local catalog = a_catalog{}
+      catalog[builders.NAMES.machine].circuit = true
+      return catalog
+    end
+
+    -- The blueprint with the wire, and more entities when given; and the inserter, which the wire starts from.
+    local function wired(...)
+      local feeder, machine = inserter(1, 0, west), furnace(2, 0)
+      local entities = blueprint_of(belt(0, 0), feeder, machine, pole(1, 1), ...)
+      builders.circuit_between(feeder, machine)
+      return entities, feeder
+    end
+
+    it("reports no problems for a wire between them", function()
+      local entities = wired()
+
+      assert.are.same({}, validator.validate(entities, circuit_catalog()))
+    end)
+
+    it("joins no pole network: a pole that only a circuit wire could be thought to reach is a network of its own", function()
+      local entities = wired(pole(9, 1))
+
+      assert.has_item_containing("separate networks", validator.validate(entities, circuit_catalog()))
+    end)
+
+    it("is reported when an end of it has no circuit connection in the catalog", function()
+      local entities = wired()
+
+      assert.has_item_containing("no circuit connection", validator.validate(entities, a_catalog{}))
+    end)
+
+    it("is reported when it does not use the green connector at both ends", function()
+      local entities, feeder = wired()
+      feeder.wires[1][4] = "something_else"
+
+      assert.has_item_containing("green connector", validator.validate(entities, circuit_catalog()))
+    end)
+
+    it("is reported when it is longer than the reach of the circuit connection, 9 tiles unless the catalog says", function()
+      local feeder, machine, far = inserter(1, 0, west), furnace(2, 0), furnace(20, 0)
+      local entities = blueprint_of(belt(0, 0), feeder, machine, far, pole(1, 1))
+      builders.circuit_between(feeder, far)
+
+      assert.has_item_containing("circuit wire to #4 that is longer", validator.validate(entities, circuit_catalog()))
+    end)
+
+    it("is reported when it starts on an entity other than the one that lists it", function()
+      local entities, feeder = wired()
+      feeder.wires[1][1] = 99
+
+      assert.has_item_containing("starts on another entity", validator.validate(entities, circuit_catalog()))
+    end)
+  end)
+
+  describe("inserters set to an item", function()
+    it("are fine when the catalog says the inserter can be: the fast inserter", function()
+      local fast = builders.fast_inserter(1, 0, west)
+      fast.use_filters, fast.filters = true, {{index = 1, name = "iron-plate", quality = "normal", comparator = "="}}
+      local entities = blueprint_of(belt(0, 0), fast, furnace(2, 0), pole(1, 1))
+
+      assert.are.same({}, validator.validate(entities, a_catalog{}))
+    end)
+
+    it("are fine for the plain inserter too, which the game's data says can be set to five items", function()
+      local plain = inserter(1, 0, west)
+      plain.use_filters, plain.filters = true, {{index = 1, name = "iron-plate", quality = "normal", comparator = "="}}
+      local entities = blueprint_of(belt(0, 0), plain, furnace(2, 0), pole(1, 1))
+
+      assert.are.same({}, validator.validate(entities, a_catalog{}))
+    end)
+
+    it("are reported when the catalog says the inserter cannot be, as it does of a game that gives it no filters", function()
+      local plain = inserter(1, 0, west)
+      plain.use_filters, plain.filters = true, {{index = 1, name = "iron-plate", quality = "normal", comparator = "="}}
+      local entities = blueprint_of(belt(0, 0), plain, furnace(2, 0), pole(1, 1))
+      local catalog = a_catalog{}
+      catalog[builders.NAMES.inserter].filters = nil
+
+      assert.has_item_containing("set to an item", validator.validate(entities, catalog))
+    end)
+
+    it("are not asked for when the inserter takes whatever it finds", function()
+      local entities = blueprint_of(belt(0, 0), inserter(1, 0, west), furnace(2, 0), pole(1, 1))
+
+      assert.are.same({}, validator.validate(entities, a_catalog{}))
+    end)
+  end)
+
   describe("fluids, which machines take in through a pipe", function()
     -- A 3 x 3 assembling machine 2 at tile (5, 0) faces west, so its fluid connection is the tile (4, 1) beside the middle of its
     -- west side. An underground pipe from there runs west under the tiles 2 and 3, to its other end at (1, 1), and an ordinary

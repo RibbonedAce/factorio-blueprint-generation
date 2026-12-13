@@ -1,0 +1,213 @@
+-- spec/generator/kinds/centrifuges_spec.lua
+-- The uranium-235 of uranium processing, with the uranium-238 that is left (scripts/generator/kinds/centrifuges.lua), in the stand-in game of
+-- spec/support/uranium_game.lua.
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
+---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global
+
+local builders = require("spec.support.builders")
+local generator = require("scripts.generator")
+local uranium_game = require("spec.support.uranium_game")
+local validator = require("spec.support.blueprint_validator")
+
+local fake_force, count_named = builders.fake_force, builders.count_named
+
+local PROCESSING = "uranium-processing"
+
+-- The machines of a blueprint set to the recipe, and what each asks for in its module slots.
+local function machines_of(result)
+  local found = {}
+  for _, entity in ipairs(result.entities) do
+    if entity.name == "centrifuge" then
+      found[#found + 1] = entity
+    end
+  end
+  return found
+end
+
+local function game(changes)
+  _G.prototypes = uranium_game.prototypes(changes)
+end
+
+describe("generator", function()
+  describe("uranium processing", function()
+    local function built(rate, changes, force)
+      game(changes)
+      local result = generator.generate(PROCESSING, rate, force or fake_force{})
+      assert.is_not_nil(result)
+      return result
+    end
+
+    local function refused(rate, changes, force)
+      game(changes)
+      local result, message = generator.generate(PROCESSING, rate, force or fake_force{})
+      assert.is_nil(result)
+      return message
+    end
+
+    it("builds the machines the rate of uranium-235 needs: 0.035 a minute each, so 2 for 0.07", function()
+      local machines = machines_of(built(0.07))
+
+      assert.are.equal(2, #machines)
+      assert.are.equal(PROCESSING, machines[1].recipe)
+    end)
+
+    it("rounds up to whole machines: 3 for 0.071", function()
+      assert.are.equal(3, #machines_of(built(0.071)))
+    end)
+
+    it("says what it makes of both items and takes a minute", function()
+      assert.are.same({"blueprint-generation.generated-with-excess", "0.07", {"item-name.uranium-235"}, "9.93", {"item-name.uranium-238"}, {"",
+        {"blueprint-generation.raw-amount", "100", {"item-name.uranium-ore"}}}}, built(0.07).message)
+    end)
+
+    it("describes the blueprint with its machines", function()
+      assert.are.equal("uranium-235: 0.07 per minute from 2 x centrifuge", built(0.07).description)
+    end)
+
+    it("fills the module slots with the best productivity module the force has, which makes the machines slower and make more", function()
+      local result = built(0.0588, {module_tiers = 3}) -- 0.0294 a minute each: 2 machines at speed 0.7 with +20%
+
+      local machines = machines_of(result)
+      assert.are.equal(2, #machines)
+      assert.are.same({"productivity-module-3", 2}, {machines[1].items[1].id.name, #machines[1].items[1].items.in_inventory})
+    end)
+
+    it("takes the ore of both lanes of a belt at the most: 18 machines of 50 a minute at speed 1, 0.63 uranium-235 a minute", function()
+      game()
+
+      assert.are.same({"blueprint-generation.max-rate", "0.63"}, generator.max_rate_message(PROCESSING, fake_force{}))
+    end)
+
+    it("takes more machines of what the modules leave: 25 at speed 0.7, 35 ore a minute each, 0.73", function()
+      game({module_tiers = 3})
+
+      assert.are.same({"blueprint-generation.max-rate", "0.73"}, generator.max_rate_message(PROCESSING, fake_force{}))
+    end)
+
+    it("refuses a rate above that, and says the most", function()
+      assert.are.same({"blueprint-generation.error-rate-too-high", "0.63"}, refused(0.64))
+    end)
+
+    it("passes the validator: every inserter has what it takes from and what it drops on, everything is powered", function()
+      local result = built(0.2) -- 6 machines
+
+      assert.are.same({}, validator.validate(result.entities, uranium_game.catalog()))
+    end)
+
+    it("puts the excess into one chest when one inserter moves it all, the best chest the force has", function()
+      local result = built(0.2)
+
+      assert.are.equal(1, count_named(result.entities, "storage-chest"))
+    end)
+
+    it("takes the best chest the force has researched", function()
+      local result = built(0.2, nil, fake_force{locked = {"storage-chest", "steel-chest"}})
+
+      assert.are.equal(1, count_named(result.entities, "iron-chest"))
+    end)
+
+    it("takes more inserters to the chests when the excess is more than one moves: 36 machines on fast belts make 179 a minute, an inserter moves 144", function()
+      local result = built(1.26, {fast_belts = true})
+
+      assert.are.same({36, 2}, {#machines_of(result), count_named(result.entities, "storage-chest")})
+    end)
+  end)
+
+  describe("the inserters of uranium processing", function()
+    local function built(rate, changes, force)
+      game(changes)
+      local result = generator.generate(PROCESSING, rate, force or fake_force{})
+      assert.is_not_nil(result)
+      return result
+    end
+
+    it("are plain inserters set to the items, as the plain inserter can be, where one moves what a side takes: only the unloader is fast", function()
+      local result = built(0.63) -- 18 machines: 18 inserters that take the ore in, 54 set to an item, one inserter that puts 89 a minute into a chest
+
+      assert.are.same({72, 1}, {count_named(result.entities, "inserter"), count_named(result.entities, "fast-inserter")})
+    end)
+
+    it("set to an item are the plain inserters the force starts with, when it has no faster one", function()
+      local result = built(0.2, nil, fake_force{locked = {"fast-inserter", "bulk-inserter"}}) -- 6 machines, 30 a minute for one unloader
+
+      assert.are.same({25, 0}, {count_named(result.entities, "inserter"), count_named(result.entities, "fast-inserter")})
+      assert.are.same({}, validator.validate(result.entities, uranium_game.catalog()))
+    end)
+
+    it("take as many plain unloaders as the excess needs when the force has no faster one: 89 a minute, 50 for each", function()
+      local result = built(0.63, nil, fake_force{locked = {"fast-inserter", "bulk-inserter"}})
+
+      assert.are.same({74, 2}, {count_named(result.entities, "inserter"), count_named(result.entities, "storage-chest")})
+    end)
+
+    it("climb to the fast inserter for a side that one plain inserter does not serve: a machine of speed 2 takes 100 ore a minute", function()
+      local quick = {machines = {centrifuge = builders.a_machine{crafting_speed = 2, size = 3, module_slots = 2}}}
+
+      local result = built(0.13, quick) -- 2 machines: their ore comes in by fast inserters, the items go out by plain ones set to them, and the unloader is fast
+
+      assert.are.same({6, 3}, {count_named(result.entities, "inserter"), count_named(result.entities, "fast-inserter")})
+    end)
+  end)
+
+  describe("uranium processing without what it is built with", function()
+    local function refused(changes, force)
+      game(changes)
+      local result, message = generator.generate(PROCESSING, 0.07, force or fake_force{})
+      assert.is_nil(result)
+      return message
+    end
+
+    it("is refused when no inserter of the game can be set to an item", function()
+      game()
+      for _, name in ipairs({"inserter", "fast-inserter", "bulk-inserter", "long-handed-inserter"}) do
+        local prototype = _G.prototypes.entity[name]
+        if prototype then
+          prototype.filter_count = 0
+        end
+      end
+      local result, message = generator.generate(PROCESSING, 0.07, fake_force{})
+
+      assert.is_nil(result)
+      assert.are.same({"blueprint-generation.error-centrifuge-inserters", {"item-name.uranium-235"}}, message)
+    end)
+
+    it("is not refused when only the plain inserter can be set to an item", function()
+      game()
+      for _, name in ipairs({"fast-inserter", "bulk-inserter"}) do
+        local prototype = _G.prototypes.entity[name]
+        if prototype then
+          prototype.filter_count = 0
+        end
+      end
+
+      assert.is_not_nil(generator.generate(PROCESSING, 0.07, fake_force{}))
+    end)
+
+    it("is refused when the force has no chest", function()
+      local message = refused(nil, fake_force{locked = uranium_game.CHESTS})
+
+      assert.are.same({"blueprint-generation.error-centrifuge-chest", {"item-name.uranium-235"}}, message)
+    end)
+
+    it("is refused when the pole does not reach two tiles", function()
+      local message = refused({small_pole_supply_distance = 1.5, medium_pole_supply_distance = 1.5})
+
+      assert.are.same({"blueprint-generation.error-centrifuge-poles", {"item-name.uranium-235"}}, message)
+    end)
+
+    it("is refused when the machine is not 3 x 3", function()
+      local message = refused({machines = {centrifuge = builders.a_machine{crafting_speed = 1, size = 2, module_slots = 2}}})
+
+      assert.are.same({"blueprint-generation.error-unsupported-machine"}, message)
+    end)
+
+    it("is refused when nothing is known to be researched, since no chest is known to put the excess in", function()
+      game()
+      local result, message = generator.generate(PROCESSING, 0.07, nil)
+
+      assert.is_nil(result)
+      assert.are.same({"blueprint-generation.error-centrifuge-chest", {"item-name.uranium-235"}}, message)
+    end)
+  end)
+end)

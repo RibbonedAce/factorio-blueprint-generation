@@ -260,6 +260,10 @@ local config = {
     ["energy-shield-mk2-equipment"] = true,
     ["personal-laser-defense-equipment"] = true,
     ["discharge-defense-equipment"] = true,
+    -- Uranium ore in centrifuges: a recipe that makes two items from one raw item, by chance. The rate is of the one it makes less of
+    -- (uranium-235), the other (uranium-238) is what the machines have in excess: it rides the other lane of the product belt and what
+    -- the lane cannot carry goes into chests (see scripts/centrifuges.lua).
+    ["uranium-processing"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain
@@ -283,6 +287,9 @@ local config = {
   -- heavy oil.
   item_makers = {
     ["solid-fuel"] = "solid-fuel-from-petroleum-gas",
+    -- The centrifuge makes both uranium items from the ore; the Kovarex process and the reprocessing of spent fuel cells make them too.
+    ["uranium-235"] = "uranium-processing",
+    ["uranium-238"] = "uranium-processing",
   },
 
   -- The fluids that a recipe which takes one of them and nothing else, and makes a fluid, gets from the blueprint of an oil recipe for
@@ -324,6 +331,7 @@ local config = {
     ["crafting-with-fluid"] = {tiers = {"assembling-machine-2"}}, -- concrete: the first assembling machine with a fluid input, which has a 3 x 3 body
     ["oil-processing"] = {tiers = {"oil-refinery"}}, -- basic oil processing: a machine of 5 x 5 that takes and gives fluids only
     chemistry = {tiers = {"chemical-plant"}}, -- solid fuel: a machine of 3 x 3 with two connections to take a fluid and two to give one
+    centrifuging = {tiers = {"centrifuge"}}, -- uranium processing: a machine of 3 x 3 with two module slots, no fluids
   },
 
   -- The modules of each kind, from the first tier to the best: the machines ask for the last one the force has researched,

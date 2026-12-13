@@ -252,8 +252,8 @@ describe("generator", function()
     end)
 
     it("refuses the request when only a machine the config does not name makes the item", function()
-      local plate_in_a_centrifuge = a_recipe{energy = 1, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "centrifuging"}
-      _G.prototypes = fake_prototypes{recipes = {["iron-plate"] = plate_in_a_centrifuge}}
+      local plate_in_a_crusher = a_recipe{energy = 1, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "crushing"}
+      _G.prototypes = fake_prototypes{recipes = {["iron-plate"] = plate_in_a_crusher}}
 
       local result, error_message = generator.generate("iron-plate", 10)
 

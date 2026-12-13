@@ -58,13 +58,23 @@ describe("config", function()
     end)
   end)
 
+  describe("the machine of the recipes of centrifuging", function()
+    it("is the centrifuge, which burns nothing", function()
+      assert.are.same({tiers = {"centrifuge"}}, config.machines.centrifuging)
+    end)
+  end)
+
   describe("the recipes of items that several recipes make", function()
-    it("makes solid fuel from petroleum gas", function()
-      assert.are.same({["solid-fuel"] = "solid-fuel-from-petroleum-gas"}, config.item_makers)
+    it("makes solid fuel from petroleum gas, and both uranium items by uranium processing", function()
+      assert.are.same({
+        ["solid-fuel"] = "solid-fuel-from-petroleum-gas", ["uranium-235"] = "uranium-processing", ["uranium-238"] = "uranium-processing",
+      }, config.item_makers)
     end)
 
     it("names a recipe that a player can ask for", function()
-      assert.is_true(config.recipes[config.item_makers["solid-fuel"]])
+      for item, recipe in pairs(config.item_makers) do
+        assert.is_true(config.recipes[recipe], item)
+      end
     end)
   end)
 
@@ -167,6 +177,14 @@ describe("config", function()
 
     it("has no recipe of coal liquefaction, which the mod does not make", function()
       assert.is_nil(config.recipes["coal-liquefaction"])
+    end)
+
+    it("has uranium processing, which makes two items from one raw item", function()
+      assert.is_true(config.recipes["uranium-processing"])
+    end)
+
+    it("has no recipe of the Kovarex process, which takes the items that uranium processing makes", function()
+      assert.is_nil(config.recipes["kovarex-enrichment-process"])
     end)
   end)
 

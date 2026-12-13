@@ -65,6 +65,78 @@ describe("belt tracer", function()
     assert.are.same({}, problems)
   end)
 
+  it("puts on the belt the item an inserter is set to take, not the one its machine makes", function()
+    -- A furnace at x = 0..1 that makes plates, two inserters in x = 2 set to take other items, and a belt running south down x = 3
+    local first, second = builders.fast_inserter(2, 0, west), builders.fast_inserter(2, 1, west)
+    first.use_filters, first.filters = true, {{index = 1, name = "slag", quality = "normal", comparator = "="}}
+    second.use_filters, second.filters = true, {{index = 1, name = "dust", quality = "normal", comparator = "="}}
+    local entities = all_of(machine("furnace", 0, 0), first, second, belts_from(3, 0, south, 3))
+
+    local lanes = tracer.lanes_at(entities, {machines = MACHINES, raw = {furnace = true}, product = "gear"}, 3, 2)
+
+    assert.are.same({{dust = true, slag = true}, {}}, {lanes.left, lanes.right})
+  end)
+
+  describe("a blueprint with a second product", function()
+    -- A furnace at x = 0..1 and a crusher at x = 5..6, each with an inserter beside a belt running south down x = 3 that ends open: the
+    -- furnace's inserter, on the west side, drops on the far (east, "left") lane, the crusher's on the west ("right") lane.
+    local TWO = {
+      furnace = {size = 2, eats = {"ore"}, makes = "plate"}, crusher = {size = 2, eats = {"ore"}, makes = "slag"},
+    }
+
+    local function both_sides()
+      return all_of(
+        machine("furnace", 0, 0), builders.inserter(2, 0, west), belts_from(3, 0, south, 3),
+        builders.inserter(4, 0, east), machine("crusher", 5, 0))
+    end
+
+    local function options(extra)
+      return builders.merged({machines = TWO, raw = {furnace = true, crusher = true}, product = "plate"}, extra)
+    end
+
+    it("reports the second item as one nobody eats when the options do not name it", function()
+      local problems = tracer.problems(both_sides(), options())
+
+      assert.has_item_containing("nothing eats slag", problems)
+    end)
+
+    it("reports the belt that carries the product with the second item when the options do not name it", function()
+      local problems = tracer.problems(both_sides(), options())
+
+      assert.has_item_containing("carries the product together with something else", problems)
+    end)
+
+    it("reports nothing when the options name it, each item on a lane of its own", function()
+      local problems = tracer.problems(both_sides(), options({other_products = {"slag"}}))
+
+      assert.are.same({}, problems)
+    end)
+
+    it("still reports a lane that carries both products: two inserters on one side put on one lane", function()
+      local entities = all_of(
+        machine("furnace", 0, 0), builders.inserter(2, 0, west), belts_from(3, 0, south, 4),
+        machine("crusher", 0, 2), builders.inserter(2, 2, west))
+
+      local problems = tracer.problems(entities, options({other_products = {"slag"}}))
+
+      assert.has_item_containing("lane at 3,2 carries plate and slag", problems)
+    end)
+
+    it("still reports an item that is neither a product nor eaten", function()
+      local problems = tracer.problems(both_sides(), options({other_products = {"dust"}}))
+
+      assert.has_item_containing("nothing eats slag", problems)
+    end)
+  end)
+
+  it("puts the item of the machine on the belt for an inserter that is set to none", function()
+    local entities = all_of(machine("furnace", 0, 0), builders.fast_inserter(2, 0, west), belts_from(3, 0, south, 3))
+
+    local lanes = tracer.lanes_at(entities, {machines = MACHINES, raw = {furnace = true}, product = "gear"}, 3, 2)
+
+    assert.are.same({{plate = true}, {}}, {lanes.left, lanes.right})
+  end)
+
   it("follows a fast inserter on each side like a plain one", function()
     local entities = all_of(
       machine("furnace", 0, 0), builders.fast_inserter(2, 0, west), belts_from(3, 0, south, 3),

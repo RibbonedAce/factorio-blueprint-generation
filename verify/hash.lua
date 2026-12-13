@@ -63,7 +63,7 @@ end
 local only = arg[1]
 local cases = {a = {}, b = {}, c = {}, d = {}, e = {}, f = {}}
 for line in io.lines("verify/cases.txt") do
-  local letter, design, recipe, rate = line:match("^(%S+) (%S+) (%S+) (%d+) (%S+)$")
+  local letter, design, recipe, rate = line:match("^(%S+) (%S+) (%S+) ([%d%.]+) (%S+)$")
   if letter then
     table.insert(cases[letter], {design = design, recipe = recipe, rate = tonumber(rate)})
   end
@@ -74,7 +74,7 @@ for _, letter in ipairs({"a", "b", "c", "d", "e", "f"}) do
     for _, case in ipairs(cases[letter]) do
       local ok, result = pcall(insts[case.design].generate, case.recipe, case.rate)
       local what = ok and (result and hash(canonical(result.entities)) or "refused") or "error"
-      print(string.format("%s %s %s %d %s", letter, case.design, case.recipe, case.rate, what))
+      print(string.format("%s %s %s %s %s", letter, case.design, case.recipe, tostring(case.rate), what))
     end
   end
 end

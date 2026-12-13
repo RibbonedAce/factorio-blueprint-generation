@@ -54,6 +54,47 @@ describe("entity_list", function()
 
       assert.is_nil(added[2].wires)
     end)
+
+    it("gives a circuit wire between an inserter and a machine the new numbers too, and keeps what the inserter is set to", function()
+      local source = {}
+      local machine = entity_list.append(source, {name = "machine", position = {x = 1.5, y = 1.5}})
+      local inserter = entity_list.append(source, {
+        name = "inserter", position = {x = 0.5, y = 0.5}, use_filters = true, filters = {{index = 1, name = "uranium-238"}},
+      })
+      entity_list.connect_circuit(inserter, machine)
+      local target = {{name = "lamp", entity_number = 1, position = {x = 9.5, y = 9.5}}}
+
+      local added = entity_list.merge(target, source, 3, 0)
+
+      assert.are.same({{3, defines.wire_connector_id.circuit_green, 2, defines.wire_connector_id.circuit_green}}, added[2].wires)
+      assert.are.same({true, "uranium-238"}, {added[2].use_filters, added[2].filters[1].name})
+    end)
+  end)
+
+  describe("connect_circuit", function()
+    it("records a green wire on the entity it starts from, from the connector of one to the same connector of the other", function()
+      local list = {}
+      local machine = entity_list.append(list, {name = "machine"})
+      local inserter = entity_list.append(list, {name = "inserter"})
+
+      entity_list.connect_circuit(inserter, machine)
+
+      local green = defines.wire_connector_id.circuit_green
+      assert.are.same({{2, green, 1, green}}, inserter.wires)
+      assert.is_nil(machine.wires)
+    end)
+
+    it("adds a second wire after the first", function()
+      local list = {}
+      local first = entity_list.append(list, {name = "machine"})
+      local second = entity_list.append(list, {name = "machine"})
+      local inserter = entity_list.append(list, {name = "inserter"})
+
+      entity_list.connect_circuit(inserter, first)
+      entity_list.connect_circuit(inserter, second)
+
+      assert.are.same({1, 2}, {inserter.wires[1][3], inserter.wires[2][3]})
+    end)
   end)
 
   describe("append", function()

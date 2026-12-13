@@ -268,6 +268,28 @@ function messages.fluid_row_poles(item_name)
   return text("error-fluid-row-poles", messages.item(item_name))
 end
 
+-- Why an item that machines make two of cannot be built: those machines tell the two items apart with inserters that take one item each, and
+-- no inserter of the game can be set to an item (every inserter of the base game and Space Age can).
+---@param item_name string  the item the rate is of
+---@return LocalisedString
+function messages.centrifuge_inserters(item_name)
+  return text("error-centrifuge-inserters", messages.item(item_name))
+end
+
+-- Why the same cannot be built: its machines put what they make too much of into chests.
+---@param item_name string
+---@return LocalisedString
+function messages.centrifuge_chest(item_name)
+  return text("error-centrifuge-chest", messages.item(item_name))
+end
+
+-- Why the same cannot be built: the pole of the blueprint cannot power the inserters on both sides of the machines.
+---@param item_name string
+---@return LocalisedString
+function messages.centrifuge_poles(item_name)
+  return text("error-centrifuge-poles", messages.item(item_name))
+end
+
 ---@param max_rate number  the most one blueprint can make a minute
 ---@return LocalisedString
 function messages.rate_too_high(max_rate)
@@ -368,6 +390,18 @@ end
 function messages.ready_with_leftover(made, product, raws, leftover)
   return text("generated-with-leftover", messages.number(made), messages.item(product), messages.number(leftover.amount),
     messages.item(leftover.name), amounts_list(raws))
+end
+
+-- The message after a blueprint is made whose machines make two items from one and put what is not taken from the belt of the second into chests
+-- (the uranium-235 of the uranium processing, and the uranium-238 that is left): both amounts a minute, and the raw item.
+---@param made number  of the item the rate is of
+---@param product string
+---@param raws bpgen.RawAmount[]
+---@param excess bpgen.RawAmount  the other item, which all the machines make a minute
+---@return LocalisedString
+function messages.ready_with_excess(made, product, raws, excess)
+  return text("generated-with-excess", messages.number(made), messages.item(product), messages.number(excess.amount),
+    messages.item(excess.name), amounts_list(raws))
 end
 
 -- The text for the blueprint's description field: the machines, step by step. A plain

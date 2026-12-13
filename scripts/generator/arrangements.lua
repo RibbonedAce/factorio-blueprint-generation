@@ -63,6 +63,14 @@ local function takes_no_fluid(stage)
   return true
 end
 
+-- Whether a step is one that machines make two items of from one raw item (uranium processing: ore into uranium-235 and uranium-238), which a
+-- blueprint of its own builds.
+---@param stage bpgen.StageData
+---@return boolean
+local function is_centrifuge_step(stage)
+  return #stage.suppliers == 0 and planner.is_centrifuge_recipe(stage.recipe, stage.item)
+end
+
 -- The parts of a recipe with one made item, made in plants, and one raw item (explosives: sulfur made in plants, and coal): the raw one has
 -- no machines, only a belt that comes in. Nil for any other recipe with one made item.
 ---@param root bpgen.StageData
@@ -215,7 +223,7 @@ end
 
 -- How a recipe is laid out, and what its layout needs of the game.
 ---@class bpgen.Arrangement
----@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"
+---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"|"centrifuges"
 ---@field root bpgen.StageData  the step of the recipe the player picked, with the steps below it
 ---@field source? bpgen.StageData
 ---@field cracking? bpgen.StageData[]
@@ -256,7 +264,7 @@ local function read_plants_layout(plants, kind, parts, force)
   return {kind = kind, maker = made.maker, maker_cracking = made.cracking, made_fluid = made.fluid, parts = parts}
 end
 
--- How the recipe is laid out: "fluid_row" for one that makes a fluid, "item_fluid_chain" for one that makes a fluid from two items and a fluid,
+-- How the recipe is laid out: "centrifuges" for one that makes two items from one raw item, "fluid_row" for one that makes a fluid, "item_fluid_chain" for one that makes a fluid from two items and a fluid,
 -- one of the items made in plants and the other on belts, "fluid_plant" for one that makes an item from one fluid or two, or one fluid and
 -- one raw item, and nothing else, with the step that makes the fluid and the name of the fluid it makes, and "belts" for the others. Nil
 -- and the message for the player when the fluid of a plant has no recipe to make it.
@@ -265,6 +273,9 @@ end
 ---@return bpgen.Arrangement|nil
 ---@return LocalisedString|nil error_message
 local function read_layout(root, force)
+  if is_centrifuge_step(root) then
+    return {kind = "centrifuges"}
+  end
   local makes_fluid = root.recipe.products[1].type == "fluid"
   local parts = #root.recipe.ingredients > 0 and chain_parts_of(root) or nil
   if parts then
