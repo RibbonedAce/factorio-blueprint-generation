@@ -264,6 +264,10 @@ local config = {
     -- (uranium-235), the other (uranium-238) is what the machines have in excess: it rides the other lane of the product belt and what
     -- the lane cannot carry goes into chests (see scripts/centrifuges.lua).
     ["uranium-processing"] = true,
+    -- The fuel cell takes both of them, with iron plates: one column of those centrifuges makes both items, one on each lane of the belt that
+    -- takes them to the assembling machines, so it is planned for the uranium-235 the cells take and has the uranium-238 in excess, which is
+    -- plenty (a cell takes 19 of it for 1 of the other, and the centrifuges make 142).
+    ["uranium-fuel-cell"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain

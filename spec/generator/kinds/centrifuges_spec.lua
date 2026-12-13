@@ -210,4 +210,51 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.error-centrifuge-chest", {"item-name.uranium-235"}}, message)
     end)
   end)
+
+  describe("the column of uranium processing as a block of a recipe on belts", function()
+    local dispatch = require("scripts.generator.dispatch")
+    local job_reader = require("scripts.generator.job_reader")
+
+    -- What the generator plans for the column when a recipe on belts takes its items (the fuel cell takes both).
+    local function planned(rate, changes)
+      game(changes)
+      return dispatch.plan_block(assert(job_reader.read_job(PROCESSING, rate, fake_force{})))
+    end
+
+    it("makes at least the rate it is asked for, as many whole machines make: 0.07 of uranium-235 from 2", function()
+      local block = planned(0.07)
+
+      assert.near(0.07, block.output, 1e-9)
+      assert.are.same({{machines = 2, machine = "centrifuge"}}, block.summaries)
+    end)
+
+    it("makes more than it is asked for when the machines are whole: 3 machines for 0.071", function()
+      local block = planned(0.071)
+
+      assert.near(0.105, block.output, 1e-9)
+      assert.are.same({{machines = 3, machine = "centrifuge"}}, block.summaries)
+    end)
+
+    it("takes the ore of its machines, an item that comes in by a belt and no fluid", function()
+      local block = planned(0.07)
+
+      assert.are.same({{name = "uranium-ore", amount = 100}}, block.raws)
+      assert.are.same({}, block.fluids)
+    end)
+
+    it("is drawn as a block whose one start is the belt of ore, with what the machines take of it", function()
+      local made = planned(0.07).build()
+
+      assert.are.equal(1, #made.starts)
+      assert.are.same({"ore", true, {items = {{name = "uranium-ore", amount = 100}}}}, {made.starts[1].key, made.starts[1].belt, made.starts[1].feed})
+      assert.are.same({centrifuge = 3}, made.sizes)
+    end)
+
+    it("is drawn with the belt that carries both items as its product", function()
+      local made = planned(0.07).build()
+
+      assert.is_true(made.width > made.product.column)
+      assert.is_nil(made.product.fluid)
+    end)
+  end)
 end)

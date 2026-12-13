@@ -37,7 +37,7 @@ local ALLOWS_PRODUCTIVITY = {
   ["advanced-circuit"] = true, ["automation-science-pack"] = true, ["barrel"] = true, ["copper-cable"] = true,
   ["copper-plate"] = true, ["electronic-circuit"] = true, ["engine-unit"] = true, ["iron-gear-wheel"] = true,
   ["iron-plate"] = true, ["iron-stick"] = true, ["logistic-science-pack"] = true, ["military-science-pack"] = true,
-  ["steel-plate"] = true, ["stone-brick"] = true, ["uranium-processing"] = true,
+  ["steel-plate"] = true, ["stone-brick"] = true, ["uranium-fuel-cell"] = true, ["uranium-processing"] = true,
 }
 
 -- The chests that a column of centrifuges puts its excess into, which the validator has to know.
@@ -97,7 +97,9 @@ local function note_machines(inst, root, request)
     for _, supplier in ipairs(stage_layout.suppliers) do
       if not supplier.raw_item then
         made = made + 1
-        walk(supplier, node.suppliers[made])
+        if not supplier.plants then -- a block made apart noted its machines when it was built (see `note_column`)
+          walk(supplier, node.suppliers[made])
+        end
       end
     end
   end
@@ -163,10 +165,10 @@ local function instance(environment, design)
     return entities, supplies
   end
   local centrifuges = require("scripts.centrifuges")
-  local build_column = centrifuges.build
-  centrifuges.build = function(build)
+  local build_block = centrifuges.build_block
+  centrifuges.build_block = function(build) -- the column on its own is built through it too, and so is the one a fuel cell takes both items from
     note_column(inst, build)
-    return build_column(build)
+    return build_block(build)
   end
   local locked = environment.assembler2 and {} or {"assembling-machine-2"}
   if environment.no_productivity then

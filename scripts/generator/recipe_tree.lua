@@ -178,6 +178,7 @@ end
 ---@field fuels table<string, true>  the items the machine can burn, empty for an electric one
 ---@field suppliers bpgen.StageData[]  the steps that make its made ingredients, in the recipe's order
 ---@field raw_item string|nil  the raw ingredient that goes with the made ones, if any
+---@field coproducts? string[]  the other ingredients of the step above that this step's recipe makes too (see `bpgen.ChainStage.coproducts`)
 ---@field fluid_supplier? {job: bpgen.Job, fluid: string, amount: number, max_output: number|nil}  of a step of a recipe on belts that takes a fluid that machines make (petroleum gas): the part that makes it (a row of refineries, a chain), the fluid, how much one craft of the step takes of it, and the most the part makes a minute
 ---@field plants? {job: bpgen.Job, max_output: number|nil}  a step that is made in plants (plastic bar, explosives, battery) and stands as a block among the columns of machines (see scripts/plants_block.lua): the job of that part, with its own steps below it, and the most it makes a minute; the step has no steps below it in the tree of the recipe
 
@@ -203,7 +204,7 @@ local function read_stage(stage, modules)
     fuel_use = game_data.read_fuel_use(machine, stage.fuel),
     machine_speed = machine_speed, machine_size = game_data.square_size(machine), fluid_input = game_data.takes_fluid(machine),
     energy_source = energy_source, fuels = game_data.burnable_by(energy_source), suppliers = suppliers,
-    raw_item = stage.raw_item,
+    raw_item = stage.raw_item, coproducts = stage.coproducts,
   }
   module_data.apply(read, machine, modules)
   return read

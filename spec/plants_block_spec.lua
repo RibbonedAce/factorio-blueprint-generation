@@ -1,8 +1,8 @@
 -- spec/plants_block_spec.lua
 -- The blocks that make an item in plants or a fluid in machines, as the columns of a recipe take them (see scripts/plants_block.lua): the builders of
 -- plastic bar (`fluid_plant.build_block`), of explosives and the sulfuric acid (`item_fluid_chain.build_block`), of battery
--- (`item_fluid_chain.build_nested_block`) and of the row of refineries (`fluid_row.build`) are called with the stand-ins of their own specs (refineries
--- of 5 x 5 and chemical plants of 3 x 3), and the module is asked for the block.
+-- (`item_fluid_chain.build_nested_block`), of the row of refineries (`fluid_row.build`) and of the column of centrifuges (`centrifuges.build_block`) are
+-- called with the stand-ins of their own specs (refineries of 5 x 5 and chemical plants of 3 x 3), and the module is asked for the block.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
@@ -185,6 +185,51 @@ describe("plants_block", function()
       local result = plants_block.of_fluid_row(row_of_refineries(3), "crude-oil", SIZES, NAMES)
 
       assert.are.same({1, 3}, {#result.pole_groups, #result.pole_groups[1]})
+    end)
+  end)
+
+  describe("of_centrifuges", function()
+    local centrifuges = require("scripts.centrifuges")
+    local CENTRIFUGE_SIZES = {centrifuge = 3}
+
+    -- What `centrifuges.build_block` is asked for: `count` machines that make uranium-235 and uranium-238 from ore, with the chests of the excess.
+    local function column(count)
+      return centrifuges.build_block{
+        machine = "centrifuge", recipe = "uranium-processing", count = count, product = "uranium-235", other = "uranium-238",
+        input_inserter = NAMES.inserter, filter_inserter = NAMES.fast_inserter, unloader = NAMES.inserter, unloaders = 1, chest = "iron-chest",
+        belt = NAMES.belt, underground = NAMES.underground, pole = NAMES.pole, pole_supply_distance = 2.5, pole_wire_distance = 7.5,
+      }
+    end
+
+    local ORE_FEED = {ore = {items = {{name = "uranium-ore", amount = 100}}}}
+
+    it("gives the entities, the groups of poles, the belt that carries both items and the size of the machines as they are", function()
+      local made = column(2)
+
+      local result = plants_block.of_centrifuges(made, ORE_FEED, CENTRIFUGE_SIZES)
+
+      assert.are.same({made.entities, made.groups, made.product, CENTRIFUGE_SIZES}, {result.entities, result.pole_groups, result.product, result.sizes})
+    end)
+
+    it("starts the one belt of ore, with what the machines take of it", function()
+      local result = plants_block.of_centrifuges(column(2), ORE_FEED, CENTRIFUGE_SIZES)
+
+      assert.are.equal(1, #result.starts)
+      assert.are.same({"ore", true, {items = {{name = "uranium-ore", amount = 100}}}}, {result.starts[1].key, result.starts[1].belt, result.starts[1].feed})
+    end)
+
+    it("is no wider than the belt its product leaves on needs, and is as high as its last machine and the chests", function()
+      local result = plants_block.of_centrifuges(column(3), ORE_FEED, CENTRIFUGE_SIZES)
+
+      assert.is_true(result.width > result.product.column)
+      assert.is_true(result.height >= 1 + 3 * 3) -- three machines of 3 rows, under the row of the entry of the ore
+    end)
+
+    it("has no fluid: its one start is a belt", function()
+      local result = plants_block.of_centrifuges(column(2), ORE_FEED, CENTRIFUGE_SIZES)
+
+      assert.is_nil(result.starts[1].fluid)
+      assert.is_nil(result.product.fluid)
     end)
   end)
 end)

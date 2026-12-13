@@ -115,8 +115,9 @@ local function arranged(job, rate_per_minute, arrangement, force)
   return with_chain_job(job, force)
 end
 
--- The arrangements that make an item from fluids, which a step of a recipe can be made in as a block (see scripts/plants_block.lua).
-local PLANTS_KINDS = {fluid_plant = true, item_fluid_chain = true, nested_chain = true}
+-- The arrangements that make an item in a block, which a step of a recipe can be made in (see scripts/plants_block.lua): from fluids, or, in
+-- a column of centrifuges, two items from one raw item (the uranium-235 and the uranium-238 of the fuel cell).
+local PLANTS_KINDS = {fluid_plant = true, item_fluid_chain = true, nested_chain = true, centrifuges = true}
 
 -- The job of the part of a recipe that makes a step in plants, or in a row of machines that make a fluid: the step with the steps below it, laid out as
 -- `read_layout` says, when that is one of `kinds`. Nil and no message when it is another, nil and the message for the player when the part cannot be read.

@@ -4,7 +4,8 @@
 -- take it), explosives (`item_fluid_chain.build_block`: the sulfur of its plants, its coal, and the plants of the explosives), battery
 -- (`item_fluid_chain.build_nested_block`: the furnaces of the plates, the chain of the sulfuric acid and the plants of the battery) and, for blocks
 -- whose product leaves by a pipe and not by a belt, the refineries of petroleum gas (`fluid_row.build`) and the chain of the sulfuric acid
--- (`item_fluid_chain.build_block` again, whose final plants make a fluid). Each builder
+-- (`item_fluid_chain.build_block` again, whose final plants make a fluid) and the column of centrifuges (`centrifuges.build_block`), whose belt
+-- carries two items. Each builder
 -- gives the entities, the groups of poles, where what comes in starts and where the product leaves; this module says the rest that `rows`
 -- needs: the fluid each pipe brings, what each belt of raw items takes, the width and the height and the sizes of the machines. Pure, like
 -- scripts/fluid_plant.lua.
@@ -112,6 +113,16 @@ function plants_block.of_cracking(made, fluids, sizes, pipe)
     starts[#starts + 1] = {key = key, x = made.starts[key].x, y = made.starts[key].y, name = pipe}
   end
   return finished({entities = made.entities, groups = made.groups, starts = starts, product = made.product}, fluids, {}, sizes)
+end
+
+-- A column of centrifuges (`centrifuges.build_block`: two items from one raw item), as a block that makes an item with another beside it: the belt it
+-- leaves on carries both, one on each lane, and its one start is the belt of ore.
+---@param block {entities: bpgen.Entity[], groups: bpgen.Entity[][], starts: bpgen.EntryStart[], product: {column: integer, last_row: integer}}
+---@param feeds table<string, bpgen.Feed>  what the belt of ore takes, by the key of its start ("ore")
+---@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@return bpgen.PlantsBlock
+function plants_block.of_centrifuges(block, feeds, sizes)
+  return finished(block, {}, feeds, sizes)
 end
 
 -- The product of the final plants of a chain or a nested chain: for an item, the belt they drop it on, in the column the block puts its final

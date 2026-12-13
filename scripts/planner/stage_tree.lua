@@ -27,6 +27,21 @@ local function eaten_of(inputs, item)
   return eaten
 end
 
+-- What one machine of a stage eats a minute of what a stage that feeds it makes, in the units of that stage's product. A block made apart that
+-- makes other items with its product (see `bpgen.BlockRequest.also`: the uranium-238 with the uranium-235) is asked for as much as makes enough
+-- of every one of them, so what the machine eats of an item the block makes much of counts as the little of the product that makes that much.
+---@param stage bpgen.StageContext
+---@param supplier bpgen.StageContext
+---@return number
+local function asked_of(stage, supplier)
+  local inputs = stage.per_machine.inputs
+  local asked = eaten_of(inputs, supplier.request.product)
+  for _, also in ipairs(supplier.request.block and supplier.request.block.also or {}) do
+    asked = math.max(asked, eaten_of(inputs, also.name) / also.per_product)
+  end
+  return asked
+end
+
 -- What all the machines eat together, in the recipe's order.
 ---@param inputs_per_machine bpgen.PlanInput[]
 ---@param machines number
@@ -237,7 +252,7 @@ local function size_stages(stage, wanted, sizes)
   sizes.loads[stage] = wanted / per_machine.output
   sizes.machines[stage] = belt_lanes.machines_for(stage, sizes.loads[stage])
   for _, supplier in ipairs(stage.suppliers) do
-    size_stages(supplier, wanted * eaten_of(per_machine.inputs, supplier.request.product) / per_machine.output, sizes)
+    size_stages(supplier, wanted * asked_of(stage, supplier) / per_machine.output, sizes)
   end
 end
 
@@ -294,7 +309,7 @@ local function final_output(stage, needed, sizes)
   local rates = sizes and sizes.rates[stage] or stage.per_machine
   local most = working * rates.output / needed
   for _, supplier in ipairs(stage.suppliers) do
-    local supplier_needed = needed * eaten_of(stage.per_machine.inputs, supplier.request.product) / stage.per_machine.output
+    local supplier_needed = needed * asked_of(stage, supplier) / stage.per_machine.output
     most = math.min(most, final_output(supplier, supplier_needed, sizes))
   end
   return most

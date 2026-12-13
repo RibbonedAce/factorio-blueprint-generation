@@ -88,6 +88,7 @@
 ---@field item string  the item this step makes
 ---@field suppliers bpgen.ChainStage[]  the steps that make its made ingredients, in the recipe's order: none for a step fed raw items, one in a chain, two for a recipe with two made ingredients
 ---@field raw_item? string  the one raw ingredient of a step that has one made ingredient and one raw one: it rides the other lane of the input belt
+---@field coproducts? string[]  the other ingredients of the step above that this step's recipe makes too, when two or more made ingredients have one maker (the uranium-238 beside the uranium-235 of uranium processing): the step is the one that makes them all, with `item` the one its recipe makes least of
 
 ---@class bpgen.RecipeItem
 ---@field name string
@@ -116,6 +117,15 @@
 ---@field max_output integer  how many inserters the output side of a machine gets
 ---@field machine_size? integer  the machine's size in tiles, which decides whether its sides are full (a row of poles) and so whether its output belt can wind; nil when not said
 
+-- What the planner is told of a stage that is a block made apart.
+---@class bpgen.BlockRequest
+---@field max_output number  the most of the stage's product it makes a minute
+---@field also? bpgen.BlockCoproduct[]  the other items of the stage above that it makes with its product, which ride the other lane of the belt that takes the product (the uranium-238 beside the uranium-235 of a column of centrifuges)
+
+---@class bpgen.BlockCoproduct
+---@field name string
+---@field per_product number  how many of it the block makes for one of its product
+
 ---@class bpgen.StageRequest  one stage of a chain: a recipe made by one column of machines
 ---@field product string  item name this stage makes
 ---@field recipe bpgen.Recipe
@@ -123,7 +133,7 @@
 ---@field slower_speeds? number[]  of machines that take speed modules: their speeds with fewer of them than they have slots, from none up, which a machine that stands alone may do with (see scripts/planner/modules.lua)
 ---@field fuel? string  item the machine burns; it takes one of the two input lanes (a stage fed raw items, or one that eats one made ingredient)
 ---@field inserters? bpgen.InserterLimits  nil means no limit: one inserter a side, full speed
----@field block? {max_output: number}  the stage is a block made apart (see `bpgen.PlantsBlock`), not a column of machines: it makes at most `max_output` of its product a minute, as many as are asked for up to that, and what it takes it brings in itself, so it has no suppliers in the tree and takes no inserters or belts of it
+---@field block? bpgen.BlockRequest  the stage is a block made apart (see `bpgen.PlantsBlock`), not a column of machines: it makes at most `max_output` of its product a minute, as many as are asked for up to that, and what it takes it brings in itself, so it has no suppliers in the tree and takes no inserters or belts of it
 ---@field fluid? boolean  the machines of the stage take a fluid, which the column that takes it has pipes for: it is a column of its own, which an arc brings the product of the stage before it to, so that stage is not built wide (an arc carries one lane, and has no winding belt)
 ---@field wide? boolean  the stage may be built wide, which the planner does only when the rate asks more than the plain design makes: a stage fed raw items that burns fuel and eats one ingredient gets a second input belt (the ingredient on both its lanes), woven with the first (the ingredient on one lane, the fuel on the other) so that two plain inserters on every machine reach both, so three lanes of the ingredient, and an output belt that winds (two lanes of product), also when it feeds another column. A stage fed raw items that burns no fuel keeps its one belt, which has the ingredient on both lanes, and gets only the output belt that winds; when its machines eat more than they make (two stone for a brick) and the rate asks more than that, it gets a second belt of the ingredient too, woven the same way, so four lanes (3 x 3 machines with at most two input inserters). The stage that eats its product takes it on both lanes, if it eats nothing else and burns no fuel, and the stage must be the root or such a stage's supplier. Needs `inserters.machine_size`, one plain inserter on each side of a machine, and, for a stage that burns fuel, poles that reach the input side from the output side (the generator checks the last)
 

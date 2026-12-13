@@ -1,0 +1,172 @@
+-- spec/generator/kinds/uranium_fuel_cell_spec.lua
+-- The uranium fuel cell, which takes both items of uranium processing with iron plates: one column of centrifuges (scripts/centrifuges.lua) makes both
+-- of them, as a block among the columns of the recipe on belts (see scripts/plants_block.lua), and its belt carries one item on each lane and is the
+-- first input belt of the assembling machines. The stand-in game is that of spec/support/uranium_game.lua: 10 plates, 1 uranium-235 and 19 uranium-238
+-- make 10 cells in 10 seconds, in an assembling machine 2 (speed 0.75, 4.5 crafts a minute).
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
+---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global
+
+local builders = require("spec.support.builders")
+local generator = require("scripts.generator")
+local job_reader = require("scripts.generator.job_reader")
+local belts_kind = require("scripts.generator.kinds.belts")
+local uranium_game = require("spec.support.uranium_game")
+local validator = require("spec.support.blueprint_validator")
+
+local fake_force, count_named = builders.fake_force, builders.count_named
+
+local CELL = "uranium-fuel-cell"
+
+local function game(changes)
+  _G.prototypes = uranium_game.prototypes(changes)
+end
+
+describe("generator", function()
+  describe("the uranium fuel cell", function()
+    local function built(rate, changes, force)
+      game(changes)
+      local result, message = generator.generate(CELL, rate, force or fake_force{})
+      assert.is_not_nil(result, message and message[1])
+      return result
+    end
+
+    local function refused(rate, changes, force)
+      game(changes)
+      local result, message = generator.generate(CELL, rate, force or fake_force{})
+      assert.is_nil(result)
+      return message
+    end
+
+    -- The planned steps of the recipe, with the belts of the root.
+    local function planned_for(rate)
+      game()
+      local job = assert(job_reader.read_job(CELL, rate, fake_force{}))
+      return assert(belts_kind.make_plans(job)), job
+    end
+
+    describe("what it reads of the recipe", function()
+      it("makes one step of the two uranium items, made by a column of centrifuges, and another of the plates", function()
+        local _, job = planned_for(1)
+
+        local suppliers = job.root.suppliers
+        assert.are.same({"iron-plate", "uranium-235"}, {suppliers[1].item, suppliers[2].item})
+        assert.are.equal("centrifuges", suppliers[2].plants.job.kind)
+      end)
+
+      it("names the uranium-238 as made by the step of the uranium-235, which the rate is of", function()
+        local _, job = planned_for(1)
+
+        assert.are.same({"uranium-238"}, job.root.suppliers[2].coproducts)
+      end)
+
+      it("puts both uranium items on the first input belt and the iron plates on the second", function()
+        local planned = planned_for(1)
+
+        assert.are.same({a = {"uranium-235", "uranium-238"}, b = {"iron-plate"}}, planned.plan.belts)
+      end)
+    end)
+
+    describe("what it builds", function()
+      it("builds one column of centrifuges for both items: 3 for 1 a minute, 0.035 of uranium-235 each, and one assembling machine set to the recipe", function()
+        local result = built(1)
+
+        assert.are.equal(3, count_named(result.entities, "centrifuge"))
+        assert.are.equal(1, count_named(result.entities, "assembling-machine-2"))
+        for _, entity in ipairs(result.entities) do
+          if entity.name == "assembling-machine-2" then
+            assert.are.equal(CELL, entity.recipe)
+          end
+        end
+      end)
+
+      it("makes what the whole machines make, 1.05 cells for the 0.105 uranium-235 of 3 centrifuges", function()
+        assert.are.equal("uranium-fuel-cell: 1.05 per minute from 1 x stone-furnace, 3 x centrifuge, 1 x assembling-machine-2", built(1).description)
+      end)
+
+      it("says the ore of the centrifuges and of the furnace as what comes in, and not the uranium-238, which the centrifuges make", function()
+        local ready = {
+          "blueprint-generation.generated-with-belts", "1.05", {"item-name.uranium-fuel-cell"}, {"", {"blueprint-generation.raw-amount", "1.05", {"item-name.iron-ore"}}, ", ",
+            {"blueprint-generation.raw-amount", "150", {"item-name.uranium-ore"}}, ", ", {"blueprint-generation.raw-amount", "0.08", {"item-name.coal"}}},
+          {"", {"item-name.iron-ore"}, ", ", {"item-name.coal"}, ", ", {"item-name.uranium-ore"}},
+        }
+
+        local message = built(1).message
+
+        assert.are.same(ready, message[2])
+      end)
+
+      it("says what the centrifuges make of uranium-238, which goes into their chests when the cells do not take it: 14.9 a minute from 3", function()
+        local message = built(1).message
+
+        assert.are.same({"blueprint-generation.excess-into-chests", {"", {"blueprint-generation.raw-amount", "14.9", {"item-name.uranium-238"}}}}, message[4])
+      end)
+
+      it("passes the validator: every inserter has what it takes from and what it drops on, everything is powered", function()
+        for _, rate in ipairs({0.1, 1, 6.3}) do
+          local result = built(rate)
+
+          assert.are.same({}, validator.validate(result.entities, uranium_game.catalog()))
+          assert.has_consecutive_numbers(result.entities)
+        end
+      end)
+
+      it("puts the excess of the centrifuges into a chest, as the column on its own does", function()
+        assert.are.equal(1, count_named(built(1).entities, "storage-chest"))
+      end)
+    end)
+
+    describe("the most it makes", function()
+      it("is 6.3 cells a minute on the basic belts: 18 centrifuges, which one belt of ore feeds, make 0.63 uranium-235", function()
+        game()
+
+        assert.are.same({"blueprint-generation.max-rate", "6.3"}, generator.max_rate_message(CELL, fake_force{}))
+        assert.are.equal(18, count_named(built(6.3).entities, "centrifuge"))
+      end)
+
+      it("refuses a rate above that, and says the most", function()
+        assert.are.same({"blueprint-generation.error-rate-too-high", "6.3"}, refused(6.4))
+      end)
+
+      it("is twice that on fast belts, which carry twice the ore", function()
+        game({fast_belts = true})
+
+        assert.are.same({"blueprint-generation.max-rate", "12.6"}, generator.max_rate_message(CELL, fake_force{}))
+      end)
+
+      it("is more with the best productivity modules in the machines of both steps, which give more of each item and more cells", function()
+        game({module_tiers = 3})
+
+        -- 25 centrifuges at speed 0.7 with +20% make 0.735 uranium-235, and the assembling machine makes 12 cells of its 10 for each
+        assert.are.same({"blueprint-generation.max-rate", "8.82"}, generator.max_rate_message(CELL, fake_force{}))
+      end)
+
+      it("puts the productivity modules in the assembling machine", function()
+        local result = built(1, {module_tiers = 3})
+
+        for _, entity in ipairs(result.entities) do
+          if entity.name == "assembling-machine-2" then
+            assert.are.same({"productivity-module-3", 2}, {entity.items[1].id.name, #entity.items[1].items.in_inventory})
+          end
+        end
+      end)
+    end)
+
+    describe("what it refuses", function()
+      it("refuses when the force has no chest for the excess, and names the uranium-235", function()
+        local message = refused(1, nil, fake_force{locked = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest"}})
+
+        assert.are.same({"blueprint-generation.error-centrifuge-chest", {"item-name.uranium-235"}}, message)
+      end)
+
+      it("refuses when the player has no force, as for the column on its own: no chest is known for the excess", function()
+        game()
+
+        local result, message = generator.generate(CELL, 1)
+
+        assert.is_nil(result)
+        assert.are.same({"blueprint-generation.error-centrifuge-chest", {"item-name.uranium-235"}}, message)
+      end)
+    end)
+  end)
+end)

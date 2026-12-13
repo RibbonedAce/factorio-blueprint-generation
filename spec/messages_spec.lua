@@ -74,6 +74,7 @@ local function every_message()
     ready_with_belts = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}, {name = "coal", amount = 1}}, {"coal", "iron-ore"}),
     ready_with_leftover = messages.ready_with_leftover(10, "heavy-oil", {{name = "water", amount = 10}}, {name = "solid-fuel", amount = 1}),
     ready_with_excess = messages.ready_with_excess(0.7, "uranium-235", {{name = "uranium-ore", amount = 100}}, {name = "uranium-238", amount = 99}),
+    ready_with_excess_of_parts = messages.with_excess(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), {{name = "uranium-238", amount = 14}}),
   }
 end
 
@@ -263,6 +264,20 @@ describe("messages", function()
       local message = messages.ready(10, "rocket-fuel", {{name = "crude-oil", amount = 10}}, {})
 
       assert.are.equal(PREFIX .. "generated", message[1])
+    end)
+
+    it("adds no line when no part makes anything besides its item", function()
+      local ready = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})
+
+      assert.are.equal(ready, messages.with_excess(ready, {}))
+    end)
+
+    it("adds a line with what a part makes besides its item, which goes into chests when nothing takes it", function()
+      local ready = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})
+
+      local message = messages.with_excess(ready, {{name = "coal", amount = 14.25}})
+
+      assert.are.same({"", ready, "\n", {PREFIX .. "excess-into-chests", {"", {PREFIX .. "raw-amount", "14.25", {"item-name.coal"}}}}}, message)
     end)
   end)
 

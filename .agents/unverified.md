@@ -368,3 +368,10 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the inserter of the excess works as in the prototype: it takes the uranium-238 out only while the machine holds more than one (the contents the wire reads leave out what is being crafted, so the ore the machine takes in does not count), so a full lane stops no machine, and the machine keeps a craft's worth of output in it.
 - That the collector belt carries the excess to the chests and the unloaders keep up with it (89 uranium-238 a minute at the most on basic belts, 179 on fast belts, one and two unloaders), and how long the chests take to fill: nothing empties them, and a full chest stops the column.
 - That 18 centrifuges (900 ore a minute on both lanes of a basic belt) take their ore with one inserter each: a plain inserter moves 50.4 a minute, the machine takes 50; and with productivity modules of the third tier (speed 0.7) 25 machines take 35 ore a minute each.
+
+## Unverified in the uranium fuel cell (5cg)
+
+- That the belt of the column of centrifuges keeps the uranium-235 on one lane and the uranium-238 on the other through the arc from the column into belt a of the assembling machines' column, and that the machines' inserters take each from its own lane. The belt tracer says so with the rules the owner checked in game, on the lanes that the filtered pair of every centrifuge of 5cf drops to.
+- That the belt, which ends at the assembling machines here, backs up on the uranium-238 lane (a cell takes 19 of it for each uranium-235, the centrifuges make 142) while the uranium-235 lane keeps moving, so that the excess inserters of the centrifuges keep them all working and the cells get their uranium-235 (6.3 a minute at the most on basic belts).
+- That the chests fill with what the cells do not take, most of what the centrifuges make (about 77 uranium-238 a minute at the most on basic belts, 155 on fast ones), and that a full chest stops the column: nothing empties them.
+- That the message after a blueprint is made shows its second line, what the centrifuges make of uranium-238 (a list of the two parts with a line break, `messages.with_excess`).

@@ -118,6 +118,21 @@ local function add_block_demand(totals, block)
   end
 end
 
+-- The steps below a step, by the items they make for it: the item of each, and the other ingredients that a step makes with its item (the
+-- uranium-238 of the step that makes the uranium-235), which are not raw, though only the step's own item is asked for.
+---@param planned bpgen.PlannedStage
+---@return table<string, bpgen.PlannedStage>
+local function made_by_of(planned)
+  local made_by = {}
+  for _, supplier in ipairs(planned.suppliers) do
+    made_by[supplier.stage.item] = supplier
+    for _, item in ipairs(supplier.stage.coproducts or {}) do
+      made_by[item] = supplier
+    end
+  end
+  return made_by
+end
+
 -- The raw items (and the fuel) the blueprint uses, a minute at the rate it really makes: the
 -- step is asked to make `makes` items a minute, so it needs so many crafts, so many of each
 -- ingredient (the steps that make an ingredient are asked for that much in turn; an
@@ -133,13 +148,11 @@ local function add_demand(planned, makes, totals)
     return
   end
   local crafts = makes / planner.amount_made(planned.stage.recipe, planned.stage.item)
-  local made_by = {}
-  for _, supplier in ipairs(planned.suppliers) do
-    made_by[supplier.stage.item] = supplier
-  end
+  local made_by = made_by_of(planned)
   for _, ingredient in ipairs(planned.stage.recipe.ingredients) do
-    if made_by[ingredient.name] then
-      add_demand(made_by[ingredient.name], crafts * ingredient.amount, totals)
+    local supplier = made_by[ingredient.name]
+    if supplier and supplier.stage.item == ingredient.name then
+      add_demand(supplier, crafts * ingredient.amount, totals)
     end
   end
   planned.demand = own_demand(planned, crafts, made_by)
@@ -165,6 +178,19 @@ function accounting.raw_amounts(planned)
     end
   end
   return raws
+end
+
+-- What the parts made apart make besides their items (see `bpgen.PlannedBlock.excess`), from the first step to the last.
+---@param planned bpgen.PlannedStage
+---@return bpgen.RawAmount[]
+function accounting.excesses(planned)
+  local excesses = {}
+  for _, planned_stage in ipairs(accounting.in_order(planned, {})) do
+    if planned_stage.block and planned_stage.block.excess then
+      excesses[#excesses + 1] = planned_stage.block.excess
+    end
+  end
+  return excesses
 end
 
 -- What a chain takes in a minute, from the top of the blueprint down: what the steps on belts take (the raw items, then the fuel), the water

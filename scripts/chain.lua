@@ -4,7 +4,9 @@
 -- on until everything is raw. Pure: it knows nothing of the game, only of a `lookup`
 -- function that says how an item is made.
 --
--- The result is a tree of steps, each with the steps that make its made ingredients. A
+-- The result is a tree of steps, each with the steps that make its made ingredients. Ingredients that one
+-- recipe makes together (the two uranium items of uranium processing) are one step, the one it makes least
+-- of heading it and the others its `coproducts`. A
 -- step whose ingredients are all raw has none (the first step of a chain). A step with one
 -- made ingredient is fed by a straight chain of steps, or by a step with several inputs (a
 -- column on top of the column that takes them). A step with two to six made
@@ -35,6 +37,7 @@ local MOST_RAW_INGREDIENTS = 1
 ---@class bpgen.MadeIngredient
 ---@field name string
 ---@field production bpgen.Production
+---@field coproducts? string[]  the other ingredients that the same recipe makes (see `grouped`)
 
 -- The ingredients of a recipe that something makes, with how each is made.
 -- Raw ingredients are left out. Returns nil, reason and the item when the way an
@@ -95,6 +98,75 @@ local function raw_ingredient(production, crafted)
   return nil
 end
 
+-- How many of `item` one craft of the recipe makes.
+---@param recipe bpgen.Recipe
+---@param item string
+---@return number
+local function amount_in(recipe, item)
+  local amount = 0
+  for _, product in ipairs(recipe.products) do
+    if product.name == item then
+      amount = amount + product.amount
+    end
+  end
+  return amount
+end
+
+-- The ingredient of a group that one recipe makes together to be asked for: the one the recipe makes least of (the first of equals), so
+-- that the machines are counted for the scarce item and make the others in excess. Gives it with the names of the others as its
+-- `coproducts`, in the recipe's order.
+---@param members bpgen.MadeIngredient[]  made by one recipe, at least two
+---@return bpgen.MadeIngredient
+local function head_of(members)
+  local head = members[1]
+  for _, made in ipairs(members) do
+    if amount_in(made.production.recipe, made.name) < amount_in(head.production.recipe, head.name) then
+      head = made
+    end
+  end
+  local coproducts = {}
+  for _, made in ipairs(members) do
+    if made ~= head then
+      coproducts[#coproducts + 1] = made.name
+    end
+  end
+  return {name = head.name, production = head.production, coproducts = coproducts}
+end
+
+-- The made ingredients split into groups, each the ingredients that one recipe makes, in the order of the first of each. A recipe with no
+-- name is its own (the specs of this module have none).
+---@param crafted bpgen.MadeIngredient[]
+---@return bpgen.MadeIngredient[][]
+local function groups_of(crafted)
+  local by_recipe, groups = {}, {}
+  for _, made in ipairs(crafted) do
+    local name = made.production.recipe.name
+    local group = name and by_recipe[name]
+    if not group then
+      group = {}
+      groups[#groups + 1] = group
+      if name then
+        by_recipe[name] = group
+      end
+    end
+    group[#group + 1] = made
+  end
+  return groups
+end
+
+-- The made ingredients of a step, with those that one recipe makes together put into one, which stands where the first of them did: the two
+-- uranium items of uranium processing, which one column of machines makes, are one step with a coproduct, and not two columns of the same
+-- machines. An ingredient that no other shares its recipe with stays as it is.
+---@param crafted bpgen.MadeIngredient[]
+---@return bpgen.MadeIngredient[]
+local function grouped(crafted)
+  local result = {}
+  for _, group in ipairs(groups_of(crafted)) do
+    result[#result + 1] = #group == 1 and group[1] or head_of(group)
+  end
+  return result
+end
+
 -- How many things a step takes from other steps and from belts: one for each step that makes an ingredient, and one
 -- for a raw ingredient that goes with them.
 ---@param stage bpgen.ChainStage|bpgen.StageData  anything with `suppliers` and `raw_item`
@@ -143,7 +215,7 @@ local function stage_for(item, production, lookup, seen)
     return nil, branching, item
   end
   local suppliers = {}
-  for index, ingredient in ipairs(crafted) do
+  for index, ingredient in ipairs(grouped(crafted)) do
     if seen[ingredient.name] == true then
       return nil, "cycle", ingredient.name
     end
@@ -153,6 +225,7 @@ local function stage_for(item, production, lookup, seen)
     if not supplier then
       return nil, supplier_reason, supplier_item
     end
+    supplier.coproducts = ingredient.coproducts
     suppliers[index] = supplier
   end
   return stage_of(item, production, suppliers, raw_ingredient(production, crafted))

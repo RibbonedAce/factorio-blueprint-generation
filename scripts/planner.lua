@@ -1,10 +1,11 @@
 -- scripts/planner.lua
 -- Pure maths: how many machines does a product rate need? It never touches the game (no `game`, no `prototypes`), so it can be tested outside
 -- Factorio. The caller passes in plain tables with the numbers. These are the planner's public functions; the work is in the modules of
--- scripts/planner/: throughput (belts, inserters, machine counts), inserter_flow (the inserters of a machine), belt_lanes (the belts of a stage),
--- fluid_blocks and item_fluid_blocks (the recipes with fluids; fluid_shared has what both use), cracking (the products of a recipe cracked into
--- one), centrifuges (the machines that split one item into two by chance), stage_tree (the plans of a tree of stages on belts, with
--- double_lanes: the stages that take their heavier ingredient on both lanes) and modules (the modules of the machines).
+-- scripts/planner/: throughput (belts, inserters, machine counts), inserter_flow (the inserters of a machine), belt_lanes (the lanes of a stage's
+-- belts) with belt_splits (which ingredients ride which belt), fluid_blocks and item_fluid_blocks (the recipes with fluids; fluid_shared has what
+-- both use), cracking (the products of a recipe cracked into one), centrifuges (the machines that split one item into two by chance), stage_tree
+-- (the plans of a tree of stages on belts, with double_lanes: the stages that take their heavier ingredient on both lanes) and modules (the
+-- modules of the machines).
 
 local throughput = require("scripts.planner.throughput")
 local belt_lanes = require("scripts.planner.belt_lanes")

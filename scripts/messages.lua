@@ -380,6 +380,19 @@ function messages.ready(made, product, raws, belts)
   return text("generated-with-belts", messages.number(made), messages.item(product), amounts_list(raws), comma_list(items))
 end
 
+-- The message of a blueprint that is ready, with a line for what its parts made apart make besides their items, which goes into their chests
+-- when nothing takes it (the uranium-238 of the column of centrifuges that makes the uranium-235 of the fuel cells). The message as it is when
+-- there is nothing of the kind.
+---@param message LocalisedString
+---@param excesses bpgen.RawAmount[]  the items made besides, a minute
+---@return LocalisedString
+function messages.with_excess(message, excesses)
+  if #excesses == 0 then
+    return message
+  end
+  return {"", message, "\n", text("excess-into-chests", amounts_list(excesses))}
+end
+
 -- The message after a blueprint is made that makes an item besides its product, from what is left of the fluids (solid fuel besides
 -- heavy oil): both amounts a minute, and the raw items.
 ---@param made number

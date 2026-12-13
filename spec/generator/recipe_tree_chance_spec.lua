@@ -47,6 +47,14 @@ describe("generator", function()
         {"blueprint-generation.raw-amount", "100", {"item-name.uranium-ore"}}}}, result.message)
     end)
 
+    it("is one step for both items of a recipe that takes them, headed by the one it makes least of, whichever the game lists first", function()
+      game_with_products({chance_of(0.993, "uranium-238"), chance_of(0.007, "uranium-235")})
+
+      local result = generator.generate("uranium-fuel-cell", 1, fake_force{})
+
+      assert.are.equal("uranium-fuel-cell: 1.05 per minute from 1 x stone-furnace, 3 x centrifuge, 1 x assembling-machine-2", result.description)
+    end)
+
     it("stops when the game's average amount of a product leaves its chance out, which would plan 140 times too few machines", function()
       game_with_products({chance_of(0.007, "uranium-235"), chance_of(0.993, "uranium-238")})
       local recipe = _G.prototypes.recipe["uranium-processing"]

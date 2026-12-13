@@ -183,6 +183,10 @@ describe("config", function()
       assert.is_true(config.recipes["uranium-processing"])
     end)
 
+    it("has the uranium fuel cell, which takes both items that uranium processing makes", function()
+      assert.is_true(config.recipes["uranium-fuel-cell"])
+    end)
+
     it("has no recipe of the Kovarex process, which takes the items that uranium processing makes", function()
       assert.is_nil(config.recipes["kovarex-enrichment-process"])
     end)

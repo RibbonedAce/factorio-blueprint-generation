@@ -139,13 +139,38 @@ local function plants_max(stage)
   return plants.max_output
 end
 
+-- The items that the plants of a step make with its item, as the planner is told, each with how many they make of it for one of the item: the
+-- uranium-238 of the column of centrifuges that makes the uranium-235 (see `bpgen.ChainStage.coproducts`). Nil when there are none.
+---@param stage bpgen.StageData
+---@return bpgen.BlockCoproduct[]|nil
+local function coproducts_of(stage)
+  if not stage.coproducts then
+    return nil
+  end
+  local made, also = planner.amount_made(stage.recipe, stage.item), {}
+  for index, name in ipairs(stage.coproducts) do
+    also[index] = {name = name, per_product = planner.amount_made(stage.recipe, name) / made}
+  end
+  return also
+end
+
+-- A step made in plants as the planner wants it: one block that makes its item, and what it makes with it, up to what the part makes at the most.
+---@param stage bpgen.StageData  with `plants`
+---@return bpgen.StageRequest
+local function block_request(stage)
+  return {
+    product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed,
+    block = {max_output = plants_max(stage), also = coproducts_of(stage)},
+  }
+end
+
 -- A step as the planner wants it, with the steps that make its ingredients.
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData
 ---@return bpgen.StageTree
 local function stage_tree(job, stage)
   if stage.plants then
-    return {stage = {product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, block = {max_output = plants_max(stage)}}, suppliers = {}}
+    return {stage = block_request(stage), suppliers = {}}
   end
   local suppliers = {}
   for index, supplier in ipairs(stage.suppliers) do
@@ -249,7 +274,11 @@ local function most_from_parts(planned)
     supplies[stage.fluid_supplier.fluid] = planned.fluid_block.output
   end
   for _, supplier in ipairs(planned.suppliers) do
-    supplies[supplier.stage.item] = most_from_parts(supplier)
+    local made = most_from_parts(supplier)
+    supplies[supplier.stage.item] = made
+    for _, also in ipairs(coproducts_of(supplier.stage) or {}) do
+      supplies[also.name] = made * also.per_product
+    end
   end
   return planner.most_from(stage.recipe, stage.item, supplies)
 end
@@ -491,10 +520,11 @@ local function assemble(job, planned)
   local entities, belts, root, supplies = build_entities(job, planned)
   finishing.add_labels(job, entities, root, supplies)
   finishing.add_lights(job, entities, root, supplies)
+  local ready = messages.ready(planned.plan.output_per_minute, planned.stage.item, raws, belts)
   return {
     entities = entities,
     description = messages.description(job.item_name, planned.plan.output_per_minute, accounting.stage_summaries(planned)),
-    message = messages.ready(planned.plan.output_per_minute, planned.stage.item, raws, belts),
+    message = messages.with_excess(ready, accounting.excesses(planned)),
   }
 end
 

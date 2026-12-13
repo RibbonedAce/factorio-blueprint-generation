@@ -86,7 +86,7 @@ flowchart LR
   generator -->|"NestedChainBuild: two BeltsBlocks, ItemFluidChainBlock, ItemFluidPlantsBuild, BandRequest"| item_fluid_chain
   item_fluid_chain -->|"NestedChain: Entity list, entries"| generator
 
-  generator -->|"what fluid_plant, item_fluid_chain or fluid_row built, the fluid of each pipe, the feed of each belt, sizes"| plants_block["plants_block.lua"]
+  generator -->|"what fluid_plant, item_fluid_chain, fluid_row or centrifuges built, the fluid of each pipe, the feed of each belt, sizes"| plants_block["plants_block.lua"]
   plants_block -->|"PlantsBlock"| generator
   generator -->|"PlannedStage tree"| accounting["generator/accounting.lua"]
   accounting -->|"RawAmount list, StageSummary list, the Demand of each PlannedStage"| generator
@@ -298,6 +298,7 @@ classDiagram
   class ChainStage {
     item
     raw_item
+    coproducts
   }
   class StageData {
     item
@@ -310,6 +311,7 @@ classDiagram
     fuel_use
     plants
     fluid_supplier
+    coproducts
   }
   class StepModules {
     slots
@@ -345,7 +347,18 @@ classDiagram
     slower_speeds
     fuel
     wide
+    block
   }
+  class BlockRequest {
+    max_output
+    also
+  }
+  class BlockCoproduct {
+    name
+    per_product
+  }
+  StageRequest *-- BlockRequest : block, a part made apart
+  BlockRequest *-- BlockCoproduct : also, the items it makes with its product
   class InserterLimits {
     items_per_minute
     long_items_per_minute
@@ -411,6 +424,7 @@ classDiagram
     raws
     fluids
     summaries
+    excess
     build
   }
   class Demand {
@@ -1022,13 +1036,14 @@ classDiagram
   CentrifugeRequest *-- InserterRates : inserters and filtering
   CentrifugeRequest ..> CentrifugePlan : planner.plan_centrifuges
   CentrifugesBuild ..> Entity : centrifuges.build
+  CentrifugesBuild ..> PlantsBlock : plants_block.of_centrifuges, once built as a block
 ```
 
 ## 4. Where each type is defined
 
 | Where | Types |
 |---|---|
-| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, InserterRates, CentrifugeRequest, CentrifugePlan, CrackingStep, CrackingRequest, LeftoverRequest, CrackingColumn, LeftoverPlan, CrackingPlan, CrackingMachines, LeftoverBuild, CrackingBuild, MakerSupply, BlockProduct, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
+| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, BlockRequest, BlockCoproduct, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, InserterRates, CentrifugeRequest, CentrifugePlan, CrackingStep, CrackingRequest, LeftoverRequest, CrackingColumn, LeftoverPlan, CrackingPlan, CrackingMachines, LeftoverBuild, CrackingBuild, MakerSupply, BlockProduct, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
 | `scripts/config.lua` | Config, CrackingRecipes |
 | `scripts/generator/dispatch.lua` | Kind, PlannedBlock |
 | `scripts/generator/kinds/belts.lua` | PlannedStage |

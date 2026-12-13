@@ -15,6 +15,7 @@
 ---@field raws bpgen.RawAmount[]  what it takes a minute
 ---@field fluids table<string, true>  the names of the fluids among `raws`; the others are raw items
 ---@field summaries bpgen.StageSummary[]  its machines, from the first step to the last
+---@field excess? bpgen.RawAmount  of a part that makes an item besides its own (the uranium-238 of a column of centrifuges): what it makes of that a minute, which goes into its chests when nothing takes it
 ---@field build fun(options?: {beside_rows?: integer}): bpgen.PlantsBlock  draws it; a block that makes a fluid by a pipe that other plants stand beside is told how many rows they take
 
 local dispatch = {}
@@ -37,13 +38,13 @@ function dispatch.max_rate_of(job)
   return dispatch.kinds[job.kind].max_rate(job)
 end
 
--- A part of a recipe on belts, planned for the rate of the job: the part made in plants (whichever of the three ways to make an item in plants it is) or
--- the part that makes the fluid a step takes (a row of machines or a chain).
+-- A part of a recipe on belts, planned for the rate of the job: the part made in plants (whichever of the three ways to make an item in plants it is, or
+-- the column of centrifuges that makes two items from one) or the part that makes the fluid a step takes (a row of machines or a chain).
 ---@param job bpgen.Job
 ---@return bpgen.PlannedBlock
 function dispatch.plan_block(job)
   local plan_block = dispatch.kinds[job.kind].plan_block
-  assert(plan_block, "generator: a part of a recipe is neither a row, plants, a chain nor a nested chain")
+  assert(plan_block, "generator: a part of a recipe is neither a row, plants, a chain, a nested chain nor a column of centrifuges")
   return plan_block(job)
 end
 

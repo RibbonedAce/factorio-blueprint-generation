@@ -7,6 +7,7 @@ local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local layout = require("scripts.layout")
 local centrifuges = require("scripts.centrifuges")
+local plants_block = require("scripts.plants_block")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
 local module_data = require("scripts.generator.module_data")
@@ -183,6 +184,24 @@ function centrifuges_kind.raws(job)
   return raws_of(job, plan)
 end
 
+-- The column of machines as a block among the columns of a recipe on belts (the fuel cell takes both uranium items from it, on one belt): planned
+-- for the rate of the job, with the belt of ore that comes in beside it. What it makes of the other item is what it has in excess, which it
+-- puts into its chests, and the belt carries both items, one on each lane.
+---@param job bpgen.Job
+---@return bpgen.PlannedBlock
+local function plan_centrifuge_block(job)
+  local plan = assert(centrifuges_kind.plan(job), "generator: the machines cannot make what the part asks of them, though the most they make said they can")
+  local build, raws = build_of(job, plan), raws_of(job, plan)
+  local sizes = {[build.machine] = constants.WINDING_MACHINE_SIZE}
+  local feeds = {ore = {items = {{name = raws[1].name, amount = raws[1].amount}}}}
+  return {
+    output = plan.output_per_minute, raws = raws, fluids = {}, summaries = {{machines = plan.machines, machine = build.machine}},
+    excess = {name = build.other, amount = plan.other_per_minute},
+    build = function() return plants_block.of_centrifuges(centrifuges.build_block(build), feeds, sizes) end,
+  }
+end
+
 centrifuges_kind.generate = generate_centrifuges
+centrifuges_kind.plan_block = plan_centrifuge_block
 
 return centrifuges_kind

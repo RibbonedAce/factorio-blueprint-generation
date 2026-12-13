@@ -405,6 +405,13 @@ a new transport-belt 900 ok
 a new transport-belt 901 refused
 a new underground-belt 90 ok
 a new underground-belt 91 refused
+a new uranium-fuel-cell 0.1 ok
+a new uranium-fuel-cell 0.5 ok
+a new uranium-fuel-cell 1 ok
+a new uranium-fuel-cell 2.5 ok
+a new uranium-fuel-cell 4 ok
+a new uranium-fuel-cell 6.3 ok
+a new uranium-fuel-cell 6.4 refused
 a new uranium-processing 0.03 ok
 a new uranium-processing 0.06 ok
 a new uranium-processing 0.09 ok
@@ -682,6 +689,7 @@ a old transport-belt 451 refused
 a old underground-belt 81 ok
 a old underground-belt 90 ok
 a old underground-belt 91 refused
+a old uranium-fuel-cell 1 refused
 a old uranium-processing 0.03 refused
 a old wooden-chest 450 ok
 a old wooden-chest 451 refused
@@ -1151,6 +1159,13 @@ b new transport-belt 1801 refused
 b new underground-belt 145 ok
 b new underground-belt 180 ok
 b new underground-belt 181 refused
+b new uranium-fuel-cell 0.1 ok
+b new uranium-fuel-cell 1 ok
+b new uranium-fuel-cell 3 ok
+b new uranium-fuel-cell 6 ok
+b new uranium-fuel-cell 9 ok
+b new uranium-fuel-cell 12.6 ok
+b new uranium-fuel-cell 12.7 refused
 b new uranium-processing 0.03 ok
 b new uranium-processing 0.06 ok
 b new uranium-processing 0.09 ok
@@ -1423,6 +1438,7 @@ b old transport-belt 451 refused
 b old underground-belt 81 ok
 b old underground-belt 90 ok
 b old underground-belt 91 refused
+b old uranium-fuel-cell 1 refused
 b old uranium-processing 0.03 refused
 b old wooden-chest 450 ok
 b old wooden-chest 451 refused
@@ -1480,6 +1496,12 @@ c new transport-belt 250 ok
 c new transport-belt 1656 ok
 c new transport-belt 1800 ok
 c new transport-belt 1801 refused
+c new uranium-fuel-cell 0.1 ok
+c new uranium-fuel-cell 1 ok
+c new uranium-fuel-cell 5 ok
+c new uranium-fuel-cell 10 ok
+c new uranium-fuel-cell 14.69 ok
+c new uranium-fuel-cell 14.7 refused
 c new uranium-processing 0.03 ok
 c new uranium-processing 0.06 ok
 c new uranium-processing 0.09 ok
@@ -1648,6 +1670,11 @@ d new stone-wall 361 refused
 d new gate 90 ok
 d new gate 150 ok
 d new military-science-pack 180 ok
+d new uranium-fuel-cell 0.1 ok
+d new uranium-fuel-cell 1 ok
+d new uranium-fuel-cell 6 ok
+d new uranium-fuel-cell 12.6 ok
+d new uranium-fuel-cell 12.7 refused
 e new electronic-circuit 1 ok
 e new electronic-circuit 325 ok
 e new electronic-circuit 441 ok
@@ -1746,6 +1773,9 @@ e new stone-wall 193 ok
 e new stone-wall 200 ok
 e new stone-wall 360 ok
 e new stone-wall 361 refused
+e new uranium-fuel-cell 1 ok
+e new uranium-fuel-cell 14.69 ok
+e new uranium-fuel-cell 14.7 refused
 f new electronic-circuit 1 ok
 f new electronic-circuit 301 ok
 f new electronic-circuit 337 ok
@@ -1818,3 +1848,6 @@ f new stone-brick 1801 refused
 f new stone-wall 181 ok
 f new stone-wall 360 ok
 f new stone-wall 361 refused
+f new uranium-fuel-cell 1 ok
+f new uranium-fuel-cell 12.25 ok
+f new uranium-fuel-cell 12.26 refused
