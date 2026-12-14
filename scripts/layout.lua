@@ -81,6 +81,10 @@
 -- machine takes, so it only works for size 3, but for paired machines (`Shape.output_paired`), which wind it whatever
 -- their size, whatever the inserter and whether or not the belt feeds another column.
 --
+-- Past what one belt takes, the last column puts its product on two belts (`Shape.output_split`): the pairs of machines go to
+-- the two belts in turn, and the belts braid down the two columns of the winding belt, one passing under a pair of the other's
+-- machines by underground belts (scripts/split_belts.lua, with the picture).
+--
 -- A machine that takes a fluid (an assembling machine 2 making concrete from water) has its fluid connection in the middle of
 -- the side it faces, so the machines face west and the pipe comes in at the middle row of the input side, which leaves the top
 -- and the bottom row for the inserters (`layout.max_fluid_inserters`). From the tile beside each machine an underground pipe goes

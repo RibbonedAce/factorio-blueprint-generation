@@ -47,8 +47,10 @@ end
 ---@return bpgen.Job chain_job
 local function nested_jobs(job, rates)
   local nested = job.nested --[[@as bpgen.NestedParts]]
-  local first = job_reader.part_of(job, {root = nested.first, kind = "belts", item_name = nested.first.item, rate_per_minute = rates.first})
-  local second = job_reader.part_of(job, {root = nested.second, kind = "belts", item_name = nested.second.item, rate_per_minute = rates.second})
+  local function belts_job(root, rate) -- its item goes on to the plants, on one belt
+    return job_reader.part_of(job, {root = root, kind = "belts", item_name = root.item, rate_per_minute = rate, one_product_belt = true})
+  end
+  local first, second = belts_job(nested.first, rates.first), belts_job(nested.second, rates.second)
   return first, second, job_reader.part_of(job.chain_job --[[@as bpgen.Job]], {rate_per_minute = rates.fluid})
 end
 

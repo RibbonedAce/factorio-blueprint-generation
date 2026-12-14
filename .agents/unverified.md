@@ -393,3 +393,9 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 
 - That a column with three woven inserters, two on belt a (the heaviest ingredient on both lanes) and one on belt b (the two others, a lane each), takes both of the others: the one inserter has to pick up whichever the machine is short of.
 - That the columns that make the heaviest ingredient, their output belts winding in twos, fill both lanes, so that the new maximums hold: advanced circuit 300 a minute on fast belts (225 before), low density structure 90 with electric furnaces (45), small lamp 600 (300).
+
+## Unverified in the product on two belts (5ck)
+
+- That the braid runs as traced, above all that a belt with an underground entrance behind it and one belt feeding its side is a curve that keeps both lanes (the belt tile under each entrance in the inner column, where the second belt turns in), and not a side-load that merges them. The owner's blueprint of the braid has the same tiles; whether it has been run with items is not known.
+- That both belts get both lanes and the new maximums hold: 1,800 iron plates a minute from 48 electric furnaces on basic belts (3,600 on fast ones), from two belts of ore.
+- That the hops of five tiles work with the basic underground belt, which is its longest.

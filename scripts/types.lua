@@ -117,6 +117,7 @@
 ---@field most_belts? integer  how many belts a machine may take from: three by default, two when the belts are woven and the poles of the blueprint reach two rows only (three woven belts need poles that reach three), and two for the long-handed inserters, which reach one belt over belt a
 ---@field max_output integer  how many inserters the output side of a machine gets
 ---@field machine_size? integer  the machine's size in tiles, which decides whether its sides are full (a row of poles) and so whether its output belt can wind; nil when not said
+---@field split_output? boolean  the layout can draw the output of these machines on two belts (scripts/split_belts.lua): machines of 3 x 3, the underground belt, poles that reach three rows, and a product that leaves the blueprint; the planner does it only for the root stage
 
 -- What the planner is told of a stage that is a block made apart.
 ---@class bpgen.BlockRequest
@@ -156,6 +157,7 @@
 ---@field most_per_minute? number  a limit from outside the planner on what the root can make a minute: the fluid it takes comes from a block that makes only so much
 ---@field second_belts? boolean  set by the planner alone, on its own copy: the stages that burn no fuel take a second ingredient belt where they gain from it (see `bpgen.StageRequest.wide`)
 ---@field double_lanes? integer  set by the planner alone, on its own copy: the stages that eat from two made items up to this many take the heaviest on both lanes of belt a and the others on belt b, and the stage that makes the heaviest puts it on both lanes of its output belt (see scripts/planner/double_lanes.lua)
+---@field split_output? boolean  set by the planner alone, on its own copy: the root stage puts its product on two belts, where its limits allow that (see `bpgen.InserterLimits.split_output`)
 
 ---@class bpgen.PlanTree  the plans for a tree of stages
 ---@field plan bpgen.Plan  the plan of the stage
@@ -195,6 +197,7 @@
 ---@field output_tier bpgen.InserterTier  the tier of those
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`): with two input belts `lanes` has their four lanes and each machine has two input inserters, one for each belt; a stage that burns no fuel and has one belt keeps its two lanes and its inserters
 ---@field paired? boolean  whether the stage puts its product on both lanes of its output belt, because the stage that eats it takes it on both (see `bpgen.TreeRequest.double_lanes`): one output inserter on each machine, and the machines in twos fill a lane each
+---@field split? boolean  whether the stage puts its product on two belts (see `bpgen.TreeRequest.split_output`)
 ---@field speed_modules? integer  of a stage whose lone machine does with fewer speed modules than it has slots: how many it takes; nil for a speed module in every slot (and for machines that take none)
 
 ---@class bpgen.Position  the centre of an entity, in tiles
@@ -217,6 +220,7 @@
 ---@field output_inserters integer  per machine, at most `machine_size`; a 3x3 machine with two (and no pole rows) gets a winding output belt
 ---@field output_tier? bpgen.InserterTier  the tier of those (plain when nil)
 ---@field output_paired? boolean  the machines go in twos and the output belt winds, whatever the size of the machine and the inserter (plain, for a furnace), so that machines side by side fill a lane each and the product rides both lanes, also when the belt feeds another column; needs one output inserter and at least two machines
+---@field output_split? boolean  the product leaves on two belts, braided in the two columns of one winding belt (see scripts/split_belts.lua): 3 x 3 machines with one or two output inserters each, whose pairs go to the two belts in turn, in a column whose poles reach three rows
 ---@field powered_from_output? boolean  the inserters of the input side stand within reach of the poles beside the output side (a medium pole reaches the input inserters of a 2x2 machine from there), so the input side needs no poles of its own and may be full without rows of poles between the machines; the output side keeps a free tile for each machine. The generator sets it for every stage whose pole reaches (the medium pole, for a 2x2 machine)
 ---@field fuel_belt? boolean  the stage burns fuel and eats what the stage before it makes, which that stage puts on both lanes of the belt between them (it is built wide too): the fuel has a belt of its own, in a column beside the inserters (one column further east than usual) that goes under for two rows while the belt between the two stages detours through that column, so that two plain input inserters on every machine reach both (see `Builder:add_fuel_weave`); needs `output_paired` and `powered_from_output`
 ---@field fluid_input? boolean  the machines take a fluid in, through the side they face: the column faces them west, has a pipe in the row of each connection of its input side (an underground pipe from a trunk of pipes under the belts), and so its inserters stand in the rows that have none (see scripts/layout.lua); for a 3x3 machine, and the first column of a chain; `input_belts` is nil or two belts with one inserter each
@@ -428,11 +432,12 @@
 ---@field size integer  tiles a side of a machine
 ---@field count integer  how many machines
 
--- A tile of the winding belt.
+-- A tile of the winding belt, or of the two belts of a split output.
 ---@class bpgen.BeltTile
 ---@field column integer
 ---@field row integer
 ---@field direction defines.direction
+---@field kind? "input"|"output"  of an underground belt, its entrance or its exit; nil for a belt
 
 -- What the winding belt is drawn from.
 ---@class bpgen.WindingRequest

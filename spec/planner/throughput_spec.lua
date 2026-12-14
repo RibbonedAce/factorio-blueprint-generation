@@ -44,6 +44,23 @@ describe("planner", function()
         throughput.belt_most_machines(lane, "paired"), throughput.belt_most_machines(5, "paired"), throughput.belt_most_machines(lane, "double"),
       })
     end)
+
+    it("takes four full lanes on the two belts of a split output at the most", function()
+      assert.are.same({15, 15}, {throughput.belt_machines_worth(lane, "split"), carried(math.huge, lane, "split")})
+    end)
+
+    it("gives the two belts of a split output the pairs of machines in turn, the first pair and an odd last machine to the first", function()
+      local split = throughput.split_machines
+      assert.are.same({{4, 4}, {5, 4}, {4, 3}, {2, 1}}, {{split(8)}, {split(9)}, {split(7)}, {split(3)}})
+    end)
+
+    it("takes from the machines on the belts of a split output what each lane has room for", function()
+      assert.are.same({13.5, 14.25, 15}, {carried(14, lane, "split"), carried(15, lane, "split"), carried(16, lane, "split")})
+    end)
+
+    it("needs more machines on a split output, up to the next number its four lanes share, when a lane cannot take its share", function()
+      assert.are.same({14, 15, 16}, {needed(13.5, lane, "split"), needed(14, lane, "split"), needed(15, lane, "split")})
+    end)
   end)
 
   describe("what a recipe takes for what it makes", function()

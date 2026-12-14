@@ -380,6 +380,13 @@ function messages.ready(made, product, raws, belts)
   return text("generated-with-belts", messages.number(made), messages.item(product), amounts_list(raws), comma_list(items))
 end
 
+-- The message of a blueprint that is ready, with a line that its product leaves on two belts (scripts/split_belts.lua).
+---@param message LocalisedString
+---@return LocalisedString
+function messages.on_two_belts(message)
+  return {"", message, "\n", text("product-on-two-belts")}
+end
+
 -- The message of a blueprint that is ready, with a line for what its parts made apart make besides their items, which goes into their chests
 -- when nothing takes it (the uranium-238 of the column of centrifuges that makes the uranium-235 of the fuel cells). The message as it is when
 -- there is nothing of the kind.

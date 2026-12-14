@@ -5,6 +5,7 @@
 local grid = require("scripts.grid")
 local input_side = require("scripts.input_side")
 local output_side = require("scripts.output_side")
+local split_belts = require("scripts.split_belts")
 local Builder = require("scripts.layout.builder")
 
 local north, west = defines.direction.north, defines.direction.west
@@ -207,7 +208,7 @@ function Builder:plan_side_poles()
   local from_output = geometry.powered_from_output
   self.pole_plan = {
     input = (from_output or geometry.weave or geometry.fluid or self:powered_across()) and {} or self:side_pole_plan(geometry.input_count + geometry.long_count),
-    output = self:side_pole_plan(geometry.output_count, from_output),
+    output = geometry.output_split and split_belts.pole_plan(self:machine_column(), geometry.output_count) or self:side_pole_plan(geometry.output_count, from_output),
   }
 end
 

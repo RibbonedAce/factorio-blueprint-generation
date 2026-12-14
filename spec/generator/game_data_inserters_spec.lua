@@ -99,7 +99,8 @@ describe("generator", function()
 
     describe("copper cables, which an assembler makes at 120 a minute from 60 plates", function()
       -- One fast inserter moves the 120 cables of a machine. The last column's belt winds so that machines side by side fill a
-      -- lane each, and each lane gets as many of them as fill it (3.75 machines' worth), so the product keeps both lanes.
+      -- lane each, and each lane gets as many of them as fill it (3.75 machines' worth), so the product keeps both lanes; past
+      -- what one belt takes (900 a minute), the column's product leaves on two belts.
       local copper_plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "copper-ore")}, products = {amount_of(1, "copper-plate")}, category = "smelting"}
       local cable = a_recipe{energy = 0.5, ingredients = {amount_of(1, "copper-plate")}, products = {amount_of(2, "copper-cable")}}
 
@@ -111,10 +112,10 @@ describe("generator", function()
         }
       end
 
-      it("allows two full lanes with fast inserters, which pair the machines on the winding belt", function()
+      it("allows two full belts with fast inserters, which pair the machines on each", function()
         _G.prototypes = cable_game()
 
-        assert.are.same({"blueprint-generation.max-rate", "900"}, generator.max_rate_message("copper-cable", fake_force{}))
+        assert.are.same({"blueprint-generation.max-rate", "1800"}, generator.max_rate_message("copper-cable", fake_force{}))
       end)
 
       it("builds one assembler more than the work takes when a lane cannot take what the odd one makes", function()

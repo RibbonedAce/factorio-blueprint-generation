@@ -124,6 +124,7 @@ local function stage_request(job, stage)
       most_belts = belts,
       max_output = layout.max_output_inserters(machine_size),
       machine_size = machine_size,
+      split_output = stage_checks.can_split_output(job, machine_size),
     },
     wide = may_be_wide(job, stage, machine_size),
     fluid = #stage.recipe.fluids > 0 or nil,
@@ -428,6 +429,7 @@ local function shape_of(planned, pole_reach)
     output_inserters = planned.plan.output_inserters,
     output_tier = planned.plan.output_tier,
     output_paired = planned.plan.wide or planned.plan.paired,
+    output_split = planned.plan.split,
     powered_from_output = pole_reach > machine_size and not fluid,
     second_input_belt = second_input_belt,
     fuel_belt = fuel_belt,
@@ -533,6 +535,9 @@ local function assemble(job, planned)
   finishing.add_labels(job, entities, root, supplies)
   finishing.add_lights(job, entities, root, supplies)
   local ready = messages.ready(planned.plan.output_per_minute, planned.stage.item, raws, belts)
+  if planned.plan.split then
+    ready = messages.on_two_belts(ready)
+  end
   return {
     entities = entities,
     description = messages.description(job.item_name, planned.plan.output_per_minute, accounting.stage_summaries(planned)),

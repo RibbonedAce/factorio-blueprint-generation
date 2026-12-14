@@ -6,6 +6,7 @@
 local entity_list = require("scripts.entity_list")
 local input_side = require("scripts.input_side")
 local output_side = require("scripts.output_side")
+local split_belts = require("scripts.split_belts")
 local weave = require("scripts.weave")
 local limits = require("scripts.layout.limits")
 
@@ -37,6 +38,7 @@ local WEAVE_ROWS = 4
 ---@field output_inserter_column integer
 ---@field output_belt_column integer  the belt the product leaves on: the outer one when the belt winds
 ---@field output_winds boolean  the output belt winds, so that the output inserters fill a lane each and both lanes carry product (see `Builder:add_winding_output_belt`)
+---@field output_split boolean  the product leaves on two belts in the two columns of the winding belt (see `bpgen.Shape.output_split`); `output_winds` is then true
 ---@field has_pole_rows boolean  machines are separated by rows of poles
 ---@field powered_from_output boolean  the poles beside the output side power the inserters of the input side too (see `bpgen.Shape.powered_from_output`)
 ---@field belt_counts? table<string, integer>  of a column that takes from two or three woven belts of its own (see `Shape.input_belts`), the inserters of a machine on each belt
@@ -89,6 +91,9 @@ local function winds_output(shape, place, has_pole_rows, machine_count)
   if has_pole_rows then
     return false
   end
+  if shape.output_split then -- two belts in the columns of the winding one, however many machines there are
+    return true
+  end
   local fills_a_lane = shape.output_inserters == 1 and machine_count >= 2 -- one inserter each, with a partner to fill the other lane
   if shape.output_paired then
     return fills_a_lane
@@ -140,7 +145,7 @@ local function geometry_of(shape, place, machine_count)
     long_count = shape.long_inserters or 0,
     output_count = shape.output_inserters,
     output_tier = shape.output_tier or "plain", modules = shape.modules,
-    output_winds = winds_output(shape, place, has_pole_rows, machine_count),
+    output_winds = winds_output(shape, place, has_pole_rows, machine_count), output_split = shape.output_split == true,
     has_pole_rows = has_pole_rows,
     powered_from_output = shape.powered_from_output == true,
     belt_counts = shape.input_belts,
@@ -194,6 +199,17 @@ end
 local Builder = {}
 Builder.__index = Builder
 
+-- Refuses a column whose poles cannot reach what the shape says they power: the input inserters from the output side, or every
+-- row of the pairs beside a split output, which is drawn for 3 x 3 machines without rows of poles.
+---@param geometry bpgen.Geometry
+---@param pole_reach integer
+local function assert_poles_reach(geometry, pole_reach)
+  assert(not geometry.powered_from_output or pole_reach > geometry.size,
+    "layout: the poles beside the output side do not reach the input inserters")
+  assert(not geometry.output_split or geometry.output_winds and pole_reach >= split_belts.POLE_REACH and geometry.size == weave.MACHINE_SIZE,
+    "layout: a split output is drawn for 3 x 3 machines, without rows of poles, with a pole that reaches three rows")
+end
+
 -- `entities` is the list the blueprint is collected in, shared by all the columns
 -- of a chain (so that the numbers are unique). `place` tells where the column sits.
 ---@param machine_count integer
@@ -205,8 +221,7 @@ Builder.__index = Builder
 function Builder.new(machine_count, names, shape, entities, place)
   local geometry = geometry_of(shape, place, machine_count)
   local pole_reach = limits.pole_reach(assert(names.pole_supply_distance, "layout: the names give no supply distance for the pole"))
-  assert(not geometry.powered_from_output or pole_reach > geometry.size,
-    "layout: the poles beside the output side do not reach the input inserters")
+  assert_poles_reach(geometry, pole_reach)
   local builder = setmetatable({
     entities = entities,
     geometry = geometry,
@@ -402,6 +417,9 @@ end
 ---@param index integer
 ---@return integer
 function Builder:output_inserter_row(index)
+  if self.geometry.output_split then
+    return split_belts.inserter_top(self:machine_column(), index, self.geometry.output_count)
+  end
   return self:inserter_top(index, self.geometry.output_count)
 end
 
@@ -437,6 +455,9 @@ function Builder:extent_end_row()
   local extent = self:end_row()
   if self.geometry.output_winds and self:output_runs_north() then
     extent = math.max(extent, self:output_belt_end_row() + 1)
+  end
+  if self.geometry.output_split then
+    extent = math.max(extent, split_belts.end_row(self:machine_column()))
   end
   if self.geometry.weave then
     local first = math.min(self.weave.first_row, self.weave_pole_rows[1] or 0) -- the rows before row 0 of the pattern are below the machines

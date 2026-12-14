@@ -7,7 +7,9 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
+local grid = require("scripts.grid")
 local validator = require("spec.support.blueprint_validator")
+local tracer = require("spec.support.belt_tracer")
 local helpers = require("spec.support.generator_helpers")
 
 local a_recipe = builders.a_recipe
@@ -155,21 +157,99 @@ describe("generator", function()
         assert.are.same({{{name = "iron-ore", amount = 900}}, nil}, {given.feed.items, given.second_feed})
       end)
 
-      it("makes 900 plates a minute at the most, where it made 450", function()
+      it("fills one belt, 900 plates a minute, with 24 furnaces", function()
         game{electric = true}
 
-        local wide = generator.max_rate_message("iron-plate", no_modules())
+        local given = layout_of(900)
 
-        assert.are.same({"blueprint-generation.max-rate", "900"}, {wide[1], tostring(wide[2])})
+        assert.are.same({24, false}, {given.machine_count, given.shape.output_split == true})
+      end)
+    end)
+
+    describe("the plates on two belts, past what one belt takes (the braid of the owner's blueprint, see scripts/split_belts.lua)", function()
+      local function layout_of(rate)
+        return helpers.layout_given("iron-plate", rate, no_modules())
+      end
+
+      local function most_of(force)
+        return tostring(generator.max_rate_message("iron-plate", force)[2])
+      end
+
+      it("splits the output above 900 plates a minute, and takes the ore on two belts", function()
+        game{electric = true}
+
+        local given = layout_of(901)
+
+        assert.are.same({25, true, true, 2}, {given.machine_count, given.shape.output_split, given.shape.second_input_belt, given.shape.input_inserters})
       end)
 
-      it("builds the most with 24 furnaces, and refuses a rate above it", function()
+      it("makes 1800 plates a minute at the most, two full belts, with 48 furnaces, and refuses a rate above it", function()
         game{electric = true}
 
-        local at_most = layout_of(900)
-        local result, refusal = generator.generate("iron-plate", 901, no_modules())
+        local result, refusal = generator.generate("iron-plate", 1801, no_modules())
 
-        assert.are.same({24, nil, "blueprint-generation.error-rate-too-high"}, {at_most.machine_count, result, refusal[1]})
+        assert.are.same({"1800", 48, nil, "blueprint-generation.error-rate-too-high"},
+          {most_of(no_modules()), layout_of(1800).machine_count, result, refusal[1]})
+      end)
+
+      it("stays at the plain design's 450 for a force without the underground belt, which building wide and splitting both need", function()
+        game{electric = true}
+
+        assert.are.equal("450", most_of(fake_force{locked = {"underground-belt", "speed-module", "efficiency-module", "productivity-module"}}))
+      end)
+
+      it("asks for two belts of ore, and says the plates leave on two", function()
+        game{electric = true}
+
+        local result = generator.generate("iron-plate", 1800, no_modules())
+
+        local ready = helpers.ready_message_with_belts("iron-plate", "1800", {{"iron-ore", "1800"}}, {"iron-ore", "iron-ore"})
+        assert.are.same({"", ready, "\n", {"blueprint-generation.product-on-two-belts"}}, result.message)
+      end)
+
+      -- The tiles of a column that hold a belt or a piece of an underground belt, from the top down.
+      local function rows_of_belts(entities, column)
+        local rows = {}
+        for _, entity in ipairs(entities) do
+          local tile = grid.top_left_tile(entity.position)
+          if (entity.name == "transport-belt" or entity.name == "underground-belt") and tile.x == column then
+            rows[#rows + 1] = tile.y
+          end
+        end
+        table.sort(rows)
+        return rows
+      end
+
+      -- The two easternmost columns that hold belts: those of the two belts of plates.
+      local function product_columns(entities)
+        local last = 0
+        for _, belt in ipairs(entities_named(entities, "transport-belt")) do
+          last = math.max(last, grid.top_left_tile(belt.position).x)
+        end
+        return last - 1, last
+      end
+
+      it("leaves a blueprint at the most that passes the validator, with plates on both lanes of both belts at their ends", function()
+        game{electric = true}
+        local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+        catalog["electric-furnace"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+        local entities = generator.generate("iron-plate", 1800, no_modules()).entities
+
+        local starts = rows_of_belts(entities, 0) -- where the two belts of ore come in, at the west edge
+        local options = {
+          machines = {["electric-furnace"] = {size = 3, eats = {"iron-ore"}, makes = "iron-plate"}}, raw = {["electric-furnace"] = true},
+          product = "iron-plate", supplies = {{x = 0, y = starts[1], item = "iron-ore"}, {x = 0, y = starts[2], item = "iron-ore"}},
+        }
+        local lanes = {}
+        for _, column in ipairs({product_columns(entities)}) do
+          local rows = rows_of_belts(entities, column)
+          local at_end = tracer.lanes_at(entities, options, column, rows[#rows])
+          lanes[#lanes + 1] = {at_end.left, at_end.right}
+        end
+        local plates = {["iron-plate"] = true}
+        assert.are.same({{{plates, plates}, {plates, plates}}, {}, {}},
+          {lanes, tracer.problems(entities, options), validator.validate(entities, catalog)})
       end)
     end)
 

@@ -5,6 +5,7 @@
 local constants = require("scripts.constants")
 local chain = require("scripts.chain")
 local layout = require("scripts.layout")
+local split_belts = require("scripts.split_belts")
 local input_side = require("scripts.input_side")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
@@ -61,6 +62,20 @@ end
 function stage_checks.can_weave(job)
   return job.input_options ~= nil and job.input_options.underground_reach >= layout.WEAVE_REACH
     and layout.most_woven_belts(layout.pole_reach(job.names.pole_supply_distance)) >= 2
+end
+
+-- Whether the layout can draw the product of a step's machines on two belts (scripts/split_belts.lua): the design with one belt of each
+-- material, whose underground belt the two need, machines of 3 x 3, a pole that reaches three rows, and a product that leaves the
+-- blueprint, which the item of a part does not (`bpgen.Job.one_product_belt`).
+---@param job bpgen.Job
+---@param machine_size integer
+---@return boolean
+function stage_checks.can_split_output(job, machine_size)
+  local options = job.input_options
+  if options == nil or job.one_product_belt or machine_size ~= constants.WINDING_MACHINE_SIZE then
+    return false
+  end
+  return options.underground_reach >= split_belts.UNDERGROUND_REACH and layout.pole_reach(job.names.pole_supply_distance) >= split_belts.POLE_REACH
 end
 
 -- How many input belts a step of the blueprint takes from, at most: woven belts where the blueprint can weave them, as many

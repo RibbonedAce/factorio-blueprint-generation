@@ -7,6 +7,7 @@
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
 local validator = require("spec.support.blueprint_validator")
+local stage_checks = require("scripts.generator.stage_checks")
 
 local fake_prototypes = builders.fake_prototypes
 local a_recipe = builders.a_recipe
@@ -17,6 +18,33 @@ local fluid_of = builders.fluid_of
 local count_named = builders.count_named
 
 describe("generator", function()
+  describe("whether the product of a step may leave on two belts (see scripts/split_belts.lua)", function()
+    local function may_split(job, size)
+      return stage_checks.can_split_output(job, size or 3)
+    end
+
+    local function a_job(changes)
+      return builders.merged({input_options = {underground_reach = 5}, names = {pole_supply_distance = 3.5}}, changes or {})
+    end
+
+    it("may, for machines of 3 x 3 with the underground belt and a medium pole", function()
+      assert.is_true(may_split(a_job()))
+    end)
+
+    it("may not for a part whose item goes on to another part of the blueprint", function()
+      assert.is_false(may_split(a_job{one_product_belt = true}))
+    end)
+
+    it("may not without the design that brings in one belt of each material, whose underground belt the two need", function()
+      assert.is_false(may_split{names = {pole_supply_distance = 3.5}})
+    end)
+
+    it("may not with an underground belt that cannot reach five tiles, or a small pole, or for other machines", function()
+      assert.are.same({false, false, false},
+        {may_split(a_job{input_options = {underground_reach = 4}}), may_split(a_job{names = {pole_supply_distance = 2.5}}), may_split(a_job(), 2)})
+    end)
+  end)
+
   describe("refusals", function()
     it("refuses the request when the item is not supported", function()
       _G.prototypes = fake_prototypes{}

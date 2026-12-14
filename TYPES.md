@@ -121,7 +121,7 @@ flowchart TD
   kinds_cracking --> config & corner_entries & cracking & finishing & game_data & grid & inputs & layout & messages & module_data & planner & poles & recipe_tree & kinds_fluid_row & kinds_fluid_plant
   cracking --> constants & entity_list & grid & layout & leftovers
   leftovers --> entity_list & grid & output_side
-  stage_checks["generator/stage_checks"] --> chain & constants & game_data & input_side & layout & messages
+  stage_checks["generator/stage_checks"] --> chain & constants & game_data & input_side & layout & messages & split_belts["split_belts.lua"]
   kinds_belts --> accounting & dispatch & finishing & job_reader & layout & messages & planner & recipe_tree & rows & stage_checks
   kinds_fluid_row --> config & corner_entries & finishing & fluid_row & game_data & grid & inputs & layout & messages & planner & plants_block & poles & recipe_tree
   kinds_fluid_plant --> config & constants & finishing & fluid_plant & fluid_row & game_data & layout & messages & output_side & planner & plants_block & recipe_tree & kinds_fluid_row
@@ -230,14 +230,19 @@ flowchart TD
   builder --> entity_list
   builder --> input_side
   builder --> output_side
+  builder --> split_belts["split_belts.lua"]
   builder --> weave
   builder_belts["layout/builder_belts"] --> builder
   builder_belts --> grid
   builder_belts --> output_side
+  builder_belts --> split_belts
   builder_machines["layout/builder_machines"] --> builder
   builder_machines --> grid
   builder_machines --> input_side
   builder_machines --> output_side
+  builder_machines --> split_belts
+  split_belts --> constants
+  split_belts --> output_side
   layout_chain --> builder
   layout_chain --> builder_belts
   layout_chain --> builder_machines
@@ -1074,6 +1079,7 @@ classDiagram
 | `scripts/inputs.lua` | Band |
 | `scripts/poles.lua` | PolePair |
 | `scripts/output_side.lua` | WindingTiles |
+| `scripts/split_belts.lua` | SplitPair |
 | `scripts/corner_entries.lua` | EntryStart, EntryOptions, Entry |
 | `scripts/pipe_spread.lua` | PipeTile |
 | `scripts/shared_band.lua` | BandLeaf, SharedBand |

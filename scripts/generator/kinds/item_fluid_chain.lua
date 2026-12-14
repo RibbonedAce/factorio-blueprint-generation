@@ -128,7 +128,8 @@ local function parts_jobs(job, plants_rate, belts_rate)
   if not parts.belts then
     return plants_job, nil
   end
-  return plants_job, job_reader.part_of(job, {root = parts.belts, kind = "belts", item_name = parts.belts.item, rate_per_minute = belts_rate})
+  local belts_fields = {root = parts.belts, kind = "belts", item_name = parts.belts.item, rate_per_minute = belts_rate, one_product_belt = true}
+  return plants_job, job_reader.part_of(job, belts_fields)
 end
 
 -- The item of the part that is not made in plants: what the steps on belts make, or the raw item that comes in.

@@ -13,8 +13,10 @@ local stage_tree = {}
 
 local EPSILON = constants.EPSILON
 
--- The most made items a stage that doubles its heaviest ingredient may eat, in the order the designs are tried.
-local DOUBLED_ITEMS = {2, 3}
+-- What the designs that make the most add to the stages built wide with their second ingredient belts, in the order they are tried: the
+-- heaviest ingredient on both lanes for the stages of at most `doubled` made items, and then the same with the root's product on two
+-- belts (`split`).
+local WIDEST_DESIGNS = {{}, {doubled = 2}, {doubled = 3}, {split = true}, {split = true, doubled = 2}, {split = true, doubled = 3}}
 
 -- What one machine eats of `item` in a minute.
 ---@param inputs bpgen.PlanInput[]  what one machine eats, per ingredient
@@ -67,6 +69,7 @@ end
 ---@field per_machine bpgen.MachineRates
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`)
 ---@field paired boolean  whether the stage puts its product on both lanes of its output belt, for the stage that takes it so (see scripts/planner/double_lanes.lua)
+---@field split? boolean  whether the stage puts its product on two belts (see `belt_lanes.can_split`)
 ---@field machines_worth number  how many machines' worth of work the belts of a column carry before a lane is full (not a whole number)
 
 local stage_context -- defined below: a stage is worked out with the stages that feed it
@@ -136,6 +139,16 @@ local function setup_of(stage, suppliers, doubled)
   return lanes, belts, per_machine
 end
 
+-- How many belts the output of a stage may leave on: two for the root of a tree that asks for that, where the layout can draw it for
+-- its machines (see `bpgen.InserterLimits.split_output`), else one.
+---@param stage bpgen.StageRequest
+---@param request bpgen.TreeRequest
+---@param is_root boolean
+---@return integer
+local function output_belts(stage, request, is_root)
+  return is_root and request.split_output == true and stage.inserters ~= nil and stage.inserters.split_output == true and 2 or 1
+end
+
 -- Everything the planner works out about a stage and the stages that feed it before
 -- it is asked for a rate, or nil when one of them does not fit (see `stage_lanes` in belt_lanes,
 -- `throughput.is_supported`). Only the root stage may wind its output belt, but for the stages built wide: a stage is built wide when
@@ -161,13 +174,14 @@ function stage_context(tree, request, is_root, widen, may_widen, paired)
   if not (lanes and belts and per_machine) then
     return nil
   end
-  local wide
-  wide, lanes, per_machine = belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen, request.second_belts)
+  local wide, out_belts = false, output_belts(stage, request, is_root)
+  wide, lanes, per_machine = belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen, request.second_belts, out_belts)
   ---@type bpgen.StageContext
   local context = {
     request = stage, suppliers = suppliers, lane_items_per_minute = request.lane_items_per_minute,
     lanes = lanes, belts = belts, winds = is_root, wide = wide, paired = paired == true, per_machine = per_machine, machines_worth = 0,
   }
+  context.split = out_belts == 2 and belt_lanes.can_split(context) or nil
   context.machines_worth = belt_lanes.machines_per_belt(context)
   return context
 end
@@ -180,19 +194,19 @@ local function root_context(request, widen)
   return stage_context(request.root, request, true, widen, widen)
 end
 
--- The context of the tree built wide with a second ingredient belt for the stages that burn no fuel and gain from one, and, given
--- `doubled_items`, with the heaviest ingredient of each stage that eats no more made items than that on both lanes: the designs that make
--- the most. The stages are those of `root_context`, so it fits when they do.
+-- The context of the tree built wide with a second ingredient belt for the stages that burn no fuel and gain from one, and with what
+-- `design` adds: the heaviest ingredient of each stage that eats no more made items than `doubled` on both lanes, and the output of the
+-- root on two belts (`split`). These designs make the most. The stages are those of `root_context`, so it fits when they do.
 ---@param request bpgen.TreeRequest
----@param doubled_items? integer
+---@param design {doubled: integer?, split: boolean?}
 ---@return bpgen.StageContext
-local function widest_context(request, doubled_items)
+local function widest_context(request, design)
   local asked = {}
   for key, value in pairs(request) do
     asked[key] = value
   end
   asked.second_belts = true
-  asked.double_lanes = doubled_items
+  asked.double_lanes, asked.split_output = design.doubled, design.split
   return root_context(asked, true) --[[@as bpgen.StageContext]]
 end
 
@@ -327,8 +341,8 @@ local function more_of(first, second)
 end
 
 -- The design that makes `rate` a minute, or the one that makes the most when none does (`rate` of math.huge gives that one): the plain
--- design, then the stages built wide, then those with a second ingredient belt, then the doubled ingredients of `DOUBLED_ITEMS`, each
--- only for a rate that the one before cannot make, so what an earlier design makes is planned as it was.
+-- design, then the stages built wide, then those of `WIDEST_DESIGNS`, each only for a rate that the one before cannot make, so what an
+-- earlier design makes is planned as it was.
 ---@param request bpgen.TreeRequest
 ---@param root bpgen.StageContext  the plain design
 ---@param rate number
@@ -340,12 +354,9 @@ local function design_for(request, root, rate)
   if short() then
     root = root_context(request, true) --[[@as bpgen.StageContext]] -- it fits when the same stages do, narrow
   end
-  if short() then
-    root = widest_context(request)
-  end
-  for _, items in ipairs(DOUBLED_ITEMS) do
+  for _, design in ipairs(WIDEST_DESIGNS) do
     if short() then
-      root = more_of(root, widest_context(request, items))
+      root = more_of(root, widest_context(request, design))
     end
   end
   return root
@@ -377,6 +388,7 @@ local function stage_plan(stage, machines, load, rates, output)
     output_tier = rates.output_tier,
     wide = stage.wide,
     paired = stage.paired,
+    split = stage.split,
   }
 end
 

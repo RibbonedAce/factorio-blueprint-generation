@@ -101,7 +101,8 @@ end
 
 -- How the output belt of the stage takes the product of its machines (see layout.lua), as "double" when it winds so
 -- that the two output inserters of a machine fill a lane each, "paired" when it winds so that machines side by side, each
--- with one output inserter, fill a lane each, and nil when it is a plain belt with the product on one lane. The belt of a
+-- with one output inserter, fill a lane each, "split" when the product leaves on two belts (`split`, see `can_split`),
+-- and nil when it is a plain belt with the product on one lane. The belt of a
 -- stage built wide is paired, for any machine and whatever it feeds, and so is that of a stage whose product the stage that eats it takes
 -- on both lanes (`paired`, see scripts/planner/double_lanes.lua). Otherwise only the root stage's belt winds, and only
 -- on a 3x3 machine whose sides are not full: a full side takes a row of poles between the
@@ -109,8 +110,11 @@ end
 -- that. `limits.machine_size` is nil when the caller does not say, which leaves out the size and the rows of poles, and
 -- the paired belt.
 ---@param stage bpgen.StageContext
----@return "double"|"paired"|nil
+---@return "double"|"paired"|"split"|nil
 local function output_winding(stage)
+  if stage.split then
+    return "split"
+  end
   if stage.wide or stage.paired then
     return "paired"
   end
@@ -119,6 +123,15 @@ local function output_winding(stage)
     return winding_asked_for(limits, rates)
   end
   return nil
+end
+
+-- Whether the product of the stage can leave on two belts: the layout can draw that for its machines (`limits.split_output`), and its
+-- belt winds as it is, so that each of the two belts carries two lanes.
+---@param stage bpgen.StageContext
+---@return boolean
+function belt_lanes.can_split(stage)
+  local limits = stage.request.inserters
+  return limits ~= nil and limits.split_output == true and output_winding(stage) ~= nil
 end
 
 -- How many machines' worth of the stage's product one lane of its output belt takes.
@@ -317,20 +330,22 @@ end
 
 -- Whether a second belt of its ingredient gets a stage that burns no fuel past what one belt carries: it is of the kind
 -- that is built wide, and its machines eat more than they make (two stone for a brick), so that two lanes of the
--- ingredient fill up before the two lanes of the winding output belt do. Each machine takes one inserter on each of the
+-- ingredient fill up before the two lanes of the winding output belt do, or, with a split output, more than half of what
+-- they make, since that has four lanes. Each machine takes one inserter on each of the
 -- two belts, which move together what one or two on the one belt did, so it may have had no more than two; and the two
 -- belts are drawn for machines of 3 x 3 only, whose input side then keeps a free tile for the pole.
 ---@param stage bpgen.StageRequest
 ---@param suppliers bpgen.StageContext[]
 ---@param per_machine bpgen.MachineRates
+---@param output_belts integer  how many belts the output of the stage may leave on: 1, or 2 for a split output
 ---@return boolean
-local function gains_from_second_belt(stage, suppliers, per_machine)
+local function gains_from_second_belt(stage, suppliers, per_machine, output_belts)
   if stage.fuel ~= nil or not is_wide_kind(stage, suppliers) then
     return false
   end
   local limits = stage.inserters
   return limits ~= nil and limits.machine_size == FUELLESS_TWO_BELT_SIZE
-    and per_machine.inputs[1].per_minute > per_machine.output + EPSILON
+    and per_machine.inputs[1].per_minute * output_belts > per_machine.output + EPSILON
     and per_machine.input_inserters <= 2 and per_machine.long_inserters == 0 and per_machine.output_inserters == 1
 end
 
@@ -372,11 +387,12 @@ end
 ---@param per_machine bpgen.MachineRates
 ---@param may_widen boolean
 ---@param second_belts? boolean
+---@param output_belts integer  how many belts the output of the stage may leave on (see `belt_lanes.can_split`)
 ---@return boolean wide
 ---@return string[] lanes
 ---@return bpgen.MachineRates per_machine
-function belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen, second_belts)
-  local second = may_widen and second_belts and gains_from_second_belt(stage, suppliers, per_machine)
+function belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen, second_belts, output_belts)
+  local second = may_widen and second_belts and gains_from_second_belt(stage, suppliers, per_machine, output_belts)
   if not (second or may_widen and can_be_wide(stage, suppliers, per_machine)) then
     return false, lanes, per_machine
   end

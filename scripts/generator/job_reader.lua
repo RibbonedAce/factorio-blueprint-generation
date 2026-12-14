@@ -41,6 +41,7 @@ local in_order = accounting.in_order
 ---@field labels boolean  whether the belts the player brings in get display panels (see scripts/labels.lua)
 ---@field row_labels boolean  whether the start of the pipe that brings the fluid into a row of machines that make a fluid gets a display panel (the force has unlocked the display panel)
 ---@field inputs? bpgen.InputOptions  asks for the design that brings in one belt of each material (see scripts/inputs.lua); nil for the original design, a belt of raw items for every chain
+---@field one_product_belt? boolean  set on the job of a part whose item goes on to another part of the blueprint: it leaves on one belt, never split over two (see scripts/split_belts.lua)
 
 -- A job for one part of a blueprint that is made of several (see scripts/item_fluid_chain.lua): this job with the fields given instead, such as another
 -- step as its root and a rate of its own. It reads everything else from this job.

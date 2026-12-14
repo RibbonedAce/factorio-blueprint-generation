@@ -4,6 +4,7 @@
 
 local grid = require("scripts.grid")
 local output_side = require("scripts.output_side")
+local split_belts = require("scripts.split_belts")
 local Builder = require("scripts.layout.builder")
 
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
@@ -66,6 +67,19 @@ function Builder:add_winding_output_belt()
   self:continue_belt_north()
 end
 
+-- The two belts of a split output (scripts/split_belts.lua), in the two columns of the winding belt, running south.
+function Builder:add_split_output_belts()
+  local geometry = self.geometry
+  local tiles = split_belts.tiles(self:machine_column(), geometry.output_count, geometry.output_inserter_column + 1, geometry.output_belt_column)
+  for _, tile in ipairs(tiles) do
+    if tile.kind then
+      self:add_underground(tile.column, tile.row, tile.kind)
+    else
+      self:add_belt(tile.column, tile.row, tile.direction)
+    end
+  end
+end
+
 -- A belt that runs north ends at the top, and a column that starts lower than the next column (the steel furnaces, one furnace
 -- lower) leaves that column's first inserters above the belt: it goes on up to the first row of the chain, in the column the
 -- belt leaves on (the outer one, for the winding belt, which ends there).
@@ -90,7 +104,7 @@ end
 ---@param row integer  tile row
 ---@param kind "input"|"output"  the entrance or the exit
 function Builder:add_underground(column, row, kind)
-  local name = assert(self.names.underground, "layout: the names give no underground belt for the woven input belts")
+  local name = assert(self.names.underground, "layout: the names give no underground belt for the belts that pass under others")
   self:add({name = name, position = grid.position(column, row), direction = south, type = kind})
 end
 
@@ -196,6 +210,10 @@ end
 -- belt, so that one is drawn here, as far as either column needs it.
 function Builder:add_output_belt()
   local geometry = self.geometry
+  if geometry.output_split then
+    self:add_split_output_belts()
+    return
+  end
   if geometry.output_winds then
     self:add_winding_output_belt()
     return
