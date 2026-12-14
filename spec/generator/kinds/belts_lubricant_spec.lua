@@ -93,7 +93,7 @@ end)
 describe("a recipe made of electric engine units or flying robot frames", function()
   for _, case in ipairs({
     {recipe = "construction-robot", most = "90", rate = 20, extra = {"construction-robot"}},
-    {recipe = "logistic-robot", most = "56.25", rate = 20, extra = {"logistic-robot", "advanced-circuit", "plastic-bar"}},
+    {recipe = "logistic-robot", most = "75", rate = 20,extra = {"logistic-robot", "advanced-circuit", "plastic-bar"}},
     {recipe = "exoskeleton-equipment", most = "1.5", rate = 0.5, extra = {"exoskeleton-equipment", "processing-unit", "advanced-circuit", "plastic-bar"}},
     {recipe = "power-armor", most = "0.37", rate = 0.1, extra = {"power-armor", "processing-unit", "advanced-circuit", "plastic-bar"}},
   }) do

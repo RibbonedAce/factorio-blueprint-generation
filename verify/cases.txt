@@ -348,7 +348,9 @@ a new small-electric-pole 450 ok
 a new small-electric-pole 451 refused
 a new small-lamp 121 ok
 a new small-lamp 150 ok
-a new small-lamp 151 refused
+a new small-lamp 151 ok
+a new small-lamp 300 ok
+a new small-lamp 301 refused
 a new solar-panel 4 ok
 a new solar-panel 10 ok
 a new solar-panel 18 ok
@@ -1085,7 +1087,9 @@ b new small-electric-pole 901 refused
 b new small-lamp 145 ok
 b new small-lamp 289 ok
 b new small-lamp 300 ok
-b new small-lamp 301 refused
+b new small-lamp 301 ok
+b new small-lamp 600 ok
+b new small-lamp 601 refused
 b new solar-panel 3 ok
 b new solar-panel 19 ok
 b new solar-panel 20 ok
@@ -1704,7 +1708,9 @@ d new heat-exchanger 1 ok
 d new heat-exchanger 4 ok
 d new heat-exchanger 8 ok
 d new heat-exchanger 9 ok
-d new heat-exchanger 10 refused
+d new heat-exchanger 10 ok
+d new heat-exchanger 18 ok
+d new heat-exchanger 19 refused
 d new heat-pipe 1 ok
 d new heat-pipe 29 ok
 d new heat-pipe 30 ok
@@ -1727,7 +1733,9 @@ e new heat-exchanger 1 ok
 e new heat-exchanger 4 ok
 e new heat-exchanger 8 ok
 e new heat-exchanger 9 ok
-e new heat-exchanger 10 refused
+e new heat-exchanger 10 ok
+e new heat-exchanger 18 ok
+e new heat-exchanger 19 refused
 e new heat-pipe 1 ok
 e new heat-pipe 29 ok
 e new heat-pipe 30 ok
@@ -1838,7 +1846,9 @@ f new heat-exchanger 1 ok
 f new heat-exchanger 4 ok
 f new heat-exchanger 8 ok
 f new heat-exchanger 9 ok
-f new heat-exchanger 10 refused
+f new heat-exchanger 10 ok
+f new heat-exchanger 18 ok
+f new heat-exchanger 19 refused
 f new heat-pipe 1 ok
 f new heat-pipe 29 ok
 f new heat-pipe 30 ok

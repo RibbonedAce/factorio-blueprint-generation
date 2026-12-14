@@ -388,3 +388,8 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the pumps along the water and crude oil rows, one after another with the pump the fluid comes in by, move all the blueprint takes (at the most on fast belts, 14,830 water and 7,412 crude oil a minute without modules), and that the pole above each powers it.
 - That utility science packs are made at the rates the message says (45 a minute on fast belts), from a blueprint about 500 tiles across with two chains of sulfuric acid, one for the processing units and one for the batteries.
 - That the solid fuel left of the lubricant (about 38 a minute at 45 packs a minute) fills the chests, and the blueprint then stops until something takes it.
+
+## Unverified in the heaviest of three ingredients on both lanes (5cj)
+
+- That a column with three woven inserters, two on belt a (the heaviest ingredient on both lanes) and one on belt b (the two others, a lane each), takes both of the others: the one inserter has to pick up whichever the machine is short of.
+- That the columns that make the heaviest ingredient, their output belts winding in twos, fill both lanes, so that the new maximums hold: advanced circuit 300 a minute on fast belts (225 before), low density structure 90 with electric furnaces (45), small lamp 600 (300).

@@ -155,7 +155,7 @@
 ---@field root bpgen.StageTree  the stage that makes what the player wants
 ---@field most_per_minute? number  a limit from outside the planner on what the root can make a minute: the fluid it takes comes from a block that makes only so much
 ---@field second_belts? boolean  set by the planner alone, on its own copy: the stages that burn no fuel take a second ingredient belt where they gain from it (see `bpgen.StageRequest.wide`)
----@field double_lanes? boolean  set by the planner alone, on its own copy: the stages that eat two made items take the heavier on both lanes of belt a and the other on belt b, which the stage that makes the heavier one puts on both lanes of its output belt (see scripts/planner/double_lanes.lua)
+---@field double_lanes? integer  set by the planner alone, on its own copy: the stages that eat from two made items up to this many take the heaviest on both lanes of belt a and the others on belt b, and the stage that makes the heaviest puts it on both lanes of its output belt (see scripts/planner/double_lanes.lua)
 
 ---@class bpgen.PlanTree  the plans for a tree of stages
 ---@field plan bpgen.Plan  the plan of the stage

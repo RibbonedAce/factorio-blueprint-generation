@@ -1,6 +1,6 @@
 -- scripts/planner/double_lanes.lua
--- A stage that eats two made items can take the heavier of them on both lanes of its first input belt and the other on a second belt, when
--- the stage that makes the heavier one puts its product on both lanes (its output belt winds in twos). One lane of a belt carries the same
+-- A stage that eats two or three made items can take the heaviest of them on both lanes of its first input belt and the others on a second
+-- belt, when the stage that makes the heaviest one puts its product on both lanes (its output belt winds in twos). One lane of a belt carries the same
 -- however many machines a column has, so what a column eats of one item caps what it makes (a circuit eats three cables, which one lane
 -- carries 150 circuits' worth of); two lanes of that item double it. Part of the planner (scripts/planner.lua).
 
@@ -10,9 +10,13 @@ local inserter_flow = require("scripts.planner.inserter_flow")
 local double_lanes = {}
 
 local EPSILON = constants.EPSILON
+local unpack_items = table.unpack or unpack -- Factorio runs Lua 5.2, the specs may run another
 
--- The items a stage takes in this design: two, each on a belt of its own.
-local ITEMS = 2
+-- The belts a stage takes from in this design: one for the heavier ingredient, one for the others.
+local BELTS = 2
+
+-- The most items a stage takes in this design: the heavier one, and one on each lane of the other belt.
+local MOST_ITEMS = 1 + constants.LANES_PER_BELT
 
 -- How a stage takes its heavier ingredient on both lanes.
 ---@class bpgen.DoubledLanes
@@ -50,15 +54,17 @@ end
 ---@param limits bpgen.InserterLimits|nil
 ---@return boolean
 local function has_room_for_two_belts(limits)
-  return limits ~= nil and (limits.max_woven_input or 0) >= ITEMS and (limits.most_belts or 0) >= ITEMS
+  return limits ~= nil and (limits.max_woven_input or 0) >= BELTS and (limits.most_belts or 0) >= BELTS
 end
 
--- Whether a stage eats two items and nothing else, both made by stages of the tree: no fuel, no fluid.
+-- Whether a stage eats two items or up to `most`, and nothing else, each made by a stage of its own: no fuel, no fluid.
 ---@param tree bpgen.StageTree
 ---@param stage bpgen.StageRequest  the request of the stage as it is built
+---@param most integer
 ---@return boolean
-local function eats_two_made_items(tree, stage)
-  return #stage.recipe.ingredients == ITEMS and #tree.suppliers == ITEMS and stage.fuel == nil and stage.fluid ~= true
+local function eats_made_items(tree, stage, most)
+  local items = #stage.recipe.ingredients
+  return items >= BELTS and items <= most and #tree.suppliers == items and stage.fuel == nil and stage.fluid ~= true
 end
 
 -- The stage of the tree's suppliers that makes an item.
@@ -74,54 +80,71 @@ local function supplier_of(tree, item)
   return nil
 end
 
--- The two ingredients, the heavier first: the one a machine eats more of in a minute at full speed, which one lane of a belt feeds the
--- fewest machines. Nil when they weigh the same, or when the machine makes more of its product than it eats of the heavier one (the lane
--- of its own product limits it first, and two lanes of the ingredient would gain nothing).
+-- The heaviest ingredient, the one a machine eats most of in a minute at full speed, which one lane of a belt feeds the fewest
+-- machines, and the others in the recipe's order. Nil when another weighs as much, or when the machine makes more of its product than it
+-- eats of the heaviest (the lane of its own product limits it first, and two lanes of the ingredient would gain nothing).
 ---@param stage bpgen.StageRequest
 ---@return string|nil heavier
----@return string|nil lighter
-local function heavier_first(stage)
+---@return string[] others
+local function heaviest_first(stage)
   local inputs, output = inserter_flow.full_speed(stage)
-  local first, second = inputs[1], inputs[2]
-  if second.per_minute > first.per_minute then
-    first, second = second, first
+  local heaviest = inputs[1]
+  for _, input in ipairs(inputs) do
+    if input.per_minute > heaviest.per_minute then
+      heaviest = input
+    end
   end
-  if first.per_minute <= second.per_minute + EPSILON or first.per_minute <= output + EPSILON then
-    return nil, nil
+  local others = {}
+  for _, input in ipairs(inputs) do
+    if input ~= heaviest then
+      if heaviest.per_minute <= input.per_minute + EPSILON then
+        return nil, {}
+      end
+      others[#others + 1] = input.name
+    end
   end
-  return first.name, second.name
+  if heaviest.per_minute <= output + EPSILON then
+    return nil, {}
+  end
+  return heaviest.name, others
 end
 
--- Whether the tree has a stage that makes each of the two ingredients, and the one that makes the heavier can put its product on both lanes.
+-- Whether the tree has a stage that makes each of the ingredients, and the one that makes the heavier can put its product on both lanes.
 ---@param tree bpgen.StageTree
 ---@param heavier string
----@param lighter string
+---@param others string[]
 ---@return boolean
-local function suppliers_fit(tree, heavier, lighter)
+local function suppliers_fit(tree, heavier, others)
+  for _, item in ipairs(others) do
+    if not supplier_of(tree, item) then
+      return false
+    end
+  end
   local supplier = supplier_of(tree, heavier)
-  return supplier ~= nil and supplier_of(tree, lighter) ~= nil and double_lanes.can_pair(supplier)
+  return supplier ~= nil and double_lanes.can_pair(supplier)
 end
 
--- How the stage takes its heavier ingredient on both lanes of belt a and the other on belt b, with what one machine does then; nil when
+-- How the stage takes its heavier ingredient on both lanes of belt a and the others on belt b, with what one machine does then; nil when
 -- the stage is not of the kind, or the stage that makes the heavier ingredient cannot put it on both lanes.
 ---@param tree bpgen.StageTree
 ---@param stage? bpgen.StageRequest  the request of the stage as it is built (its own, unless it puts its product on both lanes)
+---@param most? integer  the most items the stage may eat (by default as many as fit: the heaviest, and one on each lane of the other belt)
 ---@return bpgen.DoubledLanes|nil
-function double_lanes.setup(tree, stage)
+function double_lanes.setup(tree, stage, most)
   stage = stage or tree.stage
-  if not (has_room_for_two_belts(stage.inserters) and eats_two_made_items(tree, stage)) then
+  if not (has_room_for_two_belts(stage.inserters) and eats_made_items(tree, stage, most or MOST_ITEMS)) then
     return nil
   end
-  local heavier, lighter = heavier_first(stage)
-  if not (heavier and lighter and suppliers_fit(tree, heavier, lighter)) then
+  local heavier, others = heaviest_first(stage)
+  if not (heavier and suppliers_fit(tree, heavier, others)) then
     return nil
   end
-  local belts = {a = {heavier}, b = {lighter}}
+  local belts = {a = {heavier}, b = others}
   local per_machine = inserter_flow.rates_per_machine(stage, belts)
   if not per_machine then
     return nil
   end
-  return {item = heavier, lanes = {heavier, heavier, lighter}, belts = belts, per_machine = per_machine}
+  return {item = heavier, lanes = {heavier, heavier, unpack_items(others)}, belts = belts, per_machine = per_machine}
 end
 
 return double_lanes

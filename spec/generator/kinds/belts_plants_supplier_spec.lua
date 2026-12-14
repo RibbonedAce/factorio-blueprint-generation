@@ -22,8 +22,9 @@ local CASES = {
   {
     recipe = "advanced-circuit", what = "plastic bar", alone = "plastic-bar", needs = 2, rates = {1, 20, 75}, most = "75", panels = {"coal", "copper-ore", "crude-oil", "iron-ore"},
     -- 75 advanced circuits a minute take 450 cables a minute for each of their two circuits: a lane of the belt (the plastic would go to 806). The design
-    -- with one belt of each material takes the cables of the circuits on both lanes, so that the 4 cables of each advanced circuit, on a lane, are the most: 112.5
-    most_with_weaving = "112.5", rates_with_weaving = {1, 20, 112.5},
+    -- with one belt of each material takes the cables of the circuits and of the advanced circuits on both lanes, so that the 2 circuits of each advanced
+    -- circuit are the most: the 900 cables a minute of their two lanes make 300, which is 150
+    most_with_weaving = "150", rates_with_weaving = {1, 20, 150},
     described_at = 30, described = "advanced-circuit: 30 per minute from 4 x stone-furnace, 5 x stone-furnace, 2 x assembling-machine-1, 3 x assembling-machine-1, "
       .. "2 x oil-refinery, 1 x chemical-plant, 4 x stone-furnace, 2 x assembling-machine-1, 6 x assembling-machine-1",
   },
@@ -205,7 +206,7 @@ describe("a recipe on belts that takes an item made in plants", function()
     it("builds the chemical science pack up to the most its advanced circuits allow", function()
       _G.prototypes = the_game()
 
-      for _, rate in ipairs({1, 20, 75}) do
+      for _, rate in ipairs({1, 20, 90}) do
         local result, error_message = generator.generate("chemical-science-pack", rate, fake_force{})
 
         assert.is_not_nil(result, error_message and error_message[1])
@@ -242,10 +243,10 @@ describe("a recipe on belts that takes an item made in plants", function()
     it("refuses the chemical science pack above the most it makes", function()
       _G.prototypes = the_game()
 
-      local result, error_message = generator.generate("chemical-science-pack", 76, fake_force{})
+      local result, error_message = generator.generate("chemical-science-pack", 91, fake_force{})
 
       assert.is_nil(result)
-      assert.are.same({"blueprint-generation.error-rate-too-high", "75"}, error_message)
+      assert.are.same({"blueprint-generation.error-rate-too-high", "90"}, error_message)
     end)
 
     it("brings each fluid of the chemical science pack in once, with a panel on everything that comes in", function()

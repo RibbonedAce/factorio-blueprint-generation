@@ -110,6 +110,37 @@ describe("planner", function()
     end)
   end)
 
+  describe("plan_tree, for a stage of three made ingredients above a stage of two", function()
+    -- A module takes 2 circuits, 2 iron plates and 4 cables, and its circuits take cables too. Plain, the circuits' one lane of cables makes 150
+    -- circuits, 75 modules; with that doubled the lane of the module's own cables is first, 112.5 modules; with the module's cables doubled too, its
+    -- circuits are, which two lanes of cables make 300 of: 150 modules.
+    local module_recipe = {
+      energy = 0.5, ingredients = {amount_of(2, "electronic-circuit"), amount_of(2, "iron-plate"), amount_of(4, "copper-cable")},
+      products = {amount_of(1, "module")},
+    }
+
+    local function modules_at(rate)
+      local root = tree_of("module", module_recipe, 0.5, {circuit_tree(WOVEN), iron_plates(), copper_cables(WOVEN)}, WOVEN)
+      return {rate_per_minute = rate, lane_items_per_minute = 450, root = root}
+    end
+
+    it("doubles only the circuits' cables for a rate that this makes", function()
+      local plans = planner.plan_tree(modules_at(100))
+
+      assert.are.same({3, {"copper-cable", "copper-cable", "iron-plate"}}, {#plans.plan.lanes, plans.suppliers[1].plan.lanes})
+    end)
+
+    it("doubles the module's cables as well for a rate above that", function()
+      local plans = planner.plan_tree(modules_at(140))
+
+      assert.are.same({"copper-cable", "copper-cable", "electronic-circuit", "iron-plate"}, plans.plan.lanes)
+    end)
+
+    it("makes what both doubled give at the most", function()
+      assert.near(150, planner.max_tree_rate(modules_at(1)), 1e-6)
+    end)
+  end)
+
   describe("setup", function()
     it("gives the heavier ingredient on both lanes of belt a and the other alone on belt b", function()
       local doubled = double_lanes.setup(circuit_tree(WOVEN))
@@ -131,6 +162,46 @@ describe("planner", function()
 
     it("gives nothing for a stage that burns fuel", function()
       assert.is_nil(double_lanes.setup(circuit_tree(WOVEN, "coal")))
+    end)
+
+    describe("of a stage with three made ingredients", function()
+      -- A frame of 1 gear, 5 cables and 2 plates: the cables are the heaviest.
+      local frame_recipe = {
+        energy = 0.5, ingredients = {amount_of(1, "iron-gear-wheel"), amount_of(5, "copper-cable"), amount_of(2, "iron-plate")},
+        products = {amount_of(1, "frame")},
+      }
+      local function gears()
+        local recipe = {energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+        return tree_of("iron-gear-wheel", recipe, 0.5, {iron_plates()}, WOVEN)
+      end
+
+      it("gives the heaviest on both lanes of belt a and the two others, in the recipe's order, on a lane each of belt b", function()
+        local tree = tree_of("frame", frame_recipe, 0.5, {gears(), copper_cables(WOVEN), iron_plates()}, WOVEN)
+
+        local doubled = double_lanes.setup(tree)
+
+        assert.are.same({"copper-cable", {"copper-cable", "copper-cable", "iron-gear-wheel", "iron-plate"}, {a = {"copper-cable"}, b = {"iron-gear-wheel", "iron-plate"}}},
+          {doubled.item, doubled.lanes, doubled.belts})
+      end)
+
+      it("gives nothing when the design lets a stage that doubles eat two items at most", function()
+        local tree = tree_of("frame", frame_recipe, 0.5, {gears(), copper_cables(WOVEN), iron_plates()}, WOVEN)
+
+        assert.is_nil(double_lanes.setup(tree, nil, 2))
+      end)
+
+      it("gives nothing when no stage of the tree makes one of them, which would be a raw item on belt b", function()
+        assert.is_nil(double_lanes.setup(tree_of("frame", frame_recipe, 0.5, {gears(), copper_cables(WOVEN)}, WOVEN)))
+      end)
+
+      it("gives nothing when two of them weigh the most", function()
+        local recipe = {
+          energy = 0.5, ingredients = {amount_of(1, "iron-gear-wheel"), amount_of(2, "copper-cable"), amount_of(2, "iron-plate")},
+          products = {amount_of(1, "frame")},
+        }
+
+        assert.is_nil(double_lanes.setup(tree_of("frame", recipe, 0.5, {gears(), copper_cables(WOVEN), iron_plates()}, WOVEN)))
+      end)
     end)
 
     it("gives nothing for a stage with one made ingredient", function()

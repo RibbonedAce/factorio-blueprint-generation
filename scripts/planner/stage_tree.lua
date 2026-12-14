@@ -13,6 +13,9 @@ local stage_tree = {}
 
 local EPSILON = constants.EPSILON
 
+-- The most made items a stage that doubles its heaviest ingredient may eat, in the order the designs are tried.
+local DOUBLED_ITEMS = {2, 3}
+
 -- What one machine eats of `item` in a minute.
 ---@param inputs bpgen.PlanInput[]  what one machine eats, per ingredient
 ---@param item string  one of the ingredients
@@ -114,7 +117,7 @@ end
 ---@return bpgen.DoubledLanes|nil doubled
 local function built_stage(tree, request, paired)
   local stage = paired and double_lanes.paired_request(tree.stage) or tree.stage
-  return stage, request.double_lanes and double_lanes.setup(tree, stage) or nil
+  return stage, request.double_lanes and double_lanes.setup(tree, stage, request.double_lanes) or nil
 end
 
 -- The lanes, the belts and what one machine does for a stage fed by `suppliers`: those of `belt_lanes.machine_setup`, or the ones
@@ -177,19 +180,19 @@ local function root_context(request, widen)
   return stage_context(request.root, request, true, widen, widen)
 end
 
--- The context of the tree built wide with a second ingredient belt for the stages that burn no fuel and gain from one, and, when `double`,
--- with the heavier ingredient of the stages that eat two made items on both lanes: the designs that make the most. The stages are those of
--- `root_context`, so it fits when they do.
+-- The context of the tree built wide with a second ingredient belt for the stages that burn no fuel and gain from one, and, given
+-- `doubled_items`, with the heaviest ingredient of each stage that eats no more made items than that on both lanes: the designs that make
+-- the most. The stages are those of `root_context`, so it fits when they do.
 ---@param request bpgen.TreeRequest
----@param double boolean
+---@param doubled_items? integer
 ---@return bpgen.StageContext
-local function widest_context(request, double)
+local function widest_context(request, doubled_items)
   local asked = {}
   for key, value in pairs(request) do
     asked[key] = value
   end
   asked.second_belts = true
-  asked.double_lanes = double or nil
+  asked.double_lanes = doubled_items
   return root_context(asked, true) --[[@as bpgen.StageContext]]
 end
 
@@ -323,6 +326,31 @@ local function more_of(first, second)
   return final_output(second, 1) > final_output(first, 1) + EPSILON and second or first
 end
 
+-- The design that makes `rate` a minute, or the one that makes the most when none does (`rate` of math.huge gives that one): the plain
+-- design, then the stages built wide, then those with a second ingredient belt, then the doubled ingredients of `DOUBLED_ITEMS`, each
+-- only for a rate that the one before cannot make, so what an earlier design makes is planned as it was.
+---@param request bpgen.TreeRequest
+---@param root bpgen.StageContext  the plain design
+---@param rate number
+---@return bpgen.StageContext
+local function design_for(request, root, rate)
+  local function short()
+    return rate > final_output(root, 1) + EPSILON
+  end
+  if short() then
+    root = root_context(request, true) --[[@as bpgen.StageContext]] -- it fits when the same stages do, narrow
+  end
+  if short() then
+    root = widest_context(request)
+  end
+  for _, items in ipairs(DOUBLED_ITEMS) do
+    if short() then
+      root = more_of(root, widest_context(request, items))
+    end
+  end
+  return root
+end
+
 -- `machines` machines are built, but those past what the belts carry only wait, so
 -- the stage makes and eats what its belts carry. A stage shown making less than that
 -- (the root, when the stages before it cannot feed it fully) eats less as well.
@@ -406,9 +434,10 @@ end
 -- belt a, so that a machine runs fastest (`choose_belts` in belt_lanes), with as few belts as it takes.
 --
 -- The plain design is tried first, then the stages built wide, then those with a second ingredient belt, and
--- last, when the belts are woven, the stages that eat two made items take the heavier of them on both lanes of
--- belt a and the stage that makes it puts it on both lanes (scripts/planner/double_lanes.lua): each only for a
--- rate that the one before cannot make, so what an earlier design makes is planned as it was.
+-- last, when the belts are woven, the stages that eat two made items, and after them those that eat three, take the
+-- heaviest of them on both lanes of belt a and the stage that makes it puts it on both lanes
+-- (scripts/planner/double_lanes.lua): each only for a rate that the one before cannot make, so what an earlier design
+-- makes is planned as it was.
 --
 -- On success returns a tree of plans in the shape of the request's: for each stage
 --   {machines, output_per_minute, inputs, lanes, belts, input_inserters,
@@ -442,15 +471,7 @@ function stage_tree.plan_tree(request)
   if not root then
     return nil, "unsupported-recipe"
   end
-  if request.rate_per_minute > final_output(root, 1) + EPSILON then
-    root = root_context(request, true) --[[@as bpgen.StageContext]] -- it fits when the same stages do, narrow
-  end
-  if request.rate_per_minute > final_output(root, 1) + EPSILON then
-    root = widest_context(request, false) -- the second ingredient belt only for a rate that needs it
-  end
-  if request.rate_per_minute > final_output(root, 1) + EPSILON then
-    root = more_of(root, widest_context(request, true)) -- and the heavier ingredient of a stage on both lanes, only for a rate that needs that
-  end
+  root = design_for(request, root, request.rate_per_minute)
   local most = math.min(final_output(root, 1), request.most_per_minute or math.huge)
   if request.rate_per_minute > most + EPSILON then
     return nil, "rate-too-high", most
@@ -466,10 +487,11 @@ end
 ---@return number|nil max_rate
 ---@return bpgen.PlanReason|nil reason
 function stage_tree.max_tree_rate(request)
-  if not root_context(request, false) then
+  local root = root_context(request, false)
+  if not root then
     return nil, "unsupported-recipe"
   end
-  local widest = more_of(widest_context(request, false), widest_context(request, true))
+  local widest = design_for(request, root, math.huge)
   return math.min(final_output(widest, 1), request.most_per_minute or math.huge), nil
 end
 
