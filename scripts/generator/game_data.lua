@@ -82,6 +82,7 @@ local function shared_names(force)
     pole = game_data.best_tier(force, config.entities.poles),
     lamp = config.entities.lamp, panel = config.entities.panel,
     pipe = config.entities.pipe, pipe_to_ground = config.entities.pipe_to_ground, pump = config.entities.pump,
+    pipeline_tiles = config.fluid_pipeline_tiles,
     splitter = belts.splitter, underground = belts.underground,
   }
 end

@@ -275,6 +275,10 @@ local config = {
     ["heat-exchanger"] = true,
     ["nuclear-reactor"] = true,
     ["centrifuge"] = true,
+    -- Utility science: low density structures (plastic, from plants), processing units (sulfuric acid) and flying robot frames (batteries,
+    -- and electric engine units, which take lubricant from the lubricant blueprint). Its crude oil and water are piped so far that pumps
+    -- break the pipelines (see scripts/corner_entries.lua).
+    ["utility-science-pack"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain

@@ -381,3 +381,10 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the water of the concrete column, whose pipe goes up to the entry that the cracking's water comes in by, reaches both, through one pump, in a reactor and a centrifuge blueprint with advanced oil processing unlocked.
 - That the last assembling machine of the reactor and of the centrifuge keeps up at the most: it is one machine, fed by inserters on two woven belts, which at 0.36 reactors a minute move 720 items a minute through two bulk inserters (500 of each of four items a reactor), and at 2.25 centrifuges about 790 through three.
 - That the five buildings are made at the rates the message says, the most above all: 0.36 reactors and 2.25 centrifuges a minute on fast belts.
+
+## Unverified in the utility science pack (5ci)
+
+- That a pipeline stops flowing only when it spans more than 320 tiles, and that a pump ends it, so that the runs on either side are counted apart: a run of exactly 320 tiles has to flow (the longest the pumps leave).
+- That the pumps along the water and crude oil rows, one after another with the pump the fluid comes in by, move all the blueprint takes (at the most on fast belts, 14,830 water and 7,412 crude oil a minute without modules), and that the pole above each powers it.
+- That utility science packs are made at the rates the message says (45 a minute on fast belts), from a blueprint about 500 tiles across with two chains of sulfuric acid, one for the processing units and one for the batteries.
+- That the solid fuel left of the lubricant (about 38 a minute at 45 packs a minute) fills the chests, and the blueprint then stops until something takes it.

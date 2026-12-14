@@ -193,6 +193,10 @@ describe("config", function()
       end)
     end
 
+    it("has the utility science pack", function()
+      assert.is_true(config.recipes["utility-science-pack"])
+    end)
+
     it("has no recipe of the Kovarex process, which takes the items that uranium processing makes", function()
       assert.is_nil(config.recipes["kovarex-enrichment-process"])
     end)

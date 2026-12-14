@@ -387,6 +387,46 @@ describe("a block made apart, as a column of the row", function()
     end)
   end)
 
+  describe("a pipe that comes down further east than a pipeline may span", function()
+    -- A block with no pipe, its furnaces and their gadget stand west of the block with the pipe, more than 16 tiles from the west edge.
+    local function far_root(block)
+      return {
+        machine_count = 1, machine = "gadget", shape = {machine_size = 3, input_inserters = 2, output_inserters = 1},
+        suppliers = {root_of(a_block{pipe = false, feed = COAL}), {plants = block, belt = "a"}},
+      }
+    end
+
+    local function pump_columns(result)
+      local columns = {}
+      for _, pump in ipairs(builders.entities_named(result, NAMES.pump)) do
+        columns[#columns + 1] = grid.top_left_tile(pump.position, 2, 1).x
+      end
+      return columns
+    end
+
+    local SHORT = builders.merged(NAMES, {pipeline_tiles = 16})
+
+    it("has a second pump along its row, powered and wired, where the run would be longer", function()
+      local result = rows.build(far_root(a_block{feed = COAL}), SHORT)
+
+      assert.are.same(2, #pump_columns(result))
+      assert.are.same({}, validator.validate(result, catalog()))
+    end)
+
+    it("has more than one in the design with one belt of each material too, whose belts make the blueprint wider", function()
+      local result = rows.build_pure(far_root(a_block{feed = COAL}), SHORT, {lane_items_per_minute = 450, underground_reach = 5})
+
+      assert.is_true(#pump_columns(result) > 1)
+      assert.are.same({}, validator.validate(result, catalog()))
+    end)
+
+    it("has the one pump at the west edge when a pipeline may span the whole row", function()
+      local result = rows.build(far_root(a_block{feed = COAL}), NAMES)
+
+      assert.are.same(1, #pump_columns(result))
+    end)
+  end)
+
   describe("more than one block, and a block that is the only thing a column takes", function()
     it("brings a fluid that two blocks take in once", function()
       local root = {

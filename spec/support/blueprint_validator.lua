@@ -21,6 +21,7 @@
 --      flipped for a mirrored one) has a pipe at each, the pipes at the connections of one name (what the machines take, what they
 --      give, or a box of a machine that takes two fluids) are one network and those of another name another, every pipe is in one
 --      of them, and each has an open end
+--   9. no run of pipes spans more tiles along a side than a pipeline may (a pump ends a run)
 --
 -- Deliberately NOT checked (the owner's decision): belt paths, because later
 -- layouts may bend belts to save space, and item flow, because that is a
@@ -499,6 +500,7 @@ local function new_groups()
   return {
     join = function(first, second) parent[find(first)] = find(second) end,
     same = function(first, second) return find(first) == find(second) end,
+    root = find,
   }
 end
 
@@ -720,6 +722,49 @@ local function check_fluid_connections(index, problems)
   end
 end
 
+---------------------------------------------------------------------------------
+-- Check 9: how far a run of pipes spans
+---------------------------------------------------------------------------------
+
+-- The most tiles a run of pipes may span along a side: the game stops the flow of a longer one (`config.fluid_pipeline_tiles`).
+local PIPELINE_TILES = 320
+
+-- The box of each run of pipes, by the run: the pipes and underground pipes that join, a pump ending a run.
+local function pipeline_runs(index)
+  local pipes, groups = {}, new_groups()
+  for _, entity in ipairs(index.usable) do
+    if is_pipe(index, entity) and kind_of(index, entity) ~= "pump" then
+      pipes[#pipes + 1] = entity
+      for _, other in ipairs(joined_to(index, entity, {})) do -- check 7 reports what is wrong with the joins
+        if kind_of(index, other) ~= "pump" then
+          groups.join(entity.entity_number, other.entity_number)
+        end
+      end
+    end
+  end
+  local boxes, found = {}, {}
+  for _, pipe in ipairs(pipes) do
+    local run, x, y = groups.root(pipe.entity_number), pipe.position.x, pipe.position.y
+    if not boxes[run] then
+      boxes[run] = {first = pipe, west = x, east = x, north = y, south = y}
+      found[#found + 1] = boxes[run]
+    end
+    local box = boxes[run]
+    box.west, box.east = math.min(box.west, x), math.max(box.east, x)
+    box.north, box.south = math.min(box.north, y), math.max(box.south, y)
+  end
+  return found
+end
+
+local function check_pipeline_lengths(index, problems)
+  for _, box in ipairs(pipeline_runs(index)) do
+    local span = math.max(box.east - box.west, box.south - box.north) + 1
+    if span > PIPELINE_TILES then
+      add_problem(problems, box.first, string.format("is in a run of pipes %d tiles long, more than the %d a pipeline may span", span, PIPELINE_TILES))
+    end
+  end
+end
+
 --------------------------------------------------------------------------------
 
 ---@class bpgen.CatalogEntry  what the validator knows about one entity name
@@ -748,6 +793,7 @@ function validator.validate(entities, catalog)
   check_wires(index, problems)
   check_fluids(index, problems)
   check_fluid_connections(index, problems)
+  check_pipeline_lengths(index, problems)
   return problems
 end
 

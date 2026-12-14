@@ -38,6 +38,7 @@ builders.NAMES = {
   pipe = "pipe",
   pipe_to_ground = "pipe-to-ground",
   pump = "pump",
+  pipeline_tiles = 320,
 }
 
 -- `NAMES` with the medium electric pole in place of the small one.

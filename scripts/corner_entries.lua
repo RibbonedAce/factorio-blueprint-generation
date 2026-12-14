@@ -47,6 +47,12 @@
 --   . . . . u         the tile after them
 --   . . . . =
 --
+-- The game stops the flow of a run of pipes that spans too far (`longest`). A row that would make such a run
+-- is broken by a pump facing east, in two tiles where no leg comes down, with its pole in the row above (P is the pole, pp the pump):
+--
+--   . . . P . . . .   row -2
+--   o=====pp=======   row -1: the run west of the pump and the run east of it are counted apart
+--
 -- The panels that tell what each entry is are put beside them (scripts/labels.lua).
 
 local constants = require("scripts.constants")
@@ -70,6 +76,7 @@ local ROWS_APART = 3
 ---@field fluid? string  of a pipe: the fluid it brings, which the blocks of a blueprint made of several (see scripts/layout/rows.lua) use to bring a fluid in once, however many take it
 ---@field feed? bpgen.Feed  of a belt of raw items that the band of scripts/shared_band.lua brings down: what it takes a minute; the band draws the belt as far as its first tile, so `corner_entries` is not asked for it
 ---@field joins? string  of a pipe: the key of the start of another pipe, of the same fluid, whose entry this one joins (see the head of this file)
+---@field spread? {first: integer, last: integer}  of a pipe: the first and the last tile column of the pipes joined to it, when they reach beyond its own column (see scripts/pipe_spread.lua)
 
 -- The tiles of a run of an entry, from `first` to `last` along the column or the row `across`, going the way given (nothing for a pipe).
 ---@param entities bpgen.Entity[]
@@ -90,6 +97,7 @@ end
 ---@field pipe_to_ground? string  the prototype name of the underground pipe, when `taken` is given
 ---@field pump? string  the prototype name of a pump: each pipe entry then starts with a pump facing east, in the two tiles west of the west edge, which the player's pipe feeds, so that the long pipe that brings the fluid in has its flow divided from the others'; needs `pole`
 ---@field pole? string  the prototype name of the pole that powers the pump of each entry, in the row under it (the panel that tells what the entry is goes above)
+---@field longest? integer  how many tiles across a run of pipes may span: a row of a pipe that would span more is broken by pumps, which need `pump` and `pole` (none without it)
 
 -- The last row of the run of taken tiles that starts at the row `from`, in the column `x` down to the row `last`. Taken tiles with one free tile
 -- between them are one run: an underground pipe comes out of the ground on a tile that no taken tile follows, which a pipe would have to continue on.
@@ -133,12 +141,35 @@ function corner_entries.add_pipe_column(entities, start, first, last, options)
   end
 end
 
+-- The row of an entry, from the west edge to the column of its far start, broken by a pump at each column of `breaks`, two tiles each.
+---@param entities bpgen.Entity[]
+---@param start bpgen.EntryStart
+---@param row integer
+---@param options bpgen.EntryOptions
+---@param breaks integer[]  from the west
+---@return bpgen.Entity[] poles  of those pumps
+local function add_row(entities, start, row, options, breaks)
+  local first, pole_list = options.west or 0, {}
+  local direction = start.belt and east or nil
+  for _, at in ipairs(breaks) do
+    add_run(entities, start, {along = "row", across = row, first = first, last = at - 1, direction = direction})
+    entity_list.append(entities, {name = options.pump, position = grid.position(at, row, 2, 1), direction = east})
+    pole_list[#pole_list + 1] = entity_list.append(entities, {name = options.pole, position = grid.position(at, row - 1)})
+    first = at + 2
+  end
+  add_run(entities, start, {along = "row", across = row, first = first, last = start.x - 1, direction = direction})
+  return pole_list
+end
+
 -- The tiles of one entry: up from the tile where it starts to the row, and west along it to the edge.
 ---@param entities bpgen.Entity[]
 ---@param start bpgen.EntryStart
 ---@param row integer
 ---@param options bpgen.EntryOptions
-local function add_line(entities, start, row, options)
+---@param breaks integer[]  where pumps break the row (see `break_columns`)
+---@return bpgen.Entity|nil pole  of the pump at the west end
+---@return bpgen.Entity[] break_poles  of the pumps along the row
+local function add_line(entities, start, row, options, breaks)
   if start.belt then
     add_run(entities, start, {along = "column", across = start.x, first = row, last = start.y - 1, direction = south})
   else
@@ -150,8 +181,7 @@ local function add_line(entities, start, row, options)
     entity_list.append(entities, {name = options.pump, position = grid.position(west - 2, row, 2, 1), direction = east}) -- west of the edge: the pipe runs to its east end
     pole = entity_list.append(entities, {name = options.pole, position = grid.position(west - 2, row + 1)})
   end
-  add_run(entities, start, {along = "row", across = row, first = west, last = start.x - 1, direction = start.belt and east or nil})
-  return pole
+  return pole, add_row(entities, start, row, options, breaks)
 end
 
 -- One entry: the starts that come in as one, the one the others join first.
@@ -181,14 +211,93 @@ local function entries_of(starts)
   return entries
 end
 
--- Stops when two starts are in the same column, whose legs would be on top of each other.
+-- The columns of the legs. Stops when two starts are in the same one, whose legs would be on top of each other.
 ---@param starts bpgen.EntryStart[]
-local function assert_own_columns(starts)
+---@return table<integer, true>
+local function leg_columns(starts)
   local columns = {}
   for _, start in ipairs(starts) do
     assert(not columns[start.x], "corner_entries: two starts are in the same column")
     columns[start.x] = true
   end
+  return columns
+end
+
+-- The first and the last tile column that the pipes of a start reach.
+---@param start bpgen.EntryStart
+---@return integer first
+---@return integer last
+local function spread_of(start)
+  if start.spread then
+    return start.spread.first, start.spread.last
+  end
+  return start.x, start.x
+end
+
+-- How many tiles across the run of the row of an entry spans from the column `from` up to the column `before`, with the pipes of the legs
+-- that come down from that part of it.
+---@param entry bpgen.Entry
+---@param from integer
+---@param before integer  the column after the far start for the whole row from `from`
+---@return integer
+local function reach_of(entry, from, before)
+  local first, last = from, before - 1
+  for _, leg in ipairs(entry.starts) do
+    if leg.x >= from and leg.x < before then
+      local west, east = spread_of(leg)
+      first, last = math.min(first, west), math.max(last, east)
+    end
+  end
+  return last - first + 1
+end
+
+-- Where a pump breaks the row of an entry whose run from the column `from` is too long: as far east as the run before the pump allows, in
+-- two tiles where no leg comes down (the pole takes the one above the first).
+---@param entry bpgen.Entry
+---@param from integer
+---@param legs table<integer, true>  the columns of every leg
+---@param longest integer
+---@return integer
+local function place_of_pump(entry, from, legs, longest)
+  for at = entry.far.x - 3, from + 1, -1 do -- a plain pipe stays on each side of the pump
+    if not (legs[at] or legs[at + 1]) and reach_of(entry, from, at) <= longest then
+      return at
+    end
+  end
+  error("corner_entries: no place for a pump in a run of pipes too long to carry its fluid")
+end
+
+-- The columns where pumps break the row of an entry, from the west, so that no run of its pipes spans more than `options.longest` tiles
+-- (none without it, or for a belt).
+---@param entry bpgen.Entry
+---@param legs table<integer, true>  the columns of every leg
+---@param options bpgen.EntryOptions
+---@return integer[]
+local function break_columns(entry, legs, options)
+  local breaks, from, longest = {}, options.west or 0, options.longest
+  if not longest or entry.starts[1].belt then
+    return breaks
+  end
+  while reach_of(entry, from, entry.far.x + 1) > longest do
+    local at = place_of_pump(entry, from, legs, longest)
+    breaks[#breaks + 1] = at
+    from = at + 2
+  end
+  return breaks
+end
+
+-- What `corner_entries.add` gives of an entry on the row `row`: where it comes in, and the poles of its pumps.
+---@param entry bpgen.Entry
+---@param row integer
+---@param pole bpgen.Entity|nil  of the pump at the west end
+---@param break_poles bpgen.Entity[]  of the pumps along the row
+---@param options bpgen.EntryOptions
+---@return {key: string, x: integer, y: integer, pole?: bpgen.Entity, break_poles?: bpgen.Entity[]}
+local function record_of(entry, row, pole, break_poles, options)
+  return {
+    key = entry.starts[1].key, x = pole and (options.west or 0) - 2 or 0, y = row, pole = pole,
+    break_poles = break_poles[1] and break_poles or nil,
+  }
 end
 
 -- What the leg down to `start`, one of an entry that does not make its row, has to go under: the tiles in use, and the rows of the
@@ -238,35 +347,38 @@ end
 ---@param entities bpgen.Entity[]
 ---@param starts bpgen.EntryStart[]
 ---@param options? bpgen.EntryOptions
----@return {key: string, x: integer, y: integer, pole?: bpgen.Entity}[] entries  `x` is 0 and `y` the row of the entry; `pole` powers the pump of an entry that has one
+---@return {key: string, x: integer, y: integer, pole?: bpgen.Entity, break_poles?: bpgen.Entity[]}[] entries  `x` is 0 and `y` the row of the entry; `pole` powers the pump of an entry that has one, `break_poles` those along its row
 function corner_entries.add(entities, starts, options)
   options = options or {}
   local ordered = entries_of(starts)
-  assert_own_columns(starts)
+  local legs = leg_columns(starts)
   table.sort(ordered, function(first, second) return first.far.x < second.far.x end)
   local top = first_row_of(starts, options)
   local function row_of(index) return top - 1 - ROWS_APART * (index - 1) end
   local entries = {}
   for index, entry in ipairs(ordered) do
     local row = row_of(index)
-    local pole = add_line(entities, entry.far, row, options)
+    local pole, break_poles = add_line(entities, entry.far, row, options, break_columns(entry, legs, options))
     for _, start in ipairs(entry.starts) do
       if start ~= entry.far then
         corner_entries.add_pipe_column(entities, start, row + 1, start.y - 1, under_crossed_rows(ordered, index, start, options, row_of))
       end
     end
-    entries[index] = {key = entry.starts[1].key, x = pole and (options.west or 0) - 2 or 0, y = row, pole = pole}
+    entries[index] = record_of(entry, row, pole, break_poles, options)
   end
   return entries
 end
 
--- The poles of the pumps of some entries (those that have one).
----@param entries {pole?: bpgen.Entity}[]
+-- The poles of the pumps of some entries (those that have one), the ones at the west end and the ones along the rows.
+---@param entries {pole?: bpgen.Entity, break_poles?: bpgen.Entity[]}[]
 ---@return bpgen.Entity[]
 function corner_entries.poles_of(entries)
   local found = {}
   for _, entry in ipairs(entries) do
     found[#found + 1] = entry.pole
+    for _, pole in ipairs(entry.break_poles or {}) do
+      found[#found + 1] = pole
+    end
   end
   return found
 end

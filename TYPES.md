@@ -541,6 +541,7 @@ classDiagram
     panel
     pipe
     pipe_to_ground
+    pipeline_tiles
     splitter
     underground
   }
@@ -1074,4 +1075,5 @@ classDiagram
 | `scripts/poles.lua` | PolePair |
 | `scripts/output_side.lua` | WindingTiles |
 | `scripts/corner_entries.lua` | EntryStart, EntryOptions, Entry |
+| `scripts/pipe_spread.lua` | PipeTile |
 | `scripts/shared_band.lua` | BandLeaf, SharedBand |

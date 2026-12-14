@@ -168,6 +168,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Underground belt
 - Uranium fuel cell
 - Uranium processing
+- Utility science pack
 - Water barrel
 - Wooden chest
 
@@ -182,7 +183,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Advanced oil processing makes one of its three fluids at a time. For petroleum gas the other two are cracked into it. For light and heavy oil the petroleum gas that is left becomes solid fuel (for light oil the heavy oil is cracked into it first, for heavy oil the light oil is cracked into the gas), which goes into chests of the best kind researched (storage, steel, iron or wooden): when they fill up, the blueprint stops until something takes the fuel. Lubricant is made of the heavy oil of that blueprint, with the same solid fuel.
 - The petroleum gas of plastic bar, sulfur, solid fuel and of what is made of them (the sulfuric acid, explosives and battery, and the recipes that take those), and of the barrels of the gas, is made by advanced oil processing once you have unlocked it and the recipes that crack its oils: water and crude oil then come in by a pipe each. Until then it is made by basic oil processing, from crude oil alone, as before.
 - Rocket fuel takes its solid fuel from petroleum gas and its light oil from the light oil blueprint, each made for the rate on its own. The solid fuel the light oil part leaves over goes into its chest, and when that fills up, rocket fuel stops until something takes it. Solid fuel from light or heavy oil is not built.
-- Electric engine units, flying robot frames and what is made of them (the robots, the exoskeleton, power armor) take their lubricant from the lubricant blueprint, whose leftover solid fuel goes into its chests too. When those fill up, they stop until something takes the fuel: at the most they make on basic belts, after about 10 minutes with wooden chests and half an hour with steel or storage chests (a little longer for frames).
+- Electric engine units, flying robot frames and what is made of them (the robots, the exoskeleton, power armor, utility science) take their lubricant from the lubricant blueprint, whose leftover solid fuel goes into its chests too. When those fill up, they stop until something takes the fuel: at the most they make on basic belts, after about 10 minutes with wooden chests and half an hour with steel or storage chests (a little longer for frames).
 - Machines are chosen for each recipe category, not for each item.
 - Most layouts are checked by the tests, not yet in the game.
 

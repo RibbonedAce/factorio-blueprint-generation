@@ -274,6 +274,115 @@ describe("corner_entries", function()
       assert.are.same({{key = "crude", x = 0, y = 1}}, entries)
     end)
 
+    describe("with a row that would make a pipeline longer than the game lets one be", function()
+      local function options(longest)
+        return {longest = longest, pump = "pump", pole = "small-electric-pole"}
+      end
+
+      -- The pumps and the poles of the entities, in the order they were drawn.
+      local function pumps_and_poles(entities)
+        local found = {}
+        for _, entity in ipairs(entities) do
+          if entity.name == "pump" then
+            local tile = grid.top_left_tile(entity.position, 2, 1)
+            found[#found + 1] = string.format("pump %d,%d %s", tile.x, tile.y, entity.direction == defines.direction.east and "east" or "not east")
+          elseif entity.name == "small-electric-pole" then
+            local tile = grid.top_left_tile(entity.position)
+            found[#found + 1] = string.format("pole %d,%d", tile.x, tile.y)
+          end
+        end
+        return found
+      end
+
+      -- The tile columns of the pipes in the row -1, from the west.
+      local function row_of_pipes(entities)
+        local columns = {}
+        for _, tile in ipairs(pipe_tiles(entities)) do
+          if tile[2] == -1 then
+            columns[#columns + 1] = tile[1]
+          end
+        end
+        return columns
+      end
+
+      it("breaks the row with a pump facing east, as far east as the run before it may go, with its pole in the row above", function()
+        local entities = {}
+
+        corner_entries.add(entities, {{key = "water", x = 15, y = 0, name = "pipe"}}, options(10))
+
+        assert.are.same({"pump -2,-1 east", "pole -2,0", "pump 10,-1 east", "pole 10,-2"}, pumps_and_poles(entities))
+        local pipes = {}
+        for _, entity in ipairs(entities) do
+          if entity.name == "pipe" then
+            pipes[#pipes + 1] = entity
+          end
+        end
+        assert.are.same({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15}, row_of_pipes(pipes))
+      end)
+
+      it("leaves a row whose run is as long as a pipeline may be whole", function()
+        local entities = {}
+
+        corner_entries.add(entities, {{key = "water", x = 9, y = 0, name = "pipe"}}, options(10))
+
+        assert.are.same({"pump -2,-1 east", "pole -2,0"}, pumps_and_poles(entities))
+      end)
+
+      it("breaks a very long row more than once, each run as long as it may be", function()
+        local entities = {}
+
+        corner_entries.add(entities, {{key = "water", x = 40, y = 0, name = "pipe"}}, options(10))
+
+        assert.are.same(
+          {"pump -2,-1 east", "pole -2,0", "pump 10,-1 east", "pole 10,-2", "pump 22,-1 east", "pole 22,-2", "pump 34,-1 east", "pole 34,-2"},
+          pumps_and_poles(entities))
+      end)
+
+      it("keeps the pump off the columns where the pipes of the entry come down", function()
+        local entities = {}
+        local starts = {{key = "water", x = 15, y = 0, name = "pipe"}, {key = "more", x = 10, y = 0, name = "pipe", joins = "water"}}
+
+        corner_entries.add(entities, starts, options(10))
+
+        assert.are.same({"pump -2,-1 east", "pole -2,0", "pump 8,-1 east", "pole 8,-2"}, pumps_and_poles(entities))
+      end)
+
+      it("counts the columns that the pipes of a leg reach, not only its own", function()
+        local entities = {}
+
+        corner_entries.add(entities, {{key = "water", x = 8, y = 0, name = "pipe", spread = {first = 8, last = 30}}}, options(25))
+
+        assert.are.same({"pump -2,-1 east", "pole -2,0", "pump 5,-1 east", "pole 5,-2"}, pumps_and_poles(entities))
+      end)
+
+      it("gives the poles of the pumps along the rows with those at the west end", function()
+        local entities = {}
+
+        local entries = corner_entries.add(entities, {{key = "water", x = 15, y = 0, name = "pipe"}}, options(10))
+
+        assert.are.same({entries[1].pole, entries[1].break_poles[1]}, corner_entries.poles_of(entries))
+      end)
+
+      it("breaks no row of a belt, which carries no fluid", function()
+        local entities = {}
+
+        corner_entries.add(entities, {{key = "coal", x = 15, y = 0, name = "belt", belt = true}}, options(10))
+
+        assert.are.same({}, pumps_and_poles(entities))
+      end)
+
+      it("stops when no two tiles of the run are free of pipes coming down", function()
+        local starts = {{key = "water", x = 15, y = 0, name = "pipe"}}
+        for x = 1, 13, 2 do
+          starts[#starts + 1] = {key = "more" .. x, x = x, y = 0, name = "pipe", joins = "water"}
+        end
+
+        local add = function() corner_entries.add({}, starts, options(4)) end
+
+        assert.has_error(add, "corner_entries: no place for a pump in a run of pipes too long to carry its fluid")
+      end)
+    end)
+
     describe("with belts across the way of a pipe", function()
       -- What stands in the column `x` from the row -4 to the row 6 (`last`), a letter for each tile: p a pipe, n the end of an underground pipe
       -- that is open to the north, s one open to the south, . nothing.

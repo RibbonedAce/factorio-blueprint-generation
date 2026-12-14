@@ -7,6 +7,7 @@ local corner_entries = require("scripts.corner_entries")
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 local inputs = require("scripts.inputs")
+local pipe_spread = require("scripts.pipe_spread")
 local poles = require("scripts.poles")
 local column_tree = require("scripts.layout.rows.column_tree")
 
@@ -419,8 +420,8 @@ end
 
 -- Brings in the pipes of the blocks made apart, and the trunks of the columns given with them, at the top left corner where the belts come in:
 -- each fluid once (see `join_one_fluid`), on a row of its own above the blueprint (above the pipe of the water inlet, when it has one) and down to
--- where it starts, under the belts that run over its column with an underground pipe (see scripts/corner_entries.lua). Gives the entries, from the
--- top.
+-- where it starts, under the belts that run over its column with an underground pipe (see scripts/corner_entries.lua). A row longer than a
+-- pipeline may be has pumps along it. Gives the entries, from the top.
 ---@param entities bpgen.Entity[]
 ---@param columns bpgen.Column[]  with their places
 ---@param names bpgen.SharedNames
@@ -440,17 +441,17 @@ local function add_entries(entities, columns, names, starts, inlet_pole)
     end
   end
   local taken, left = covered_by(entities, columns, names)
+  pipe_spread.note(entities, names, starts)
   local top = inlet_pole and grid.top_left_tile(inlet_pole.position).y - 1 or ENTRY_TOP
   local entries = corner_entries.add(entities, starts, {
     top = top, taken = taken, west = left, pipe_to_ground = assert(names.pipe_to_ground, "rows: the names give no underground pipe for the pipes of a block"),
-    pump = names.pump, pole = names.pole,
+    pump = names.pump, pole = names.pole, longest = assert(names.pipeline_tiles, "rows: the names give no length a pipeline may have"),
   })
-  local supplies, poles_of_pumps = {}, {}
+  local supplies = {}
   for index, entry in ipairs(entries) do
     supplies[index] = {x = entry.x, y = entry.y, item = fluid_of[entry.key], type = "fluid"}
-    poles_of_pumps[#poles_of_pumps + 1] = entry.pole
   end
-  return supplies, poles_of_pumps
+  return supplies, corner_entries.poles_of(entries)
 end
 
 -- Brings in the fluids: the water inlet of the columns that take a fluid, and the entries of the pipes of the blocks made apart. When a block brings

@@ -7,7 +7,7 @@
 -- The `bpgen.` prefix keeps our names apart from Factorio's own types (for
 -- example its `BlueprintEntity`), which the Factorio Modding Toolkit supplies.
 
----@class bpgen.SharedNames  prototype names every column of the layout builds with, and the numbers of its pole
+---@class bpgen.SharedNames  prototype names every column of the layout builds with, the numbers of its pole and the length a pipeline may have
 ---@field belt string
 ---@field inserter string
 ---@field pole string  the pole of the blueprint: the best tier of the config's poles that the force has unlocked (the medium electric pole, else the small one)
@@ -22,6 +22,7 @@
 ---@field pipe? string  the pipe, for the trunk of pipes of a step that takes a fluid
 ---@field pipe_to_ground? string  the underground pipe, which brings the fluid under the belts to the machines of such a step
 ---@field pump? string  the pump at the water inlet, which moves the fluid through the pipes
+---@field pipeline_tiles? integer  how many tiles a run of pipes may span along a side (`config.fluid_pipeline_tiles`)
 ---@field panel? string  the display panel that labels a belt the player brings in (see scripts/labels.lua)
 
 -- What `lights.add` needs to know of the game.

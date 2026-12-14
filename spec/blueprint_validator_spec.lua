@@ -933,4 +933,34 @@ describe("blueprint validator", function()
       assert.has_item_containing("faces a way its fluid connections are not worked out for", problems)
     end)
   end)
+
+  describe("how far a run of pipes spans", function()
+    -- A pipe on each tile of the row 0 from the column `first` to `last`, added to `list`.
+    local function pipes_along(list, first, last)
+      for x = first, last do
+        list[#list + 1] = pipe(x, 0)
+      end
+      return list
+    end
+
+    local function problems_of(list)
+      return validator.validate(blueprint_of(table.unpack(list)), a_catalog{})
+    end
+
+    it("accepts a run of 320 tiles, as long as a pipeline may be", function()
+      assert.are.same({}, problems_of(pipes_along({}, 0, 319)))
+    end)
+
+    it("reports a run of 321 tiles", function()
+      assert.has_item_containing("is in a run of pipes 321 tiles long", problems_of(pipes_along({}, 0, 320)))
+    end)
+
+    it("counts the runs on either side of a pump apart", function()
+      local list = pipes_along({}, 0, 199)
+      list[#list + 1] = {name = "pump", position = require("scripts.grid").position(200, 0, 2, 1), direction = east}
+      list[#list + 1] = pole(200, 1)
+
+      assert.are.same({}, problems_of(pipes_along(list, 202, 400)))
+    end)
+  end)
 end)
