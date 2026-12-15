@@ -31,7 +31,7 @@
 -- The catalog maps an entity name to its description:
 --   {kind = "belt" | "machine" | "chest" | "inserter" | "pole" | "lamp" | "panel" | "pipe" | "pipe_to_ground" | "pump",
 --    width = tiles, height = tiles,
---    turns = true,                -- optional: covers height x width tiles facing east or west (a splitter)
+--    turns = true,                -- optional: covers height x width tiles facing east or west (a splitter, a pump)
 --    needs_power = true,          -- optional, for things a pole must reach
 --    reach = tiles,               -- inserters only: how far away it picks up and drops, default 1; underground pipes: how far
 --                                 -- apart their two ends may be, default 10
@@ -403,14 +403,13 @@ end
 
 local UNDERGROUND_PIPE_REACH = 10
 
--- The key of the tile `distance` steps from the tile of the 1x1 `entity`, in `direction`.
+-- The key of the tile `distance` steps from the tile of `entity` that lies furthest in `direction`: the only tile of a 1x1 entity, the far
+-- end of a pump, which is two tiles long.
 local function tile_beyond(index, entity, direction, distance)
   local step = pickup_offsets()[direction]
-  if kind_of(index, entity) == "pump" then -- two tiles wide, from the far one in the direction
-    local base_x = entity.position.x - 1 + (step.x > 0 and 1 or 0)
-    return tile_key(base_x + step.x * distance, entity.position.y - 0.5 + step.y * distance)
-  end
-  return tile_key(entity.position.x - 0.5 + step.x * distance, entity.position.y - 0.5 + step.y * distance)
+  local width, height = size_of(entity, index.catalog[entity.name])
+  local left, top = entity.position.x - width / 2, entity.position.y - height / 2
+  return tile_key(left + (step.x > 0 and width - 1 or 0) + step.x * distance, top + (step.y > 0 and height - 1 or 0) + step.y * distance)
 end
 
 local function opposite(direction)

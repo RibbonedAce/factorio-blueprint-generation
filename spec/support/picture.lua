@@ -10,7 +10,7 @@
 --   }         an inserter, fast or long-handed or not
 --   +         a pole
 --   =         a pipe
---   P         a pump (two tiles, facing east)
+--   P         a pump (two tiles long, along the way it faces: east in a row of pipes, south down a trunk)
 --   e w t b   an end of an underground pipe whose opening faces east, west, north (top) or south (bottom)
 --   letters   the machines, as `machines` says: {[entity name] = {size = 2, glyph = "i"}}
 --   .         nothing
@@ -55,7 +55,8 @@ local function size_of(entity, machines)
     return faces_along_y and 2 or 1, faces_along_y and 1 or 2
   end
   if entity.name == NAMES.pump then
-    return 2, 1
+    local along_y = entity.direction == north or entity.direction == south
+    return along_y and 1 or 2, along_y and 2 or 1
   end
   local machine = machines[entity.name]
   local size = machine and machine.size or 1

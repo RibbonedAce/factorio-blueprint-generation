@@ -386,6 +386,14 @@ describe("inputs", function()
       assert.are.same({1, 2}, footprint(builders.splitter(0, 0, west)))
     end)
 
+    it("is two across and one along for a pump that faces east or west, as along a row of pipes", function()
+      assert.are.same({{2, 1}, {2, 1}}, {footprint({name = NAMES.pump, direction = east}), footprint({name = NAMES.pump, direction = west})})
+    end)
+
+    it("is one across and two along for a pump that faces south or north, as along a trunk of pipes", function()
+      assert.are.same({{1, 2}, {1, 2}}, {footprint({name = NAMES.pump, direction = south}), footprint({name = NAMES.pump, direction = north})})
+    end)
+
     it("is the size the machine's name says, on both sides", function()
       assert.are.same({3, 3}, footprint({name = "assembling-machine-1"}))
     end)

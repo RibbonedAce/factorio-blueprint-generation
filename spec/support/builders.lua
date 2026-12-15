@@ -473,7 +473,7 @@ function builders.a_catalog(options)
     [names.panel] = {kind = "panel", width = 1, height = 1},
     [names.pipe] = {kind = "pipe", width = 1, height = 1},
     [names.pipe_to_ground] = {kind = "pipe_to_ground", width = 1, height = 1, reach = 10},
-    [names.pump] = {kind = "pump", width = 2, height = 1, needs_power = true}, -- only facing east or west is used
+    [names.pump] = {kind = "pump", width = 1, height = 2, turns = true, needs_power = true}, -- two tiles along the way it faces: east or west along a row, south down a trunk
   }
 end
 

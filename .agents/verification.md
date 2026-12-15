@@ -37,6 +37,8 @@ The uranium fuel cell (5cg) is a regime that came after: a column of centrifuges
 
 The heat pipe and the heat exchanger (5ch) added 61 cases in every environment: rate 1, rates around the second machine of the last step (two at most), the most and just above it, and rate 1 refused in the design `old`. The nuclear reactor and the centrifuge of the same step have none: they take plastic made in plants, which the harness does not build (see below). The 1,852 older cases are identical to the commit before by hash, and of the 4,920 answers for every other recipe of the data dump (a throwaway script, not kept) the 32 that changed are those of two recipes that had two water inlets too.
 
+The pumps in the lubricant trunk (5cn) added no cases: the electric engine unit takes its lubricant from plants, which the harness does not build, so no case has a trunk of pipes to break. The 2,057 cases pass as before. A comparison of every recipe of the data dump at five rates in seven setups with the commit before (a throwaway script, not kept) found 5,842 answers the same and 3 changed, each the electric engine unit with one pump in its trunk in place of two pipes, and the validator and the belt tracer find those and the rate between them clean.
+
 ## The policy
 
 | Change | Run |

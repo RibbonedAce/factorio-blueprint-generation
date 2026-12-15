@@ -151,8 +151,17 @@ local function splitter_footprint(splitter)
   return across_x and 2 or 1, across_x and 1 or 2
 end
 
--- How many tiles an entity of the blueprint covers across and along the map: a splitter two across the way it faces,
--- a machine as many as `machine_sizes` says of its name, anything else (belts, inserters, poles) one.
+-- How many tiles a pump covers across and along the map: two along the way it faces, one across.
+---@param pump bpgen.Entity
+---@return integer width
+---@return integer height
+local function pump_footprint(pump)
+  local along_y = pump.direction == north or pump.direction == south
+  return along_y and 1 or 2, along_y and 2 or 1
+end
+
+-- How many tiles an entity of the blueprint covers across and along the map: a splitter two across the way it faces, a pump
+-- two along it, a machine as many as `machine_sizes` says of its name, anything else (belts, inserters, poles) one.
 ---@param entity bpgen.Entity
 ---@param names bpgen.SharedNames
 ---@param machine_sizes table<string, integer>  the tiles on a side of each machine, by name
@@ -162,8 +171,8 @@ function inputs.footprint(entity, names, machine_sizes)
   if entity.name == names.splitter then
     return splitter_footprint(entity)
   end
-  if entity.name == names.pump then -- two tiles long, facing east
-    return 2, 1
+  if entity.name == names.pump then
+    return pump_footprint(entity)
   end
   local size = machine_sizes[entity.name] or 1
   return size, size

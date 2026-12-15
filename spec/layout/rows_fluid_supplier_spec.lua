@@ -1,6 +1,7 @@
 -- spec/layout/rows_fluid_supplier_spec.lua
 -- A final column that takes a fluid that a block makes (the petroleum gas of a barrel, from refineries): the block is the column right west of the
--- pipes of the column, with no arc, and no pump brings the fluid. The underground pipes of the column draw from the block's pipe beside them,
+-- pipes of the column, with no arc, and no pump brings the fluid, but for the pumps that break a trunk longer than a pipeline may be (see
+-- scripts/layout/rows/trunk_pumps.lua). The underground pipes of the column draw from the block's pipe beside them,
 -- or, past a pole of the block, from a trunk that the pipe is joined to (see the head of scripts/layout/rows.lua).
 -- The block here is a stand-in: a machine of 3 x 3 (`R`) with the pipe the fluid leaves by east of it, a pole west of it and, when it says, poles east
 -- of the pipe too. Positions are tiles read off the diagrams (x from the west edge, y down; `B` the machines that take the fluid, `G` the assembler
@@ -317,6 +318,74 @@ describe("a final column that takes a fluid that a block makes", function()
         ".........>>>>>>>^........",
       }, drawn(entities, 24, 12))
       assert.are.same({}, validator.validate(entities, catalog()))
+    end)
+  end)
+
+  describe("with so many machines that the pipes beside them would run further than a pipeline may", function()
+    -- The pipe of the block goes on down beside the underground pipes of the machines, which are 3 rows apart from row 1 on, so the run of pipes from row
+    -- 0 to the one beside the last machine is 3 * count - 1 tiles: 320 for 107 machines, which is the most that a pipeline carries. A pump takes the two
+    -- tiles of the trunk between two underground pipes, at a place that a pole of the column powers already, and faces down, the way the fluid goes.
+    local function pumps_of(entities)
+      local found = {}
+      for _, entity in ipairs(entities) do
+        if entity.name == NAMES.pump then
+          found[#found + 1] = entity
+        end
+      end
+      return found
+    end
+
+    local function window(entities, first_row, last_row)
+      return picture.draw(entities, GLYPHS, 9, first_row, 20, last_row)
+    end
+
+    it("puts no pump in a trunk that runs 320 tiles, as long as a pipeline may be", function()
+      local entities = build_pure(barrel_column(a_fluid_block(), 107))
+
+      assert.are.same({0, {}}, {#pumps_of(entities), validator.validate(entities, catalog())})
+    end)
+
+    it("breaks a trunk one machine longer with a pump facing down between two underground pipes, in the tiles that a pole of the column powers", function()
+      local entities = build_pure(barrel_column(a_fluid_block(), 108))
+
+      -- The trunk (x 14) has its pipes beside the ends `w` of the underground pipes at the rows 316, 319 and 322, the last one, and the pump `P` takes
+      -- the rows 320 and 321 between the last two. The pole at row 318 (x 15) powers it: its supply area reaches down to row 320.
+      assert.are.same({
+        "v....=w^eBBB",
+        "v....=.^}BBB",
+        "v....=+^}BBB",
+        "v....=w^eBBB",
+        "v....P.^.BBB",
+        "v....P.^.BBB",
+        "v....=w^eBBB",
+        "v.....+^}BBB",
+        ">>>>>>>^....",
+      }, window(entities, 316, 324))
+    end)
+
+    it("faces the pump south, and lays it on the two tiles of the column of the trunk", function()
+      local entities = build_pure(barrel_column(a_fluid_block(), 108))
+      local pump = pumps_of(entities)[1]
+
+      assert.are.same({1, defines.direction.south, grid.top_left_tile(pump.position, 1, 2)}, {#pumps_of(entities), pump.direction, {x = 14, y = 320}})
+    end)
+
+    it("keeps every run of pipes within what a pipeline may be, and every machine joined to the one pipe", function()
+      local entities = build_pure(barrel_column(a_fluid_block(), 108))
+
+      assert.are.same({}, validator.validate(entities, catalog()))
+    end)
+
+    it("breaks the trunk in the original design of the belts too", function()
+      local entities = rows.build(barrel_column(a_fluid_block(), 108), NAMES)
+
+      assert.are.same({1, {}}, {#pumps_of(entities), validator.validate(entities, catalog())})
+    end)
+
+    it("breaks a trunk of more than twice that with a pump for each run, which no run is over 320 tiles of", function()
+      local entities = build_pure(barrel_column(a_fluid_block(), 215))
+
+      assert.are.same({2, {}}, {#pumps_of(entities), validator.validate(entities, catalog())})
     end)
   end)
 

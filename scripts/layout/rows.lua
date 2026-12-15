@@ -57,9 +57,10 @@
 -- more than two items, one from each of two woven belts, with belt b in the column beside the inner one.
 --
 -- A final column that takes a fluid that machines make (the petroleum gas of a barrel, from refineries) has the block that makes it as the column right
--- west of its pipes, with no arc, and there is no pump for it (a block that makes a fluid is a column of its own: see
+-- west of its pipes, with no arc, and there is no pump to bring the fluid (a block that makes a fluid is a column of its own: see
 -- `bpgen.Column.supplier_column`). Where the pipe the fluid leaves by is the last column of the block, the underground pipes of the final column draw
--- straight from it, and it has no trunk of pipes: the pipe goes on down beside them. Past a pole of the block east of its pipe (the chain of the
+-- straight from it, and it has no trunk of pipes: the pipe goes on down beside them, with pumps facing down where the run of pipes would be longer
+-- than a pipeline may be (see rows/trunk_pumps.lua). Past a pole of the block east of its pipe (the chain of the
 -- sulfuric acid), the pipe is joined to the trunk of the final column along a row both reach (see rows/pipes_and_poles.lua).
 --
 -- A raw item that goes with a made one (wood next to cables) has no machines: its column is two

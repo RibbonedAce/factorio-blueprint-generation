@@ -217,7 +217,10 @@ flowchart TD
   pipes_and_poles --> entity_list
   pipes_and_poles --> grid
   pipes_and_poles --> inputs
+  pipes_and_poles --> layout
   pipes_and_poles --> poles
+  pipes_and_poles --> trunk_pumps["layout/rows/trunk_pumps"]
+  trunk_pumps --> grid
   poles --> layout
   poles --> grid
   layout --> limits["layout/limits"]
@@ -678,6 +681,13 @@ classDiagram
     x
     row
   }
+  class Trunk {
+    x
+    pipe_first
+    first
+    last
+    pumps
+  }
 
   Column o-- Column : children
   Column --> Column : supplier_column, the block that makes the fluid a final column takes, right west of its pipes, with no arc
@@ -1080,6 +1090,7 @@ classDiagram
 | `scripts/layout/rows/column_tree.lua` | Column |
 | `scripts/layout/rows/arcs.lua` | Arc |
 | `scripts/layout/rows/mixed_belts.lua` | RawRun |
+| `scripts/layout/rows/pipes_and_poles.lua` | Trunk |
 | `scripts/inputs.lua` | Band |
 | `scripts/poles.lua` | PolePair |
 | `scripts/output_side.lua` | WindingTiles |

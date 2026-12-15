@@ -7,9 +7,11 @@ local corner_entries = require("scripts.corner_entries")
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 local inputs = require("scripts.inputs")
+local layout = require("scripts.layout")
 local pipe_spread = require("scripts.pipe_spread")
 local poles = require("scripts.poles")
 local column_tree = require("scripts.layout.rows.column_tree")
+local trunk_pumps = require("scripts.layout.rows.trunk_pumps")
 
 local pipes_and_poles = {}
 
@@ -104,8 +106,58 @@ local function add_link(entities, names, taken, final)
   error("rows: the pipe of a block that makes a fluid cannot be joined to the trunk of the pipes of the column that takes it")
 end
 
+-- The trunk of pipes that goes on down beside the underground pipes of a column, from the pipe of the block that makes the fluid.
+---@class bpgen.Trunk
+---@field x integer  the tile column
+---@field pipe_first integer  the first row of the pipe of the block
+---@field first integer  the first row that has no pipe yet: the pipe of the block is above it
+---@field last integer  the last row, that of the lowest underground pipe
+---@field pumps? table<integer, true>  the first row of each pump that breaks it (see scripts/layout/rows/trunk_pumps.lua)
+
+-- The first row of each pump that breaks a trunk, so that no run of its pipes spans more than a pipeline may. The run starts where the
+-- pipe of the block does, which is as far up as the pipes joined to it go (the flood fill of `pipe_spread`).
+---@param entities bpgen.Entity[]  the blocks and the columns, placed
+---@param names bpgen.SharedNames
+---@param trunk bpgen.Trunk
+---@return table<integer, true>
+local function pump_rows(entities, names, trunk)
+  local top = pipe_spread.rows_of(entities, names, trunk.x, trunk.pipe_first)
+  local can_pump = trunk_pumps.place_check(entities, names, trunk.x, layout.pole_reach(names.pole_supply_distance))
+  local longest = assert(names.pipeline_tiles, "rows: the names give no length a pipeline may have")
+  local rows = {}
+  for _, row in ipairs(trunk_pumps.rows(top, trunk.first, trunk.last, longest, can_pump)) do
+    rows[row] = true
+  end
+  return rows
+end
+
+-- Draws a trunk from its first row to its last: plain pipes, and a pump facing down, the way the fluid goes from the block, in the two
+-- rows from each of its `pumps`. Gives the rows that have a pipe.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param taken table<string, true>
+---@param trunk bpgen.Trunk  with its `pumps`
+---@return table<integer, true> piped
+local function add_trunk(entities, names, taken, trunk)
+  local piped, y = {}, trunk.first
+  while y <= trunk.last do
+    local length = trunk.pumps[y] and 2 or 1
+    for row = y, y + length - 1 do
+      assert(not taken[grid.key(trunk.x, row)], "rows: the pipe of a block that makes a fluid cannot go on down beside the column that takes it")
+    end
+    if length == 2 then
+      entity_list.append(entities, {name = names.pump, position = grid.position(trunk.x, y, 1, 2), direction = south})
+    else
+      entity_list.append(entities, {name = names.pipe, position = grid.position(trunk.x, y)})
+      piped[y] = true
+    end
+    y = y + length
+  end
+  return piped
+end
+
 -- Takes the pipe of the block that makes the fluid on down beside the underground pipes of the column that draws from it, to the
--- lowest of them. The blocks are placed already.
+-- lowest of them, with pumps where the run of pipes would be longer than a pipeline may. The blocks are placed already.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
 ---@param taken table<string, true>
@@ -116,9 +168,9 @@ local function add_pipe_beside(entities, names, taken, final)
   assert(final.x0 + final.block.pipe_taps == out_x + 1, "rows: the pipes of a column that takes a fluid are not right east of the block that makes it")
   local pipe = column_tree.pipe_rows(supplier.block, names, out_x)
   local taps, out_rows = sorted_rows(column_tree.tap_rows(final.block, names, out_x + 1)), sorted_rows(pipe)
-  for y = out_rows[#out_rows] + 1, taps[#taps] do
-    assert(not taken[grid.key(out_x, y)], "rows: the pipe of a block that makes a fluid cannot go on down beside the column that takes it")
-    entity_list.append(entities, {name = names.pipe, position = grid.position(out_x, y)})
+  local trunk = {x = out_x, pipe_first = out_rows[1], first = out_rows[#out_rows] + 1, last = taps[#taps]}
+  trunk.pumps = pump_rows(entities, names, trunk)
+  for y in pairs(add_trunk(entities, names, taken, trunk)) do
     pipe[y] = true
   end
   for _, y in ipairs(taps) do

@@ -19,7 +19,7 @@ local belt, furnace, inserter, pole = builders.belt, builders.furnace, builders.
 local long_inserter = builders.long_inserter
 local blueprint_of, wire_between, a_catalog = builders.blueprint_of, builders.wire_between, builders.a_catalog
 local west, north = defines.direction.west, defines.direction.north
-local east = defines.direction.east
+local east, south = defines.direction.east, defines.direction.south
 local pipe, pipe_to_ground = builders.pipe, builders.pipe_to_ground
 
 describe("blueprint validator", function()
@@ -736,6 +736,44 @@ describe("blueprint validator", function()
       assert.has_item_containing("outside every pole's supply area", problems)
     end)
 
+    -- A pump down a trunk of pipes covers the tiles (0, 2) and (0, 3) and faces south: its input is the pipe at (0, 1), which the machine's
+    -- underground pipes join, and its output the pipe at (0, 4). It joins nothing on its sides.
+    local function pump_down(tile_x, tile_y)
+      return {name = builders.NAMES.pump, position = require("scripts.grid").position(tile_x, tile_y, 1, 2), direction = south}
+    end
+
+    it("reports no problems when a pump faces down a trunk of pipes, powered by a pole beside it", function()
+      local entities = blueprint_of(machine(5, 0), pipe_to_ground(4, 1, east), pipe_to_ground(1, 1, west), pipe(0, 1), pump_down(0, 2), pipe(0, 4), pole(1, 3))
+
+      local problems = validator.validate(entities, catalog_with_machine())
+
+      assert.are.same({}, problems)
+    end)
+
+    it("reports a pump that faces down when no pole powers it", function()
+      local entities = blueprint_of(machine(5, 0), pipe_to_ground(4, 1, east), pipe_to_ground(1, 1, west), pipe(0, 1), pump_down(0, 2), pipe(0, 4))
+
+      local problems = validator.validate(entities, catalog_with_machine())
+
+      assert.has_item_containing("outside every pole's supply area", problems)
+    end)
+
+    it("reports a pipe beside a pump that faces down, which joins only the pipes above and under it", function()
+      local entities = blueprint_of(machine(5, 0), pipe_to_ground(4, 1, east), pipe_to_ground(1, 1, west), pipe(0, 1), pump_down(0, 2), pipe(0, 4), pipe(1, 2), pole(-1, 3))
+
+      local problems = validator.validate(entities, catalog_with_machine())
+
+      assert.has_item_containing("belongs to a network of pipes that no machine takes its fluid from", problems)
+    end)
+
+    it("reports a pump that faces down over a tile that another entity covers, which it covers two tiles of", function()
+      local entities = blueprint_of(machine(5, 0), pipe_to_ground(4, 1, east), pipe_to_ground(1, 1, west), pipe(0, 1), pump_down(0, 2), belt(0, 3), pole(1, 3))
+
+      local problems = validator.validate(entities, catalog_with_machine())
+
+      assert.has_item_containing("overlaps pump #5 on tile 0,3", problems)
+    end)
+
     it("reports nothing about pipes when no machine takes a fluid", function()
       local entities = blueprint_of(pipe(0, 0), pipe(1, 0))
 
@@ -961,6 +999,26 @@ describe("blueprint validator", function()
       list[#list + 1] = pole(200, 1)
 
       assert.are.same({}, problems_of(pipes_along(list, 202, 400)))
+    end)
+
+    -- A pipe on each tile of the column 0 from the row `first` to `last`, added to `list`.
+    local function pipes_down(list, first, last)
+      for y = first, last do
+        list[#list + 1] = pipe(0, y)
+      end
+      return list
+    end
+
+    it("reports a run of 401 pipes down a column", function()
+      assert.has_item_containing("is in a run of pipes 401 tiles long", problems_of(pipes_down({}, 0, 400)))
+    end)
+
+    it("counts the runs above and under a pump that faces down apart", function()
+      local list = pipes_down({}, 0, 199)
+      list[#list + 1] = {name = "pump", position = require("scripts.grid").position(0, 200, 1, 2), direction = south}
+      list[#list + 1] = pole(1, 201)
+
+      assert.are.same({}, problems_of(pipes_down(list, 202, 400)))
     end)
   end)
 end)

@@ -1,7 +1,7 @@
 -- scripts/pipe_spread.lua
--- How far across the pipes joined to a pipe reach: pipes side by side join, an end of an underground pipe only on the side it opens to
--- and with its other end. The entries of the fluids use it to tell which runs would be longer than a pipeline may be (see
--- scripts/corner_entries.lua). Pure.
+-- How far across and down the pipes joined to a pipe reach: pipes side by side join, an end of an underground pipe only on the side it
+-- opens to and with its other end. The entries of the fluids use it to tell which runs would be longer than a pipeline may be (see
+-- scripts/corner_entries.lua), and so does the trunk of pipes beside a column (see scripts/layout/rows/trunk_pumps.lua). Pure.
 
 local constants = require("scripts.constants")
 local grid = require("scripts.grid")
@@ -77,16 +77,17 @@ local function joined(pipes, piece)
   return found
 end
 
--- The first and the last tile column of the run of pipes that `start` is in.
+-- The first and the last tile column, and the top and the bottom tile row, of the run of pipes that `start` is in.
 ---@param pipes table<string, bpgen.PipeTile>
 ---@param start bpgen.PipeTile
----@return {first: integer, last: integer}
-local function columns_of_run(pipes, start)
-  local first, last = start.x, start.x
+---@return {first: integer, last: integer, top: integer, bottom: integer}
+local function extent_of_run(pipes, start)
+  local extent = {first = start.x, last = start.x, top = start.y, bottom = start.y}
   local seen, waiting = {[start] = true}, {start}
   while #waiting > 0 do
     local piece = table.remove(waiting)
-    first, last = math.min(first, piece.x), math.max(last, piece.x)
+    extent.first, extent.last = math.min(extent.first, piece.x), math.max(extent.last, piece.x)
+    extent.top, extent.bottom = math.min(extent.top, piece.y), math.max(extent.bottom, piece.y)
     for _, other in ipairs(joined(pipes, piece)) do
       if not seen[other] then
         seen[other] = true
@@ -94,7 +95,7 @@ local function columns_of_run(pipes, start)
       end
     end
   end
-  return {first = first, last = last}
+  return extent
 end
 
 -- Tells each start of a pipe how far across the pipes joined to it reach (its `spread`). The pipes are among `entities` already, at
@@ -106,8 +107,22 @@ function pipe_spread.note(entities, names, starts)
   local pipes = pipes_by_tile(entities, names)
   for _, start in ipairs(starts) do
     local pipe = assert(pipes[grid.key(start.x, start.y)], "pipe_spread: no pipe where an entry starts")
-    start.spread = columns_of_run(pipes, pipe)
+    local extent = extent_of_run(pipes, pipe)
+    start.spread = {first = extent.first, last = extent.last}
   end
+end
+
+-- The first and the last tile row of the run of pipes that the pipe at the tile (x, y) is in, with the pipes that are among `entities` now.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@param x integer
+---@param y integer
+---@return integer top
+---@return integer bottom
+function pipe_spread.rows_of(entities, names, x, y)
+  local pipes = pipes_by_tile(entities, names)
+  local extent = extent_of_run(pipes, assert(pipes[grid.key(x, y)], "pipe_spread: no pipe at the tile asked about"))
+  return extent.top, extent.bottom
 end
 
 return pipe_spread

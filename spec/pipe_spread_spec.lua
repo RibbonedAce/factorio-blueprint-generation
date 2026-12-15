@@ -55,4 +55,27 @@ describe("pipe_spread", function()
 
     assert.has_error(note, "pipe_spread: no pipe where an entry starts")
   end)
+
+  describe("rows_of, how far down the run of a pipe reaches", function()
+    local function rows(entities, x, y)
+      local top, bottom = pipe_spread.rows_of(entities, NAMES, x, y)
+      return {top, bottom}
+    end
+
+    it("is the first and the last row of the pipes side by side, and none of a pipe that stands apart", function()
+      local entities = {pipe(2, 3), pipe(2, 4), pipe(2, 5), pipe(3, 5), pipe(2, 7)}
+
+      assert.are.same({3, 5}, rows(entities, 2, 4))
+    end)
+
+    it("goes on from an end of an underground pipe to its other end", function()
+      local entities = {pipe(2, 0), under(2, 1, north), under(2, 8, south), pipe(2, 9)}
+
+      assert.are.same({0, 9}, rows(entities, 2, 0))
+    end)
+
+    it("stops when no pipe stands at the tile", function()
+      assert.has_error(function() rows({pipe(2, 0)}, 3, 0) end, "pipe_spread: no pipe at the tile asked about")
+    end)
+  end)
 end)

@@ -29,6 +29,21 @@ describe("picture", function()
     end)
   end)
 
+  describe("pumps", function()
+    local function pump(tile_x, tile_y, direction)
+      local along_y = direction == north or direction == south
+      return {name = builders.NAMES.pump, position = require("scripts.grid").position(tile_x, tile_y, along_y and 1 or 2, along_y and 2 or 1), direction = direction}
+    end
+
+    it("draws a pump that faces east on two tiles side by side, as along a row of pipes", function()
+      assert.are.same({".PP."}, picture.draw({pump(1, 0, east)}, {}, 0, 0, 3, 0))
+    end)
+
+    it("draws a pump that faces south on two tiles one above the other, as down a trunk of pipes", function()
+      assert.are.same({"P.", "P."}, picture.draw({pump(0, 0, south)}, {}, 0, 0, 1, 1))
+    end)
+  end)
+
   describe("underground belts", function()
     it("draws the entrance and the exit of one that runs east as ( and )", function()
       local entities = {builders.underground(0, 0, east, "input"), builders.underground(1, 0, east, "output")}
