@@ -247,6 +247,7 @@ flowchart TD
   layout_chain --> builder_belts
   layout_chain --> builder_machines
   layout_chain --> constants
+  layout_chain --> split_belts
   output_side --> constants
   output_side --> grid
   input_side --> output_side
@@ -266,6 +267,8 @@ flowchart TD
   fluid_shared --> throughput
   fluid_shared --> modules
   planner --> stage_tree["planner/stage_tree"]
+  planner --> chain_requests["planner/chain_requests"]
+  chain_requests --> stage_tree
   inserter_flow["planner/inserter_flow"] --> throughput
   belt_lanes --> throughput
   belt_lanes --> inserter_flow

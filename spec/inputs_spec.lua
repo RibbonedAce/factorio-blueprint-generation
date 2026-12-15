@@ -226,6 +226,44 @@ describe("inputs", function()
     end)
   end)
 
+  describe("a leaf whose belt passes a trunk that stands in its way under one that does not reach it", function()
+    -- The stone trunk (row 4) stands between the wood trunk and the trunk of the iron plates, since its leaf is further on
+    -- among the columns, but it turns south in column 4, west of the wood's leaf in column 6. That leaf's belt runs on down
+    -- the surface past it, and goes under the iron plates (row 7).
+    --
+    --      01234567890123456
+    --   0 |.................
+    --   1 |>>>>>S>>>>>>>>>>v
+    --   2 |.....Sv.........v
+    --   3 |......v..........
+    --   4 |>>>>v.v..........
+    --   5 |....v.v..........
+    --   6 |....n.n..........
+    --   7 |>>>>>>>>>>v......
+    --   8 |....u.u...v......
+    local near = one_item_leaf(1, 6, "wood")
+    local leaves = {near, one_item_leaf(2, 10, "iron-plate"), one_item_leaf(3, 4, "stone"), one_item_leaf(4, 16, "wood")}
+    local band = lay(leaves)
+
+    it("runs down the surface past the trunk that ends west of it, and under the one below", function()
+      assert.are.same({
+        ".................",
+        ">>>>>S>>>>>>>>>>v",
+        ".....Sv.........v",
+        "......v..........",
+        ">>>>v.v..........",
+        "....v.v..........",
+        "....n.n..........",
+        ">>>>>>>>>>v......",
+        "....u.u...v......",
+      }, draw(band, 16, 8))
+    end)
+
+    it("ends the belt of the leaf in the row of the exit", function()
+      assert.are.equal(8, band.ends[near])
+    end)
+  end)
+
   describe("two buses", function()
     -- Three trunks of iron ore (450 a minute each), so the iron needs two feeders on one belt and one on another, and the
     -- coal three: two buses, the coal (most feeders) furthest east. Buses are 4 columns apart, the first column starts in 12.

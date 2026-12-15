@@ -158,6 +158,7 @@
 ---@field second_belts? boolean  set by the planner alone, on its own copy: the stages that burn no fuel take a second ingredient belt where they gain from it (see `bpgen.StageRequest.wide`)
 ---@field double_lanes? integer  set by the planner alone, on its own copy: the stages that eat from two made items up to this many take the heaviest on both lanes of belt a and the others on belt b, and the stage that makes the heaviest puts it on both lanes of its output belt (see scripts/planner/double_lanes.lua)
 ---@field split_output? boolean  set by the planner alone, on its own copy: the root stage puts its product on two belts, where its limits allow that (see `bpgen.InserterLimits.split_output`)
+---@field transfer? boolean  set by the planner alone, on its own copy: a stage that feeds one that can take its product on two belts (see `belt_lanes.can_take_two`) puts it on two, where its limits allow that
 
 ---@class bpgen.PlanTree  the plans for a tree of stages
 ---@field plan bpgen.Plan  the plan of the stage
@@ -198,6 +199,7 @@
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`): with two input belts `lanes` has their four lanes and each machine has two input inserters, one for each belt; a stage that burns no fuel and has one belt keeps its two lanes and its inserters
 ---@field paired? boolean  whether the stage puts its product on both lanes of its output belt, because the stage that eats it takes it on both (see `bpgen.TreeRequest.double_lanes`): one output inserter on each machine, and the machines in twos fill a lane each
 ---@field split? boolean  whether the stage puts its product on two belts (see `bpgen.TreeRequest.split_output`)
+---@field two_in? boolean  whether the stage takes its ingredient from two belts, which the column before splits its product onto (see `bpgen.TreeRequest.transfer`)
 ---@field speed_modules? integer  of a stage whose lone machine does with fewer speed modules than it has slots: how many it takes; nil for a speed module in every slot (and for machines that take none)
 
 ---@class bpgen.Position  the centre of an entity, in tiles
@@ -221,6 +223,7 @@
 ---@field output_tier? bpgen.InserterTier  the tier of those (plain when nil)
 ---@field output_paired? boolean  the machines go in twos and the output belt winds, whatever the size of the machine and the inserter (plain, for a furnace), so that machines side by side fill a lane each and the product rides both lanes, also when the belt feeds another column; needs one output inserter and at least two machines
 ---@field output_split? boolean  the product leaves on two belts, braided in the two columns of one winding belt (see scripts/split_belts.lua): 3 x 3 machines with one or two output inserters each, whose pairs go to the two belts in turn, in a column whose poles reach three rows
+---@field input_from_below? boolean  the ingredient comes on two belts from the column before, which run north up the west side of the column, woven (see `Builder:add_transfer`); `input_inserters` is 2, one for each belt
 ---@field powered_from_output? boolean  the inserters of the input side stand within reach of the poles beside the output side (a medium pole reaches the input inserters of a 2x2 machine from there), so the input side needs no poles of its own and may be full without rows of poles between the machines; the output side keeps a free tile for each machine. The generator sets it for every stage whose pole reaches (the medium pole, for a 2x2 machine)
 ---@field fuel_belt? boolean  the stage burns fuel and eats what the stage before it makes, which that stage puts on both lanes of the belt between them (it is built wide too): the fuel has a belt of its own, in a column beside the inserters (one column further east than usual) that goes under for two rows while the belt between the two stages detours through that column, so that two plain input inserters on every machine reach both (see `Builder:add_fuel_weave`); needs `output_paired` and `powered_from_output`
 ---@field fluid_input? boolean  the machines take a fluid in, through the side they face: the column faces them west, has a pipe in the row of each connection of its input side (an underground pipe from a trunk of pipes under the belts), and so its inserters stand in the rows that have none (see scripts/layout.lua); for a 3x3 machine, and the first column of a chain; `input_belts` is nil or two belts with one inserter each

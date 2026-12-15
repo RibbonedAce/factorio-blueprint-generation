@@ -102,4 +102,71 @@ describe("layout", function()
       assert.are.same(expected, found)
     end)
   end)
+
+  describe("two belts from a column into the next (see `Builder:add_transfer` and the owner's blueprint lanes-transfer-2belts.txt)", function()
+    local MEDIUM = builders.medium_pole_names()
+    local NEXT = "assembling-machine-1"
+    local machines = {[NAMES.machine] = {size = 3, glyph = "F"}, [NEXT] = {size = 3, glyph = "A"}}
+
+    local function two_columns(supplying, taking)
+      local supplier = {machine_size = 3, input_inserters = 2, output_inserters = 1, output_split = true, output_paired = true, second_input_belt = true}
+      local consumer = {machine_size = 3, input_inserters = 2, output_inserters = 1, input_from_below = true}
+      return layout.chain_block({{machine_count = supplying, machine = NAMES.machine, shape = supplier},
+        {machine_count = taking, machine = NEXT, shape = consumer}}, MEDIUM, {product_belt = true})
+    end
+
+    it("turns the outer belt north first and takes the inner one round it, then weaves them, mirrored from the input weave", function()
+      local block = two_columns(4, 4)
+
+      assert.are.same({
+        "}>v^U+A",
+        "}>v^<.A",
+        "..v>^}A",
+        ".uv^N}A",
+        ".v>^^..",
+        ".>>>^..",
+      }, picture.draw(block.entities, machines, 5, 8, 11, 13))
+    end)
+
+    it("turns the belts under whichever is longer, the braid or the next column's weave", function()
+      assert.are.same({14, 21, 26}, {two_columns(4, 4).height, two_columns(6, 3).height, two_columns(6, 8).height})
+    end)
+
+    it("gives the next column both belts with both lanes full, with no problem of power or of flow", function()
+      local catalog = builders.a_catalog{machine_size = 3, machine_needs_power = true}
+      catalog[NEXT] = {kind = "machine", width = 3, height = 3, needs_power = true}
+      local options = {machines = {[NAMES.machine] = {size = 3, eats = {"ore"}, makes = "plate"}, [NEXT] = {size = 3, eats = {"plate"}, makes = "gear"}},
+        raw = {[NAMES.machine] = true}, product = "gear", supplies = {{x = 0, y = 0, item = "ore"}, {x = -1, y = 0, item = "ore"}}}
+      local found, expected = {}, {}
+      for _, counts in ipairs({{4, 4}, {8, 8}, {10, 5}, {6, 8}, {7, 3}}) do
+        local block = two_columns(counts[1], counts[2])
+        local lanes = {}
+        for _, tile in ipairs({{8, block.height - 2}, {9, block.height - 1}}) do
+          local belt = tracer.lanes_at(block.entities, options, tile[1], tile[2])
+          lanes[#lanes + 1] = {belt.left.plate == true, belt.right.plate == true}
+        end
+        found[#found + 1] = {counts, lanes, validator.validate(block.entities, catalog), tracer.problems(block.entities, options)}
+        expected[#expected + 1] = {counts, {{true, true}, {true, true}}, {}, {}}
+      end
+      assert.are.same(expected, found)
+    end)
+
+    it("does the same again after a column that takes two belts and splits its own product, as steel between plates and chests", function()
+      local supplier = {machine_size = 3, input_inserters = 2, output_inserters = 1, output_split = true, output_paired = true, second_input_belt = true}
+      local middle = {machine_size = 3, input_inserters = 2, output_inserters = 1, output_split = true, output_paired = true, input_from_below = true}
+      local last = {machine_size = 3, input_inserters = 2, output_inserters = 1, input_from_below = true}
+      local block = layout.chain_block({{machine_count = 8, machine = NAMES.machine, shape = supplier},
+        {machine_count = 8, machine = "electric-furnace", shape = middle}, {machine_count = 4, machine = NEXT, shape = last}}, MEDIUM, {product_belt = true})
+      local catalog = builders.a_catalog{machine_size = 3, machine_needs_power = true}
+      catalog["electric-furnace"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+      catalog[NEXT] = {kind = "machine", width = 3, height = 3, needs_power = true}
+      local options = {
+        machines = {[NAMES.machine] = {size = 3, eats = {"ore"}, makes = "plate"}, ["electric-furnace"] = {size = 3, eats = {"plate"}, makes = "steel"},
+          [NEXT] = {size = 3, eats = {"steel"}, makes = "chest"}},
+        raw = {[NAMES.machine] = true}, product = "chest", supplies = {{x = 0, y = 0, item = "ore"}, {x = -1, y = 0, item = "ore"}},
+      }
+
+      assert.are.same({{}, {}}, {validator.validate(block.entities, catalog), tracer.problems(block.entities, options)})
+    end)
+  end)
 end)

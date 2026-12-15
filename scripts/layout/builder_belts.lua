@@ -103,9 +103,62 @@ end
 ---@param column integer  tile column
 ---@param row integer  tile row
 ---@param kind "input"|"output"  the entrance or the exit
-function Builder:add_underground(column, row, kind)
+---@param direction? defines.direction  the way the belt runs: south when nil
+function Builder:add_underground(column, row, kind, direction)
   local name = assert(self.names.underground, "layout: the names give no underground belt for the belts that pass under others")
-  self:add({name = name, position = grid.position(column, row), direction = south, type = kind})
+  self:add({name = name, position = grid.position(column, row), direction = direction or south, type = kind})
+end
+
+-- The two belts of the split output of this column, taken on into the column after it, which takes its ingredient from both
+-- (`consumer`, whose belts they become): two nested turns under the braid. They run down to the row where the outer one turns
+-- east and then north, up the column east of this one's belts; the inner one turns a row lower and goes round it, up the next.
+---@param consumer bpgen.Builder
+function Builder:add_transfer(consumer)
+  local geometry = self.geometry
+  local inner, outer = geometry.output_inserter_column + 1, geometry.output_belt_column
+  local turn, start = assert(consumer.feed_row), split_belts.end_row(self:machine_column())
+  self:add_belt_column(inner, start, turn - start + 1, south)
+  self:add_belt_column(outer, start, turn - start, south)
+  self:add_belt(outer, turn, east)
+  self:add_belt_column(outer + 1, turn, 1, north)
+  for column = inner, outer + 1 do
+    self:add_belt(column, turn + 1, east)
+  end
+  self:add_belt_column(outer + 2, turn, 2, north)
+end
+
+-- The weave of the two belts that come from below, by the step of a row: what the belt beside the inserters has there (an exit, an
+-- entrance, or a belt that points a way) and the way the other belt, west of it, points. It comes into the column of the first in
+-- step 2 and goes back in step 1.
+local FROM_BELOW_INNER = {[0] = "output", [1] = west, [2] = north, [3] = "input"}
+local FROM_BELOW_OUTER = {[0] = north, [1] = north, [2] = east, [3] = north}
+local UNDERGROUND_KINDS = {input = true, output = true}
+
+-- One row of that weave.
+---@param inner integer  tile column beside the inserters
+---@param row integer  tile row
+function Builder:add_row_from_below(inner, row)
+  local step = self:weave_step(row)
+  local tile = FROM_BELOW_INNER[step]
+  if UNDERGROUND_KINDS[tile] then
+    self:add_underground(inner, row, tile --[[@as "input"|"output"]], north)
+  else
+    self:add_belt(inner, row, tile --[[@as defines.direction]])
+  end
+  self:add_belt(inner - 1, row, FROM_BELOW_OUTER[step])
+end
+
+-- The two belts that come from the column before (see `Builder:add_transfer`), running north from the row where they turn:
+-- woven as the two belts of a column built wide are (`add_woven_input_belts`), mirrored from top to bottom.
+function Builder:add_belts_from_below()
+  local inner = self.geometry.input_belt_column
+  local woven_end = self:from_below_end_row()
+  for row = self.geometry.first_row, woven_end - 1 do
+    self:add_row_from_below(inner, row)
+  end
+  local turn = assert(self.feed_row, "layout: two belts from below need the row where they turn")
+  self:add_belt_column(inner, woven_end, turn - woven_end, north)
+  self:add_belt_column(inner - 1, woven_end, turn - woven_end, north)
 end
 
 -- The inner column of the weave of two input belts, the one beside the inserters, which holds the belt that goes under:
@@ -227,7 +280,9 @@ end
 -- column's output belt is its input belt, and no output belt when whoever uses the block
 -- draws the product belt.
 function Builder:add_belts()
-  if self.geometry.weave then
+  if self.geometry.from_below then
+    self:add_belts_from_below()
+  elseif self.geometry.weave then
     self:add_input_weave()
   elseif self.geometry.fuel_weave then
     self:add_fuel_weave()

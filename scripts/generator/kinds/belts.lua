@@ -430,6 +430,7 @@ local function shape_of(planned, pole_reach)
     output_tier = planned.plan.output_tier,
     output_paired = planned.plan.wide or planned.plan.paired,
     output_split = planned.plan.split,
+    input_from_below = planned.plan.two_in,
     powered_from_output = pole_reach > machine_size and not fluid,
     second_input_belt = second_input_belt,
     fuel_belt = fuel_belt,

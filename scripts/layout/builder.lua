@@ -46,6 +46,7 @@ local WEAVE_ROWS = 4
 ---@field fluid boolean  the machines take a fluid in through pipes at the rows `fluid_connections` of their input side (see `Shape.fluid_input`)
 ---@field fluid_connections? integer[]  of a column with a fluid: the rows from the top of a machine of the connections of what it takes
 ---@field pipe_tunnel_column integer  of a column with a fluid: the tile column where the underground pipes start, west of the belts; the trunk of pipes is the column beside it
+---@field from_below boolean  the ingredient comes on two belts from the column before, north up `input_belt_column` and the column west of it (see `bpgen.Shape.input_from_below`)
 ---@field second_belt boolean  the column draws its two input belts woven, the second in the column west of the input belt (see `Builder:add_woven_input_belts`)
 ---@field fuel_weave boolean  the column's fuel has a belt of its own in the column east of the input belt, woven with it (see `Builder:add_fuel_weave`); the inserters and the machines stand one column further east
 ---@field first_row integer  tile row where the belts start, the first machine's top edge (1 or more with pole rows) unless the column has a belt of fuel, and the row every column of a chain starts on
@@ -151,7 +152,7 @@ local function geometry_of(shape, place, machine_count)
     belt_counts = shape.input_belts,
     weave = shape.input_belts ~= nil,
     fluid = shape.fluid_input == true,
-    second_belt = shape.second_input_belt == true,
+    second_belt = shape.second_input_belt == true, from_below = shape.input_from_below == true,
     fuel_weave = shape.fuel_belt == true,
     first_row = place.first_row,
     first_machine_row = place.first_row + (shape.fuel_belt and size or 0),
@@ -190,6 +191,7 @@ end
 ---@field takes_fuel boolean  whether the column's input belt carries its fuel on the lane the product does not use
 ---@field beside_pipe? boolean  of a column that takes a fluid: it draws no trunk of pipes (see `bpgen.Place.beside_pipe`)
 ---@field shared_belt? bpgen.SharedBelt  how the output belt runs, when the next column shares it
+---@field feed_row? integer  of a column whose ingredient comes from below, the row where the belts from the column before turn north to it (see `Builder:add_transfer`)
 ---@field winding_mirror? integer  while the winding belt that runs north is drawn: the sum of the rows a tile and its reflection are in (see `Builder:add_winding_tile`)
 ---@field pole_plan? {input: table<integer, integer>, output: table<integer, integer>}  the rows of the poles beside the machines, by machine number, once the machines are added (see `Builder:side_pole_plan`)
 ---@field before? bpgen.Builder  the column before this one in its chain, whose output belt this column's input belt is
@@ -413,6 +415,14 @@ function Builder:last_input_belt_row()
   return last
 end
 
+-- One past the last row of the weave of the two belts that come from below (see `Builder:add_belts_from_below`): whole patterns
+-- of four rows down to the last input inserter.
+---@return integer
+function Builder:from_below_end_row()
+  local first_row = self.geometry.first_row
+  return first_row + math.ceil((self:last_input_row() - first_row + 1) / WEAVE_ROWS) * WEAVE_ROWS
+end
+
 -- The tile row of the first output inserter of machine number `index` (from 0).
 ---@param index integer
 ---@return integer
@@ -458,6 +468,9 @@ function Builder:extent_end_row()
   end
   if self.geometry.output_split then
     extent = math.max(extent, split_belts.end_row(self:machine_column()))
+  end
+  if self.feed_row then
+    extent = math.max(extent, self.feed_row + 2) -- the inner of the two belts turns one row under the outer
   end
   if self.geometry.weave then
     local first = math.min(self.weave.first_row, self.weave_pole_rows[1] or 0) -- the rows before row 0 of the pattern are below the machines

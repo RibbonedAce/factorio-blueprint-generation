@@ -110,10 +110,10 @@ end
 -- that. `limits.machine_size` is nil when the caller does not say, which leaves out the size and the rows of poles, and
 -- the paired belt.
 ---@param stage bpgen.StageContext
----@return "double"|"paired"|"split"|nil
+---@return "double"|"paired"|"split"|"transfer"|nil
 local function output_winding(stage)
   if stage.split then
-    return "split"
+    return stage.split
   end
   if stage.wide or stage.paired then
     return "paired"
@@ -400,6 +400,27 @@ function belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen, sec
     return true, lanes, per_machine
   end
   return true, wide_lanes(lanes, suppliers), with_second_inserter(per_machine)
+end
+
+-- Whether a stage could take the product of the one stage that feeds it on two belts side by side (the next column after a split
+-- output, see `Builder:add_transfer`): it eats that product and nothing else, burns nothing, takes no fluid, and the layout can draw
+-- the belts for its machines (`limits.split_output`).
+---@param stage bpgen.StageRequest
+---@return boolean
+function belt_lanes.can_take_two(stage)
+  local limits = stage.inserters
+  return limits ~= nil and limits.split_output == true and #stage.recipe.ingredients == 1 and not stage.fluid and stage.fuel == nil
+    and not stage.block
+end
+
+-- The lanes and what one machine does of a stage that takes its one ingredient from two belts: the item on all four lanes, and one
+-- input inserter for each belt.
+---@param lanes string[]  the item on both lanes of one belt
+---@param per_machine bpgen.MachineRates
+---@return string[] lanes
+---@return bpgen.MachineRates per_machine
+function belt_lanes.from_two(lanes, per_machine)
+  return {lanes[1], lanes[1], lanes[1], lanes[1]}, with_second_inserter(per_machine)
 end
 
 -- The lanes, the belts and what one machine does for a stage fed by `suppliers`, before it is built wide, or nil when it

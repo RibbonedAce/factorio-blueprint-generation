@@ -335,8 +335,10 @@ local function rows_to_cross(plan, trunk, leaf)
 end
 
 -- The belt that comes down from `trunk` to `leaf`, under the trunks in its way. Returns the row of its last tile.
--- The trunks in its way are the ones right below, with no other trunk between (the trunks that reach furthest east are
--- on top), and trunks are 3 rows apart, so each entrance is in the row right after the last tile before it.
+-- Trunks are 3 rows apart, so each entrance is in the row right after the last tile before it, unless a trunk stands
+-- between that does not reach this far: the belt runs on down the surface there. (The trunks that reach furthest east are
+-- on top but for the second belt of a chain built wide, whose trunk can stand under those of a block made apart, which
+-- reach less far.)
 ---@param plan bpgen.FeedPlan
 ---@param trunk bpgen.Trunk
 ---@param leaf bpgen.FeedLeaf
@@ -345,7 +347,9 @@ function Band:add_descent(plan, trunk, leaf)
   local column, last = leaf.drop_x, trunk.row + 1
   self:add_belt(column, last, south)
   for _, row in ipairs(rows_to_cross(plan, trunk, leaf)) do
-    assert(row - 1 == last + 1, "inputs: the trunks in the way are not right below each other")
+    for between = last + 1, row - 2 do
+      self:add_belt(column, between, south)
+    end
     self:add_underground(column, row - 1, south, "input")
     self:add_underground(column, row + 1, south, "output")
     last = row + 1

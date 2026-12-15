@@ -61,6 +61,14 @@ describe("planner", function()
     it("needs more machines on a split output, up to the next number its four lanes share, when a lane cannot take its share", function()
       assert.are.same({14, 15, 16}, {needed(13.5, lane, "split"), needed(14, lane, "split"), needed(15, lane, "split")})
     end)
+
+    it("takes for a next column that draws from two belts alike only twice what the belt with less carries", function()
+      assert.are.same({12, 13.5, 15, 15}, {carried(14, lane, "transfer"), carried(15, lane, "transfer"), carried(16, lane, "transfer"), carried(math.huge, lane, "transfer")})
+    end)
+
+    it("needs enough machines for each of the two belts to carry half of what the next column takes", function()
+      assert.are.same({15, 16}, {needed(12.5, lane, "transfer"), needed(14, lane, "transfer")})
+    end)
   end)
 
   describe("what a recipe takes for what it makes", function()

@@ -3,6 +3,7 @@
 -- Part of the layout (scripts/layout.lua).
 
 local constants = require("scripts.constants")
+local split_belts = require("scripts.split_belts")
 local Builder = require("scripts.layout.builder")
 -- each of these adds its methods to Builder
 require("scripts.layout.builder_belts")
@@ -89,8 +90,34 @@ local function place_of(stage, index, count, origin, first_row, options)
   }
 end
 
+-- Joins a column whose output is split over two belts to the next one, which takes both (see `Builder:add_transfer`): the belts
+-- turn under the longer of the two, its braid or the next column's weave.
+---@param builder bpgen.Builder
+---@param next_builder bpgen.Builder
+local function link_two_belts(builder, next_builder)
+  assert(next_builder.geometry.from_below, "layout: a split output is taken on only by a column that takes two belts")
+  next_builder.feed_row = math.max(split_belts.end_row(builder:machine_column()), next_builder:from_below_end_row())
+end
+
+-- Where the column after `builder` starts: its output belt, which is the next column's input belt, or, after a split output, two
+-- columns east of it, where the inner of the two belts turns up.
+---@param builder bpgen.Builder
+---@return integer
+local function next_origin(builder)
+  return builder.geometry.output_belt_column + (builder.geometry.output_split and 2 or 0)
+end
+
+-- Joins a column to the one before it by one belt or by two.
+---@param before bpgen.Builder
+---@param builder bpgen.Builder
+local function join_to(before, builder)
+  builder.before = before
+  local join = before.geometry.output_split and link_two_belts or share_belt
+  join(before, builder)
+end
+
 -- One builder per column of a chain, left to right, each starting where the previous
--- column's output belt is, and the belt between two columns shared.
+-- column's output belt is, and the belt between two columns shared (or two belts, side by side east of a split output).
 ---@param stages bpgen.StageLayout[]
 ---@param names bpgen.SharedNames
 ---@param entities bpgen.Entity[]
@@ -110,10 +137,9 @@ local function columns_of(stages, names, entities, options)
     local place = place_of(stage, index, #stages, origin, first_row, options)
     local builder = Builder.new(stage.machine_count, stage_names, stage.shape, entities, place)
     builders[index] = builder
-    origin = builder.geometry.output_belt_column -- the next column's input belt
+    origin = next_origin(builder)
     if index > 1 then
-      builder.before = builders[index - 1]
-      share_belt(builders[index - 1], builder)
+      join_to(builders[index - 1], builder)
     end
     assert(not builder.takes_fuel or (index > 1 and not builders[index - 1].geometry.has_pole_rows),
       "layout: fuel comes down beside the output inserters of the column before, which needs a column with no pole row")
@@ -235,6 +261,9 @@ function chain.chain_block(stages, names, options)
   local builders = columns_of(stages, names, entities, options)
   for _, builder in ipairs(builders) do
     builder:add_belts()
+    if builder.geometry.from_below then
+      builder.before:add_transfer(builder)
+    end
     builder:add_machines()
     builder:wire_poles()
   end

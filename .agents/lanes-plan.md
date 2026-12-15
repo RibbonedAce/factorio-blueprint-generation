@@ -1,6 +1,6 @@
 # More lanes per blueprint: the owner's rule and prototypes
 
-Status 2026-12-14: step 1 of the build order is built (5ck, `scripts/split_belts.lua`), not yet run in game. It applies to any last column of 3 x 3 machines whose belt winds, not only furnaces.
+Status 2026-12-14: step 1 of the build order is built (5ck, `scripts/split_belts.lua`) and the first half of step 2 (5cl, `Builder:add_transfer`), neither yet run in game. They apply to columns of 3 x 3 machines whose belt winds, not only furnaces.
 
 ## The rule (owner, 2026-12-13)
 
@@ -18,8 +18,9 @@ Status 2026-12-14: step 1 of the build order is built (5ck, `scripts/split_belts
 | `lanes-3x3-6in-2out.txt` | 8 electric furnaces | Three woven input belts, one inserter each: the weave `scripts/weave.lua` already draws for three belts. One winding output belt |
 | `lanes-3x3-6in-4out.txt` | 8 electric furnaces | The same input. Two output inserters a machine and **two output belts braided in the two columns of one winding belt**: each collects from a pair of machines while the other passes under it |
 | `lanes-2x2-4in-4out.txt` | 8 stone furnaces | Two input belts in turns, every furnace takes from both. Two output belts braided in three columns. Poles stand in the free tiles of the outer output column |
+| `lanes-transfer-2belts.txt` | 8 electric furnaces, then 8 stone furnaces | Two belts from one column into the next: under the braid the outer belt turns east and then north, the inner one goes round it a row lower; both run north up the west side of the next column, woven as the input weave mirrored |
 
-Not powered as drawn: the input inserters of `lanes-2x2-4in-4out.txt` are six tiles from its poles, so it needs a pole column west of its input belts.
+Not powered as drawn: the input inserters of `lanes-2x2-4in-4out.txt`, and of the second column of `lanes-transfer-2belts.txt`, are five or six tiles from the poles, so 2 x 2 machines need a pole column of their own west of their inserters.
 
 ## Lane rules the prototypes rely on
 
@@ -40,6 +41,6 @@ Traced (eight machines each), every one of the four output lanes of `lanes-3x3-6
 ## Build order
 
 1. Built: two output belts for the last column (`lanes-3x3-6in-4out.txt`, with as many input belts as the ore needs). No mirrored inserter or side-loading into an underground belt is used.
-2. Two belts from one column into the next, and the planner handing out lanes by the owner's rule. The prototypes do not show how belts get between columns.
+2. Built: two belts from one column into a next column that eats that item and nothing else (`lanes-transfer-2belts.txt`), for 3 x 3 machines. Still to do: a next column that takes other items too (a third woven belt, 3 x 3 only: the two inserters of a 2 x 2 machine are the two belts), and the planner handing out lanes by the owner's rule.
 3. 2 x 2 machines (`lanes-2x2-4in-4out.txt`).
 4. Both lanes from plants; a second belt of raw stone, coal or wood into assemblers.

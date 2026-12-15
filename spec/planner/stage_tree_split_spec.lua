@@ -43,4 +43,33 @@ describe("planner", function()
       assert.are.same({true, 8}, {plan.split, plan.machines})
     end)
   end)
+
+  describe("two belts from a column into the next", function()
+    -- Steel from plates that 3 x 3 furnaces (speed 2) smelt from ore, built wide: 37.5 plates a minute from each plate furnace, and
+    -- 7.5 steel from 37.5 plates from each steel furnace. A belt of plates feeds 180 steel a minute, two belts 360.
+    local plate_recipe = {energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}}
+    local steel_recipe = {energy = 16, ingredients = {amount_of(5, "iron-plate")}, products = {amount_of(1, "steel-plate")}}
+
+    local function steel(rate, two_belts)
+      local limits = {items_per_minute = 50.4, max_input = 2, max_output = 2, machine_size = 3, split_output = two_belts}
+      local plates = {stage = {product = "iron-plate", recipe = plate_recipe, machine_speed = 2, inserters = limits, wide = true}, suppliers = {}}
+      local root = {stage = {product = "steel-plate", recipe = steel_recipe, machine_speed = 2, inserters = limits, wide = true}, suppliers = {plates}}
+      return {rate_per_minute = rate, lane_items_per_minute = 450, root = root}
+    end
+
+    it("feeds the next column twice as much as one belt does", function()
+      assert.are.same({180, 360}, {planner.max_tree_rate(steel(1)), planner.max_tree_rate(steel(1, true))})
+    end)
+
+    it("plans a rate that one belt feeds as it was", function()
+      assert.are.same(planner.plan_tree(steel(180)), planner.plan_tree(steel(180, true)))
+    end)
+
+    it("above that, splits the plates onto two belts that the steel furnaces take with an inserter each", function()
+      local plans = planner.plan_tree(steel(360, true))
+
+      local plates, root = plans.suppliers[1].plan, plans.plan
+      assert.are.same({48, true, 48, true, 2}, {plates.machines, plates.split, root.machines, root.two_in, root.input_inserters})
+    end)
+  end)
 end)

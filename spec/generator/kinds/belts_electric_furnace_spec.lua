@@ -253,6 +253,56 @@ describe("generator", function()
       end)
     end)
 
+    describe("steel, whose furnaces take the plates on two belts once one is not enough (see `Builder:add_transfer`)", function()
+      it("makes 360 steel plates a minute at the most, twice what one belt of plates feeds", function()
+        game{electric = true}
+
+        assert.are.equal("360", tostring(generator.max_rate_message("steel-plate", no_modules())[2]))
+      end)
+
+      -- The blueprint with the steel furnaces, east of the plate furnaces, renamed, so that the tracer can tell what each eats and makes.
+      local function told_apart(entities)
+        local first = math.huge
+        for _, furnace in ipairs(entities_named(entities, "electric-furnace")) do
+          first = math.min(first, furnace.position.x)
+        end
+        local renamed = {}
+        for _, entity in ipairs(entities) do
+          local copy = builders.merged(entity)
+          if copy.name == "electric-furnace" and copy.position.x > first then
+            copy.name = "steel-making"
+          end
+          renamed[#renamed + 1] = copy
+        end
+        return renamed
+      end
+
+      it("leaves a blueprint at the most that passes the validator, with 48 furnaces for each step, every steel furnace fed", function()
+        game{electric = true}
+        local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+        catalog["electric-furnace"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+        local result = generator.generate("steel-plate", 360, no_modules())
+
+        local starts = {}
+        for _, belt in ipairs(entities_named(result.entities, "transport-belt")) do
+          local tile = grid.top_left_tile(belt.position)
+          if tile.x == 0 then
+            starts[#starts + 1] = tile.y
+          end
+        end
+        table.sort(starts) -- where the two belts of ore come in
+        local renamed = told_apart(result.entities)
+        local options = {
+          machines = {["electric-furnace"] = {size = 3, eats = {"iron-ore"}, makes = "iron-plate"}, ["steel-making"] = {size = 3, eats = {"iron-plate"}, makes = "steel-plate"}},
+          raw = {["electric-furnace"] = true}, product = "steel-plate",
+          supplies = {{x = 0, y = starts[1], item = "iron-ore"}, {x = 0, y = starts[2], item = "iron-ore"}},
+        }
+        assert.are.same({48, 48, {}, {}}, {#entities_named(renamed, "electric-furnace"), #entities_named(renamed, "steel-making"),
+          tracer.problems(renamed, options), validator.validate(result.entities, catalog)})
+      end)
+    end)
+
     describe("bricks, two stone each, which take a second belt of stone when one is not enough", function()
       -- An electric furnace makes 37.5 bricks a minute from 75 stone. A belt brings 900 stone (450 bricks, 12 furnaces); two bring
       -- the 1800 of the 900 bricks that the two lanes of the winding belt take (24 furnaces).

@@ -149,17 +149,17 @@ end
 
 -- How many machines' worth of product an output belt takes at the most, when one lane takes `one_lane` of them (a fraction): one lane's
 -- worth on a plain belt, where the product is on one lane, two lanes' worth on a winding belt, and four on the two belts of a split
--- output ("split", see scripts/split_belts.lua). With two output inserters per machine
+-- output ("split", see scripts/split_belts.lua, and "transfer" when the next column takes the two belts). With two output inserters per machine
 -- the winding belt gives each inserter a lane: an inserter that finds its lane full waits, and the machine's other inserter, on the other
 -- lane, takes the rest (owner, 2026-11-13; the game has not shown it), so the belt takes two lanes' worth, whichever of the lanes fills
 -- first. (A machine whose outer lane is full is then held to what its one other inserter moves, so near the most the belt carries the
 -- machines may make a little less than their full speed: not counted.) With the paired winding belt every machine has one inserter, which
 -- fills one lane, so the belt takes two lanes' worth when each lane has as many machines as fill it (see `belt_carried`).
 ---@param one_lane number
----@param winding "double"|"paired"|"split"|nil
+---@param winding "double"|"paired"|"split"|"transfer"|nil
 ---@return number
 function throughput.belt_machines_worth(one_lane, winding)
-  if winding == "split" then
+  if winding == "split" or winding == "transfer" then
     return 4 * one_lane
   end
   if winding then
@@ -193,18 +193,20 @@ end
 
 -- How many machines' worth of product the output belt takes from `machines` machines (see `belt_machines_worth` for the most it takes).
 -- On the paired winding belt the machines fill the two lanes in turn, and on the belts of a split output each belt takes its pairs' the
--- same way, a machine of a pair on each lane (see `taken_in_turns`).
+-- same way, a machine of a pair on each lane (see `taken_in_turns`). The next column takes as much from each of the two belts it is
+-- given ("transfer"), so the belts carry twice what the one with less carries.
 ---@param machines number  `math.huge` for as many as the belts take
 ---@param one_lane number
----@param winding "double"|"paired"|"split"|nil
+---@param winding "double"|"paired"|"split"|"transfer"|nil
 ---@return number
 function throughput.belt_carried(machines, one_lane, winding)
   if winding == "paired" then
     return taken_in_turns(machines, one_lane)
   end
-  if winding == "split" and machines < math.huge then
+  if (winding == "split" or winding == "transfer") and machines < math.huge then
     local first, second = throughput.split_machines(machines)
-    return taken_in_turns(first, one_lane) + taken_in_turns(second, one_lane)
+    local from_first, from_second = taken_in_turns(first, one_lane), taken_in_turns(second, one_lane)
+    return winding == "split" and from_first + from_second or 2 * math.min(from_first, from_second)
   end
   return math.min(machines, throughput.belt_machines_worth(one_lane, winding))
 end
@@ -231,14 +233,15 @@ end
 
 -- The fewest machines whose output belt takes `load` machines' worth of work, no more than the belt carries: as many as the work takes,
 -- and one more when the paired winding belt cannot take it from them, since the lane with the odd one has more than it carries. The two
--- belts of a split output may take up to three more, to the next number that four lanes share evenly.
+-- belts of a split output may take up to three more, to the next number that four lanes share evenly, and up to four when the next
+-- column takes them, which needs half from each.
 ---@param load number
 ---@param one_lane number
----@param winding "double"|"paired"|"split"|nil
+---@param winding "double"|"paired"|"split"|"transfer"|nil
 ---@return integer
 function throughput.machines_for(load, one_lane, winding)
   local machines = throughput.whole_machines(load)
-  local spare = winding == "split" and 3 or 1
+  local spare = ({split = 3, transfer = 4})[winding] or 1
   while spare > 0 and throughput.belt_carried(machines, one_lane, winding) < load - EPSILON do
     machines, spare = machines + 1, spare - 1
   end

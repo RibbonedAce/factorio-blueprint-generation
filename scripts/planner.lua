@@ -4,8 +4,8 @@
 -- scripts/planner/: throughput (belts, inserters, machine counts), inserter_flow (the inserters of a machine), belt_lanes (the lanes of a stage's
 -- belts) with belt_splits (which ingredients ride which belt), fluid_blocks and item_fluid_blocks (the recipes with fluids; fluid_shared has what
 -- both use), cracking (the products of a recipe cracked into one), centrifuges (the machines that split one item into two by chance), stage_tree
--- (the plans of a tree of stages on belts, with double_lanes: the stages that take their heavier ingredient on both lanes) and modules (the
--- modules of the machines).
+-- (the plans of a tree of stages on belts, with double_lanes: the stages that take their heavier ingredient on both lanes), chain_requests
+-- (a chain or one stage asked of it) and modules (the modules of the machines).
 
 local throughput = require("scripts.planner.throughput")
 local belt_lanes = require("scripts.planner.belt_lanes")
@@ -14,6 +14,7 @@ local item_fluid_blocks = require("scripts.planner.item_fluid_blocks")
 local cracking = require("scripts.planner.cracking")
 local centrifuges = require("scripts.planner.centrifuges")
 local stage_tree = require("scripts.planner.stage_tree")
+local chain_requests = require("scripts.planner.chain_requests")
 local modules = require("scripts.planner.modules")
 
 local planner = {}
@@ -48,8 +49,8 @@ planner.plan_centrifuges = centrifuges.plan_centrifuges
 
 planner.plan_tree = stage_tree.plan_tree
 planner.max_tree_rate = stage_tree.max_tree_rate
-planner.plan_chain = stage_tree.plan_chain
-planner.max_rate = stage_tree.max_rate
-planner.plan = stage_tree.plan
+planner.plan_chain = chain_requests.plan_chain
+planner.max_rate = chain_requests.max_rate
+planner.plan = chain_requests.plan
 
 return planner

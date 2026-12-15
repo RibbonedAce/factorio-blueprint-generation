@@ -81,9 +81,13 @@
 -- machine takes, so it only works for size 3, but for paired machines (`Shape.output_paired`), which wind it whatever
 -- their size, whatever the inserter and whether or not the belt feeds another column.
 --
--- Past what one belt takes, the last column puts its product on two belts (`Shape.output_split`): the pairs of machines go to
+-- Past what one belt takes, the last column, or one whose next column takes two, puts its product on two belts
+-- (`Shape.output_split`): the pairs of machines go to
 -- the two belts in turn, and the belts braid down the two columns of the winding belt, one passing under a pair of the other's
--- machines by underground belts (scripts/split_belts.lua, with the picture).
+-- machines by underground belts (scripts/split_belts.lua, with the picture). A column that eats that product and nothing else can
+-- take both belts (`Shape.input_from_below`): under the braid the outer belt turns east and then north, the inner one goes round it
+-- a row lower, and they run north up the west side of the next column (`Builder:add_transfer`), woven as the two input belts of a
+-- column built wide are, mirrored from top to bottom (the picture is in `spec/layout/builder_belts_split_spec.lua`).
 --
 -- A machine that takes a fluid (an assembling machine 2 making concrete from water) has its fluid connection in the middle of
 -- the side it faces, so the machines face west and the pipe comes in at the middle row of the input side, which leaves the top

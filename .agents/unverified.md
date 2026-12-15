@@ -399,3 +399,9 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the braid runs as traced, above all that a belt with an underground entrance behind it and one belt feeding its side is a curve that keeps both lanes (the belt tile under each entrance in the inner column, where the second belt turns in), and not a side-load that merges them. The owner's blueprint of the braid has the same tiles; whether it has been run with items is not known.
 - That both belts get both lanes and the new maximums hold: 1,800 iron plates a minute from 48 electric furnaces on basic belts (3,600 on fast ones), from two belts of ore.
 - That the hops of five tiles work with the basic underground belt, which is its longest.
+
+## Unverified in two belts from a column into the next (5cl)
+
+- That the two belts run as traced round the two turns and up the north weave of the next column. The owner's blueprint has the same tiles.
+- That the inserters of the next column draw from the two belts alike. The planner counts on it: it sizes the column before so that each belt carries half of what the next one takes.
+- That the new maximums hold, for one 360 steel plates a minute from 48 electric furnaces on each step on basic belts (720 on fast ones).
