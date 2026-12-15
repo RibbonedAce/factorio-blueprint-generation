@@ -56,11 +56,31 @@ function inserter_flow.full_speed(request)
   return inputs, crafts_per_minute * throughput.amount_made(recipe, request.product)
 end
 
--- How many items a minute the ingredients named in `names` add up to.
+-- How many of the belts in use carry each item: one, but for the heaviest ingredient of a stage that takes it from two belts. (A belt
+-- that has an item on both its lanes may list it twice: it is one belt.)
+---@param belts bpgen.Belts
+---@return table<string, integer>
+local function carriers_of(belts)
+  local carriers = {}
+  for _, letter in ipairs(belts_in_use(belts)) do
+    local listed = {}
+    for _, name in ipairs(belts[letter]) do
+      if not listed[name] then
+        listed[name] = true
+        carriers[name] = (carriers[name] or 0) + 1
+      end
+    end
+  end
+  return carriers
+end
+
+-- How many items a minute the ingredients named in `names` add up to on one belt: an item that two belts carry brings half of
+-- what the machine eats of it on each.
 ---@param inputs bpgen.PlanInput[]
 ---@param names string[]
+---@param carriers table<string, integer>
 ---@return number
-local function flow_of(inputs, names)
+local function flow_of(inputs, names, carriers)
   local wanted = {}
   for _, name in ipairs(names) do
     wanted[name] = true
@@ -69,7 +89,7 @@ local function flow_of(inputs, names)
   local total = 0
   for _, input in ipairs(inputs) do
     if wanted[input.name] then
-      total = total + input.per_minute
+      total = total + input.per_minute / carriers[input.name]
     end
   end
   return total
@@ -80,9 +100,9 @@ end
 ---@param belts bpgen.Belts
 ---@return table<string, number>
 function inserter_flow.flows_of(inputs, belts)
-  local flows = {}
+  local flows, carriers = {}, carriers_of(belts)
   for _, letter in ipairs(belts_in_use(belts)) do
-    flows[letter] = flow_of(inputs, belts[letter])
+    flows[letter] = flow_of(inputs, belts[letter], carriers)
   end
   return flows
 end

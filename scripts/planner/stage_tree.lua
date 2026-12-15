@@ -15,9 +15,11 @@ local EPSILON = constants.EPSILON
 
 -- What the designs that make the most add to the stages built wide with their second ingredient belts, in the order they are tried: the
 -- heaviest ingredient on both lanes for the stages of at most `doubled` made items, and then the same with the root's product on two
--- belts (`split`), and then two belts from a column into the next (`transfer`, see `Builder:add_transfer`).
+-- belts (`split`), and then two belts from a column into the next (`transfer`, see `Builder:add_transfer`), with the heaviest ingredient of
+-- the stages of at most `doubled` made items on two belts and the others on a third.
 local WIDEST_DESIGNS = {{}, {doubled = 2}, {doubled = 3}, {split = true}, {split = true, doubled = 2}, {split = true, doubled = 3},
-  {transfer = true}, {transfer = true, split = true}}
+  {transfer = true}, {transfer = true, split = true}, {transfer = true, doubled = 2}, {transfer = true, doubled = 3},
+  {transfer = true, split = true, doubled = 2}, {transfer = true, split = true, doubled = 3}}
 
 -- What one machine eats of `item` in a minute.
 ---@param inputs bpgen.PlanInput[]  what one machine eats, per ingredient
@@ -76,9 +78,17 @@ end
 
 local stage_context -- defined below: a stage is worked out with the stages that feed it
 
+-- Whether the stage that makes the heavier ingredient of a stage puts its product on two belts, which the stage takes (`doubled.two_belts`).
+---@param paired boolean  the supplier makes the item that `doubled` takes on both lanes
+---@param doubled? bpgen.DoubledLanes
+---@return boolean
+local function sends_two_belts(paired, doubled)
+  return paired and doubled ~= nil and doubled.two_belts == true
+end
+
 -- The contexts of the stages that feed a stage, or nil when one of them does not fit. A stage that feeds a stage that takes
 -- its product on both lanes (see `belt_lanes.takes_both_lanes`) may be built wide where `widen` says so, and the stage that makes the
--- ingredient that `doubled` takes on both lanes puts its product on both.
+-- ingredient that `doubled` takes on both lanes puts its product on both (on two belts, with `doubled.two_belts`).
 ---@param tree bpgen.StageTree
 ---@param request bpgen.TreeRequest
 ---@param widen boolean
@@ -91,7 +101,7 @@ local function supplier_contexts(tree, request, widen, may_widen, doubled)
   local transfer = request.transfer and #tree.suppliers == 1 and belt_lanes.can_take_two(tree.stage)
   for index, supplier in ipairs(tree.suppliers) do
     local paired = doubled ~= nil and supplier.stage.product == doubled.item
-    suppliers[index] = stage_context(supplier, request, false, widen, suppliers_may_widen, paired, transfer)
+    suppliers[index] = stage_context(supplier, request, false, widen, suppliers_may_widen, paired, transfer or sends_two_belts(paired, doubled))
     if not suppliers[index] then
       return nil
     end
@@ -123,7 +133,7 @@ end
 ---@return bpgen.DoubledLanes|nil doubled
 local function built_stage(tree, request, paired)
   local stage = paired and double_lanes.paired_request(tree.stage) or tree.stage
-  return stage, request.double_lanes and double_lanes.setup(tree, stage, request.double_lanes) or nil
+  return stage, request.double_lanes and double_lanes.setup(tree, stage, request.double_lanes, request.transfer) or nil
 end
 
 -- The lanes, the belts and what one machine does for a stage fed by `suppliers`: those of `belt_lanes.machine_setup`, or the ones
@@ -163,7 +173,7 @@ end
 ---@return {wide: boolean, two_in: boolean?, lanes: string[], per_machine: bpgen.MachineRates}
 local function as_built(stage, suppliers, setup, may_widen, request, out_belts)
   local wide, lanes, per_machine = belt_lanes.widened(stage, suppliers, setup.lanes, setup.per_machine, may_widen, request.second_belts, out_belts)
-  local two_in = suppliers[1] ~= nil and suppliers[1].split == "transfer" or nil
+  local two_in = #suppliers == 1 and suppliers[1].split == "transfer" or nil
   if two_in then
     lanes, per_machine = belt_lanes.from_two(lanes, per_machine)
   end

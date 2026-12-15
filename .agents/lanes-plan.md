@@ -1,6 +1,6 @@
 # More lanes per blueprint: the owner's rule and prototypes
 
-Status 2026-12-14: step 1 of the build order is built (5ck, `scripts/split_belts.lua`) and the first half of step 2 (5cl, `Builder:add_transfer`), neither yet run in game. They apply to columns of 3 x 3 machines whose belt winds, not only furnaces.
+Status 2026-12-14: step 1 of the build order is built (5ck, `scripts/split_belts.lua`) and step 2 (5cl, `Builder:add_transfer`, and 5cm, the third woven belt), none yet run in game. They apply to columns of 3 x 3 machines whose belt winds, not only furnaces.
 
 ## The rule (owner, 2026-12-13)
 
@@ -41,6 +41,6 @@ Traced (eight machines each), every one of the four output lanes of `lanes-3x3-6
 ## Build order
 
 1. Built: two output belts for the last column (`lanes-3x3-6in-4out.txt`, with as many input belts as the ore needs). No mirrored inserter or side-loading into an underground belt is used.
-2. Built: two belts from one column into a next column that eats that item and nothing else (`lanes-transfer-2belts.txt`), for 3 x 3 machines. Still to do: a next column that takes other items too (a third woven belt, 3 x 3 only: the two inserters of a 2 x 2 machine are the two belts), and the planner handing out lanes by the owner's rule.
+2. Built: two belts from one column into a next column that eats that item and nothing else (`lanes-transfer-2belts.txt`), for 3 x 3 machines (5cl); and two belts of the heaviest ingredient into a column that eats other items too, which ride a third woven belt, c (5cm; 3 x 3 only: the two inserters of a 2 x 2 machine are the two belts). In 5cm the two belts reach the next column by arcs, the way a single belt does, not by the chain of 5cl, so a column with several made ingredients takes them. Still to do: the other ingredients on both lanes of belt c (their makers paired, as the heaviest's are; circuit would then go from 450 to 600), and the planner handing out lanes by the owner's rule.
 3. 2 x 2 machines (`lanes-2x2-4in-4out.txt`).
 4. Both lanes from plants; a second belt of raw stone, coal or wood into assemblers.

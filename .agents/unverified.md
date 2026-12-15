@@ -405,3 +405,11 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the two belts run as traced round the two turns and up the north weave of the next column. The owner's blueprint has the same tiles.
 - That the inserters of the next column draw from the two belts alike. The planner counts on it: it sizes the column before so that each belt carries half of what the next one takes.
 - That the new maximums hold, for one 360 steel plates a minute from 48 electric furnaces on each step on basic belts (720 on fast ones).
+
+## Unverified in the heaviest ingredient on two belts, the others on a third (5cm)
+
+- That the two belts of the heaviest ingredient reach belts a and b of the column that eats it by two arcs, the outer belt into belt b one row above the inner belt into belt a, and that each keeps both lanes round its curve and its riser. The spec traces both lanes of every belt; the turn under the braid is the one of 5ck and the arcs are the ones single belts take, so nothing here is new except that the two sit side by side.
+- That the inserters on belts a and b draw from them alike, so that each belt carries half of what a machine eats of the heavy ingredient. The planner counts on it (`inserter_flow.flows_of` divides an item's flow by the belts that carry it) and builds the column that makes it for two belts of half each.
+- That one inserter on belt c takes both of the other ingredients of a column of three (the plates and a third item, a lane each) as it did on belt b before.
+- That the new maximums hold: electronic circuit 450 a minute on basic belts (900 on fast ones), advanced circuit 225, processing unit 22.5 and the others the comparison found (370 raised in seven setups). For the circuit it is the one lane of plates on belt c that holds it.
+- That the electric engine units above the rates where their lubricant trunk is over 320 tiles (404 a minute with electric furnaces and modules of the third tier on fast belts, 468 with those of the first tier; the new most is 540 and 486) lose the flow at the far end of the column. The pipes inside a column are not broken (see 5ci); the new maximums only raise the rates this applies to.

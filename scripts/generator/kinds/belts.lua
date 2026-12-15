@@ -453,6 +453,7 @@ local function layout_suppliers(planned, lane, pole_reach)
   for index, supplier in ipairs(planned.suppliers) do
     suppliers[index] = layout_stage(supplier, lane, pole_reach)
     suppliers[index].belt = planner.belt_of(planned.plan.belts, supplier.stage.item)
+    suppliers[index].second_belt = planner.second_belt_of(planned.plan.belts, supplier.stage.item)
   end
   local raw_item = planned.stage.raw_item
   if raw_item then

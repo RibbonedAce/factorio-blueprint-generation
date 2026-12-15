@@ -398,4 +398,20 @@ describe("planner", function()
       end)
     end)
   end)
+
+  describe("flows_of, what each input belt brings a machine", function()
+    local inputs = {{name = "cable", per_minute = 180}, {name = "plate", per_minute = 60}}
+
+    it("is what the ingredients on the belt add up to, for each belt in use", function()
+      assert.are.same({a = 180, b = 60}, inserter_flow.flows_of(inputs, {a = {"cable"}, b = {"plate"}}))
+    end)
+
+    it("counts an item on both lanes of a belt once, whichever way the belt lists it", function()
+      assert.are.same({a = 60}, inserter_flow.flows_of(inputs, {a = {"plate", "plate"}, b = {}}))
+    end)
+
+    it("shares what a machine eats of an item that two belts bring between them, half from each", function()
+      assert.are.same({a = 90, b = 90, c = 60}, inserter_flow.flows_of(inputs, {a = {"cable"}, b = {"cable"}, c = {"plate"}}))
+    end)
+  end)
 end)

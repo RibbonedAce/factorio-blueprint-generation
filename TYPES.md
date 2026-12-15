@@ -482,6 +482,7 @@ classDiagram
     load
     machine
     belt
+    second_belt
     recipe
     plants
     fluid_supplier

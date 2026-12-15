@@ -30,6 +30,7 @@ planner.inserter_items_per_minute = throughput.inserter_items_per_minute
 planner.inserter_ticks_for = throughput.inserter_ticks_for
 
 planner.belt_of = belt_lanes.belt_of
+planner.second_belt_of = belt_lanes.second_belt_of
 
 planner.is_fluid_recipe = fluid_blocks.is_fluid_recipe
 planner.is_plant_recipe = fluid_blocks.is_plant_recipe

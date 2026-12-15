@@ -23,8 +23,9 @@ local CASES = {
     recipe = "advanced-circuit", what = "plastic bar", alone = "plastic-bar", needs = 2, rates = {1, 20, 75}, most = "75", panels = {"coal", "copper-ore", "crude-oil", "iron-ore"},
     -- 75 advanced circuits a minute take 450 cables a minute for each of their two circuits: a lane of the belt (the plastic would go to 806). The design
     -- with one belt of each material takes the cables of the circuits and of the advanced circuits on both lanes, so that the 2 circuits of each advanced
-    -- circuit are the most: the 900 cables a minute of their two lanes make 300, which is 150
-    most_with_weaving = "150", rates_with_weaving = {1, 20, 150},
+    -- circuit are the most: the 900 cables a minute of their two lanes make 300, which is 150. With the cables of the circuits on two belts it is the
+    -- lane of the circuits, 450 a minute with two for each advanced circuit, that holds it, at 225
+    most_with_weaving = "225", rates_with_weaving = {1, 20, 150, 225},
     described_at = 30, described = "advanced-circuit: 30 per minute from 4 x stone-furnace, 5 x stone-furnace, 2 x assembling-machine-1, 3 x assembling-machine-1, "
       .. "2 x oil-refinery, 1 x chemical-plant, 4 x stone-furnace, 2 x assembling-machine-1, 6 x assembling-machine-1",
   },

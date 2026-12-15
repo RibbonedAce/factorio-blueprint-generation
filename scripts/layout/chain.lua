@@ -234,11 +234,16 @@ end
 
 -- The rows where the output inserters of the last column drop onto the product belt, which whoever uses the block takes on from the end
 -- of the belt: the rows of the inserters when the belt is theirs to draw, and none (the rows after the belt) when the column drew a belt that
--- winds, which runs to the end of the column and leaves by its outer column.
+-- winds, which runs to the end of the column and leaves by its outer column, or two belts (a split output), which end side by side in the
+-- row before `split_belts.end_row`.
 ---@param last bpgen.Builder
 ---@param options bpgen.BlockOptions
 ---@return {first: integer, last: integer}
 local function output_rows_of(last, options)
+  if last.geometry.output_split and not options.product_belt then
+    local after = split_belts.end_row(last:machine_column())
+    return {first = after, last = after - 1}
+  end
   if last.geometry.output_winds and not options.product_belt then
     return {first = last:output_belt_end_row(), last = last:output_belt_end_row() - 1}
   end

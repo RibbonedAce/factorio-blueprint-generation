@@ -117,7 +117,7 @@
 ---@field most_belts? integer  how many belts a machine may take from: three by default, two when the belts are woven and the poles of the blueprint reach two rows only (three woven belts need poles that reach three), and two for the long-handed inserters, which reach one belt over belt a
 ---@field max_output integer  how many inserters the output side of a machine gets
 ---@field machine_size? integer  the machine's size in tiles, which decides whether its sides are full (a row of poles) and so whether its output belt can wind; nil when not said
----@field split_output? boolean  the layout can draw the output of these machines on two belts (scripts/split_belts.lua): machines of 3 x 3, the underground belt, poles that reach three rows, and a product that leaves the blueprint; the planner does it only for the root stage
+---@field split_output? boolean  the layout can draw the output of these machines on two belts (scripts/split_belts.lua): machines of 3 x 3, the underground belt, poles that reach three rows, and a product that leaves the blueprint; the planner does it for the root stage, and for the stage that makes what a stage takes on two belts (`bpgen.DoubledLanes.two_belts`)
 
 -- What the planner is told of a stage that is a block made apart.
 ---@class bpgen.BlockRequest
@@ -158,7 +158,7 @@
 ---@field second_belts? boolean  set by the planner alone, on its own copy: the stages that burn no fuel take a second ingredient belt where they gain from it (see `bpgen.StageRequest.wide`)
 ---@field double_lanes? integer  set by the planner alone, on its own copy: the stages that eat from two made items up to this many take the heaviest on both lanes of belt a and the others on belt b, and the stage that makes the heaviest puts it on both lanes of its output belt (see scripts/planner/double_lanes.lua)
 ---@field split_output? boolean  set by the planner alone, on its own copy: the root stage puts its product on two belts, where its limits allow that (see `bpgen.InserterLimits.split_output`)
----@field transfer? boolean  set by the planner alone, on its own copy: a stage that feeds one that can take its product on two belts (see `belt_lanes.can_take_two`) puts it on two, where its limits allow that
+---@field transfer? boolean  set by the planner alone, on its own copy: a stage that feeds one that can take its product on two belts (see `belt_lanes.can_take_two`) puts it on two, where its limits allow that; with `double_lanes`, a stage that eats several made items takes the heaviest on two belts, a and b, and the others on c (see `bpgen.DoubledLanes.two_belts`)
 
 ---@class bpgen.PlanTree  the plans for a tree of stages
 ---@field plan bpgen.Plan  the plan of the stage
@@ -173,7 +173,8 @@
 -- goes under the others, `b` and `c` are tapped from their trunks. Where it cannot, belt `a` is next to the machines and plain
 -- inserters take from it, and belt `b` is one column further out and long-handed inserters take from it, over belt `a` (there
 -- is no belt `c`). Each belt has two lanes, one ingredient on each (a belt of raw items fills both lanes of its own). A stage
--- with up to two ingredients has them all on belt a; `c` is only there for a stage that takes from three woven belts.
+-- with up to two ingredients has them all on belt a; `c` is only there for a stage that takes from three woven belts. The heaviest ingredient
+-- of a stage that takes it from two belts (`bpgen.DoubledLanes.two_belts`) is listed on both, a and b, and the others on c.
 ---@class bpgen.Belts
 ---@field a string[]
 ---@field b string[]
@@ -238,6 +239,7 @@
 ---@field machine string  prototype name of the machine
 ---@field shape bpgen.Shape  the machine size must be one `supports_machine_size` accepts
 ---@field belt? "a"|"b"|"c"  for a stage that is a supplier: which input belt of the stage that eats it the product rides ("a" when nil): belt a is next to the machines' inserters (the inner column of the weave, for woven belts), belt b one column further out for the long-handed inserters, or two columns further out for woven belts, and belt c four columns further out (see scripts/weave.lua)
+---@field second_belt? "b"|"c"  for a supplier whose product leaves on two belts (`Shape.output_split`) that the stage that eats it takes on two of its input belts: the second of them, the first being `belt` (see `bpgen.DoubledLanes.two_belts`)
 ---@field recipe? string  the recipe to set on the machines; nil for a machine that picks its own recipe (a furnace)
 ---@field suppliers? (bpgen.StageLayout|bpgen.RawSupplier)[]  what it eats: the stages whose products it eats, in the order of the recipe's ingredients, then the raw item that goes with them, if any; none or one in a chain, two when a recipe has two made ingredients or one made ingredient and a raw one (`rows.build` uses it; `layout.build_chain` ignores it)
 ---@field feed? bpgen.Feed  of a stage that eats only raw items: what it takes from the belts that come in a minute (`rows.build_pure` uses it; the original `rows.build` ignores it)

@@ -232,6 +232,98 @@ describe("planner", function()
     end)
   end)
 
+  describe("the heavier ingredient on two belts, with the others on a third", function()
+    -- Machines with room for three woven belts, whose output the layout can put on two belts: a, b and c with one inserter each. A circuit assembler
+    -- then runs at 0.56, as with the two on belt a before: one plain inserter moves 50.4 of the 90 cables each belt brings. Four lanes of cables carry 1,800
+    -- a minute, 17.9 machines' worth, which is 600 circuits; the one lane of plates, 450 a minute, 13.4 machines' worth: 450 circuits.
+    local THREE_BELTS = {items_per_minute = 50.4, max_input = 2, max_woven_input = 3, most_belts = 3, max_output = 2, machine_size = 3, split_output = true}
+
+    -- The cables of 450 circuits take 675 copper plates, more than a lane carries: the copper furnaces are built wide, which puts the plates on both lanes.
+    local FURNACE = {items_per_minute = 50.4, max_input = 2, max_output = 2, machine_size = 2}
+    local function wide_copper_plates()
+      return {stage = {product = "copper-plate", recipe = copper_recipe, machine_speed = 1, inserters = FURNACE, fuel = "coal", wide = true}, suppliers = {}}
+    end
+
+    local function circuits_from_wide_furnaces(rate, limits)
+      local cables = tree_of("copper-cable", cable_recipe, 0.5, {wide_copper_plates()}, limits)
+      return {rate_per_minute = rate, lane_items_per_minute = 450, root = tree_of("electronic-circuit", circuit_recipe, 0.5, {iron_plates(), cables}, limits)}
+    end
+
+    it("makes 450 circuits a minute at the most, where the cables on both lanes of belt a made 300", function()
+      assert.are.same({300, 450}, {planner.max_tree_rate(circuits_from_wide_furnaces(1, WOVEN)), planner.max_tree_rate(circuits_from_wide_furnaces(1, THREE_BELTS))})
+    end)
+
+    it("plans the same blueprint as before for a rate that the cables on both lanes of belt a make", function()
+      local before = planner.plan_tree(circuits_from_wide_furnaces(300, WOVEN))
+      local after = planner.plan_tree(circuits_from_wide_furnaces(300, THREE_BELTS))
+
+      assert.are.same({before.plan.lanes, before.plan.belts}, {after.plan.lanes, after.plan.belts})
+      assert.are.same({before.suppliers[2].plan.split, before.suppliers[2].plan.machines}, {after.suppliers[2].plan.split, after.suppliers[2].plan.machines})
+    end)
+
+    it("takes the cables on belts a and b and the plates alone on belt c, one inserter on each belt, for a rate above that", function()
+      local plans = planner.plan_tree(circuits_from_wide_furnaces(400, THREE_BELTS))
+
+      assert.are.same({"copper-cable", "copper-cable", "copper-cable", "copper-cable", "iron-plate"}, plans.plan.lanes)
+      assert.are.same({a = {"copper-cable"}, b = {"copper-cable"}, c = {"iron-plate"}}, plans.plan.belts)
+      assert.are.same({3, {a = 1, b = 1, c = 1}}, {plans.plan.input_inserters, plans.plan.belt_inserters})
+    end)
+
+    it("has the cable assemblers put the cables on two belts, both lanes of each, with one output inserter on each machine", function()
+      local plans = planner.plan_tree(circuits_from_wide_furnaces(400, THREE_BELTS))
+
+      assert.are.same({true, true, 1}, {plans.suppliers[2].plan.paired, plans.suppliers[2].plan.split, plans.suppliers[2].plan.output_inserters})
+      assert.is_nil(plans.suppliers[1].plan.split)
+    end)
+
+    it("builds the machines that the lanes carry", function()
+      -- 400 circuits take 400 / 33.6 = 11.9 circuit assemblers, and 1,200 cables take 1,200 / 50.4 = 23.8 cable assemblers, whose two belts take
+      -- them in pairs, from each belt as much as the other.
+      local plans = planner.plan_tree(circuits_from_wide_furnaces(400, THREE_BELTS))
+
+      assert.are.same({12, 24}, {plans.plan.machines, plans.suppliers[2].plan.machines})
+    end)
+
+    it("refuses a rate above what four lanes of cables and a lane of plates feed, naming it", function()
+      local plan, reason, most = planner.plan_tree(circuits_from_wide_furnaces(451, THREE_BELTS))
+
+      assert.is_nil(plan)
+      assert.are.equal("rate-too-high", reason)
+      assert.near(450, most, 1e-6)
+    end)
+
+    describe("setup", function()
+      it("gives the cables on belts a and b and the plates on belt c, when asked for two belts", function()
+        local doubled = double_lanes.setup(circuit_tree(THREE_BELTS), nil, nil, true)
+
+        assert.are.same({"copper-cable", true, {a = {"copper-cable"}, b = {"copper-cable"}, c = {"iron-plate"}}},
+          {doubled.item, doubled.two_belts, doubled.belts})
+        assert.are.same({3, {a = 1, b = 1, c = 1}}, {doubled.per_machine.input_inserters, doubled.per_machine.belt_inserters})
+      end)
+
+      it("gives the cables on both lanes of belt a alone when it is not asked for two belts", function()
+        local doubled = double_lanes.setup(circuit_tree(THREE_BELTS))
+
+        assert.are.same({nil, {a = {"copper-cable"}, b = {"iron-plate"}}}, {doubled.two_belts, doubled.belts})
+      end)
+
+      it("gives the cables on both lanes of belt a alone when the machines have room for two woven belts only", function()
+        local doubled = double_lanes.setup(circuit_tree(WOVEN), nil, nil, true)
+
+        assert.are.same({nil, {a = {"copper-cable"}, b = {"iron-plate"}}}, {doubled.two_belts, doubled.belts})
+      end)
+
+      it("gives the cables on both lanes of belt a alone when the layout cannot put the output of the cable assemblers on two belts", function()
+        local no_split = {items_per_minute = 50.4, max_input = 2, max_woven_input = 3, most_belts = 3, max_output = 2, machine_size = 3}
+        local tree = tree_of("electronic-circuit", circuit_recipe, 0.5, {iron_plates(), copper_cables(no_split)}, THREE_BELTS)
+
+        local doubled = double_lanes.setup(tree, nil, nil, true)
+
+        assert.are.same({nil, {a = {"copper-cable"}, b = {"iron-plate"}}}, {doubled.two_belts, doubled.belts})
+      end)
+    end)
+  end)
+
   describe("can_pair", function()
     it("is true for a stage of machines with inserters that go in twos", function()
       assert.is_true(double_lanes.can_pair(copper_cables(WOVEN)))

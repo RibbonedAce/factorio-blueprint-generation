@@ -38,6 +38,23 @@ function belt_lanes.belt_of(belts, item)
   error("planner: " .. item .. " is on none of the input belts of the stage")
 end
 
+-- The second input belt of a stage that carries `item`, for the one ingredient a stage takes from two belts (see
+-- `bpgen.DoubledLanes.two_belts`); nil for an item that rides one belt.
+---@param belts bpgen.Belts
+---@param item string  an ingredient of the stage
+---@return "b"|"c"|nil
+function belt_lanes.second_belt_of(belts, item)
+  local first = belt_lanes.belt_of(belts, item)
+  for _, letter in ipairs(throughput.BELT_LETTERS) do
+    for _, name in ipairs(letter ~= first and belts[letter] or {}) do
+      if name == item then
+        return letter --[[@as "b"|"c"]]
+      end
+    end
+  end
+  return nil
+end
+
 -- The two lanes of the input belt, one item on each, or nil when the items do not
 -- fit. The items are the ingredients plus the fuel, if the machine burns one:
 --   one item (an ingredient, no fuel)   it fills both lanes

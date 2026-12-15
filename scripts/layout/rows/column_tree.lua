@@ -13,7 +13,7 @@ local north = defines.direction.north
 
 -- One column of the blueprint, with the product it sends to its parent.
 ---@class bpgen.Column
----@field kind "raw"|"chain"|"final"|"plants"  a belt of a raw item, a chain fed raw items, the column that eats other columns' products, or a block made apart (see `bpgen.PlantsBlock`)
+---@field kind "raw"|"chain"|"final"|"plants"|"twin"  a belt of a raw item, a chain fed raw items, the column that eats other columns' products, a block made apart (see `bpgen.PlantsBlock`), or the inner belt of a column whose product leaves on two (see `inner_belt_of`)
 ---@field starts? bpgen.EntryStart[]  of a block made apart: where what comes in starts
 ---@field sizes? table<string, integer>  of a block made apart: the tiles on a side of its machines
 ---@field plants_leaves? bpgen.FeedLeaf[]  of a block made apart: what its belts of raw items take from the belts that come in (`rows.build_pure` only)
@@ -171,6 +171,41 @@ local function ends_in_pipe(block)
   return block.width == block.product.column + 1
 end
 
+-- The inner belt of a column whose product leaves on two belts (`bpgen.Shape.output_split`), which the stage that eats it takes on two of its
+-- input belts: it is the same column, one tile column west of the outer belt, and has an arc of its own, so the arcs treat it as a column that
+-- has no machines. It reads everything it does not say from the column (its place, its rows, its block).
+---@param column bpgen.Column  the column that makes the product; its belt is the outer one
+---@param belt "a"|"b"|"c"  the input belt of the stage that eats it that the inner belt rides
+---@return bpgen.Column
+local function inner_belt_of(column, belt)
+  local twin = {kind = "twin", belt = belt, children = {}}
+  return setmetatable(twin, {__index = function(_, key)
+    if key == "x_source" then
+      return column.x_source - 1
+    end
+    return column[key]
+  end})
+end
+
+-- The columns of the suppliers of a final column, in the order of the recipe: a supplier whose product leaves on two belts has two entries,
+-- the inner belt (a twin of the column) before the column, which is the outer belt, so that the arcs go from the east and the outer one
+-- is shallower.
+---@param first bpgen.StageLayout  the stage of the final column that takes from the others
+---@param names bpgen.SharedNames
+---@return bpgen.Column[]
+local function children_of(first, names)
+  local children = {}
+  for _, supplier in ipairs(first.suppliers or {}) do
+    local child = column_of(supplier, names, false)
+    if supplier.second_belt then
+      children[#children + 1] = inner_belt_of(child, child.belt)
+      child.belt = supplier.second_belt
+    end
+    children[#children + 1] = child
+  end
+  return children
+end
+
 -- The column that takes what other columns make, with the columns of its suppliers, and the columns of the steps with one
 -- ingredient that stand after it, each beside the one before (`stages`, the first of which takes from the other columns).
 ---@param stages bpgen.StageLayout[]  the first has two or more suppliers
@@ -181,10 +216,7 @@ end
 local function final_column(stages, belt, names, is_root)
   local first = stages[1]
   refuse_fluid_suppliers(stages, 2)
-  local children = {}
-  for _, supplier in ipairs(first.suppliers or {}) do
-    children[#children + 1] = column_of(supplier, names, false)
-  end
+  local children = children_of(first, names)
   local beside = first.fluid_supplier ~= nil and ends_in_pipe(first.fluid_supplier)
   local final = {
     kind = "final", belt = belt, fed = first, children = belt_a_first(children), stages = stages,
@@ -230,7 +262,9 @@ end
 ---@param columns bpgen.Column[]  the list so far
 function column_tree.flatten(column, columns)
   for _, child in ipairs(column.children) do
-    column_tree.flatten(child, columns)
+    if child.kind ~= "twin" then -- the inner belt of a column that is listed once
+      column_tree.flatten(child, columns)
+    end
   end
   if column.supplier_column then
     column_tree.flatten(column.supplier_column, columns)
