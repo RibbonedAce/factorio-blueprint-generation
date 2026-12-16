@@ -136,7 +136,7 @@ local function output_winding(stage)
     return "paired"
   end
   local limits, rates = stage.request.inserters, stage.per_machine
-  if stage.winds and limits and room_for_winding(limits, rates) then
+  if stage.winds and not stage.one_lane and limits and room_for_winding(limits, rates) then
     return winding_asked_for(limits, rates)
   end
   return nil

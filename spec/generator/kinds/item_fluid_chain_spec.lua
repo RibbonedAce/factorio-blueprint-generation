@@ -264,9 +264,7 @@ describe("the generator for a fluid made from two items and a fluid", function()
         columns[#columns + 1] = tile.x
       end
     end
-    table.sort(columns) -- the others are the first tiles of the winding belts of the plants, which stand east of the block of furnaces
-    assert.are.equal(2, #columns)
-    columns = {columns[1]}
+    assert.are.equal(1, #columns) -- the plants' belts are plain at this rate, which one lane of each carries
     local below, beside = nil, nil
     for _, entity in ipairs(result.entities) do
       local tile = grid.top_left_tile(entity.position)

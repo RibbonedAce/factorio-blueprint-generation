@@ -166,14 +166,28 @@ end
 ---@return "double"|"paired"|nil winding
 local function plant_belt(request)
   local winding = throughput.winding_kind(plant_output_inserters(request), request.output_inserters_max == 2)
+  if request.one_lane then
+    winding = nil -- one lane carries what is asked for (see `throughput.for_rate`)
+  end
   return request.lane_items_per_minute / plant_output_each(request), winding
+end
+
+-- How many plants' worth of product `plants` plants put on their belt (see `fluid_shared.plants_carried`), no more than one lane takes when
+-- the belt is not to wind.
+---@param request bpgen.FluidPlantRequest
+---@param plants integer
+---@return number
+local function plants_on_belt(request, plants)
+  local one_lane, winding = plant_belt(request)
+  local carried = plants_carried(plants, one_lane, winding)
+  return request.one_lane and math.min(carried, one_lane) or carried
 end
 
 -- What a plant that stands alone puts on its belt a minute.
 ---@param request bpgen.FluidPlantRequest
 ---@return number
 local function lone_plant_output(request)
-  return plants_carried(1, plant_belt(request)) * plant_output_each(request)
+  return plants_on_belt(request, 1) * plant_output_each(request)
 end
 
 -- The fluid the machines of the row make that the recipe of the plant takes: the fluid ingredient named like their product (or like the fluid
@@ -251,7 +265,7 @@ function fluid_blocks.max_fluid_plant_rate(request)
   if not fluid_plant_supported(request) then
     return nil, "unsupported-recipe"
   end
-  return plants_carried(most_plants(request), plant_belt(request)) * plant_output_each(request), nil
+  return plants_on_belt(request, most_plants(request)) * plant_output_each(request), nil
 end
 
 -- What the plants take a minute, when they make `crafts` crafts, of the fluids of the recipe that come in by a pipe (the ones the machines
@@ -304,7 +318,7 @@ local function fed_by_makers(request, plants)
   local fed, speed_modules = slow_lone_machine(request, "maker_speed", request.maker_slower_speeds, items_per_maker, request.rate_per_minute)
   local each = items_per_maker(fed)
   local makers = throughput.whole_machines(request.rate_per_minute / each)
-  return makers, math.min(plants_carried(plants, plant_belt(request)) * plant_output_each(request), makers * each), speed_modules
+  return makers, math.min(plants_on_belt(request, plants) * plant_output_each(request), makers * each), speed_modules
 end
 
 -- The block that makes the fluid (of several columns of machines), planned for what the rate asks of it, and what the blueprint then makes of the
@@ -316,7 +330,7 @@ end
 local function fed_by_block(request, plants)
   local per_item = fluid_per_item(request)
   local supply = request.maker_supply(request.rate_per_minute * per_item)
-  return supply.block, math.min(plants_carried(plants, plant_belt(request)) * plant_output_each(request), supply.output / per_item)
+  return supply.block, math.min(plants_on_belt(request, plants) * plant_output_each(request), supply.output / per_item)
 end
 
 -- What the makers of the fluid are in a plan: the machines of a row (and the speed modules of a lone one) or the block, and what the blueprint
@@ -346,7 +360,7 @@ local function plants_plan(request, plants)
   local count, inserter = plant_output(request)
   local plan = {
     plants = plants, output_per_minute = output, fluid_per_minute = fluid, output_inserters = count, output_tier = inserter.tier,
-    input_tier = input and input.tier or "plain", output_winds = output_winds(count, request.output_inserters_max, plants),
+    input_tier = input and input.tier or "plain", output_winds = not request.one_lane and output_winds(count, request.output_inserters_max, plants),
     supplied = supplied_amounts(request, crafts), items = item_amounts(request, crafts),
   }
   for key, value in pairs(makers) do
@@ -374,6 +388,7 @@ function fluid_blocks.plan_fluid_plant(request)
     return nil, "rate-too-high", max_rate
   end
   local speed_modules
+  request = throughput.for_rate(request, request.rate_per_minute)
   request, speed_modules = slow_lone_machine(request, "machine_speed", request.slower_speeds, lone_plant_output, request.rate_per_minute)
   local each = plant_output_each(request)
   local plants = plants_needed(request.rate_per_minute / each, plant_belt(request))
@@ -386,6 +401,7 @@ end
 fluid_blocks.plant_output = plant_output
 fluid_blocks.plant_output_each = plant_output_each
 fluid_blocks.plant_belt = plant_belt
+fluid_blocks.plants_on_belt = plants_on_belt
 fluid_blocks.lone_plant_output = lone_plant_output
 
 return fluid_blocks

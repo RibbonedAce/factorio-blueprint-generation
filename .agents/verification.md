@@ -41,6 +41,8 @@ The pumps in the lubricant trunk (5cn) added no cases: the electric engine unit 
 
 The only other ingredient on both lanes (5co) added 14 cases: the seven that expected a refusal just above an old most of the circuit, the constant combinator and the flamethrower are now built, each with a case at the new most and one above it, refused.
 
+A second lane only when the rate needs it (5cp) changed no case's expected answer: all 2,077 pass, though many of their blueprints now have a plain output belt.
+
 ## The policy
 
 | Change | Run |

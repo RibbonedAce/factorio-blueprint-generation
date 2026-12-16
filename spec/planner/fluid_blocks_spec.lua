@@ -187,10 +187,17 @@ describe("planner", function()
       end)
 
       it("winds the belt for two plants with one inserter each when the request allows it, and keeps a plain belt for one plant alone", function()
-        local two = planner.plan_fluid_plant(request{output_inserters_max = 2, rate_per_minute = 60})
+        -- a lane of 45 a minute, less than the 60 of two plants
+        local two = planner.plan_fluid_plant(request{output_inserters_max = 2, rate_per_minute = 60, lane_items_per_minute = 45})
         local alone = planner.plan_fluid_plant(request{output_inserters_max = 2, rate_per_minute = 30})
 
         assert.are.same({{2, true}, {1, false}}, {{two.plants, two.output_winds}, {alone.plants, alone.output_winds}})
+      end)
+
+      it("keeps a plain belt when one lane carries the rate, though the plants could wind it", function()
+        local plan = planner.plan_fluid_plant(request{output_inserters_max = 2, rate_per_minute = 450})
+
+        assert.are.same({15, false}, {plan.plants, plan.output_winds})
       end)
 
       it("refuses a rate that needs more machines than a lane of the belt carries, naming the most", function()

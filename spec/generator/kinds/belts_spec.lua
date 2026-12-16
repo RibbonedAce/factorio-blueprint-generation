@@ -353,16 +353,28 @@ describe("generator", function()
       assert.are.equal(6, count_named(result.entities, "inserter")) -- 2 machines x (1 in: 50.4, 2 out: 100.8 / 50.4)
     end)
 
-    it("winds the output belt when each machine has two output inserters", function()
+    -- The columns that hold a belt: two, the input and the output, or three when the output belt winds.
+    local function belt_columns(rate)
       _G.prototypes = fake_prototypes{
         inserter_rotation_speed = 0.014,
         machines = {["assembling-machine-1"] = assembler},
         recipes = {["iron-gear-wheel"] = doubling},
       }
+      local columns, count = {}, 0
+      for _, belt in ipairs(builders.entities_named(generator.generate("iron-gear-wheel", rate).entities, "transport-belt")) do
+        if not columns[belt.position.x] then
+          columns[belt.position.x], count = true, count + 1
+        end
+      end
+      return count
+    end
 
-      local result = generator.generate("iron-gear-wheel", 200)
+    it("winds the output belt when each machine has two output inserters and the rate is more than one lane carries", function()
+      assert.are.equal(3, belt_columns(500))
+    end)
 
-      assert.are.equal(17, count_named(result.entities, "transport-belt")) -- 6 input tiles (rows 0 to 5, the second assembler's inserter being in its bottom row) + the winding belt: the start, two seams of two inserters (4 tiles each) and the two rows between them (11)
+    it("keeps a plain belt for two output inserters when one lane carries the rate", function()
+      assert.are.equal(2, belt_columns(200))
     end)
 
     it("gives a small machine only one output inserter when the layout has room for no more", function()

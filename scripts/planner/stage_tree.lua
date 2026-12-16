@@ -14,9 +14,8 @@ local stage_tree = {}
 local EPSILON = constants.EPSILON
 
 -- What the designs that make the most add to the stages built wide with their second ingredient belts, in the order they are tried: the
--- heaviest ingredient on both lanes for the stages of at most `doubled` made items, and then the same with the root's product on two
--- belts (`split`), and then two belts from a column into the next (`transfer`, see `Builder:add_transfer`), with the heaviest ingredient of
--- the stages of at most `doubled` made items on two belts and the others on a third.
+-- heaviest ingredient on both lanes for the stages of at most `doubled` made items, then the same with the root's product on two belts
+-- (`split`), then two belts from a column into the next (`transfer`, see `Builder:add_transfer`; with `doubled`, the others on a third).
 local WIDEST_DESIGNS = {{}, {doubled = 2}, {doubled = 3}, {split = true}, {split = true, doubled = 2}, {split = true, doubled = 3},
   {transfer = true}, {transfer = true, split = true}, {transfer = true, doubled = 2}, {transfer = true, doubled = 3},
   {transfer = true, split = true, doubled = 2}, {transfer = true, split = true, doubled = 3}}
@@ -77,6 +76,7 @@ end
 ---@field lanes string[]  the item on each lane of the belt that feeds the stage
 ---@field belts bpgen.Belts  which of its ingredients ride which input belt
 ---@field winds boolean  whether this stage's output belt may wind (only the root stage's can)
+---@field one_lane? boolean  one lane carries the rate asked for (`bpgen.TreeRequest.one_lane`), so the root's belt does not wind after all
 ---@field per_machine bpgen.MachineRates
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`)
 ---@field paired boolean  whether the stage puts its product on both lanes of its output belt, for the stage that takes it so (see scripts/planner/double_lanes.lua)
@@ -266,7 +266,7 @@ function stage_context(tree, request, is_root, widen, may_widen, paired, transfe
   ---@type bpgen.StageContext
   local context = {
     request = stage, suppliers = suppliers, lane_items_per_minute = request.lane_items_per_minute, lanes = built.lanes, belts = belts,
-    winds = is_root, wide = built.wide, two_in = built.two_in, paired = paired == true, per_machine = built.per_machine, machines_worth = 0,
+    winds = is_root, one_lane = request.one_lane, wide = built.wide, two_in = built.two_in, paired = paired == true, per_machine = built.per_machine, machines_worth = 0,
   }
   context.split = split_of(context, out_belts, transfer)
   context.machines_worth = belt_lanes.machines_per_belt(context)
@@ -478,6 +478,7 @@ local function stage_plan(stage, machines, load, rates, output)
     paired = stage.paired,
     split = stage.split and true,
     two_in = stage.two_in,
+    output_plain = stage.winds and stage.one_lane,
   }
 end
 
@@ -552,8 +553,7 @@ end
 --            of them for woven belts, those for belt a with long-handed ones for belt b) and on the
 --            output side; `long_inserters` is the long-handed ones for belt b, and `belt_inserters` how
 --            many of the input ones take from each woven belt, for a stage with more than one
--- Each stage makes what the stages it feeds eat, and the root makes at least the rate
--- asked.
+-- Each stage makes what the stages it feeds eat, and the root makes at least the rate asked.
 -- On failure returns nil, a reason string, and sometimes an extra value:
 --   "unsupported-recipe"        a stage does not fit the belts, makes more than one
 --                               product, or is not made by its product
@@ -561,13 +561,13 @@ end
 --                               max_rate is the most the root stage can make per
 --                               minute in a single blueprint
 --
--- Belt limits are counted in fractions of a machine (`machines_worth`): a lane that
--- carries 4.5 machines' worth feeds 5 machines, and the rate is limited by the lane.
+-- Belt limits are counted in fractions of a machine (`machines_worth`): a lane that carries 4.5 machines' worth feeds 5, and limits the rate.
 ---@param request bpgen.TreeRequest
 ---@return bpgen.PlanTree|nil plans
 ---@return bpgen.PlanReason|nil reason
 ---@return number|nil max_rate  only with "rate-too-high"
 function stage_tree.plan_tree(request)
+  request = throughput.for_rate(request, request.rate_per_minute)
   local root = root_context(request, false)
   if not root then
     return nil, "unsupported-recipe"

@@ -82,7 +82,7 @@ end
 --     since one alone fills one lane;
 --   * the last column of the blueprint (the belt of a column that feeds another is the next one's input belt, so it stays a
 --     plain one) of 3x3 machines: with two output inserters, which fill a lane each, or with one fast or bulk inserter,
---     when the machines go in twos (see scripts/layout.lua).
+--     when the machines go in twos (see scripts/layout.lua). Not when one lane carries what is asked for (`Shape.output_plain`).
 ---@param shape bpgen.Shape
 ---@param place bpgen.Place
 ---@param has_pole_rows boolean
@@ -99,7 +99,7 @@ local function winds_output(shape, place, has_pole_rows, machine_count)
   if shape.output_paired then
     return fills_a_lane
   end
-  if place.feeds_next then
+  if place.feeds_next or shape.output_plain then
     return false
   end
   return output_side.winds(shape.machine_size, shape.output_inserters, machine_count, (shape.output_tier or "plain") ~= "plain")

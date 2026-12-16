@@ -131,6 +131,24 @@ function throughput.inserters_needed(items_per_machine, inserter_items_per_minut
   return math.max(1, math.ceil(items_per_machine / inserter_items_per_minute - EPSILON))
 end
 
+-- The request as it is planned for `rate` a minute of its product: a copy marked `one_lane` when one lane of the belt carries that rate, so
+-- that no output belt winds to carry more, and the request itself otherwise. A most that a blueprint makes is worked out without the mark.
+---@generic T: table
+---@param request T  with the `lane_items_per_minute` of a lane
+---@param rate number
+---@return T
+function throughput.for_rate(request, rate)
+  if rate > request.lane_items_per_minute + EPSILON then
+    return request
+  end
+  local marked = {}
+  for key, value in pairs(request) do
+    marked[key] = value
+  end
+  marked.one_lane = true
+  return marked
+end
+
 -- How the output belt of machines winds for `inserters` output inserters each (see scripts/output_side.lua): "double" for two, which fill a
 -- lane each, "paired" for one when `one_inserter_pairs` (the machines go in twos and fill the lanes in turn), and nil for a plain belt with
 -- the product on one lane. The assembling machines pair with a fast or a bulk inserter, the plants that make an item with a plain one.

@@ -139,6 +139,9 @@ local function item_fluid_belt(request)
     return math.huge, nil
   end
   local winding = throughput.winding_kind(item_fluid_output_inserters(request), request.output_inserters_max == 2)
+  if request.one_lane then
+    winding = nil -- one lane carries what is asked for (see `throughput.for_rate`)
+  end
   return request.lane_items_per_minute / item_fluid_output_each(request), winding
 end
 
@@ -196,13 +199,17 @@ local function item_fluid_plan(request)
   local one_lane, winding = item_fluid_belt(request)
   local plants = plants_needed(request.rate_per_minute / each, one_lane, winding)
   local working = plants_carried(plants, one_lane, winding)
+  if request.one_lane then
+    working = math.min(working, one_lane)
+  end
   local items, fluids = item_fluid_amounts(request, working)
   local output_tier = makes_item(request.recipe) and select(2, item_fluid_output(request)).tier or "plain"
   return {
     plants = plants, crafts_each = item_fluid_crafts_each(request), per_plant = each, output_per_minute = working * each, items = items, fluids = fluids,
     input_tier = item_fluid_input(request).tier, output_tier = output_tier,
     output_inserters = item_fluid_output_inserters(request),
-    output_winds = makes_item(request.recipe) and output_winds(item_fluid_output_inserters(request), request.output_inserters_max, plants),
+    output_winds = not request.one_lane and makes_item(request.recipe)
+      and output_winds(item_fluid_output_inserters(request), request.output_inserters_max, plants),
   }
 end
 
@@ -221,6 +228,9 @@ function item_fluid_blocks.plan_item_fluid_plants(request)
     return nil, "rate-too-high", max_rate
   end
   local speed_modules
+  if request.lane_items_per_minute and makes_item(request.recipe) then
+    request = throughput.for_rate(request, request.rate_per_minute)
+  end
   request, speed_modules = slow_lone_machine(request, "machine_speed", request.slower_speeds, lone_item_fluid_output, request.rate_per_minute)
   local plan = item_fluid_plan(request)
   plan.speed_modules = speed_modules

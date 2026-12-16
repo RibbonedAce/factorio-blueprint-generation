@@ -210,10 +210,16 @@ describe("planner", function()
         assert.near(17 * 50.4, two, 1e-6)
       end)
 
-      it("winds the belt for plants that go in twos with one inserter each when the request allows it, which a lane of 450 would not carry", function()
-        local plan = planner.plan_item_fluid_plants(item_request{output_inserters_max = 2, rate_per_minute = 100})
+      it("winds the belt for plants that go in twos with one inserter each when the request allows it, for more than a lane carries", function()
+        local plan = planner.plan_item_fluid_plants(item_request{output_inserters_max = 2, rate_per_minute = 100, lane_items_per_minute = 90})
 
         assert.are.same({1, true}, {plan.output_inserters, plan.output_winds})
+      end)
+
+      it("keeps a plain belt when one lane carries the rate, though the plants could wind it", function()
+        local plan = planner.plan_item_fluid_plants(item_request{output_inserters_max = 2, rate_per_minute = 100})
+
+        assert.are.same({false, 4}, {plan.output_winds, plan.plants})
       end)
 
       it("keeps a plain belt for one plant alone, and when the request allows no winding", function()
@@ -224,7 +230,7 @@ describe("planner", function()
       end)
 
       it("winds the belt for exactly two plants with one inserter each, the fewest that go in twos", function()
-        local plan = planner.plan_item_fluid_plants(item_request{output_inserters_max = 2, rate_per_minute = 60})
+        local plan = planner.plan_item_fluid_plants(item_request{output_inserters_max = 2, rate_per_minute = 60, lane_items_per_minute = 45})
 
         assert.are.same({2, true}, {plan.plants, plan.output_winds})
       end)

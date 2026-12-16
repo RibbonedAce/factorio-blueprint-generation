@@ -186,7 +186,7 @@ end
 ---@return number
 local function items_a_minute(leftover, plants)
   local request = leftover --[[@as bpgen.FluidPlantRequest]]
-  return fluid_shared.plants_carried(plants, fluid_blocks.plant_belt(request)) * fluid_blocks.plant_output_each(request)
+  return fluid_blocks.plants_on_belt(request, plants) * fluid_blocks.plant_output_each(request)
 end
 
 -- The most plants of the leftover: as many as the output belt takes from and as fit in the length of the pipes. At least one.
@@ -233,13 +233,13 @@ end
 ---@return bpgen.LeftoverPlan plan  without what it makes at the blueprint's output and the unloaders
 ---@return number most
 local function leftover_for(leftover, wanted)
-  local request = leftover --[[@as bpgen.FluidPlantRequest]]
+  local request = throughput.for_rate(leftover --[[@as bpgen.FluidPlantRequest]], wanted)
   local fitted, speed_modules = fluid_shared.slow_lone_machine(request, "machine_speed", leftover.slower_speeds, fluid_blocks.lone_plant_output, wanted)
   local plants = fluid_shared.plants_needed(wanted / fluid_blocks.plant_output_each(fitted), fluid_blocks.plant_belt(fitted))
   local count, inserter = fluid_blocks.plant_output(fitted)
   local plan = {
     machines = plants, speed_modules = speed_modules, output_inserters = count, output_tier = inserter.tier,
-    output_winds = fluid_shared.output_winds(count, fitted.output_inserters_max, plants),
+    output_winds = not fitted.one_lane and fluid_shared.output_winds(count, fitted.output_inserters_max, plants),
   }
   return plan, items_a_minute(fitted --[[@as bpgen.LeftoverRequest]], plants)
 end
