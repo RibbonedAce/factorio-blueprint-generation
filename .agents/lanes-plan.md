@@ -13,6 +13,8 @@ Status 2026-12-14: step 1 of the build order is built (5ck, `scripts/split_belts
 
 ## The owner's prototypes (`prototypes/`, blueprint strings)
 
+The strings are development artifacts, kept on the owner's machine and not in the repo.
+
 | File | Machines | What it shows |
 |---|---|---|
 | `lanes-3x3-6in-2out.txt` | 8 electric furnaces | Three woven input belts, one inserter each: the weave `scripts/weave.lua` already draws for three belts. One winding output belt |
