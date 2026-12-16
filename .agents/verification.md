@@ -39,6 +39,8 @@ The heat pipe and the heat exchanger (5ch) added 61 cases in every environment: 
 
 The pumps in the lubricant trunk (5cn) added no cases: the electric engine unit takes its lubricant from plants, which the harness does not build, so no case has a trunk of pipes to break. The 2,057 cases pass as before. A comparison of every recipe of the data dump at five rates in seven setups with the commit before (a throwaway script, not kept) found 5,842 answers the same and 3 changed, each the electric engine unit with one pump in its trunk in place of two pipes, and the validator and the belt tracer find those and the rate between them clean.
 
+The only other ingredient on both lanes (5co) added 14 cases: the seven that expected a refusal just above an old most of the circuit, the constant combinator and the flamethrower are now built, each with a case at the new most and one above it, refused.
+
 ## The policy
 
 | Change | Run |

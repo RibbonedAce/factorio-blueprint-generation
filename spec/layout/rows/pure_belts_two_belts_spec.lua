@@ -130,5 +130,65 @@ describe("rows", function()
 
       assert.are.equal(6, #machines_named(entities, "cable-assembler"))
     end)
+
+    -- The plates from electric furnaces, 3 x 3 and burning no coal, in twos with an output inserter each: both lanes of belt c bring them.
+    describe("with the plates on both lanes of belt c, from electric furnaces", function()
+      local function electric_options(inputs)
+        local options = options_of(inputs)
+        options.machines = {["copper-furnace"] = MACHINES["copper-furnace"], ["cable-assembler"] = MACHINES["cable-assembler"],
+          ["circuit-assembler"] = MACHINES["circuit-assembler"], ["electric-furnace"] = {size = 3, eats = {"iron-ore"}, makes = "iron-plate"}}
+        options.raw = {["copper-furnace"] = true, ["electric-furnace"] = true}
+        options.raw_lanes = {["copper-furnace"] = {"copper-ore", "coal"}, ["electric-furnace"] = {"iron-ore", "iron-ore"}}
+        return options
+      end
+
+      local function electric_circuits(furnace_count, circuit_count)
+        local root = circuits(8, circuit_count)
+        root.suppliers[2] = {
+          machine_count = furnace_count, load = furnace_count, machine = "electric-furnace", suppliers = {}, belt = "c",
+          shape = {machine_size = 3, input_inserters = 1, output_inserters = 1, output_paired = true},
+          feed = {items = {{name = "iron-ore", amount = 20 * furnace_count}}},
+        }
+        return root
+      end
+
+      for _, furnace_count in ipairs({2, 4, 5}) do
+        for _, circuit_count in ipairs({1, 2, 4}) do
+          local label = furnace_count .. " electric furnaces and " .. circuit_count .. " circuit assemblers"
+
+          it("shows every circuit assembler plates on both lanes at its third inserter, for " .. label, function()
+            local entities, inputs = build_pure(electric_circuits(furnace_count, circuit_count), MEDIUM)
+
+            local seen, expected = {}, {}
+            for index, machine in ipairs(machines_named(entities, "circuit-assembler")) do
+              local plates = 0
+              for row = machine.y, machine.y + 2 do
+                local lanes = tracer.lanes_at(entities, electric_options(inputs), machine.x - 2, row)
+                if lanes.left["iron-plate"] and lanes.right["iron-plate"] then
+                  plates = plates + 1
+                end
+              end
+              seen[index], expected[index] = plates, 1
+            end
+
+            assert.are.equal(circuit_count, #seen)
+            assert.are.same(expected, seen)
+          end)
+
+          it("passes the validator and the belt tracer, for " .. label, function()
+            local entities, inputs = build_pure(electric_circuits(furnace_count, circuit_count), MEDIUM)
+            local entries = catalog()
+            entries["electric-furnace"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+            local problems = validator.validate(entities, entries)
+            for _, problem in ipairs(tracer.problems(entities, electric_options(inputs))) do
+              problems[#problems + 1] = problem
+            end
+
+            assert.are.same({}, problems)
+          end)
+        end
+      end
+    end)
   end)
 end)

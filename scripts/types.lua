@@ -159,6 +159,7 @@
 ---@field double_lanes? integer  set by the planner alone, on its own copy: the stages that eat from two made items up to this many take the heaviest on both lanes of belt a and the others on belt b, and the stage that makes the heaviest puts it on both lanes of its output belt (see scripts/planner/double_lanes.lua)
 ---@field split_output? boolean  set by the planner alone, on its own copy: the root stage puts its product on two belts, where its limits allow that (see `bpgen.InserterLimits.split_output`)
 ---@field transfer? boolean  set by the planner alone, on its own copy: a stage that feeds one that can take its product on two belts (see `belt_lanes.can_take_two`) puts it on two, where its limits allow that; with `double_lanes`, a stage that eats several made items takes the heaviest on two belts, a and b, and the others on c (see `bpgen.DoubledLanes.two_belts`)
+---@field other_too? boolean  set by the planner alone, on its own copy, with `double_lanes`: a single other ingredient takes both lanes of its belt as well, its maker putting it on both lanes of its output belt (see `bpgen.DoubledLanes.other`)
 
 ---@class bpgen.PlanTree  the plans for a tree of stages
 ---@field plan bpgen.Plan  the plan of the stage

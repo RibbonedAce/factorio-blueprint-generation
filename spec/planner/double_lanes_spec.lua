@@ -292,6 +292,92 @@ describe("planner", function()
       assert.near(450, most, 1e-6)
     end)
 
+    describe("with the plates on both lanes of belt c, their furnaces burning no fuel", function()
+      -- Electric furnaces can put their plates on both lanes, so belt c brings 900 a minute, and the four lanes of cables, 600 circuits, are first.
+      -- The assemblers have fast inserters as well: the circuit column then winds its output belt, so one lane of circuits does not hold it at 450.
+      local ELECTRIC = {items_per_minute = 50.4, max_input = 2, max_output = 2, machine_size = 3}
+      local FAST = {items_per_minute = 50.4, fast_items_per_minute = 144, max_input = 2, max_woven_input = 3, most_belts = 3, max_output = 2, machine_size = 3, split_output = true}
+
+      local function electric_iron_plates()
+        return tree_of("iron-plate", iron_recipe, 2, {}, ELECTRIC)
+      end
+
+      local function circuits_from_electric_furnaces(rate)
+        local cables = tree_of("copper-cable", cable_recipe, 0.5, {wide_copper_plates()}, FAST)
+        local root = tree_of("electronic-circuit", circuit_recipe, 0.5, {electric_iron_plates(), cables}, FAST)
+        return {rate_per_minute = rate, lane_items_per_minute = 450, root = root}
+      end
+
+      it("makes 600 circuits a minute at the most, where one lane of plates made 450", function()
+        assert.are.equal(600, planner.max_tree_rate(circuits_from_electric_furnaces(1)))
+      end)
+
+      it("lists the plates on both lanes and has their furnaces put them so, for a rate above 450", function()
+        local plans = planner.plan_tree(circuits_from_electric_furnaces(500))
+
+        assert.are.same({"copper-cable", "copper-cable", "copper-cable", "copper-cable", "iron-plate", "iron-plate"}, plans.plan.lanes)
+        assert.is_true(plans.suppliers[1].plan.paired)
+        assert.is_nil(plans.suppliers[1].plan.split)
+      end)
+
+      it("leaves the plates on one lane for a rate that this makes", function()
+        local plans = planner.plan_tree(circuits_from_electric_furnaces(450))
+
+        assert.are.same({"copper-cable", "copper-cable", "copper-cable", "copper-cable", "iron-plate"}, plans.plan.lanes)
+        assert.is_false(plans.suppliers[1].plan.paired)
+      end)
+
+      it("gives the plates on both lanes of belt b, when the cables come on belt a alone", function()
+        local tree = tree_of("electronic-circuit", circuit_recipe, 0.5, {electric_iron_plates(), copper_cables(WOVEN)}, WOVEN)
+
+        local doubled = double_lanes.setup(tree, nil, nil, false, true)
+
+        assert.are.same({"iron-plate", {"copper-cable", "copper-cable", "iron-plate", "iron-plate"}}, {doubled.other, doubled.lanes})
+      end)
+
+      it("leaves the plates on one lane when their furnaces burn coal and cannot be built wide", function()
+        local doubled = double_lanes.setup(circuit_tree(WOVEN), nil, nil, false, true)
+
+        assert.are.same({nil, {"copper-cable", "copper-cable", "iron-plate"}}, {doubled.other, doubled.lanes})
+      end)
+
+      local function wide_iron_plates(limits)
+        return {stage = {product = "iron-plate", recipe = iron_recipe, machine_speed = 1, inserters = limits, fuel = "coal", wide = true}, suppliers = {}}
+      end
+
+      local function circuits_from_wide_iron(rate, iron_limits)
+        local cables = tree_of("copper-cable", cable_recipe, 0.5, {wide_copper_plates()}, FAST)
+        local root = tree_of("electronic-circuit", circuit_recipe, 0.5, {wide_iron_plates(iron_limits), cables}, FAST)
+        return {rate_per_minute = rate, lane_items_per_minute = 450, root = root}
+      end
+
+      it("has furnaces that burn coal built wide to put the plates on both lanes, for a rate above 450", function()
+        local plans = planner.plan_tree(circuits_from_wide_iron(500, FURNACE))
+
+        assert.are.same({"copper-cable", "copper-cable", "copper-cable", "copper-cable", "iron-plate", "iron-plate"}, plans.plan.lanes)
+        assert.is_true(plans.suppliers[1].plan.wide)
+      end)
+
+      it("keeps those furnaces narrow for a rate that one lane of plates makes", function()
+        local plans = planner.plan_tree(circuits_from_wide_iron(450, FURNACE))
+
+        assert.is_false(plans.suppliers[1].plan.wide)
+      end)
+
+      it("leaves the plates on one lane when the furnaces take more inserters than a wide furnace has", function()
+        -- Five ore to a plate and a plain inserter that moves 10 a minute: the furnace takes two on its input side, so no second belt of ore fits it.
+        local slow = {items_per_minute = 10, max_input = 2, max_output = 2, machine_size = 2}
+        local function hungry(wide)
+          local request = circuits_from_wide_iron(1, slow)
+          local stage = request.root.suppliers[1].stage
+          stage.recipe, stage.wide = {energy = 3.2, ingredients = {amount_of(5, "iron-ore")}, products = {amount_of(1, "iron-plate")}}, wide
+          return request
+        end
+
+        assert.are.equal(planner.max_tree_rate(hungry(nil)), planner.max_tree_rate(hungry(true)))
+      end)
+    end)
+
     describe("setup", function()
       it("gives the cables on belts a and b and the plates on belt c, when asked for two belts", function()
         local doubled = double_lanes.setup(circuit_tree(THREE_BELTS), nil, nil, true)
@@ -339,6 +425,35 @@ describe("planner", function()
 
     it("is false for a block made apart", function()
       assert.is_false(double_lanes.can_pair({stage = {product = "plastic-bar", block = {max_output = 10}}, suppliers = {}}))
+    end)
+  end)
+
+  describe("can_widen", function()
+    local FURNACE = {items_per_minute = 50.4, max_input = 2, max_output = 2, machine_size = 2}
+
+    local function wide(suppliers, product, recipe)
+      local stage = {product = product or "iron-plate", recipe = recipe or iron_recipe, machine_speed = 1, inserters = FURNACE, fuel = "coal", wide = true}
+      return {stage = stage, suppliers = suppliers or {}}
+    end
+
+    it("is true for furnaces that burn coal and are built wide", function()
+      assert.is_true(double_lanes.can_widen(wide()))
+    end)
+
+    it("is true for furnaces fed by furnaces that are built wide", function()
+      assert.is_true(double_lanes.can_widen(wide({wide()}, "steel-plate")))
+    end)
+
+    it("is false for furnaces fed by a stage that is not built so", function()
+      assert.is_false(double_lanes.can_widen(wide({iron_plates()}, "steel-plate")))
+    end)
+
+    it("is false for furnaces that are not to be built wide", function()
+      assert.is_false(double_lanes.can_widen(iron_plates()))
+    end)
+
+    it("is false for machines that burn no fuel, which go in twos instead", function()
+      assert.is_false(double_lanes.can_widen(copper_cables(WOVEN)))
     end)
   end)
 

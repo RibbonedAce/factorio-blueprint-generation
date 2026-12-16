@@ -11,7 +11,6 @@ local inserter_flow = require("scripts.planner.inserter_flow")
 local double_lanes = {}
 
 local EPSILON = constants.EPSILON
-local unpack_items = table.unpack or unpack -- Factorio runs Lua 5.2, the specs may run another
 
 -- The belts a stage takes from in this design: one for the heavier ingredient, one for the others.
 local BELTS = 2
@@ -29,6 +28,7 @@ local MOST_ITEMS = 1 + constants.LANES_PER_BELT
 ---@field belts bpgen.Belts
 ---@field per_machine bpgen.MachineRates
 ---@field two_belts? boolean  the heavier ingredient comes on two belts, a and b, the others on belt c
+---@field other? string  the only other ingredient, when the stage takes it on both lanes of its belt too
 
 -- Whether the stage that makes an item can put its product on both lanes: its machines go in twos with one output inserter each, which
 -- fill a lane each (see `bpgen.Shape.output_paired`). A machine that burns fuel keeps the plain belt (its poles stand on the output side).
@@ -37,6 +37,18 @@ local MOST_ITEMS = 1 + constants.LANES_PER_BELT
 function double_lanes.can_pair(tree)
   local stage = tree.stage
   return stage.block == nil and stage.fuel == nil and stage.inserters ~= nil and stage.inserters.machine_size ~= nil
+end
+
+-- Whether the stage that makes an item burns fuel and can be built wide, which puts its product on both lanes all the same (see
+-- `bpgen.StageRequest.wide`): furnaces fed raw items, or fed by furnaces that are built so.
+---@param tree bpgen.StageTree
+---@return boolean
+function double_lanes.can_widen(tree)
+  local stage = tree.stage
+  if not (stage.wide == true and stage.fuel ~= nil and #stage.recipe.ingredients == 1 and stage.inserters ~= nil) then
+    return false
+  end
+  return stage.inserters.machine_size ~= nil and (#tree.suppliers == 0 or #tree.suppliers == 1 and double_lanes.can_widen(tree.suppliers[1]))
 end
 
 -- The request of a stage that puts its product on both lanes: one output inserter on each machine.
@@ -142,34 +154,53 @@ local function can_take_on_two_belts(tree, stage, heavier)
     and maker ~= nil and maker.stage.inserters ~= nil and maker.stage.inserters.split_output == true
 end
 
+-- The item on each lane: the heavier on both lanes of each of its `carriers` belts, then the others, one lane each, but for `other`, the only
+-- one of them when it has both lanes of its belt.
+---@param heavier string
+---@param carriers integer
+---@param others string[]
+---@param other? string
+---@return string[]
+local function lanes_of(heavier, carriers, others, other)
+  local lanes = {}
+  for lane = 1, carriers * constants.LANES_PER_BELT do
+    lanes[lane] = heavier
+  end
+  for _, item in ipairs(others) do
+    lanes[#lanes + 1] = item
+  end
+  lanes[#lanes + 1] = other -- nil adds nothing
+  return lanes
+end
+
 -- The heavier ingredient on two belts, both lanes of each, and the others on a third: three woven belts with one inserter each.
 ---@param stage bpgen.StageRequest
 ---@param heavier string
 ---@param others string[]
+---@param other? string
 ---@return bpgen.DoubledLanes|nil
-local function setup_on_two_belts(stage, heavier, others)
+local function setup_on_two_belts(stage, heavier, others, other)
   local belts = {a = {heavier}, b = {heavier}, c = others}
   local per_machine = inserter_flow.rates_per_machine(stage, belts)
   if not per_machine then
     return nil
   end
-  return {
-    item = heavier, lanes = {heavier, heavier, heavier, heavier, unpack_items(others)}, belts = belts, per_machine = per_machine, two_belts = true,
-  }
+  return {item = heavier, lanes = lanes_of(heavier, BELTS, others, other), belts = belts, per_machine = per_machine, two_belts = true, other = other}
 end
 
 -- The heavier ingredient on both lanes of belt a, the others on belt b.
 ---@param stage bpgen.StageRequest
 ---@param heavier string
 ---@param others string[]
+---@param other? string
 ---@return bpgen.DoubledLanes|nil
-local function setup_on_one_belt(stage, heavier, others)
+local function setup_on_one_belt(stage, heavier, others, other)
   local belts = {a = {heavier}, b = others}
   local per_machine = inserter_flow.rates_per_machine(stage, belts)
   if not per_machine then
     return nil
   end
-  return {item = heavier, lanes = {heavier, heavier, unpack_items(others)}, belts = belts, per_machine = per_machine}
+  return {item = heavier, lanes = lanes_of(heavier, 1, others, other), belts = belts, per_machine = per_machine, other = other}
 end
 
 -- The heavier ingredient of a stage that is of the kind, and the others; nil when the stage is not, or the stage that makes the heavier
@@ -190,23 +221,42 @@ local function heavier_and_others(tree, stage, most)
   return heavier, others
 end
 
+-- The only other ingredient, when it is `wanted` on both lanes and the stage that makes it can put it so; nil when there are two others, which
+-- share a belt.
+---@param tree bpgen.StageTree
+---@param others string[]
+---@param wanted? boolean
+---@return string|nil
+local function pairable_other(tree, others, wanted)
+  if not (wanted and #others == 1) then
+    return nil
+  end
+  local maker = supplier_of(tree, others[1])
+  if maker and (double_lanes.can_pair(maker) or double_lanes.can_widen(maker)) then
+    return others[1]
+  end
+  return nil
+end
+
 -- How the stage takes its heavier ingredient on both lanes of belt a and the others on belt b, with what one machine does then; nil when
 -- the stage is not of the kind, or the stage that makes the heavier ingredient cannot put it on both lanes. With `on_two_belts` it takes the
 -- heavier ingredient on two belts, a and b, where the stage can and the maker of it can put its product on two (see `can_take_on_two_belts`),
--- and the others on belt c.
+-- and the others on belt c. With `other_too`, a single other ingredient takes both lanes of its belt as well, where its maker can put it so.
 ---@param tree bpgen.StageTree
 ---@param stage? bpgen.StageRequest  the request of the stage as it is built (its own, unless it puts its product on both lanes)
 ---@param most? integer  the most items the stage may eat (by default as many as fit: the heaviest, and one on each lane of the other belt)
 ---@param on_two_belts? boolean
+---@param other_too? boolean
 ---@return bpgen.DoubledLanes|nil
-function double_lanes.setup(tree, stage, most, on_two_belts)
+function double_lanes.setup(tree, stage, most, on_two_belts, other_too)
   stage = stage or tree.stage
   local heavier, others = heavier_and_others(tree, stage, most or MOST_ITEMS)
   if not heavier then
     return nil
   end
-  local on_two = on_two_belts and can_take_on_two_belts(tree, stage, heavier) and setup_on_two_belts(stage, heavier, others)
-  return on_two or setup_on_one_belt(stage, heavier, others)
+  local other = pairable_other(tree, others, other_too)
+  local on_two = on_two_belts and can_take_on_two_belts(tree, stage, heavier) and setup_on_two_belts(stage, heavier, others, other)
+  return on_two or setup_on_one_belt(stage, heavier, others, other)
 end
 
 return double_lanes

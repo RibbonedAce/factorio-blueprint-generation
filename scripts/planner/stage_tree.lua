@@ -21,6 +21,14 @@ local WIDEST_DESIGNS = {{}, {doubled = 2}, {doubled = 3}, {split = true}, {split
   {transfer = true}, {transfer = true, split = true}, {transfer = true, doubled = 2}, {transfer = true, doubled = 3},
   {transfer = true, split = true, doubled = 2}, {transfer = true, split = true, doubled = 3}}
 
+-- After them, the designs with an ingredient on both lanes once more, with a single other ingredient on both lanes of its belt too (`other_too`).
+for index = 1, #WIDEST_DESIGNS do
+  local design = WIDEST_DESIGNS[index]
+  if design.doubled then
+    WIDEST_DESIGNS[#WIDEST_DESIGNS + 1] = {doubled = design.doubled, split = design.split, transfer = design.transfer, other_too = true}
+  end
+end
+
 -- What one machine eats of `item` in a minute.
 ---@param inputs bpgen.PlanInput[]  what one machine eats, per ingredient
 ---@param item string  one of the ingredients
@@ -86,6 +94,42 @@ local function sends_two_belts(paired, doubled)
   return paired and doubled ~= nil and doubled.two_belts == true
 end
 
+-- Whether a supplier makes an ingredient that `doubled` takes on both lanes: the heavier one, or the only other one when that goes so too.
+---@param supplier bpgen.StageTree
+---@param doubled? bpgen.DoubledLanes
+---@return boolean
+local function is_taken_doubled(supplier, doubled)
+  local product = supplier.stage.product
+  return doubled ~= nil and (product == doubled.item or product == doubled.other)
+end
+
+-- Whether a stage that is to put its product on both lanes cannot: its machines burn fuel and do not take the inserters of a wide furnace.
+---@param context bpgen.StageContext
+---@return boolean
+local function lacks_both_lanes(context)
+  return context.paired and context.request.fuel ~= nil and not context.wide
+end
+
+-- The context of one stage that feeds a stage, which takes its product on both lanes when `doubled` says so. Furnaces that burn fuel put their
+-- product on both lanes only when built wide, which such a stage then may be whatever the stage that eats it takes besides.
+---@param supplier bpgen.StageTree
+---@param request bpgen.TreeRequest
+---@param widen boolean
+---@param may_widen boolean  whether the stage that eats its product lets every supplier be built wide
+---@param doubled? bpgen.DoubledLanes
+---@param transfer boolean  whether the stage that eats its product takes it from two belts all the same
+---@return bpgen.StageContext|nil
+local function supplier_context(supplier, request, widen, may_widen, doubled, transfer)
+  local paired = is_taken_doubled(supplier, doubled)
+  local heavier = paired and supplier.stage.product == doubled.item -- only the heavier comes on two belts
+  local may = may_widen or (widen and paired and supplier.stage.fuel ~= nil)
+  local context = stage_context(supplier, request, false, widen, may, paired, transfer or sends_two_belts(heavier, doubled))
+  if context and lacks_both_lanes(context) then
+    return nil -- the design does not fit
+  end
+  return context
+end
+
 -- The contexts of the stages that feed a stage, or nil when one of them does not fit. A stage that feeds a stage that takes
 -- its product on both lanes (see `belt_lanes.takes_both_lanes`) may be built wide where `widen` says so, and the stage that makes the
 -- ingredient that `doubled` takes on both lanes puts its product on both (on two belts, with `doubled.two_belts`).
@@ -100,8 +144,7 @@ local function supplier_contexts(tree, request, widen, may_widen, doubled)
   local suppliers_may_widen = widen and belt_lanes.takes_both_lanes(tree.stage, may_widen)
   local transfer = request.transfer and #tree.suppliers == 1 and belt_lanes.can_take_two(tree.stage)
   for index, supplier in ipairs(tree.suppliers) do
-    local paired = doubled ~= nil and supplier.stage.product == doubled.item
-    suppliers[index] = stage_context(supplier, request, false, widen, suppliers_may_widen, paired, transfer or sends_two_belts(paired, doubled))
+    suppliers[index] = supplier_context(supplier, request, widen, suppliers_may_widen, doubled, transfer)
     if not suppliers[index] then
       return nil
     end
@@ -133,7 +176,7 @@ end
 ---@return bpgen.DoubledLanes|nil doubled
 local function built_stage(tree, request, paired)
   local stage = paired and double_lanes.paired_request(tree.stage) or tree.stage
-  return stage, request.double_lanes and double_lanes.setup(tree, stage, request.double_lanes, request.transfer) or nil
+  return stage, request.double_lanes and double_lanes.setup(tree, stage, request.double_lanes, request.transfer, request.other_too) or nil
 end
 
 -- The lanes, the belts and what one machine does for a stage fed by `suppliers`: those of `belt_lanes.machine_setup`, or the ones
@@ -240,18 +283,19 @@ end
 
 -- The context of the tree built wide with a second ingredient belt for the stages that burn no fuel and gain from one, and with what
 -- `design` adds: the heaviest ingredient of each stage that eats no more made items than `doubled` on both lanes, and the output of the
--- root on two belts (`split`). These designs make the most. The stages are those of `root_context`, so it fits when they do.
+-- root on two belts (`split`). These designs make the most. The stages are those of `root_context`, so it fits when they do, but for furnaces
+-- that would have to be built wide and cannot be.
 ---@param request bpgen.TreeRequest
----@param design {doubled: integer?, split: boolean?, transfer: boolean?}
----@return bpgen.StageContext
+---@param design {doubled: integer?, split: boolean?, transfer: boolean?, other_too: boolean?}
+---@return bpgen.StageContext|nil
 local function widest_context(request, design)
   local asked = {}
   for key, value in pairs(request) do
     asked[key] = value
   end
   asked.second_belts = true
-  asked.double_lanes, asked.split_output, asked.transfer = design.doubled, design.split, design.transfer
-  return root_context(asked, true) --[[@as bpgen.StageContext]]
+  asked.double_lanes, asked.split_output, asked.transfer, asked.other_too = design.doubled, design.split, design.transfer, design.other_too
+  return root_context(asked, true)
 end
 
 -- What the rate asks of every stage of a tree.
@@ -378,10 +422,10 @@ end
 
 -- The one of two contexts of a tree that makes more, the first when they make the same: a design with more lanes is taken only where it makes more.
 ---@param first bpgen.StageContext
----@param second bpgen.StageContext
+---@param second? bpgen.StageContext  nil for a design that does not fit
 ---@return bpgen.StageContext
 local function more_of(first, second)
-  return final_output(second, 1) > final_output(first, 1) + EPSILON and second or first
+  return second and final_output(second, 1) > final_output(first, 1) + EPSILON and second or first
 end
 
 -- The design that makes `rate` a minute, or the one that makes the most when none does (`rate` of math.huge gives that one): the plain

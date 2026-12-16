@@ -420,3 +420,8 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the underground pipes of the machines beside the pipes above and under the pump keep their joins to the trunk, and that what stands beside the pump (a pole of the column, a tile of the belt's column) joins nothing: the validator joins a pump to the pipes at its two ends only, and the layout puts no underground pipe beside it.
 - That a pole whose supply area covers only the nearer tile of the pump powers it. The game powers what the area overlaps, as the validator does.
 - That the lubricant goes on past the pump to the last machines at the rate the column takes. The planner caps the plants by the length a run of pipes may have, and a pump ends a run, so each run is within 320 tiles.
+
+## Unverified in the only other ingredient on both lanes (5co)
+
+- That electric furnaces in twos, or coal furnaces built wide, put their plates on both lanes of the belt that goes to belt b or c, and that the one inserter of each machine on that belt draws from the two lanes so that both keep up: the planner counts 900 a minute from that belt on basic belts.
+- That the new maximums hold: electronic circuit 600 a minute on basic belts and 1,200 on fast ones, flamethrower twice, and the others the comparison found raised.
