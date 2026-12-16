@@ -74,6 +74,30 @@ describe("planner", function()
     end)
   end)
 
+  describe("a column planned for the commoner item", function()
+    -- uranium-238: 4.965 a minute from each machine at speed 1, which takes 50 ore
+    local function common(fields)
+      local made = request{product = "uranium-238", rate_per_minute = 10}
+      for key, value in pairs(fields or {}) do
+        made[key] = value
+      end
+      return made
+    end
+
+    it("sets to an item an inserter that moves the more of the two, here the product", function()
+      -- a plain inserter that moves 4 a minute, less than the uranium-238 of a machine and more than its uranium-235
+      local plan = planner.plan_centrifuges(common{filtering = {plain = 4, fast = 138}})
+
+      assert.are.equal("fast", plan.filter_tier)
+    end)
+
+    it("makes no more than one lane of its belt carries of the product", function()
+      local most = planner.max_centrifuge_rate(common{lane_items_per_minute = 30}) -- one belt of ore would feed one machine; a lane takes six
+
+      assert.near(4.965, most, 1e-9)
+    end)
+  end)
+
   describe("the machines for a rate of the rarer item", function()
     it("is one machine for what one machine makes, 0.035 a minute at speed 1", function()
       assert.are.equal(1, planner.plan_centrifuges(request()).machines)

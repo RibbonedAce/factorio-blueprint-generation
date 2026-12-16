@@ -7,6 +7,10 @@
 -- output side of every column of machines: each has two inserters, one set to each item, which drop on the winding belt, so that one item
 -- rides one lane of it all the way down and the other item the other lane (`output_side.lane_of` says which inserter fills which lane).
 --
+-- When the columns that take from it want one of the two items only (`product_only`: the ammunition takes uranium-238 and no uranium-235),
+-- each machine has one inserter on that side, set to that item, and the belt is plain. The other item then leaves by the west side alone, as
+-- the excess does. A belt with both would be side-loaded onto one lane of the next column, and the item nothing takes would stop it.
+--
 -- On their west side each machine has an inserter that takes the ore in and an inserter that takes the excess out. The ore comes down a
 -- belt beside them. The inserter that takes the excess out is set to the item the machines have too much of and is switched by a green wire from
 -- its machine, which says what the machine holds (its contents, leaving out what is being crafted): it works when the machine holds more than one,
@@ -59,6 +63,7 @@ local FIRST_ROW = 1
 ---@field count integer  how many
 ---@field product string  the item of the rate, the one the machines make less of
 ---@field other string  the other item, the excess
+---@field product_only? boolean  whether the belt carries the product alone (nothing takes the other item)
 ---@field modules? bpgen.InsertPlan[]  what each machine asks for
 ---@field input_inserter string  prototype name of the inserter that takes the ore in
 ---@field filter_inserter string  prototype name of the inserters that are set to an item: those that take the items out and the one that takes the excess out
@@ -79,7 +84,8 @@ local function machine_top(index)
 end
 
 -- The machines of the column, facing north, set to the recipe and to the modules, and reading what they hold for the inserters that
--- take the excess (what is being crafted is left out, so that the ore it takes in does not count).
+-- take the excess (what is being crafted is left out, so that the ore it takes in does not count). A column for one item alone reads
+-- nothing: its inserters take the other item whenever it is there.
 ---@param entities bpgen.Entity[]
 ---@param build bpgen.CentrifugesBuild
 ---@return bpgen.Entity[]
@@ -88,7 +94,7 @@ local function add_machines(entities, build)
   for index = 0, build.count - 1 do
     machines[#machines + 1] = entity_list.append(entities, {
       name = build.machine, recipe = build.recipe, items = build.modules, position = grid.position(MACHINES, machine_top(index), SIZE, SIZE),
-      control_behavior = {read_contents = true, include_in_crafting = false},
+      control_behavior = not build.product_only and {read_contents = true, include_in_crafting = false} or nil,
     })
   end
   return machines
@@ -116,7 +122,8 @@ local function add_input_inserter(entities, build, index)
 end
 
 -- The inserter that takes the excess out of a machine onto its stub, in the middle row, facing east, where the machine is. It takes the
--- excess and nothing else, and works when its machine holds more than one of it, which a green wire from the machine says.
+-- excess and nothing else, and works when its machine holds more than one of it, which a green wire from the machine says; in a column
+-- for one item alone, where nothing takes the other, it has no wire and always works.
 ---@param entities bpgen.Entity[]
 ---@param build bpgen.CentrifugesBuild
 ---@param index integer
@@ -125,9 +132,11 @@ local function add_excess_inserter(entities, build, index, machine)
   local inserter = entity_list.append(entities, {
     name = build.filter_inserter, position = grid.position(INSERTERS, machine_top(index) + 1), direction = east,
     filters = {{index = 1, name = build.other, quality = "normal", comparator = "="}}, use_filters = true,
-    control_behavior = {circuit_enabled = true, circuit_condition = {first_signal = {name = build.other}, constant = 1, comparator = ">"}},
   })
-  entity_list.connect_circuit(inserter, machine)
+  if not build.product_only then
+    inserter.control_behavior = {circuit_enabled = true, circuit_condition = {first_signal = {name = build.other}, constant = 1, comparator = ">"}}
+    entity_list.connect_circuit(inserter, machine)
+  end
 end
 
 -- The ore belt, the stubs, the inserters of the west side and the green wires, for every machine, and the collector belt, which runs down
@@ -147,16 +156,18 @@ local function add_west_side(entities, build, machines, last)
   end
 end
 
--- What `output_side.add` is asked for the machines: two inserters each, set to one item each, which fill a lane each of the winding belt.
+-- What `output_side.add` is asked for the machines: two inserters each, set to one item each, which fill a lane each of the winding belt, or,
+-- for the product alone, one inserter each, set to it, on a plain belt.
 ---@param build bpgen.CentrifugesBuild
 ---@return bpgen.OutputSideRequest
 local function output_request(build)
+  local both = not build.product_only
   return {
-    column = {first_row = FIRST_ROW, spacing = SIZE, size = SIZE, count = build.count}, inserters = constants.WINDING_OUTPUT_INSERTERS, winds = true,
+    column = {first_row = FIRST_ROW, spacing = SIZE, size = SIZE, count = build.count}, inserters = both and constants.WINDING_OUTPUT_INSERTERS or 1, winds = both,
     inserter = build.filter_inserter, belt = build.belt, pole = build.pole, pole_reach = layout.pole_reach(build.pole_supply_distance),
     pole_wire_distance = build.pole_wire_distance, inserter_column = OUTPUT,
     filter_of = function(index, number)
-      return output_side.lane_of(index, number) == "outer" and build.product or build.other
+      return (not both or output_side.lane_of(index, number) == "outer") and build.product or build.other
     end,
   }
 end

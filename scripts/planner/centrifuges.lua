@@ -93,7 +93,7 @@ end
 
 -- What one machine does a minute: at full speed the crafts of its speed, held down by the input inserter if that moves less of the ore than
 -- the machine takes. The inserters that are set to an item are of the slowest tier that can be set to one and moves what one machine makes
--- of the other item, which is the most of the two.
+-- of the item it makes the most of.
 ---@param request bpgen.CentrifugeRequest
 ---@return bpgen.CentrifugeRates
 local function machine_rates(request)
@@ -103,15 +103,15 @@ local function machine_rates(request)
   local full_ore = crafts * recipe.ingredients[1].amount
   local input_tier, input_rate = tier_of(request.inserters, full_ore)
   local share = math.min(1, input_rate / full_ore)
-  local filter_tier = tier_of(request.filtering, crafts * share * other.amount)
+  local filter_tier = tier_of(request.filtering, crafts * share * math.max(product.amount, other.amount))
   return {
     ore = full_ore * share, product = crafts * share * product.amount, other = crafts * share * other.amount,
     input_tier = input_tier, filter_tier = filter_tier,
   }
 end
 
--- How many machines one belt of ore feeds (both lanes carry the ore), and one lane takes the excess of the other item from (the stubs of
--- the machines side-load the belt that takes it to the chests, which fills one lane).
+-- How many machines one belt of ore feeds (both lanes carry the ore), one lane takes the excess of the other item from (the stubs of
+-- the machines side-load the belt that takes it to the chests, which fills one lane), and one lane carries the product of.
 ---@param request bpgen.CentrifugeRequest
 ---@param rates bpgen.CentrifugeRates
 ---@return integer
@@ -119,7 +119,8 @@ local function most_machines(request, rates)
   local lane = request.lane_items_per_minute
   return math.min(
     math.floor(constants.LANES_PER_BELT * lane / rates.ore + EPSILON),
-    math.floor(lane / rates.other + EPSILON)
+    math.floor(lane / rates.other + EPSILON),
+    math.floor(lane / rates.product + EPSILON)
   )
 end
 

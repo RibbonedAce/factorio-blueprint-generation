@@ -14,6 +14,7 @@ return {
   ["car"] = {energy = 2, categories = {"crafting"}, ingredients = {{"engine-unit", 8}, {"iron-plate", 20}, {"steel-plate", 5}}, results = {{"car", 1}}},
   ["cargo-wagon"] = {energy = 1, categories = {"crafting"}, ingredients = {{"iron-gear-wheel", 10}, {"iron-plate", 20}, {"steel-plate", 20}}, results = {{"cargo-wagon", 1}}},
   ["chemical-plant"] = {energy = 5, categories = {"crafting"}, ingredients = {{"steel-plate", 5}, {"iron-gear-wheel", 5}, {"electronic-circuit", 5}, {"pipe", 5}}, results = {{"chemical-plant", 1}}},
+  ["combat-shotgun"] = {energy = 10, categories = {"crafting"}, ingredients = {{"steel-plate", 15}, {"iron-gear-wheel", 5}, {"copper-plate", 10}, {"wood", 10}}, results = {{"combat-shotgun", 1}}},
   ["concrete"] = {energy = 10, categories = {"crafting-with-fluid"}, ingredients = {{"stone-brick", 5}, {"iron-ore", 1}, {"water", 100, "fluid"}}, results = {{"concrete", 10}}},
   ["constant-combinator"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"copper-cable", 5}, {"electronic-circuit", 2}}, results = {{"constant-combinator", 1}}},
   ["copper-cable"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"copper-plate", 1}}, results = {{"copper-cable", 2}}},
@@ -88,6 +89,7 @@ return {
   ["train-stop"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"electronic-circuit", 5}, {"iron-plate", 6}, {"iron-stick", 6}, {"steel-plate", 3}}, results = {{"train-stop", 1}}},
   ["transport-belt"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"iron-plate", 1}, {"iron-gear-wheel", 1}}, results = {{"transport-belt", 2}}},
   ["underground-belt"] = {energy = 1, categories = {"crafting"}, ingredients = {{"iron-plate", 10}, {"transport-belt", 5}}, results = {{"underground-belt", 2}}},
+  ["uranium-rounds-magazine"] = {energy = 10, categories = {"crafting"}, ingredients = {{"piercing-rounds-magazine", 1}, {"uranium-238", 1}}, results = {{"uranium-rounds-magazine", 1}}},
   ["uranium-fuel-cell"] = {energy = 10, categories = {"crafting"}, ingredients = {{"iron-plate", 10}, {"uranium-235", 1}, {"uranium-238", 19}}, results = {{"uranium-fuel-cell", 10}}},
   -- A result with a third number is made by chance, that likely: {name, amount, probability}.
   ["uranium-processing"] = {energy = 12, categories = {"centrifuging"}, ingredients = {{"uranium-ore", 10}}, results = {{"uranium-235", 1, 0.007}, {"uranium-238", 1, 0.993}}},

@@ -23,6 +23,31 @@ local function game(changes)
 end
 
 describe("generator", function()
+  describe("a recipe that takes uranium-238 and no uranium-235", function()
+    local ROUND = "uranium-rounds-magazine"
+
+    before_each(function()
+      require("scripts.config").recipes[ROUND] = true
+      local recipes = uranium_game.recipes()
+      recipes[ROUND] = builders.a_recipe{energy = 10, ingredients = {builders.amount_of(1, "iron-plate"), builders.amount_of(1, "uranium-238")},
+        products = {builders.amount_of(1, ROUND)}}
+      game{recipes = recipes}
+    end)
+
+    it("has centrifuges that take the uranium-238 out onto the belt and only the uranium-235 into the chest", function()
+      local result = assert(generator.generate(ROUND, 4, fake_force{}))
+
+      local filtered = {}
+      for _, entity in ipairs(result.entities) do
+        if entity.filters then
+          filtered[entity.filters[1].name] = (filtered[entity.filters[1].name] or 0) + 1
+        end
+      end
+      local machines = count_named(result.entities, "centrifuge")
+      assert.are.same({["uranium-238"] = machines, ["uranium-235"] = machines}, filtered)
+    end)
+  end)
+
   describe("the uranium fuel cell", function()
     local function built(rate, changes, force)
       game(changes)

@@ -15,9 +15,13 @@ The message tells you what the blueprint makes a minute and how much of each raw
 ## Recipes
 
 - Accumulator
+- Active provider chest
 - Advanced circuit
 - Advanced oil processing
 - Arithmetic combinator
+- Artillery shell
+- Artillery turret
+- Artillery wagon
 - Assembling machine 1
 - Assembling machine 2
 - Automation science pack
@@ -27,6 +31,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Belt immunity equipment
 - Big electric pole
 - Boiler
+- Buffer chest
 - Bulk inserter
 - Burner inserter
 - Burner mining drill
@@ -37,6 +42,8 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Chemical plant
 - Chemical science pack
 - Cliff explosives
+- Cluster grenade
+- Combat shotgun
 - Concrete
 - Construction robot
 - Constant combinator
@@ -45,6 +52,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Crude oil barrel
 - Decider combinator
 - Defender capsule
+- Destroyer capsule
 - Discharge defense
 - Display panel
 - Distractor capsule
@@ -60,6 +68,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Exoskeleton
 - Explosive cannon shell
 - Explosive rocket
+- Explosive uranium cannon shell
 - Explosives
 - Fast inserter
 - Fast splitter
@@ -109,6 +118,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Personal battery MK2
 - Personal laser defense
 - Personal roboport
+- Personal roboport MK2
 - Petroleum gas barrel
 - Piercing rounds magazine
 - Piercing shotgun shell
@@ -116,8 +126,10 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Pipe to ground
 - Plastic bar
 - Poison capsule
+- Portable fission reactor
 - Portable solar panel
 - Power armor
+- Power armor MK2
 - Power switch
 - Processing unit
 - Productivity module
@@ -132,6 +144,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Refined concrete
 - Refined hazard concrete
 - Repair pack
+- Requester chest
 - Roboport
 - Rocket
 - Rocket fuel
@@ -166,8 +179,10 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Train stop
 - Transport belt
 - Underground belt
+- Uranium cannon shell
 - Uranium fuel cell
 - Uranium processing
+- Uranium rounds magazine
 - Utility science pack
 - Water barrel
 - Wooden chest

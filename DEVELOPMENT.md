@@ -482,6 +482,10 @@ The column is sized by the uranium-235 the cells take, 0.1 a minute for a cell a
 
 At the most a blueprint makes what the column of centrifuges allows: 6.3 cells a minute on basic belts (18 centrifuges and one assembling machine), 12.6 on fast belts (36), and 8.82 and 17.99 with productivity modules of the third tier in both (25 and 51 centrifuges), which make more uranium-235 from the ore and more cells from the uranium-235. It needs what the column needs (a chest, and a pole that reaches two tiles).
 
+### The uranium ammunition
+
+The uranium rounds magazine and the two uranium cannon shells take uranium-238 and no uranium-235. Their column of centrifuges is planned for the uranium-238 they take, and it puts **that item alone** on its belt: one inserter at each machine, set to it, on a plain belt. The uranium-235 leaves by the excess inserter on the other side, into the chests; that inserter has no circuit wire or condition here, since there is nothing to leave the 235 in the machine for. A belt with both, as the fuel cell has, would be side-loaded onto one lane of the next column, where the uranium-235 that nothing takes would come to a stop in front of the assemblers. The column also keeps a free row under its chests, since the belt that leads to them ends pointing south and the belt of another column can run along the next row. One ore belt feeds 18 centrifuges, so these make at most 89.37 magazines a minute on basic belts and 178.74 on fast ones.
+
 ### Steel furnace
 
 If your force has unlocked the recipe of the **steel furnace** and the game has it, every furnace of the blueprint (the plates, the bricks and the steel) is a steel furnace instead of a stone furnace: the same 2 x 2 tiles and the same fuel, at twice the crafting speed, so a column needs half as many furnaces (75 iron plates a minute take 2 furnaces, not 4). The most a blueprint makes does not change, since a lane of a belt sets it; the blueprints get smaller. With the electric furnace unlocked too, that is what every furnace is (see below).

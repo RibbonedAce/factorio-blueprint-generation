@@ -279,6 +279,23 @@ local config = {
     -- and electric engine units, which take lubricant from the lubricant blueprint). Its crude oil and water are piped so far that pumps
     -- break the pipelines (see scripts/corner_entries.lua).
     ["utility-science-pack"] = true,
+    -- Logistic chests, and weapons, ammunition and equipment made from recipes above. The uranium ammunition takes uranium-238 alone, so its
+    -- centrifuges put that on their belt and the uranium-235 into the chests (see scripts/centrifuges.lua).
+    ["active-provider-chest"] = true,
+    ["buffer-chest"] = true,
+    ["requester-chest"] = true,
+    ["combat-shotgun"] = true,
+    ["artillery-wagon"] = true,
+    ["artillery-turret"] = true,
+    ["artillery-shell"] = true,
+    ["cluster-grenade"] = true,
+    ["destroyer-capsule"] = true,
+    ["power-armor-mk2"] = true,
+    ["personal-roboport-mk2-equipment"] = true,
+    ["fission-reactor-equipment"] = true,
+    ["uranium-rounds-magazine"] = true,
+    ["uranium-cannon-shell"] = true,
+    ["explosive-uranium-cannon-shell"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain

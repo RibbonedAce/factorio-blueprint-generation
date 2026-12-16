@@ -426,6 +426,11 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That electric furnaces in twos, or coal furnaces built wide, put their plates on both lanes of the belt that goes to belt b or c, and that the one inserter of each machine on that belt draws from the two lanes so that both keep up: the planner counts 900 a minute from that belt on basic belts.
 - That the new maximums hold: electronic circuit 600 a minute on basic belts and 1,200 on fast ones, flamethrower twice, and the others the comparison found raised.
 
+## Unverified in the fifteen more products (5cq)
+
+- None of them has been built in game.
+- Uranium ammunition: that the column puts uranium-238 alone on its belt, that the uranium-235 (rare: one in about 140) is taken into the chests by the filtered inserter as soon as a machine has one, and that no machine stops meanwhile.
+
 ## Unverified in a plain belt when one lane is enough (5cp)
 
 - That two output inserters of one machine, in adjacent rows, both drop on the far lane of a plain belt and move what the machine makes, at rates up to what that lane carries.

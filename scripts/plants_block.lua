@@ -116,13 +116,20 @@ function plants_block.of_cracking(made, fluids, sizes, pipe)
 end
 
 -- A column of centrifuges (`centrifuges.build_block`: two items from one raw item), as a block that makes an item with another beside it: the belt it
--- leaves on carries both, one on each lane, and its one start is the belt of ore.
+-- leaves on carries both, one on each lane, and its one start is the belt of ore. With `row_below` the block asks for a row under its last
+-- one: the belt that takes the excess to the chests ends pointing south, and a belt of another column running along the next row would take
+-- what is left on it.
 ---@param block {entities: bpgen.Entity[], groups: bpgen.Entity[][], starts: bpgen.EntryStart[], product: {column: integer, last_row: integer}}
 ---@param feeds table<string, bpgen.Feed>  what the belt of ore takes, by the key of its start ("ore")
 ---@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param row_below? boolean
 ---@return bpgen.PlantsBlock
-function plants_block.of_centrifuges(block, feeds, sizes)
-  return finished(block, {}, feeds, sizes)
+function plants_block.of_centrifuges(block, feeds, sizes, row_below)
+  local made = finished(block, {}, feeds, sizes)
+  if row_below then
+    made.height = made.height + 1
+  end
+  return made
 end
 
 -- The product of the final plants of a chain or a nested chain: for an item, the belt they drop it on, in the column the block puts its final

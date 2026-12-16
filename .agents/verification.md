@@ -43,6 +43,8 @@ The only other ingredient on both lanes (5co) added 14 cases: the seven that exp
 
 A second lane only when the rate needs it (5cp) changed no case's expected answer: all 2,077 pass, though many of their blueprints now have a plain output belt.
 
+Fifteen more products (5cq) added 37 cases, for the two of them the harness can build: the combat shotgun and the uranium rounds magazine, at rate 1, rates between, their most and just above it in every environment, and refused in the design `old`. The other thirteen take parts made in plants.
+
 ## The policy
 
 | Change | Run |

@@ -206,6 +206,44 @@ describe("centrifuges", function()
     end)
   end)
 
+  describe("a column for one item alone", function()
+    local function alone(count)
+      return centrifuges.build_block(a_build({count = count, product = "uranium-238", other = "uranium-235", product_only = true}))
+    end
+
+    it("has one inserter at each machine on the output side, set to the product", function()
+      local entities = alone(2).entities
+
+      for _, row in ipairs({1, 6}) do
+        assert.are.equal("uranium-238", at(entities, names.fast_inserter, 6, row).filters[1].name)
+      end
+      assert.is_nil(at(entities, names.fast_inserter, 6, 2))
+    end)
+
+    it("puts the product on a plain belt, one lane of it", function()
+      local block = alone(4)
+      local options = tracer_options()
+      options.machines.centrifuge.makes = "uranium-238"
+      local lanes = tracer.lanes_at(block.entities, options, block.product.column, block.product.last_row)
+
+      assert.are.equal(7, block.product.column)
+      assert.are.same({{["uranium-238"] = true}, {}}, {lanes.left, lanes.right})
+    end)
+
+    it("takes the other item out as the excess", function()
+      local entities = alone(1).entities
+
+      assert.are.equal("uranium-235", at(entities, names.fast_inserter, 2, 2).filters[1].name)
+    end)
+
+    it("takes it whenever it is there: no wire, no condition, and machines that report nothing", function()
+      local entities = alone(2).entities
+      local inserter, machine = at(entities, names.fast_inserter, 2, 2), machine_at(entities, 3, 1)
+
+      assert.are.same({}, {inserter.wires, inserter.control_behavior, machine.wires, machine.control_behavior})
+    end)
+  end)
+
   describe("the blueprint of the column on its own", function()
     for _, count in ipairs({1, 2, 3, 7}) do
       it("passes the validator with " .. count .. " machines: every inserter has what it takes from and drops on, and everything is powered", function()
