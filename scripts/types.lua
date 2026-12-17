@@ -161,6 +161,7 @@
 ---@field transfer? boolean  set by the planner alone, on its own copy: a stage that feeds one that can take its product on two belts (see `belt_lanes.can_take_two`) puts it on two, where its limits allow that; with `double_lanes`, a stage that eats several made items takes the heaviest on two belts, a and b, and the others on c (see `bpgen.DoubledLanes.two_belts`)
 ---@field one_lane? boolean  set by the planner alone, on its own copy (the fluid plants' requests too): one lane carries the rate asked for, so no output belt winds to carry more (see `throughput.for_rate`)
 ---@field other_too? boolean  set by the planner alone, on its own copy, with `double_lanes`: a single other ingredient takes both lanes of its belt as well, its maker putting it on both lanes of its output belt (see `bpgen.DoubledLanes.other`)
+---@field plain? table<bpgen.StageTree, true>  set by the planner alone, on its own copy: the stages of the tree that are not built wide though the design is, because one lane of their output belt carries all they make (see scripts/planner/plain_stages.lua)
 
 ---@class bpgen.PlanTree  the plans for a tree of stages
 ---@field plan bpgen.Plan  the plan of the stage

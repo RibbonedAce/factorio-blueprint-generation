@@ -7,7 +7,8 @@ local throughput = require("scripts.planner.throughput")
 local inserter_flow = require("scripts.planner.inserter_flow")
 local belt_lanes = require("scripts.planner.belt_lanes")
 local double_lanes = require("scripts.planner.double_lanes")
-local modules = require("scripts.planner.modules")
+local lone_machine = require("scripts.planner.lone_machine")
+local plain_stages = require("scripts.planner.plain_stages")
 
 local stage_tree = {}
 
@@ -71,6 +72,7 @@ end
 
 ---@class bpgen.StageContext  what the planner works out about one stage before it is asked for a rate
 ---@field request bpgen.StageRequest
+---@field tree bpgen.StageTree  the stage in the tree of the request, which `bpgen.TreeRequest.plain` names
 ---@field suppliers bpgen.StageContext[]  the stages whose products it eats, in the order of the recipe's ingredients
 ---@field lane_items_per_minute number
 ---@field lanes string[]  the item on each lane of the belt that feeds the stage
@@ -252,6 +254,7 @@ function stage_context(tree, request, is_root, widen, may_widen, paired, transfe
   if tree.stage.block then
     return block_context(tree.stage, request)
   end
+  may_widen = plain_stages.may_widen(tree, request, may_widen)
   local stage, doubled = built_stage(tree, request, paired)
   local suppliers = supplier_contexts(tree, request, widen, may_widen, doubled)
   if not suppliers then
@@ -265,7 +268,7 @@ function stage_context(tree, request, is_root, widen, may_widen, paired, transfe
   local built = as_built(stage, suppliers, {lanes = lanes, per_machine = per_machine}, may_widen, request, out_belts)
   ---@type bpgen.StageContext
   local context = {
-    request = stage, suppliers = suppliers, lane_items_per_minute = request.lane_items_per_minute, lanes = built.lanes, belts = belts,
+    request = stage, tree = tree, suppliers = suppliers, lane_items_per_minute = request.lane_items_per_minute, lanes = built.lanes, belts = belts,
     winds = is_root, one_lane = request.one_lane, wide = built.wide, two_in = built.two_in, paired = paired == true, per_machine = built.per_machine, machines_worth = 0,
   }
   context.split = split_of(context, out_belts, transfer)
@@ -305,40 +308,6 @@ end
 ---@field rates table<bpgen.StageContext, bpgen.MachineRates>  what one machine of the stage does once its inserters fit its share
 ---@field speed_modules table<bpgen.StageContext, integer>  of a stage whose lone machine takes fewer speed modules than it has slots
 
--- The context of a stage with its machines at `speed`, worked out on the belts chosen for the full speed.
----@param stage bpgen.StageContext
----@param speed number
----@return bpgen.StageContext
-local function context_at(stage, speed)
-  local slower = {}
-  for key, value in pairs(stage) do
-    slower[key] = value
-  end
-  slower.request = modules.at_speed(stage.request, "machine_speed", speed)
-  slower.per_machine = assert(inserter_flow.rates_per_machine(slower.request, stage.belts), "planner: a slower machine has too few slots for the belts a faster one takes from")
-  slower.machines_worth = belt_lanes.machines_per_belt(slower)
-  return slower
-end
-
--- Gives a stage that one machine with fewer speed modules than it has slots is enough for (see `modules.fewest_for_one`)
--- that machine: the context is worked out again at its speed. Gives how many speed modules it takes, nil when as many as it
--- has slots.
----@param stage bpgen.StageContext
----@param wanted number  of its product, a minute
----@return integer|nil
-local function slow_lone_machine(stage, wanted)
-  local function made_alone(speed)
-    local slower = context_at(stage, speed)
-    return belt_lanes.working(slower, 1) * slower.per_machine.output
-  end
-  local count, speed = modules.fewest_for_one(stage.request.slower_speeds, made_alone, wanted)
-  if count then
-    local slower = context_at(stage, speed --[[@as number]])
-    stage.request, stage.per_machine, stage.machines_worth = slower.request, slower.per_machine, slower.machines_worth
-  end
-  return count
-end
-
 -- How many machines a stage gets for `wanted` items a minute of its product, and the
 -- same for the stages that feed it. The root stage gets as many as the rate needs. A
 -- stage that feeds another gets as many as make what the stage it feeds needs to make
@@ -352,7 +321,7 @@ end
 ---@param wanted number
 ---@param sizes bpgen.Sizes
 local function size_stages(stage, wanted, sizes)
-  sizes.speed_modules[stage] = slow_lone_machine(stage, wanted)
+  sizes.speed_modules[stage] = lone_machine.slow(stage, wanted)
   local per_machine = stage.per_machine
   sizes.loads[stage] = wanted / per_machine.output
   sizes.machines[stage] = belt_lanes.machines_for(stage, sizes.loads[stage])
@@ -435,19 +404,22 @@ end
 ---@param root bpgen.StageContext  the plain design
 ---@param rate number
 ---@return bpgen.StageContext
+---@return fun(asked: bpgen.TreeRequest): bpgen.StageContext|nil rebuild  the same design for another request
 local function design_for(request, root, rate)
   local function short()
     return rate > final_output(root, 1) + EPSILON
   end
+  local function rebuild(asked) return root_context(asked, false) end
   if short() then
-    root = root_context(request, true) --[[@as bpgen.StageContext]] -- it fits when the same stages do, narrow
+    root, rebuild = root_context(request, true) --[[@as bpgen.StageContext]], function(asked) return root_context(asked, true) end -- it fits when the same stages do, narrow
   end
   for _, design in ipairs(WIDEST_DESIGNS) do
-    if short() then
-      root = more_of(root, widest_context(request, design))
+    local wider = short() and more_of(root, widest_context(request, design))
+    if wider and wider ~= root then
+      root, rebuild = wider, function(asked) return widest_context(asked, design) end
     end
   end
-  return root
+  return root, rebuild
 end
 
 -- `machines` machines are built, but those past what the belts carry only wait, so
@@ -572,12 +544,14 @@ function stage_tree.plan_tree(request)
   if not root then
     return nil, "unsupported-recipe"
   end
-  root = design_for(request, root, request.rate_per_minute)
+  local rebuild
+  root, rebuild = design_for(request, root, request.rate_per_minute)
   local most = math.min(final_output(root, 1), request.most_per_minute or math.huge)
   if request.rate_per_minute > most + EPSILON then
     return nil, "rate-too-high", most
   end
-  local sizes = sizes_for(root, request.rate_per_minute)
+  local sizes
+  root, sizes = plain_stages.of(request, root, rebuild, {sizes = sizes_for, output = final_output})
   return plans_of(root, sizes, math.min(final_output(root, 1, sizes), request.most_per_minute or math.huge)) -- the machines, whole, can make more than a limit from outside allows
 end
 

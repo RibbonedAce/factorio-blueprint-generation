@@ -280,7 +280,13 @@ flowchart TD
   stage_tree --> throughput
   stage_tree --> inserter_flow
   stage_tree --> belt_lanes
+  stage_tree --> plain_stages["planner/plain_stages"]
+  stage_tree --> lone_machine["planner/lone_machine"]
+  lone_machine --> belt_lanes
+  lone_machine --> inserter_flow
+  plain_stages --> constants
   planner --> modules["planner/modules"]
+  lone_machine --> modules
   stage_tree --> modules
   modules --> constants
   throughput --> constants
@@ -1080,6 +1086,7 @@ classDiagram
 | `scripts/planner/inserter_flow.lua` | InputInserters, MachineRates |
 | `scripts/planner/stage_tree.lua` | StageContext, Sizes |
 | `scripts/planner/double_lanes.lua` | DoubledLanes |
+| `scripts/planner/plain_stages.lua` | PlainTools |
 | `scripts/planner/cracking.lua` | CrackingFlows |
 | `scripts/centrifuges.lua` | CentrifugesBuild |
 | `scripts/cracking.lua` | CrackingShape |

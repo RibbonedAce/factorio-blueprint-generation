@@ -669,21 +669,31 @@ describe("planner", function()
       assert.are.equal(planner.max_tree_rate(plain), planner.max_tree_rate(wide))
     end)
 
-    it("keeps both input inserters of furnaces built wide that do only a fraction of one furnace's work", function()
-      -- A widget takes 100 gears and a pipe. Three widgets a minute are 600 plates for the gears, more than a plain column
-      -- makes, so the furnaces are built wide, those that make the plates of the pipes too: 3 plates a minute, 3 / 18.75 of a
-      -- furnace, which a machine used for a part of its time would give fewer inserters.
-      local pipe_recipe = {energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "pipe")}}
-      local widget_recipe = {energy = 1, ingredients = {amount_of(100, "iron-gear-wheel"), amount_of(1, "pipe")}, products = {amount_of(1, "widget")}}
-      local pipe_assembler = {product = "pipe", recipe = pipe_recipe, machine_speed = 0.5, inserters = assembler_inserters}
-      local widget = {product = "widget", recipe = widget_recipe, machine_speed = 1, inserters = assembler_inserters}
-      local gears = {stage = gear_assembler(), suppliers = {{stage = furnace{wide = true}, suppliers = {}}}}
-      local pipes = {stage = pipe_assembler, suppliers = {{stage = furnace{wide = true}, suppliers = {}}}}
+    describe("when the design is built wide for a rate that a plain one cannot make", function()
+      -- A widget takes 100 gears and a pipe. Three widgets a minute are 600 plates for the gears, more than a plain column makes, so the
+      -- design is built wide, with the furnaces that make the plates of the pipes: 3 plates a minute, 3 / 18.75 of a furnace.
+      local function plans_for_widgets()
+        local pipe_recipe = {energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "pipe")}}
+        local widget_recipe = {energy = 1, ingredients = {amount_of(100, "iron-gear-wheel"), amount_of(1, "pipe")}, products = {amount_of(1, "widget")}}
+        local pipe_assembler = {product = "pipe", recipe = pipe_recipe, machine_speed = 0.5, inserters = assembler_inserters}
+        local widget = {product = "widget", recipe = widget_recipe, machine_speed = 1, inserters = assembler_inserters}
+        local gears = {stage = gear_assembler(), suppliers = {{stage = furnace{wide = true}, suppliers = {}}}}
+        local pipes = {stage = pipe_assembler, suppliers = {{stage = furnace{wide = true}, suppliers = {}}}}
 
-      local plans = planner.plan_tree{rate_per_minute = 3, lane_items_per_minute = 450, root = {stage = widget, suppliers = {gears, pipes}}}
+        return planner.plan_tree{rate_per_minute = 3, lane_items_per_minute = 450, root = {stage = widget, suppliers = {gears, pipes}}}
+      end
 
-      local pipe_furnaces = plans.suppliers[2].suppliers[1].plan
-      assert.are.same({1, true, 2}, {pipe_furnaces.machines, pipe_furnaces.wide, pipe_furnaces.input_inserters})
+      it("builds plain the furnaces whose plates one lane carries, with one input inserter", function()
+        local pipe_furnaces = plans_for_widgets().suppliers[2].suppliers[1].plan
+
+        assert.are.same({1, false, 1}, {pipe_furnaces.machines, pipe_furnaces.wide, pipe_furnaces.input_inserters})
+      end)
+
+      it("keeps wide, with both input inserters, the furnaces whose plates fill more than a lane", function()
+        local gear_furnaces = plans_for_widgets().suppliers[1].suppliers[1].plan
+
+        assert.are.same({true, 2}, {gear_furnaces.wide, gear_furnaces.input_inserters})
+      end)
     end)
   end)
 
