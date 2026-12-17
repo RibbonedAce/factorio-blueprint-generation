@@ -132,6 +132,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Power armor MK2
 - Power switch
 - Processing unit
+- Production science pack
 - Productivity module
 - Productivity module 2
 - Programmable speaker

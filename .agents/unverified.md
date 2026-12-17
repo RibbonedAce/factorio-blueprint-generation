@@ -431,6 +431,10 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - None of them has been built in game.
 - Uranium ammunition: that the column puts uranium-238 alone on its belt, that the uranium-235 (rare: one in about 140) is taken into the chests by the filtered inserter as soon as a machine has one, and that no machine stops meanwhile.
 
+## Unverified in the production science pack (5cr)
+
+- That it has not been built in game: it takes rails (steel), an electric furnace and a productivity module, so its blueprint holds plastic plants and the chain of the sulfuric acid.
+
 ## Unverified in a plain belt when one lane is enough (5cp)
 
 - That two output inserters of one machine, in adjacent rows, both drop on the far lane of a plain belt and move what the machine makes, at rates up to what that lane carries.

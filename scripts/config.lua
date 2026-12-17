@@ -296,6 +296,8 @@ local config = {
     ["uranium-rounds-magazine"] = true,
     ["uranium-cannon-shell"] = true,
     ["explosive-uranium-cannon-shell"] = true,
+    -- Rails, an electric furnace and a productivity module: everything is made from recipes above.
+    ["production-science-pack"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain
