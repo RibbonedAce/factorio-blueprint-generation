@@ -78,6 +78,27 @@ describe("game_data", function()
       assert.are.equal("plain", unloader.tier)
     end)
 
+    describe("the chest", function()
+      -- A game that has the active provider chest too (the stand-in's chests are the four that come before it).
+      local function chest_of(force)
+        _G.prototypes = builders.fake_prototypes()
+        _G.prototypes.entity["active-provider-chest"] = _G.prototypes.entity["storage-chest"]
+        return game_data.add_unlocked(game_data.read_buildings(force) --[[@as bpgen.Job]], force).chest
+      end
+
+      it("is the active provider chest once the force has it, which robots empty", function()
+        assert.are.equal("active-provider-chest", chest_of(fake_force{}))
+      end)
+
+      it("is the storage chest while the force has not got it", function()
+        assert.are.equal("storage-chest", chest_of(fake_force{locked = {"active-provider-chest"}}))
+      end)
+
+      it("is the wooden chest for a force that has only that one", function()
+        assert.are.equal("wooden-chest", chest_of(fake_force{locked = {"active-provider-chest", "storage-chest", "steel-chest", "iron-chest"}}))
+      end)
+    end)
+
     it("is nothing when the force has no chest: the belt ends open", function()
       local chests = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest"}
 

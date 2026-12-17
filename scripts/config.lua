@@ -39,8 +39,10 @@ local config = {
     pipe = "pipe", -- the trunk of pipes of a step that takes a fluid (see scripts/layout.lua)
     pipe_to_ground = "pipe-to-ground", -- under the belts of that step, from the trunk to its machines
     pump = "pump", -- at the water inlet in the corner where the belts come in: one pump serves up to 320 tiles of pipe
-    -- Where the item made of what is left of an oil recipe goes (see `cracking`): the last of these that the force has researched.
-    chests = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest"},
+    -- Where what the blueprint makes in excess goes (solid fuel left of an oil recipe, see `cracking`; uranium-235 or uranium-238, see
+    -- `centrifuges`): the last of these that the force has researched. The active provider chest offers what is put in it to the robots of
+    -- the logistic network, so once the force has it, the excess is taken away instead of filling a chest.
+    chests = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest", "active-provider-chest"},
 
     -- The tiers of a building, from the one every blueprint can count on to the best: the blueprint is built with the
     -- last tier the force has unlocked (and the game has; nothing is known without a force, which gets the first tier;
