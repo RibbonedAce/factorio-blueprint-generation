@@ -151,6 +151,12 @@ describe("builders", function()
       assert.is_nil(builders.fake_prototypes{fast_belts = true, missing_entities = {"fast-splitter"}}.entity["fast-splitter"])
     end)
 
+    it("has the express belts when it is told to: a belt of three times the speed and an underground belt of 9 tiles", function()
+      local entities = builders.fake_prototypes{express_belts = true}.entity
+
+      assert.are.same({0.09375, 9, true}, {entities["express-transport-belt"].belt_speed, entities["express-underground-belt"].max_underground_distance, entities["express-splitter"] ~= nil})
+    end)
+
     it("has a fast inserter that swings at 0.04 unless it is told otherwise", function()
       assert.are.equal(0.04, builders.fake_prototypes{}.entity["fast-inserter"].get_inserter_rotation_speed())
     end)

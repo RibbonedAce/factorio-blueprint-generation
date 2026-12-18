@@ -431,6 +431,12 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - None of them has been built in game.
 - Uranium ammunition: that the column puts uranium-238 alone on its belt, that the uranium-235 (rare: one in about 140) is taken into the chests by the filtered inserter as soon as a machine has one, and that no machine stops meanwhile.
 
+## Unverified in the express belts (5cu)
+
+- That the express transport belt, splitter and underground belt are laid out as the fast ones are: nothing was built with them in game. The planner counts 1,350 items a minute for a lane and an underground belt that spans 9 tiles.
+- That inserters keep up with a lane of 1,350 a minute: a machine of the columns takes from the belt at the rate the inserter model says, and the model counts the faster belt as a shorter wait.
+- That a run of 320 tiles of pipe, the plants of a chain 103 one under the other, carries enough water for all of them.
+
 ## Unverified in the furnace columns that one lane serves (5ct)
 
 - That a plain furnace column (one input inserter on each furnace, a plain output belt) feeds the stage after it correctly in a blueprint whose other columns are built wide, as in the production science pack at a rate the plain design cannot make.

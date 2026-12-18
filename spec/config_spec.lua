@@ -95,12 +95,13 @@ describe("config", function()
       assert.are.same({"small-electric-pole", "medium-electric-pole"}, poles)
     end)
 
-    it("has the basic belt, splitter and underground belt, and the fast ones as a whole", function()
+    it("has the basic belt, splitter and underground belt, and the fast and the express ones as a whole", function()
       local belts = config.entities.belts
 
       assert.are.same({
         {belt = "transport-belt", splitter = "splitter", underground = "underground-belt"},
         {belt = "fast-transport-belt", splitter = "fast-splitter", underground = "fast-underground-belt"},
+        {belt = "express-transport-belt", splitter = "express-splitter", underground = "express-underground-belt"},
       }, belts)
     end)
   end)

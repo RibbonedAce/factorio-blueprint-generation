@@ -126,6 +126,60 @@ describe("generator", function()
       end)
     end)
 
+    describe("with the express belts, once the force has unlocked the express belt, the express splitter and the express underground belt", function()
+      local EXPRESS = {"express-transport-belt", "express-splitter", "express-underground-belt"}
+
+      local function express_game(options)
+        options = options or {}
+        options.fast_belts, options.express_belts = true, true
+        return circuit_game(options)
+      end
+
+      local function counts_of(result, names)
+        local counts = {}
+        for index, name in ipairs(names) do
+          counts[index] = count_named(result.entities, name)
+        end
+        return counts
+      end
+
+      it("builds it with the express belt, splitter and underground belt, and none of the fast ones", function()
+        _G.prototypes = express_game()
+
+        local result = generator.generate("electronic-circuit", 50, fake_force{})
+
+        assert.are.same({true, 1, 4, 0, 0, 0}, {counts_of(result, EXPRESS)[1] > 0, counts_of(result, EXPRESS)[2], counts_of(result, EXPRESS)[3],
+          table.unpack(counts_of(result, {"fast-transport-belt", "fast-splitter", "fast-underground-belt"}))})
+      end)
+
+      for _, locked in ipairs({{"express-transport-belt"}, {"express-splitter"}, {"express-underground-belt"}}) do
+        it("builds it with the fast ones when the force has not unlocked the " .. locked[1], function()
+          _G.prototypes = express_game()
+
+          local result = generator.generate("electronic-circuit", 50, fake_force{locked = locked})
+
+          assert.are.same({0, 0, 0}, counts_of(result, EXPRESS))
+          assert.is_true(counts_of(result, {"fast-transport-belt"})[1] > 0)
+        end)
+      end
+
+      it("makes up to three times what the basic belts make: a lane of the express belt carries three times a lane of the basic belt", function()
+        _G.prototypes = express_game()
+
+        assert.are.same({"blueprint-generation.max-rate", "1800"}, generator.max_rate_message("electronic-circuit", fake_force{}))
+      end)
+
+      it("builds a blueprint that passes the validator at the rate only the express belts make", function()
+        _G.prototypes = express_game()
+        local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+        catalog["assembling-machine-1"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+        local result = generator.generate("electronic-circuit", 1500, fake_force{})
+
+        assert.are.same({}, validator.validate(result.entities, catalog))
+      end)
+    end)
+
     it("builds it for a force that has researched the splitter and the underground belt", function()
       _G.prototypes = circuit_game()
 

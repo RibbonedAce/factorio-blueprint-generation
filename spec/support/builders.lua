@@ -455,6 +455,9 @@ function builders.a_catalog(options)
     ["fast-transport-belt"] = {kind = "belt", width = 1, height = 1},
     ["fast-splitter"] = {kind = "belt", width = 2, height = 1, turns = true},
     ["fast-underground-belt"] = {kind = "belt", width = 1, height = 1},
+    ["express-transport-belt"] = {kind = "belt", width = 1, height = 1},
+    ["express-splitter"] = {kind = "belt", width = 2, height = 1, turns = true},
+    ["express-underground-belt"] = {kind = "belt", width = 1, height = 1},
     [names.inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, circuit = true, filters = true},
     [names.fast_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, circuit = true, filters = true},
     [builders.NAMES.bulk_inserter] = {kind = "inserter", width = 1, height = 1, needs_power = true, circuit = true, filters = true},
@@ -619,6 +622,9 @@ end
 --   fast_belt_speed         the fast transport belt's speed, default 0.0625 (twice the basic one's);
 --                           `false` makes it an entity without a belt speed
 --   fast_underground_distance the most tiles the fast underground belt spans, default 7
+--   express_belts           true gives the game the express transport belt, splitter and underground belt, like `fast_belts`
+--   express_belt_speed      the express transport belt's speed, default 0.09375 (three times the basic one's)
+--   express_underground_distance the most tiles the express underground belt spans, default 9
 --   small_pole_supply_distance, medium_pole_supply_distance  how far the small and the medium electric pole
 --                           power, default 2.5 and 3.5; `false` makes the game not say
 --   small_pole_wire_distance, medium_pole_wire_distance  how long a wire they hold, default 7.5 and 9;
@@ -638,7 +644,7 @@ end
 -- form {filter = "fuel-category", ["fuel-category"] = name} combined with "or"
 -- (anything else is an error), and an empty list of filters gives every item,
 -- as the worst case of what the game might do.
----@param options? {module_tiers?: integer, items?: string[], recipes?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false,fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
+---@param options? {module_tiers?: integer, items?: string[], recipes?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false,express_belts?: boolean, express_belt_speed?: number, express_underground_distance?: number, fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
 ---@return table  a stand-in for the game's `prototypes`
 function builders.fake_prototypes(options)
   options = options or {}
@@ -792,6 +798,11 @@ function builders.fake_prototypes(options)
     entities["fast-transport-belt"] = entity("fast-transport-belt", {belt_speed = option(options.fast_belt_speed, 0.0625) or nil})
     entities["fast-splitter"] = entity("fast-splitter")
     entities["fast-underground-belt"] = entity("fast-underground-belt", {underground_distance = option(options.fast_underground_distance, 7)})
+  end
+  if options.express_belts then
+    entities["express-transport-belt"] = entity("express-transport-belt", {belt_speed = option(options.express_belt_speed, 0.09375)})
+    entities["express-splitter"] = entity("express-splitter")
+    entities["express-underground-belt"] = entity("express-underground-belt", {underground_distance = option(options.express_underground_distance, 9)})
   end
   for _, name in ipairs(options.missing_entities or {}) do
     entities[name] = nil

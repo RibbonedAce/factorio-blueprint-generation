@@ -76,11 +76,17 @@ function fluid_row_kind.fluid_row_problem(job, stage)
   return nil
 end
 
--- How many machines of `stage` stand one under the other in the length a run of pipes may have.
+-- The tiles that the run of pipes of the final plants of a chain spans beyond the plants one under the other: the validator measured
+-- 327 tiles for 106 plants of 3 (318), 5.5 above the first and 2.5 below the last.
+fluid_row_kind.CHAIN_RUN_SPARE_TILES = 9
+
+-- How many machines of `stage` stand one under the other in the length a run of pipes may have, less `spare_tiles` that the run
+-- spans besides them (none for a row of machines).
 ---@param stage bpgen.StageData
+---@param spare_tiles? integer
 ---@return integer
-function fluid_row_kind.machines_that_fit(stage)
-  return math.floor(config.fluid_pipeline_tiles / stage.machine_size)
+function fluid_row_kind.machines_that_fit(stage, spare_tiles)
+  return math.floor((config.fluid_pipeline_tiles - (spare_tiles or 0)) / stage.machine_size)
 end
 
 -- What the planner is asked for a row of machines that make a fluid.

@@ -164,7 +164,8 @@ end
 ---@param per_plant number  what one plant makes a minute, with a speed module in every slot
 ---@return bpgen.ChainLimit
 function item_fluid_chain_kind.plant_limit(job, supplied, per_plant)
-  local plants = math.max(1, math.min(fluid_row_kind.machines_that_fit(job.root), math.ceil(supplied / per_plant - constants.EPSILON)))
+  local fit = fluid_row_kind.machines_that_fit(job.root, fluid_row_kind.CHAIN_RUN_SPARE_TILES)
+  local plants = math.max(1, math.min(fit, math.ceil(supplied / per_plant - constants.EPSILON)))
   local made = assert(planner.max_item_fluid_plants_rate(item_fluid_chain_kind.item_fluid_request(job, plants)), "generator: the plants of a chain say no most")
   return {plants = plants, most = math.min(supplied, made)}
 end

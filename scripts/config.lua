@@ -53,10 +53,11 @@ local config = {
     -- ones together): a basic splitter or underground belt in the line of a fast belt would carry half of it, and the lanes
     -- the planner counts would not arrive. The splitter and the underground belt are for the input design that brings in one
     -- belt of each material, which divides and merges the belts itself (see scripts/inputs.lua). A lane of a fast belt carries
-    -- twice what the basic one's does.
+    -- twice what the basic one's does, and a lane of an express belt three times.
     belts = {
       {belt = "transport-belt", splitter = "splitter", underground = "underground-belt"},
       {belt = "fast-transport-belt", splitter = "fast-splitter", underground = "fast-underground-belt"},
+      {belt = "express-transport-belt", splitter = "express-splitter", underground = "express-underground-belt"},
     },
   },
 
