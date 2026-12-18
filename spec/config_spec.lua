@@ -204,8 +204,8 @@ describe("config", function()
   end)
 
   describe("the product the window starts with for a recipe that makes several", function()
-    it("is petroleum gas for advanced oil processing", function()
-      assert.are.same({["advanced-oil-processing"] = "petroleum-gas"}, config.default_products)
+    it("is petroleum gas for advanced oil processing and uranium-235 for uranium processing", function()
+      assert.are.same({["advanced-oil-processing"] = "petroleum-gas", ["uranium-processing"] = "uranium-235"}, config.default_products)
     end)
 
     it("belongs to a recipe that a player can ask for", function()

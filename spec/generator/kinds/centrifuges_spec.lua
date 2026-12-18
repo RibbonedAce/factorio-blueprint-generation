@@ -114,6 +114,58 @@ describe("generator", function()
     end)
   end)
 
+  describe("uranium processing with the rate of the uranium-238, the item the player picks of the two it makes", function()
+    local URANIUM_238 = "uranium-238"
+
+    local function built(rate, changes, force)
+      game(changes)
+      local result = generator.generate(PROCESSING, rate, force or fake_force{}, URANIUM_238)
+      assert.is_not_nil(result)
+      return result
+    end
+
+    it("builds the machines the rate of uranium-238 needs: 4.965 a minute each, so 2 for 9.93", function()
+      assert.are.equal(2, #machines_of(built(9.93)))
+    end)
+
+    it("rounds up to whole machines: 3 for 9.94", function()
+      assert.are.equal(3, #machines_of(built(9.94)))
+    end)
+
+    it("says what it makes of both items, the rate being of the uranium-238", function()
+      assert.are.same({"blueprint-generation.generated-with-excess", "9.93", {"item-name.uranium-238"}, "0.07", {"item-name.uranium-235"}, {"",
+        {"blueprint-generation.raw-amount", "100", {"item-name.uranium-ore"}}}}, built(9.93).message)
+    end)
+
+    it("describes the blueprint with the item the rate is of", function()
+      assert.are.equal("uranium-238: 9.93 per minute from 2 x centrifuge", built(9.93).description)
+    end)
+
+    it("takes the ore of both lanes of a belt at the most: 18 machines, 89.37 uranium-238 a minute", function()
+      game()
+
+      assert.are.same({"blueprint-generation.max-rate", "89.37"}, generator.max_rate_message(PROCESSING, fake_force{}, URANIUM_238))
+    end)
+
+    it("refuses a rate above that, and says the most", function()
+      game()
+      local result, message = generator.generate(PROCESSING, 90, fake_force{}, URANIUM_238)
+
+      assert.is_nil(result)
+      assert.are.same({"blueprint-generation.error-rate-too-high", "89.37"}, message)
+    end)
+
+    it("passes the validator", function()
+      assert.are.same({}, validator.validate(built(29.79).entities, uranium_game.catalog())) -- 6 machines
+    end)
+
+    it("is still of the uranium-235 when no product is picked", function()
+      game()
+
+      assert.are.same({"blueprint-generation.max-rate", "0.63"}, generator.max_rate_message(PROCESSING, fake_force{}))
+    end)
+  end)
+
   describe("the inserters of uranium processing", function()
     local function built(rate, changes, force)
       game(changes)

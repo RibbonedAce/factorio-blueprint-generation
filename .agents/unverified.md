@@ -431,6 +431,11 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - None of them has been built in game.
 - Uranium ammunition: that the column puts uranium-238 alone on its belt, that the uranium-235 (rare: one in about 140) is taken into the chests by the filtered inserter as soon as a machine has one, and that no machine stops meanwhile.
 
+## Unverified in the product of uranium processing picked in the window (5cv)
+
+- That the picker of the product shows under the recipe of uranium processing, with the uranium-235 picked, and that picking the uranium-238 changes the most the window shows to 89.37 a minute (basic belts).
+- That a column built for a rate of uranium-238 works in game: the 238 rides the outer lane of its belt and the rare 235 the inner one, and the inserter set to the 235 takes it out when a machine holds more than one. The belt tracer was not run for it, only the validator.
+
 ## Unverified in the express belts (5cu)
 
 - That the express transport belt, splitter and underground belt are laid out as the fast ones are: nothing was built with them in game. The planner counts 1,350 items a minute for a lane and an underground belt that spans 9 tiles.

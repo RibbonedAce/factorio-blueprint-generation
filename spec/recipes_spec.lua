@@ -96,6 +96,16 @@ describe("recipes", function()
       assert.are.same({type = "fluid", names = {"heavy-oil", "light-oil", "petroleum-gas"}, default = "petroleum-gas"}, choice)
     end)
 
+    it("gives the two items of uranium processing, with the uranium-235 to start with", function()
+      local uranium = a_recipe{
+        energy = 12, ingredients = {amount_of(10, "uranium-ore")}, products = {amount_of(0.007, "uranium-235"), amount_of(0.993, "uranium-238")},
+        category = "centrifuging",
+      }
+      _G.prototypes = fake_prototypes{recipes = {["uranium-processing"] = uranium}}
+
+      assert.are.same({type = "item", names = {"uranium-235", "uranium-238"}, default = "uranium-235"}, recipes.product_choice("uranium-processing"))
+    end)
+
     it("gives none for a recipe that makes one thing", function()
       _G.prototypes = game()
 

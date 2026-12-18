@@ -382,9 +382,11 @@ local config = {
   -- The recipe already picked when the window opens.
   default_recipe = "iron-plate",
 
-  -- The recipes that make several things, of which the player picks one, each with the one already picked once the recipe is.
+  -- The recipes that make several things, of which the player picks one, each with the one already picked once the recipe is. Uranium
+  -- processing starts with the uranium-235, the one it makes less of, which a rate with no pick is of too (see `recipe_tree.read_root`).
   default_products = {
     ["advanced-oil-processing"] = "petroleum-gas",
+    ["uranium-processing"] = "uranium-235",
   },
 
   -- How a product of a recipe that makes several is made, by the recipe and the product (see scripts/cracking.lua). For petroleum gas the
