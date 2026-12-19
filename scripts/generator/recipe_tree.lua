@@ -309,6 +309,45 @@ function recipe_tree.picked_recipe(recipe_name)
   return prototype, nil
 end
 
+-- Whether the force has unlocked a recipe and the game has it. Nothing is unlocked without a force, and a recipe the force does not know is not
+-- unlocked either.
+---@param force LuaForce|nil
+---@param recipe_name string
+---@return boolean
+local function is_unlocked(force, recipe_name)
+  if not force then
+    return false
+  end
+  local recipe = force.recipes[recipe_name]
+  return recipe ~= nil and recipe.enabled and prototypes.recipe[recipe_name] ~= nil
+end
+
+-- The step of the recipe that makes more of the item a step's rate is of from what its machines have in excess (`config.enrichment`: the Kovarex
+-- process), with its machines and the modules they take, when the force has unlocked it. Nil and no message when the config names none for the
+-- step or the force has not unlocked it; nil and the message for the player when the game has no machine for it.
+---@param stage bpgen.StageData  the step of the recipe picked, which the rate is of
+---@param force LuaForce|nil
+---@return bpgen.StageData|nil
+---@return LocalisedString|nil error_message
+function recipe_tree.read_enrichment(stage, force)
+  local name = (config.enrichment[stage.recipe.name] or {})[stage.item]
+  if not (name and is_unlocked(force, name)) then
+    return nil, nil
+  end
+  local prototype = prototypes.recipe[name]
+  local choice = machine_choice(prototype)
+  if not choice then
+    return nil, messages.chain_problem("no-recipe", stage.item)
+  end
+  local step = production_of({prototype = prototype, choice = choice}, force) --[[@as bpgen.ChainStage]]
+  step.item, step.suppliers = stage.item, {}
+  local read = read_stage(step, module_data.available(force))
+  if not read then
+    return nil, messages.missing_prototype()
+  end
+  return read, nil
+end
+
 -- The recipes a recipe that makes a fluid needs: its own and those that turn what else it makes into that fluid (`config.cracking`).
 ---@param recipe_name string
 ---@param fluid_name string

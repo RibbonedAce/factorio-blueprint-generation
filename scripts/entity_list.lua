@@ -35,6 +35,13 @@ function entity_list.connect_circuit(from, to)
   from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}
 end
 
+-- Sets an inserter to take one item only (of normal quality), as the game's blueprint says it.
+---@param inserter bpgen.Entity
+---@param item string
+function entity_list.set_filter(inserter, item)
+  inserter.filters, inserter.use_filters = {{index = 1, name = item, quality = "normal", comparator = "="}}, true
+end
+
 -- Adds the entities of `source` to `target`, each moved `dx` tiles east and `dy` tiles south and numbered after the ones in `target`,
 -- and the wires of `source` with them (a wire says the numbers of the two entities it joins, which are not the same any more). The
 -- entities of `source` are left as they are. For putting blueprints made apart into one (see scripts/item_fluid_chain.lua).

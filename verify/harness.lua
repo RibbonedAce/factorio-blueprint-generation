@@ -1,10 +1,11 @@
 -- verify/harness.lua
 -- Generates a blueprint with the repo's own modules from the game's recipes (verify/recipes.lua) and checks it with the validator and
--- the belt tracer of spec/support/. Six environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
+-- the belt tracer of spec/support/. Eight environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
 -- `b` has the fast belts, the steel furnace, the assembling machine 2 and the bulk inserter too; `c` is `b` with the first tier of
 -- the modules; `d` is `b` with the electric furnace too, `e` is `d` with the first tier of the modules, and `f` is `e` without the
--- productivity module (the furnaces then take speed modules). Two designs: `new` is a force that has researched everything (the design
--- with one belt of each material), `old` is no force at all (the original design).
+-- productivity module (the furnaces then take speed modules). `g` is `b` and `h` is `c` with the Kovarex process (the game has the recipe,
+-- which no other environment has, so that the blueprints of the others do not change). Two designs: `new` is a force that has researched
+-- everything (the design with one belt of each material), `old` is no force at all (the original design).
 
 -- The game's constants, which the modules read when they load (spec/helper.lua does the same for busted).
 rawset(_G, "defines", {
@@ -27,7 +28,12 @@ local ENVIRONMENTS = {
   d = {fast = true, steel = true, electric = true, assembler2 = true, bulk = true},
   e = {fast = true, steel = true, electric = true, assembler2 = true, bulk = true, module_tiers = 1},
   f = {fast = true, steel = true, electric = true, assembler2 = true, bulk = true, module_tiers = 1, no_productivity = true},
+  g = {fast = true, steel = true, assembler2 = true, bulk = true, kovarex = true},
+  h = {fast = true, steel = true, assembler2 = true, bulk = true, module_tiers = 1, kovarex = true},
 }
+
+-- The recipes that only the environments that have researched them know.
+local RESEARCHED = {["kovarex-enrichment-process"] = "kovarex"}
 
 -- What the bulk inserter capacity bonus of the environments with the bulk inserter is: a hand of five items.
 local BULK_BONUS = 4
@@ -38,10 +44,20 @@ local ALLOWS_PRODUCTIVITY = {
   ["copper-plate"] = true, ["electronic-circuit"] = true, ["engine-unit"] = true, ["iron-gear-wheel"] = true,
   ["iron-plate"] = true, ["iron-stick"] = true, ["logistic-science-pack"] = true, ["military-science-pack"] = true,
   ["steel-plate"] = true, ["stone-brick"] = true, ["uranium-fuel-cell"] = true, ["uranium-processing"] = true,
+  ["kovarex-enrichment-process"] = true,
 }
 
 -- The chests that a column of centrifuges puts its excess into, which the validator has to know.
 local CHESTS = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest"}
+
+-- A product of a recipe of verify/recipes.lua: by chance when it has a probability, with the amount that productivity leaves out when it has one.
+---@param result table
+---@return table
+local function product_of(result)
+  local product = result[3] and builders.chance_of(result[3], result[1], result[2]) or builders.amount_of(result[2], result[1])
+  product.ignored_by_productivity = result.ignored
+  return product
+end
 
 -- The fake game's recipes, items and machines for an environment.
 ---@param environment table
@@ -59,12 +75,14 @@ local function fake_game(environment)
       end
     end
     for _, result in ipairs(recipe.results) do
-      products[#products + 1] = result[3] and builders.chance_of(result[3], result[1], result[2]) or builders.amount_of(result[2], result[1])
+      products[#products + 1] = product_of(result)
       items[#items + 1] = result[1]
     end
-    recipes[name] = builders.a_recipe{
-      energy = recipe.energy, ingredients = ingredients, products = products, categories = recipe.categories, productivity = ALLOWS_PRODUCTIVITY[name],
-    }
+    if not RESEARCHED[name] or environment[RESEARCHED[name]] then
+      recipes[name] = builders.a_recipe{
+        energy = recipe.energy, ingredients = ingredients, products = products, categories = recipe.categories, productivity = ALLOWS_PRODUCTIVITY[name],
+      }
+    end
   end
   return builders.fake_prototypes{
     items = items, recipes = recipes, fast_belts = environment.fast, bulk_inserter = environment.bulk, module_tiers = environment.module_tiers,
@@ -114,6 +132,23 @@ local function note_column(inst, build)
   local ore = recipe_data[build.recipe].ingredients[1][1]
   inst.info[build.machine] = {size = 3, product = build.product, others = {build.other}, eats = {ore}, raw = true, circuit = true}
   inst.inputs = {{x = 1, y = 1, item = ore}}
+  if build.enrichment then
+    local id = build.machine .. "|pair" -- the machines of the pairs take the product and the other item, and the others take the ore
+    inst.pair = {id = id, recipe = build.enrichment.recipe}
+    inst.info[id] = {size = 3, product = build.product, others = {build.other}, eats = {build.product, build.other}, circuit = true}
+  end
+end
+
+-- Gives the machines of the pairs of a column the name of their own that `note_column` noted, once the blueprint is made (the lamps are placed
+-- by the names the generator knows).
+---@param inst table
+---@param entities table[]  the entities of the blueprint
+local function name_pairs(inst, entities)
+  for _, entity in ipairs(inst.pair and entities or {}) do
+    if entity.recipe == inst.pair.recipe then
+      entity.name = inst.pair.id
+    end
+  end
 end
 
 -- The belts of raw items that no furnace smelts (wood) start at the west end of their row.
@@ -176,8 +211,11 @@ local function instance(environment, design)
   end
   local force = builders.fake_force{locked = locked, bulk_inserter_capacity_bonus = BULK_BONUS}
   function inst.generate(recipe, rate)
-    inst.info, inst.inputs = {}, {}
+    inst.info, inst.inputs, inst.pair = {}, {}, nil
     local result = generator.generate(recipe, rate, design == "new" and force or nil)
+    if result then
+      name_pairs(inst, result.entities)
+    end
     return result and {entities = result.entities, info = inst.info, inputs = inst.inputs, product = recipe_data[recipe].results[1][1]}
   end
   function inst.check(result)

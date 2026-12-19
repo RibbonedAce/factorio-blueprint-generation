@@ -17,7 +17,9 @@
 --   * a belt with one belt feeding it from a side and none behind it is a curve, and
 --     keeps each lane's identity;
 --   * an inserter takes from both lanes of a belt; one that takes from a machine puts on the belt the item it is set to take
---     (`use_filters`) or, when it is set to none, the one its machine makes (`makes`);
+--     (`use_filters`) or, when it is set to none, the one its machine makes (`makes`); one that takes from a machine into another
+--     (a link, as between the machines of a pair) hands it that item, which the second machine has to eat, and which counts as
+--     seen by the machine's input inserters;
 --   * a splitter (two tiles side by side across its way) gives each of its two output tiles,
 --     lane for lane, what its two input tiles bring: it keeps the lanes (not yet seen in game);
 --   * an underground belt entrance gives its exit, which stands in line with it, facing the
@@ -107,6 +109,7 @@ local UNDERGROUND_REACH = 5
 ---@field partner table<table, table>  of an underground belt exit, its entrance
 ---@field makers table[]  the inserters that take from a machine onto a belt: {inserter, machine, belt}
 ---@field takers table[]  the inserters that take from a belt into a machine: {inserter, machine, belt}
+---@field links table[]  the inserters that take from a machine into another: {inserter, machine (the one they take from), to}
 ---@field drops table<table, bpgen.Lanes>  what inserters put on each belt
 ---@field supplied table<table, string>  the item the player puts on the first tile of a belt of raw items
 ---@field raw_items table<string, true>  every item the player supplies
@@ -180,7 +183,7 @@ end
 local function index_of(entities, options)
   local index = {
     options = options, problems = {}, tile = {}, by_tile = {}, belts = {}, flow = {}, kind = {}, twin = {}, partner = {},
-    makers = {}, takers = {}, drops = {}, contents = {}, supplied = {}, raw_items = {},
+    makers = {}, takers = {}, links = {}, drops = {}, contents = {}, supplied = {}, raw_items = {},
   }
   local belt_name = options.belt or "transport-belt"
   for _, entity in ipairs(entities) do
@@ -333,12 +336,15 @@ local function classify(index, inserter, reach)
     index.makers[#index.makers + 1] = {inserter = inserter, machine = from, belt = to}
   elseif is_pickup(index, from) and is_machine(index, to) then
     index.takers[#index.takers + 1] = {inserter = inserter, machine = to, belt = from}
+  elseif is_machine(index, from) and is_machine(index, to) then
+    index.links[#index.links + 1] = {inserter = inserter, machine = from, to = to}
   end
 end
 
--- The item an inserter that takes from a machine puts on the belt: the one it is set to take (`use_filters`), else the one its machine makes.
+-- The item an inserter that takes from a machine puts on the belt (or into the next machine): the one it is set to take (`use_filters`), else the
+-- one its machine makes.
 ---@param index bpgen.TraceIndex
----@param maker table  {inserter, machine, belt}
+---@param maker table  {inserter, machine, ...}: a maker or a link
 ---@return string
 local function item_of(index, maker)
   if maker.inserter.use_filters then
@@ -522,8 +528,8 @@ local function check_raw_taker(index, taker)
 end
 
 -- The items that the input inserters of each machine see between them, each on the belt it
--- takes from (a machine with a plain and a long-handed inserter sees two belts). The
--- machines fed by belts of raw items are left out.
+-- takes from (a machine with a plain and a long-handed inserter sees two belts), and what the inserters that take from another machine
+-- hand it. The machines fed by belts of raw items are left out.
 ---@param index bpgen.TraceIndex
 ---@return table<table, table<string, true>>  by machine
 local function seen_by_machine(index)
@@ -534,7 +540,27 @@ local function seen_by_machine(index)
       add_items(seen[taker.machine], items_on(index, taker.belt))
     end
   end
+  for _, link in ipairs(index.links) do
+    if seen[link.to] then
+      seen[link.to][item_of(index, link)] = true
+    end
+  end
   return seen
+end
+
+-- An inserter that takes from a machine into another moves an item that the second machine eats.
+---@param index bpgen.TraceIndex
+local function check_links(index)
+  for _, link in ipairs(index.links) do
+    local item, tile = item_of(index, link), index.tile[link.inserter]
+    local eaten = false
+    for _, eats in ipairs(index.options.machines[link.to.name].eats) do
+      eaten = eaten or eats == item
+    end
+    if not eaten then
+      report(index, string.format("the inserter at %g,%g takes %s into a machine that does not eat it", tile.x, tile.y, item))
+    end
+  end
 end
 
 -- Between them, the input inserters of a machine see every item it eats; an inserter of a
@@ -795,6 +821,7 @@ function tracer.problems(entities, options)
   check_sides(index)
   check_lanes(index)
   check_raw_lanes(index)
+  check_links(index)
   check_outputs(index, check_inputs(index))
   check_product(index)
   table.sort(index.problems)

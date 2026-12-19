@@ -475,6 +475,42 @@ describe("blueprint validator", function()
 
       assert.has_item_containing("starts on another entity", validator.validate(entities, circuit_catalog()))
     end)
+
+    describe("with a condition on the inserter", function()
+      -- The inserter works while the signal of the uranium-235 is above 160, which the furnace reports to the wire when it has `read_contents`.
+      local CONDITION = {circuit_enabled = true, circuit_condition = {first_signal = {name = "uranium-235"}, constant = 160, comparator = ">"}}
+
+      it("is fine when a machine on its wire network reports what it holds", function()
+        local entities, feeder = wired()
+        feeder.control_behavior = CONDITION
+        entities[3].control_behavior = {read_contents = true, include_in_crafting = true}
+
+        assert.are.same({}, validator.validate(entities, circuit_catalog()))
+      end)
+
+      it("is reported when no machine on its wire network reports what it holds", function()
+        local entities, feeder = wired()
+        feeder.control_behavior = CONDITION
+
+        assert.has_item_containing("no machine that reports what it holds", validator.validate(entities, circuit_catalog()))
+      end)
+
+      it("is reported when the machine that reports is on another wire network", function()
+        local other = furnace(6, 0)
+        other.control_behavior = {read_contents = true}
+        local entities, feeder = wired(other)
+        feeder.control_behavior = CONDITION
+
+        assert.has_item_containing("no machine that reports what it holds", validator.validate(entities, circuit_catalog()))
+      end)
+
+      it("is not asked of an inserter that has no condition, whatever the machines report", function()
+        local entities = wired()
+        entities[3].control_behavior = {read_contents = true}
+
+        assert.are.same({}, validator.validate(entities, circuit_catalog()))
+      end)
+    end)
   end)
 
   describe("inserters set to an item", function()

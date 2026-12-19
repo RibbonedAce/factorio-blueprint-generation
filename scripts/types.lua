@@ -139,7 +139,7 @@
 ---@field fluid? boolean  the machines of the stage take a fluid, which the column that takes it has pipes for: it is a column of its own, which an arc brings the product of the stage before it to, so that stage is not built wide (an arc carries one lane, and has no winding belt)
 ---@field wide? boolean  the stage may be built wide, which the planner does only when the rate asks more than the plain design makes: a stage fed raw items that burns fuel and eats one ingredient gets a second input belt (the ingredient on both its lanes), woven with the first (the ingredient on one lane, the fuel on the other) so that two plain inserters on every machine reach both, so three lanes of the ingredient, and an output belt that winds (two lanes of product), also when it feeds another column. A stage fed raw items that burns no fuel keeps its one belt, which has the ingredient on both lanes, and gets only the output belt that winds; when its machines eat more than they make (two stone for a brick) and the rate asks more than that, it gets a second belt of the ingredient too, woven the same way, so four lanes (3 x 3 machines with at most two input inserters). The stage that eats its product takes it on both lanes, if it eats nothing else and burns no fuel, and the stage must be the root or such a stage's supplier. Needs `inserters.machine_size`, one plain inserter on each side of a machine, and, for a stage that burns fuel, poles that reach the input side from the output side (the generator checks the last)
 
----@alias bpgen.PlanReason "unsupported-recipe"|"rate-too-high"  why the planner gave no plan
+---@alias bpgen.PlanReason "unsupported-recipe"|"rate-too-high"|"pair-inserters"  why the planner gave no plan ("pair-inserters": no inserter of the force moves a batch between the two machines of a pair as fast as they make it)
 
 ---@class bpgen.ChainRequest  what the planner is asked for a chain of stages
 ---@field rate_per_minute number  of the last stage's product
@@ -608,15 +608,32 @@
 ---@field inserters bpgen.InserterRates  every tier the force has, which the inserter that takes the item in chooses from
 ---@field filtering bpgen.InserterRates  those of them that can be set to an item (every inserter of the game's data can), which the inserters that take the items out choose from
 ---@field unload_items_per_minute number  what one inserter moves from the end of a belt into a chest
+---@field enrichment? bpgen.EnrichmentRequest  the recipe that makes more of the product from the excess, when the column has pairs of machines for it (scripts/planner/kovarex.lua)
+
+---@class bpgen.EnrichmentRequest  the recipe of the pairs of machines that turn the excess into more of the product (the Kovarex process)
+---@field recipe bpgen.Recipe  two items in and the same two out, one of them in a larger amount (the product), with the amounts the modules of the machines make of them
+---@field machine_speed number  of the machines of the pairs, with their modules
+
+---@class bpgen.PairRates  what ONE machine of a pair does a minute, and what a pair keeps
+---@field gain number  of the product: what it makes more than it takes, which leaves the pair
+---@field eaten number  of the other item: what it takes less what it gives back
+---@field batch number  of the product: what it makes, all of which goes by the links to the other machine of the pair
+---@field stock number  of the product: what a pair keeps in its machines; the export works while it holds more. Put in by hand it starts a pair at full speed, split between its two machines (a hand puts 148 at most into the input of a machine)
+---@field seed number  of the product: the least that starts a pair, put in by hand into one of its machines
+---@field tier? bpgen.InserterTier  of the inserters of the pairs: the slowest that moves a batch (set by `planner.plan_centrifuges`)
 
 ---@class bpgen.CentrifugePlan
----@field machines integer
+---@field machines integer  the ore machines
 ---@field output_per_minute number  of the item the rate is of: what all the machines make
----@field other_per_minute number  of the other item: what all the machines make
+---@field other_per_minute number  of the other item: what all the machines make (with pairs: what the pairs do not take)
 ---@field ore_per_minute number  what all the machines take
 ---@field input_tier bpgen.InserterTier  of the inserter that takes the item in, one for each machine
 ---@field filter_tier bpgen.InserterTier  of the inserters that are set to an item: for each machine the two that take the items out and the one that takes the excess of the other item out
 ---@field unloaders integer  the inserters that put what the belt of the excess carries into chests at its end
+---@field pairs? integer  of a column with pairs of machines that enrich the excess: how many pairs (two machines each)
+---@field pair_tier? bpgen.InserterTier  of the inserters of the pairs
+---@field stock? number  of the product: what each pair keeps, and what starts it at full speed when it is put in by hand, split between its two machines
+---@field seed? number  of the product: the least each pair is started with by hand, into one of its machines
 
 ---@class bpgen.CrackingStep  one column of machines of `planner.plan_cracking`: the source, or a cracking
 ---@field recipe bpgen.Recipe

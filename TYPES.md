@@ -63,6 +63,8 @@ flowchart LR
   output_side -->|"inserters, poles, winding belt added to the Entity list"| centrifuges
   centrifuges -->|"EntryStart"| corner_entries
   corner_entries -->|"the entry of the ore belt added to the Entity list"| centrifuges
+  centrifuges -->|"PairsRequest, when the column has pairs that make more of the product"| kovarex["kovarex.lua"]
+  kovarex -->|"pairs of machines, their inserters, green wires and poles added to the Entity list; the poles"| centrifuges
   centrifuges -->|"Entity list, where the ore comes in"| generator
   generator -->|"FluidPlantRequest"| planner
   planner -->|"FluidPlantPlan"| generator
@@ -116,8 +118,9 @@ flowchart TD
   generator --> kinds_belts["generator/kinds/belts"] & kinds_fluid_row["generator/kinds/fluid_row"] & kinds_fluid_plant["generator/kinds/fluid_plant"]
   generator --> kinds_item_fluid_chain["generator/kinds/item_fluid_chain"] & kinds_nested_chain["generator/kinds/nested_chain"]
   generator --> kinds_cracking["generator/kinds/cracking"] & kinds_centrifuges["generator/kinds/centrifuges"]
-  kinds_centrifuges --> centrifuges & constants & finishing & game_data & layout & messages & module_data & planner & kinds_fluid_plant
-  centrifuges --> constants & corner_entries & entity_list & grid & layout & output_side & poles
+  kinds_centrifuges --> centrifuges & constants & finishing & game_data & kovarex & layout & messages & module_data & planner & kinds_fluid_plant
+  centrifuges --> constants & corner_entries & entity_list & grid & kovarex & layout & output_side & poles
+  kovarex --> entity_list & grid
   kinds_cracking --> config & corner_entries & cracking & finishing & game_data & grid & inputs & layout & messages & module_data & planner & poles & recipe_tree & kinds_fluid_row & kinds_fluid_plant
   cracking --> constants & entity_list & grid & layout & leftovers
   leftovers --> entity_list & grid & output_side
@@ -262,6 +265,9 @@ flowchart TD
   planner --> item_fluid_blocks["planner/item_fluid_blocks"]
   planner --> planner_cracking["planner/cracking"]
   planner_cracking --> constants & modules & throughput & fluid_blocks & fluid_shared
+  planner --> planner_centrifuges["planner/centrifuges"]
+  planner_centrifuges --> constants & throughput & planner_kovarex["planner/kovarex"]
+  planner_kovarex --> constants
   fluid_blocks --> fluid_shared["planner/fluid_shared"]
   item_fluid_blocks --> fluid_shared
   item_fluid_blocks --> throughput
@@ -877,6 +883,19 @@ classDiagram
     rate_per_minute
     lane_items_per_minute
     unload_items_per_minute
+    enrichment
+  }
+  class EnrichmentRequest {
+    recipe
+    machine_speed
+  }
+  class PairRates {
+    gain
+    eaten
+    batch
+    stock
+    seed
+    tier
   }
   class CentrifugePlan {
     machines
@@ -886,6 +905,10 @@ classDiagram
     input_tier
     filter_tier
     unloaders
+    pairs
+    pair_tier
+    stock
+    seed
   }
   class CentrifugesBuild {
     machine
@@ -899,6 +922,30 @@ classDiagram
     unloader
     unloaders
     chest
+    product_only
+    enrichment
+  }
+  class PairsBuild {
+    count
+    recipe
+    modules
+    inserter
+    stock
+  }
+  class PairsRequest {
+    count
+    first_row
+    machine
+    recipe
+    modules
+    inserter
+    product
+    other
+    stock
+    columns
+    pole
+    pole_reach
+    pole_wire_distance
   }
 
   class FluidPlantRequest {
@@ -1062,15 +1109,20 @@ classDiagram
   CentrifugeRequest *-- Recipe : recipe
   CentrifugeRequest *-- InserterRates : inserters and filtering
   CentrifugeRequest ..> CentrifugePlan : planner.plan_centrifuges
+  CentrifugeRequest o-- EnrichmentRequest : enrichment
+  EnrichmentRequest ..> PairRates : planner/kovarex.rates_of
   CentrifugesBuild ..> Entity : centrifuges.build
   CentrifugesBuild ..> PlantsBlock : plants_block.of_centrifuges, once built as a block
+  CentrifugesBuild o-- PairsBuild : enrichment
+  PairsBuild ..> PairsRequest : the request of kovarex.add, made by centrifuges.build_block
+  PairsRequest ..> Entity : kovarex.add
 ```
 
 ## 4. Where each type is defined
 
 | Where | Types |
 |---|---|
-| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, BlockRequest, BlockCoproduct, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, InserterRates, CentrifugeRequest, CentrifugePlan, CrackingStep, CrackingRequest, LeftoverRequest, CrackingColumn, LeftoverPlan, CrackingPlan, CrackingMachines, LeftoverBuild, CrackingBuild, MakerSupply, BlockProduct, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
+| `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, BlockRequest, BlockCoproduct, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, InserterRates, CentrifugeRequest, EnrichmentRequest, PairRates, CentrifugePlan, CrackingStep, CrackingRequest, LeftoverRequest, CrackingColumn, LeftoverPlan, CrackingPlan, CrackingMachines, LeftoverBuild, CrackingBuild, MakerSupply, BlockProduct, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
 | `scripts/config.lua` | Config, CrackingRecipes |
 | `scripts/generator/dispatch.lua` | Kind, PlannedBlock |
 | `scripts/generator/kinds/belts.lua` | PlannedStage |
@@ -1088,7 +1140,8 @@ classDiagram
 | `scripts/planner/double_lanes.lua` | DoubledLanes |
 | `scripts/planner/plain_stages.lua` | PlainTools |
 | `scripts/planner/cracking.lua` | CrackingFlows |
-| `scripts/centrifuges.lua` | CentrifugesBuild |
+| `scripts/centrifuges.lua` | CentrifugesBuild, PairsBuild, ColumnTail |
+| `scripts/kovarex.lua` | PairsColumns, PairsRequest |
 | `scripts/cracking.lua` | CrackingShape |
 | `scripts/cracking_pipes.lua` | CrackingDraw |
 | `scripts/leftovers.lua` | LeftoverPlace |

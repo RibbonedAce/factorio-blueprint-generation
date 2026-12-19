@@ -13,8 +13,9 @@
 --      and one of the two is a machine, or it takes from a belt into a chest
 --   5. every entity that needs power is inside a pole's supply area
 --   6. every copper wire joins two poles within reach, and all poles form one network; every circuit wire joins two entities with a
---      circuit connection (the catalog's `circuit`) by the green connector, within `circuit_reach`; and an inserter set to an item
---      (`use_filters`) is one the catalog says can be (`filters`)
+--      circuit connection (the catalog's `circuit`) by the green connector, within `circuit_reach`; an inserter set to an item
+--      (`use_filters`) is one the catalog says can be (`filters`); and an entity with a circuit condition (`control_behavior.circuit_condition`)
+--      is on a wire network that a machine reporting its contents (`control_behavior.read_contents`) is on
 --   7. every machine that takes a fluid has a pipe at its fluid connection, every end of an underground pipe meets the other
 --      end, and the machines and the pipes form one network with a free end to bring the fluid to
 --   8. every machine with fixed fluid connections (the catalog's `fluid_connections`, turned for a machine that faces east or west and
@@ -394,6 +395,45 @@ local function check_wires(index, problems)
   end
   if network.count() > 1 then
     add_problem(problems, nil, string.format("the poles form %d separate networks", network.count()))
+  end
+end
+
+-- The groups of entities that circuit wires join (a union-find over entity numbers): gives `find`, which says which group an entity is in by the
+-- number of one of its entities.
+---@param index table
+---@return fun(number: integer): integer
+local function circuit_groups(index)
+  local parent = {}
+  local function find(number)
+    parent[number] = parent[number] or number
+    while parent[number] ~= number do
+      number = parent[number]
+    end
+    return number
+  end
+  for _, owner in ipairs(index.usable) do
+    for _, wire in ipairs(owner.wires or {}) do
+      if is_circuit_wire(wire) and index.by_number[wire[3]] then
+        parent[find(wire[1])] = find(wire[3])
+      end
+    end
+  end
+  return find
+end
+
+-- Check 6, continued: an entity that is switched by a circuit condition (an inserter with one) is on a wire network that a machine reports to, one
+-- that sets `read_contents`: else what the condition reads is nothing, and the entity works or stands for no reason.
+local function check_circuit_conditions(index, problems)
+  local find, reporting = circuit_groups(index), {}
+  for _, entity in ipairs(index.usable) do
+    if entity.control_behavior and entity.control_behavior.read_contents then
+      reporting[find(entity.entity_number)] = true
+    end
+  end
+  for _, entity in ipairs(index.usable) do
+    if entity.control_behavior and entity.control_behavior.circuit_condition and not reporting[find(entity.entity_number)] then
+      add_problem(problems, entity, "has a circuit condition, and no machine that reports what it holds is on its wire network")
+    end
   end
 end
 
@@ -790,6 +830,7 @@ function validator.validate(entities, catalog)
   check_inserters(index, problems)
   check_power(index, problems)
   check_wires(index, problems)
+  check_circuit_conditions(index, problems)
   check_fluids(index, problems)
   check_fluid_connections(index, problems)
   check_pipeline_lengths(index, problems)

@@ -22,6 +22,7 @@ local in_order = accounting.in_order
 ---@field cracking? bpgen.StageData[]  of cracking: the steps that crack, in the order the fluids pass them (see `config.cracking`)
 ---@field leftover? bpgen.StageData  of cracking: the step that turns the fluid left after them into an item, when the config names one
 ---@field consumer? bpgen.StageData  of cracking: the step of the recipe picked, when it makes something of the oil recipe's product (see `config.cracked_fluids`)
+---@field enrichment? bpgen.StageData  of centrifuges: the step whose machines make more of the item of the rate from the excess (the Kovarex process), when the force has unlocked it; nil: the column as it was before it
 ---@field maker? bpgen.StageData  of a fluid plant: the step that makes the fluid the recipe takes
 ---@field maker_part? bpgen.Job|false  of a fluid plant whose fluid an oil recipe makes with the other fluids it makes cracked into it (advanced oil processing): the part that makes it, of kind "cracking", with `maker` as its source; false when a row of the machines of `maker` makes it
 ---@field made_fluid? string  of a fluid plant: the fluid of its recipe that the step makes (the other one, if it takes two, comes in by a pipe)
@@ -106,6 +107,7 @@ local function arranged(job, rate_per_minute, arrangement, force)
   job.item_name, job.rate_per_minute, job.root, job.kind = arrangement.root.item, rate_per_minute, arrangement.root, arrangement.kind
   job.maker, job.made_fluid, job.parts, job.nested = arrangement.maker, arrangement.made_fluid, arrangement.parts, arrangement.nested
   job.source, job.cracking, job.leftover, job.consumer = arrangement.source, arrangement.cracking, arrangement.leftover, arrangement.consumer
+  job.enrichment = arrangement.enrichment
   job.maker_part = arrangement.maker_cracking and job_reader.part_of(job, {
     kind = "cracking", root = arrangement.maker, source = arrangement.maker, cracking = arrangement.maker_cracking,
     item_name = arrangement.made_fluid, rate_per_minute = 1,
@@ -135,7 +137,7 @@ local function read_part(job, stage, kinds, force)
   if not arrangement or not kinds[arrangement.kind] then
     return nil, problem
   end
-  arrangement.root = stage
+  arrangement.root, arrangement.enrichment = stage, nil -- a part is made apart as it was: the recipe that takes its excess takes it (the fuel cell)
   return arranged(job_reader.part_of(job, {}), 1, arrangement, force)
 end
 

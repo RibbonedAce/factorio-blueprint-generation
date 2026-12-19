@@ -244,6 +244,133 @@ describe("centrifuges", function()
     end)
   end)
 
+  describe("a column with pairs of machines that make more of the product from the excess", function()
+    -- Two ore machines (rows 1 to 6, the first row under them is 7) and two pairs: the step of the collector belt in row 8, where the first pair starts, the
+    -- second pair at row 15, the end of the pairs at row 22, where the inserters that put into chests start.
+    local function enriched(fields)
+      local build = a_build({
+        count = 2, unloaders = 1, product_only = true,
+        enrichment = {count = 2, recipe = "kovarex-enrichment-process", inserter = names.inserter, stock = 160},
+      })
+      for key, value in pairs(fields or {}) do
+        build[key] = value
+      end
+      return centrifuges.build_block(build)
+    end
+
+    it("keeps the collector belt in its column down to the end of the ore machines, and steps it east two rows under the ore belt's end", function()
+      local entities = enriched().entities
+
+      assert.are.same(builders.range(1, 8), builders.rows_in_column(entities, names.belt, 0))
+      assert.are.same({south, east}, {at(entities, names.belt, 0, 7).direction, at(entities, names.belt, 0, 8).direction})
+    end)
+
+    it("leaves the tile under the end of the ore belt empty, so that the ore does not run on to the pairs", function()
+      local entities = enriched().entities
+
+      assert.is_nil(at(entities, names.belt, 1, 7))
+    end)
+
+    it("runs the belt of the excess down the column of the ore belt, from the step to the end of the inserters that put into chests", function()
+      local entities = enriched({unloaders = 2}).entities
+      local rows = builders.rows_in_column(entities, names.belt, 1)
+
+      assert.are.same({2, 5}, {rows[1], rows[2]}) -- the stubs of the ore machines
+      assert.are.same(builders.range(8, 23), {table.unpack(rows, 3)})
+      assert.are.equal(south, at(entities, names.belt, 1, 8).direction)
+    end)
+
+    it("puts the inserters that put into chests under the last pair, taking from the belt of the excess into a chest two columns from it", function()
+      local entities = enriched({unloaders = 2}).entities
+
+      for _, row in ipairs({22, 23}) do
+        local inserter = at(entities, names.inserter, 2, row)
+        assert.are.same({west, "iron-chest"}, {inserter.direction, at(entities, "iron-chest", 3, row).name})
+      end
+    end)
+
+    it("runs the belt of the product on along the pairs, ending in the row before the inserters that put into chests", function()
+      local block = enriched()
+
+      assert.are.same({7, 21}, {block.product.column, block.product.last_row})
+      assert.are.same(builders.range(1, 21), builders.rows_in_column(block.entities, names.belt, 7))
+    end)
+
+    it("is for the product alone: the ore machines have one inserter set to it on the east side, as a column for one item", function()
+      local entities = enriched().entities
+
+      assert.are.equal("uranium-235", at(entities, names.fast_inserter, 6, 1).filters[1].name)
+      assert.is_nil(at(entities, names.fast_inserter, 6, 2))
+    end)
+
+    it("takes all the excess out of the ore machines onto the collector belt, with no wire and no condition", function()
+      local entities = enriched().entities
+      local inserter = at(entities, names.fast_inserter, 2, 2)
+
+      assert.are.same({"uranium-238", nil, nil}, {inserter.filters[1].name, inserter.wires, inserter.control_behavior})
+    end)
+
+    it("carries the excess round the step to the feeds of the pairs, on the lane the stubs put it on", function()
+      local entities = enriched().entities
+      local before, after = tracer.lanes_at(entities, tracer_options(), 0, 7), tracer.lanes_at(entities, tracer_options(), 1, 9)
+
+      assert.are.same({{["uranium-238"] = true}, {}}, {before.left, before.right})
+      assert.are.same({{["uranium-238"] = true}, {}}, {after.left, after.right})
+    end)
+
+    it("does not carry the ore onto the belt of the excess", function()
+      local entities = enriched().entities
+      local lanes = tracer.lanes_at(entities, tracer_options(), 1, 9)
+
+      assert.is_nil(lanes.left["uranium-ore"])
+      assert.is_nil(lanes.right["uranium-ore"])
+    end)
+
+    it("has the pairs under the ore machines: the first pair starts in the row of the step", function()
+      local entities = enriched().entities
+
+      assert.is_not_nil(machine_at(entities, 3, 8))
+      assert.is_not_nil(machine_at(entities, 3, 12))
+      assert.is_not_nil(machine_at(entities, 3, 15))
+      assert.is_not_nil(machine_at(entities, 3, 19))
+    end)
+
+    it("gives the poles of the pairs as a group of their own, wired into the network with the others", function()
+      local block = enriched()
+      local counts = {}
+      for index, group in ipairs(block.groups) do
+        counts[index] = #group
+      end
+
+      assert.are.same({2, 2, 2, 1}, counts) -- the west side of the two ore machines, their east side, the two pairs, and the inserters that put into chests
+    end)
+
+    it("is refused for a column that is not for the product alone, which would put the excess on both lanes", function()
+      assert.has_error(function() enriched({product_only = false}) end, "centrifuges: pairs of machines make a column for the product alone")
+    end)
+
+    for _, pairs_count in ipairs({1, 2, 3, 6}) do
+      it("passes the validator with " .. pairs_count .. " pairs: every inserter has what it takes from and drops on, everything is powered, the wires reach", function()
+        local build = a_build({
+          count = 3, unloaders = 2, product_only = true,
+          enrichment = {count = pairs_count, recipe = "kovarex-enrichment-process", inserter = names.inserter, stock = 160},
+        })
+
+        assert.are.same({}, validator.validate(centrifuges.build(build), a_catalog()))
+      end)
+    end
+
+    it("passes the validator with medium poles, which reach three tiles", function()
+      local pole = builders.POLES.medium
+      local build = a_build({
+        count = 3, unloaders = 2, product_only = true, pole = pole.name, pole_supply_distance = pole.supply_distance, pole_wire_distance = pole.wire_distance,
+        enrichment = {count = 4, recipe = "kovarex-enrichment-process", inserter = names.inserter, stock = 160},
+      })
+
+      assert.are.same({}, validator.validate(centrifuges.build(build), a_catalog()))
+    end)
+  end)
+
   describe("the blueprint of the column on its own", function()
     for _, count in ipairs({1, 2, 3, 7}) do
       it("passes the validator with " .. count .. " machines: every inserter has what it takes from and drops on, and everything is powered", function()

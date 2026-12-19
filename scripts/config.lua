@@ -25,6 +25,7 @@
 ---@field default_recipe string  the recipe the window starts with; must be a key of `recipes`
 ---@field default_products table<string, string>  the recipes of `recipes` that make several things, of which the player picks one in the window, each with the product picked at the start
 ---@field cracking table<string, table<string, bpgen.CrackingRecipes>>  by recipe and product asked for, how the recipe's other products are dealt with
+---@field enrichment table<string, table<string, string>>  by recipe and the item its rate is of, the recipe that makes more of that item from the excess of the other (the Kovarex process), once the force has unlocked it
 
 ---@type bpgen.Config
 local config = {
@@ -399,6 +400,14 @@ local config = {
       ["light-oil"] = {crack = {"heavy-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
       ["heavy-oil"] = {crack = {"light-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
     },
+  },
+
+  -- The recipe that turns what a recipe of two items from one makes too much of into more of the item its rate is of, by the recipe and that
+  -- item, once the force has unlocked it (see `recipe_tree.read_enrichment` and .agents/kovarex-plan.md): the Kovarex process takes 40
+  -- uranium-235 and 5 uranium-238 and gives 41 and 2, so the uranium-238 of uranium processing makes more uranium-235. It is not a recipe a
+  -- player picks (it is not in `recipes`). Uranium-238 as the item of the rate has no entry: its blueprint stays as it is.
+  enrichment = {
+    ["uranium-processing"] = {["uranium-235"] = "kovarex-enrichment-process"},
   },
 }
 

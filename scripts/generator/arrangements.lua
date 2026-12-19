@@ -229,6 +229,7 @@ end
 ---@field cracking? bpgen.StageData[]
 ---@field leftover? bpgen.StageData
 ---@field consumer? bpgen.StageData
+---@field enrichment? bpgen.StageData  of centrifuges: the step that makes more of the item the rate is of from the excess, when the force has unlocked it (see `config.enrichment`)
 ---@field maker? bpgen.StageData  the step that makes the fluid the plants take
 ---@field maker_cracking? bpgen.StageData[]  the steps that crack what else that step makes into the fluid, when it makes several (advanced oil processing)
 ---@field nested? bpgen.NestedParts
@@ -264,6 +265,21 @@ local function read_plants_layout(plants, kind, parts, force)
   return {kind = kind, maker = made.maker, maker_cracking = made.cracking, made_fluid = made.fluid, parts = parts}
 end
 
+-- The layout of a step that machines make two items of from one raw item: the column of centrifuges, with the step that enriches the excess
+-- when the config names one for the item of the rate and the force has unlocked it. Nil and the message for the player when that step cannot
+-- be read.
+---@param root bpgen.StageData
+---@param force LuaForce|nil
+---@return bpgen.Arrangement|nil
+---@return LocalisedString|nil error_message
+local function read_centrifuge_layout(root, force)
+  local enrichment, problem = recipe_tree.read_enrichment(root, force)
+  if problem then
+    return nil, problem
+  end
+  return {kind = "centrifuges", enrichment = enrichment}
+end
+
 -- How the recipe is laid out: "centrifuges" for one that makes two items from one raw item, "fluid_row" for one that makes a fluid, "item_fluid_chain" for one that makes a fluid from two items and a fluid,
 -- one of the items made in plants and the other on belts, "fluid_plant" for one that makes an item from one fluid or two, or one fluid and
 -- one raw item, and nothing else, with the step that makes the fluid and the name of the fluid it makes, and "belts" for the others. Nil
@@ -274,7 +290,7 @@ end
 ---@return LocalisedString|nil error_message
 local function read_layout(root, force)
   if is_centrifuge_step(root) then
-    return {kind = "centrifuges"}
+    return read_centrifuge_layout(root, force)
   end
   local makes_fluid = root.recipe.products[1].type == "fluid"
   local parts = #root.recipe.ingredients > 0 and chain_parts_of(root) or nil

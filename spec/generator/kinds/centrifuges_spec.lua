@@ -7,6 +7,7 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
+local job_reader = require("scripts.generator.job_reader")
 local uranium_game = require("spec.support.uranium_game")
 local validator = require("spec.support.blueprint_validator")
 
@@ -260,6 +261,166 @@ describe("generator", function()
 
       assert.is_nil(result)
       assert.are.same({"blueprint-generation.error-centrifuge-chest", {"item-name.uranium-235"}}, message)
+    end)
+  end)
+
+  describe("uranium processing once the force has the Kovarex process", function()
+    local KOVAREX = "kovarex-enrichment-process"
+
+    local function built(rate, changes, force)
+      local options = builders.merged({kovarex = true}, changes)
+      game(options)
+      local result = generator.generate(PROCESSING, rate, force or fake_force{})
+      assert.is_not_nil(result)
+      return result
+    end
+
+    local function refused(rate, changes, force)
+      game(builders.merged({kovarex = true}, changes))
+      local result, message = generator.generate(PROCESSING, rate, force or fake_force{})
+      assert.is_nil(result)
+      return message
+    end
+
+    -- How many machines are set to the recipe.
+    local function set_to(result, recipe)
+      local count = 0
+      for _, machine in ipairs(machines_of(result)) do
+        count = count + (machine.recipe == recipe and 1 or 0)
+      end
+      return count
+    end
+
+    it("reads the Kovarex process as the enrichment of the job of the uranium-235", function()
+      game({kovarex = true})
+
+      local job = job_reader.read_job(PROCESSING, 5, fake_force{})
+
+      assert.are.equal(KOVAREX, job.enrichment.recipe.name)
+    end)
+
+    it("reads no enrichment into the job of the uranium-238, which the pairs do not make", function()
+      game({kovarex = true})
+
+      local job = job_reader.read_job(PROCESSING, 5, fake_force{}, "uranium-238")
+
+      assert.is_nil(job.enrichment)
+    end)
+
+    it("builds ore machines and pairs of machines that make more of the uranium-235: 4 and 3 pairs for 5 a minute", function()
+      local result = built(5)
+
+      assert.are.same({4, 6}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+    end)
+
+    it("says what it makes, the ore it takes, how many pairs there are and what to put into each by hand, and what is left of the excess", function()
+      assert.are.same({"",
+        {"blueprint-generation.generated-enriched", "6.14", {"item-name.uranium-235"}, {"", {"blueprint-generation.raw-amount", "200", {"item-name.uranium-ore"}}}, "3", "40", "160"},
+        "\n", {"blueprint-generation.excess-into-chests", {"", {"blueprint-generation.raw-amount", "1.86", {"item-name.uranium-238"}}}},
+      }, built(5).message)
+    end)
+
+    it("describes the blueprint with the ore machines and the machines of the pairs", function()
+      assert.are.equal("uranium-235: 6.14 per minute from 4 x centrifuge, 6 x centrifuge (kovarex-enrichment-process)", built(5).description)
+    end)
+
+    it("fills the module slots of all the machines with productivity modules, which add to the one uranium-235 a craft gains only", function()
+      local result = built(5, {module_tiers = 3}) -- 4 ore machines at 0.0294 and 3 pairs at 0.84 a minute each machine: 5.1576
+
+      local pair_machine = machines_of(result)[5]
+      assert.are.equal(KOVAREX, pair_machine.recipe)
+      assert.are.same({"productivity-module-3", 2}, {pair_machine.items[1].id.name, #pair_machine.items[1].items.in_inventory})
+      assert.are.equal("uranium-235: 5.16 per minute from 4 x centrifuge, 6 x centrifuge (kovarex-enrichment-process)", result.description)
+    end)
+
+    it("makes the most of the uranium-235 that one belt of ore gives with the pairs its uranium-238 feeds: 28.63 a minute, 18 machines and 14 pairs", function()
+      game({kovarex = true})
+
+      assert.are.same({"blueprint-generation.max-rate", "28.63"}, generator.max_rate_message(PROCESSING, fake_force{}))
+    end)
+
+    it("makes more with the modules, 25 ore machines and 24 pairs: 41.05 a minute", function()
+      game({kovarex = true, module_tiers = 3})
+
+      assert.are.same({"blueprint-generation.max-rate", "41.05"}, generator.max_rate_message(PROCESSING, fake_force{}))
+    end)
+
+    it("refuses a rate above that, and says the most", function()
+      assert.are.same({"blueprint-generation.error-rate-too-high", "28.63"}, refused(29))
+    end)
+
+    it("is built for the most as it says", function()
+      local result = built(28.63)
+
+      assert.are.same({18, 28}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+    end)
+
+    it("passes the validator: every inserter has what it takes from and what it drops on, everything is powered, the wires reach", function()
+      for _, rate in ipairs({0.5, 5, 28.63}) do
+        assert.are.same({}, validator.validate(built(rate).entities, uranium_game.catalog()), "at " .. rate)
+      end
+    end)
+
+    it("passes the validator with the modules too", function()
+      assert.are.same({}, validator.validate(built(30, {module_tiers = 3}).entities, uranium_game.catalog()))
+    end)
+
+    it("puts what the pairs leave of the excess into chests, with the best chest the force has", function()
+      assert.are.equal(1, count_named(built(5).entities, "storage-chest"))
+    end)
+
+    it("is of the uranium-235 when the item of the rate is not picked, as it starts in the window", function()
+      game({kovarex = true})
+
+      assert.are.same({"blueprint-generation.max-rate", "28.63"}, generator.max_rate_message(PROCESSING, fake_force{}))
+    end)
+
+    it("is not built for the uranium-238 the player picks: its blueprint is as it was", function()
+      game({kovarex = true})
+      local result = generator.generate(PROCESSING, 9.93, fake_force{}, "uranium-238")
+
+      assert.are.same({2, 0}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+      assert.are.equal("uranium-238: 9.93 per minute from 2 x centrifuge", result.description)
+    end)
+
+    it("is as it was while the force has not unlocked the process", function()
+      local result = built(0.07, nil, fake_force{locked = {KOVAREX}})
+
+      assert.are.same({2, 0}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+      assert.are.equal("uranium-235: 0.07 per minute from 2 x centrifuge", result.description)
+    end)
+
+    it("is as it was when the force does not know the process at all", function()
+      local result = built(0.07, nil, fake_force{absent = {KOVAREX}})
+
+      assert.are.same({2, 0}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+    end)
+
+    it("is as it was without a force: nothing is unlocked, and no chest is known to be", function()
+      game({kovarex = true})
+      local result, message = generator.generate(PROCESSING, 0.07, nil)
+
+      assert.is_nil(result)
+      assert.are.same({"blueprint-generation.error-centrifuge-chest", {"item-name.uranium-235"}}, message)
+    end)
+
+    it("is refused when no inserter the force has moves what the machines of a pair hand each other, 41 a minute", function()
+      local slow = {inserter_rotation_speed = 0.005, fast_inserter_rotation_speed = 0.005} -- 18 a minute
+      local locked = fake_force{locked = {"bulk-inserter"}}
+
+      assert.are.same({"blueprint-generation.error-pair-inserters"}, refused(5, slow, locked))
+    end)
+
+    it("is refused when the wire of the pole does not reach from the pole of one pair to the next, seven tiles", function()
+      local message = refused(5, {small_pole_wire_distance = 6.5, medium_pole_wire_distance = 6.5})
+
+      assert.are.same({"blueprint-generation.error-centrifuge-poles", {"item-name.uranium-235"}}, message)
+    end)
+
+    it("is built as it was with that same pole while the force has not unlocked the process: it is the pairs that need the longer wire", function()
+      local result = built(0.07, {small_pole_wire_distance = 6.5, medium_pole_wire_distance = 6.5}, fake_force{locked = {KOVAREX}})
+
+      assert.are.same({2, 0}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
     end)
   end)
 

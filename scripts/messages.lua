@@ -290,6 +290,13 @@ function messages.centrifuge_poles(item_name)
   return text("error-centrifuge-poles", messages.item(item_name))
 end
 
+-- Why a column with pairs of machines that enrich the excess cannot be built: the two machines of a pair hand each other all they make, and no
+-- inserter the force has moves it as fast as they make it.
+---@return LocalisedString
+function messages.pair_inserters()
+  return text("error-pair-inserters")
+end
+
 ---@param max_rate number  the most one blueprint can make a minute
 ---@return LocalisedString
 function messages.rate_too_high(max_rate)
@@ -328,6 +335,9 @@ function messages.plan_problem(reason, max_rate)
   if reason == "rate-too-high" then
     ---@cast max_rate number -- the planner always gives it with this reason
     return messages.rate_too_high(max_rate)
+  end
+  if reason == "pair-inserters" then
+    return messages.pair_inserters()
   end
   return messages.unsupported_recipe()
 end
@@ -422,6 +432,22 @@ end
 function messages.ready_with_excess(made, product, raws, excess)
   return text("generated-with-excess", messages.number(made), messages.item(product), messages.number(excess.amount),
     messages.item(excess.name), amounts_list(raws))
+end
+
+-- The message after a blueprint is made whose pairs of machines enrich the excess (the uranium-235 of uranium processing made of its uranium-238):
+-- what it makes a minute, the raw item, and what the player puts in by hand before the pairs make any: the least for each pair, in one machine,
+-- and what starts them at full speed (the stock they keep), split between the two machines of a pair (a hand puts 148 at most into the input
+-- of a machine, so one machine cannot take it all). The excess that is left goes into chests: `with_excess` adds a line for it.
+---@param made number  of the product
+---@param product string
+---@param raws bpgen.RawAmount[]
+---@param pairs_count integer
+---@param seed number  the least to put in each pair, into one of its machines
+---@param stock number  to put in each pair to start it at full speed, split between its two machines
+---@return LocalisedString
+function messages.ready_enriched(made, product, raws, pairs_count, seed, stock)
+  return text("generated-enriched", messages.number(made), messages.item(product), amounts_list(raws), tostring(pairs_count),
+    messages.number(seed), messages.number(stock))
 end
 
 -- The text for the blueprint's description field: the machines, step by step. A plain

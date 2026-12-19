@@ -64,6 +64,12 @@ describe("config", function()
     end)
   end)
 
+  describe("the enrichment of the excess of uranium processing", function()
+    it("is the Kovarex process for the uranium-235 and nothing for the uranium-238, which the excess is of", function()
+      assert.are.same({["uranium-processing"] = {["uranium-235"] = "kovarex-enrichment-process"}}, config.enrichment)
+    end)
+  end)
+
   describe("the recipes of items that several recipes make", function()
     it("makes solid fuel from petroleum gas, and both uranium items by uranium processing", function()
       assert.are.same({

@@ -31,17 +31,35 @@ function uranium_game.recipes()
   }
 end
 
--- The game: what `builders.fake_prototypes` takes, with `changes` put over the recipes and the centrifuge.
+-- The Kovarex process as the game's data has it: 40 uranium-235 and 5 uranium-238 in 60 seconds make 41 and 2, and productivity leaves out 40 of
+-- the first and both of the second, so that it adds to the one gained only.
+---@return table
+function uranium_game.kovarex_recipe()
+  local gained, kept = builders.amount_of(41, "uranium-235"), builders.amount_of(2, "uranium-238")
+  gained.ignored_by_productivity, kept.ignored_by_productivity = 40, 2
+  return a_recipe{
+    energy = 60, category = "centrifuging", productivity = true, ingredients = {amount_of(40, "uranium-235"), amount_of(5, "uranium-238")},
+    products = {gained, kept},
+  }
+end
+
+-- The game: what `builders.fake_prototypes` takes, with `changes` put over the recipes and the centrifuge. With `kovarex = true` in `changes` the game
+-- has the Kovarex process too, which the stand-in force has unlocked unless a test locks it; without it the game is the one without the recipe.
 ---@param changes? table
 ---@return table  a stand-in for the game's `prototypes`
 function uranium_game.prototypes(changes)
-  return builders.fake_prototypes(builders.merged({
+  local options = builders.merged({
     recipes = uranium_game.recipes(), machines = {
       centrifuge = a_machine{crafting_speed = 1, size = 3, module_slots = 2},
       ["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3},
       ["assembling-machine-2"] = a_machine{crafting_speed = 0.75, size = 3, module_slots = 2},
     },
-  }, changes))
+  }, changes)
+  if options.kovarex then
+    options.recipes["kovarex-enrichment-process"] = uranium_game.kovarex_recipe()
+  end
+  options.kovarex = nil
+  return builders.fake_prototypes(options)
 end
 
 -- The catalog of the validator: the buildings of the builders, the centrifuge, which has a circuit connection, the assembling machine and the chests.

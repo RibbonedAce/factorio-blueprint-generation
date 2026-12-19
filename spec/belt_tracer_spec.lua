@@ -533,6 +533,48 @@ describe("belt tracer", function()
     end)
   end)
 
+  describe("links, the inserters that take from a machine into another", function()
+    -- A source at x = 0..1 makes "a"; the inserter in x = 2, row 1, takes from it into an eater at x = 3..4, rows 1 to 2. A maker of "b" at x = 8..9
+    -- puts it on the belt running south down x = 6, and the inserter in x = 5, row 2, takes from the belt's last tile into the eater.
+    local function source_and_eater(eats, link)
+      local machines = {
+        source = {size = 2, eats = {}, makes = "a"},
+        eater = {size = 2, eats = eats, makes = "product"},
+        maker_b = {size = 2, eats = {}, makes = "b"},
+      }
+      local entities = all_of(
+        machine("source", 0, 0), link or builders.inserter(2, 1, west), machine("eater", 3, 1),
+        builders.inserter(5, 2, east), belts_from(6, 0, south, 3), builders.inserter(7, 0, east), machine("maker_b", 8, 0))
+      return entities, {machines = machines, raw = {}, product = "product"}
+    end
+
+    it("reports nothing when the item it hands over is one that the second machine eats, and the belt brings the rest", function()
+      local entities, options = source_and_eater({"a", "b"})
+
+      assert.are.same({}, tracer.problems(entities, options))
+    end)
+
+    it("counts what it hands over as seen by the machine: the input inserter that sees only the belt does not miss the item", function()
+      local without_link, options = source_and_eater({"a", "b"}, builders.inserter(20, 20, west))
+
+      assert.are.same({"the input inserter at 5,2 never sees a"}, tracer.problems(without_link, options))
+    end)
+
+    it("reports an item the second machine does not eat, which the first makes", function()
+      local entities, options = source_and_eater({"b"})
+
+      assert.are.same({"the inserter at 2,1 takes a into a machine that does not eat it"}, tracer.problems(entities, options))
+    end)
+
+    it("hands over the item it is set to, not the one its machine makes", function()
+      local link = builders.fast_inserter(2, 1, west)
+      link.use_filters, link.filters = true, {{index = 1, name = "b", quality = "normal", comparator = "="}}
+      local entities, options = source_and_eater({"b"}, link)
+
+      assert.are.same({}, tracer.problems(entities, options))
+    end)
+  end)
+
   describe("splitters", function()
     -- Two makers put "a" and "b" on the two lanes of a belt running south down x = 4 (the west one on the east, left lane,
     -- the east one on the west, right lane). Under it a splitter facing south covers (4, 2) and (5, 2); the belt feeds its

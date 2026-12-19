@@ -63,6 +63,7 @@ local function every_message()
     centrifuge_inserters = messages.centrifuge_inserters("uranium-235"),
     centrifuge_chest = messages.centrifuge_chest("uranium-235"),
     centrifuge_poles = messages.centrifuge_poles("uranium-235"),
+    pair_inserters = messages.pair_inserters(),
     fuel_mismatch = messages.fuel_mismatch({"entity-name.stone-furnace"}),
     locked = messages.locked("iron-plate"),
     rate_too_high = messages.rate_too_high(450),
@@ -74,6 +75,7 @@ local function every_message()
     ready_with_belts = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}, {name = "coal", amount = 1}}, {"coal", "iron-ore"}),
     ready_with_leftover = messages.ready_with_leftover(10, "heavy-oil", {{name = "water", amount = 10}}, {name = "solid-fuel", amount = 1}),
     ready_with_excess = messages.ready_with_excess(0.7, "uranium-235", {{name = "uranium-ore", amount = 100}}, {name = "uranium-238", amount = 99}),
+    ready_enriched = messages.ready_enriched(28.63, "uranium-235", {{name = "uranium-ore", amount = 900}}, 14, 40, 160),
     ready_with_excess_of_parts = messages.with_excess(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), {{name = "uranium-238", amount = 14}}),
     on_two_belts = messages.on_two_belts(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})),
   }
@@ -213,6 +215,10 @@ describe("messages", function()
     it("says the recipe is not what the generator expects for any other reason", function()
       assert.are.same({PREFIX .. "error-unsupported-recipe"}, messages.plan_problem("unsupported-recipe"))
     end)
+
+    it("says no inserter moves what the machines of a pair hand each other when the pairs have none that does", function()
+      assert.are.same({PREFIX .. "error-pair-inserters"}, messages.plan_problem("pair-inserters"))
+    end)
   end)
 
   describe("a blueprint that is ready", function()
@@ -279,6 +285,14 @@ describe("messages", function()
       local message = messages.with_excess(ready, {{name = "coal", amount = 14.25}})
 
       assert.are.same({"", ready, "\n", {PREFIX .. "excess-into-chests", {"", {PREFIX .. "raw-amount", "14.25", {"item-name.coal"}}}}}, message)
+    end)
+
+    it("names what pairs of machines make, the raw item, how many pairs there are and what to put into each by hand: the least, and what starts it", function()
+      local message = messages.ready_enriched(28.63, "iron-plate", {{name = "iron-ore", amount = 900}}, 14, 40, 160)
+
+      assert.are.same({
+        PREFIX .. "generated-enriched", "28.63", {"item-name.iron-plate"}, {"", {PREFIX .. "raw-amount", "900", {"item-name.iron-ore"}}}, "14", "40", "160",
+      }, message)
     end)
   end)
 

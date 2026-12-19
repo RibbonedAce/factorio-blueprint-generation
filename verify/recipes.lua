@@ -91,7 +91,9 @@ return {
   ["underground-belt"] = {energy = 1, categories = {"crafting"}, ingredients = {{"iron-plate", 10}, {"transport-belt", 5}}, results = {{"underground-belt", 2}}},
   ["uranium-rounds-magazine"] = {energy = 10, categories = {"crafting"}, ingredients = {{"piercing-rounds-magazine", 1}, {"uranium-238", 1}}, results = {{"uranium-rounds-magazine", 1}}},
   ["uranium-fuel-cell"] = {energy = 10, categories = {"crafting"}, ingredients = {{"iron-plate", 10}, {"uranium-235", 1}, {"uranium-238", 19}}, results = {{"uranium-fuel-cell", 10}}},
-  -- A result with a third number is made by chance, that likely: {name, amount, probability}.
+  -- A result with a third number is made by chance, that likely: {name, amount, probability}. One with `ignored` is one that productivity
+  -- leaves out that many of: {name, amount, ignored = n}.
   ["uranium-processing"] = {energy = 12, categories = {"centrifuging"}, ingredients = {{"uranium-ore", 10}}, results = {{"uranium-235", 1, 0.007}, {"uranium-238", 1, 0.993}}},
+  ["kovarex-enrichment-process"] = {energy = 60, categories = {"centrifuging"}, ingredients = {{"uranium-235", 40}, {"uranium-238", 5}}, results = {{"uranium-235", 41, ignored = 40}, {"uranium-238", 2, ignored = 2}}},
   ["wooden-chest"] = {energy = 0.5, categories = {"crafting"}, ingredients = {{"wood", 2}}, results = {{"wooden-chest", 1}}},
 }

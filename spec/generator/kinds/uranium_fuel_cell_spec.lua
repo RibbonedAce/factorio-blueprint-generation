@@ -79,6 +79,14 @@ describe("generator", function()
         assert.are.equal("centrifuges", suppliers[2].plants.job.kind)
       end)
 
+      it("makes the column of centrifuges a part that has no pairs of machines, though the force has the Kovarex process: the cell takes the excess", function()
+        game({kovarex = true})
+        local job = assert(job_reader.read_job(CELL, 1, fake_force{}))
+        assert(belts_kind.make_plans(job))
+
+        assert.is_nil(job.root.suppliers[2].plants.job.enrichment)
+      end)
+
       it("names the uranium-238 as made by the step of the uranium-235, which the rate is of", function()
         local _, job = planned_for(1)
 
@@ -107,6 +115,13 @@ describe("generator", function()
 
       it("makes what the whole machines make, 1.05 cells for the 0.105 uranium-235 of 3 centrifuges", function()
         assert.are.equal("uranium-fuel-cell: 1.05 per minute from 1 x stone-furnace, 3 x centrifuge, 1 x assembling-machine-2", built(1).description)
+      end)
+
+      it("is the same when the force has the Kovarex process: its centrifuges take their excess to the cell and the chests, with no pairs", function()
+        local plain, with_process = built(1), built(1, {kovarex = true})
+
+        assert.are.same({plain.description, plain.message}, {with_process.description, with_process.message})
+        assert.are.same(plain.entities, with_process.entities)
       end)
 
       it("says the ore of the centrifuges and of the furnace as what comes in, and not the uranium-238, which the centrifuges make", function()
