@@ -270,7 +270,8 @@ local config = {
     ["uranium-processing"] = true,
     -- The fuel cell takes both of them, with iron plates: one column of those centrifuges makes both items, one on each lane of the belt that
     -- takes them to the assembling machines, so it is planned for the uranium-235 the cells take and has the uranium-238 in excess, which is
-    -- plenty (a cell takes 19 of it for 1 of the other, and the centrifuges make 142).
+    -- plenty (a cell takes 19 of it for 1 of the other, and the centrifuges make 142). Once the force has the Kovarex process (see
+    -- `enrichment`) its column has pairs of machines too, which make more uranium-235 of the uranium-238 the cell does not take.
     ["uranium-fuel-cell"] = true,
     -- The buildings of nuclear power and the centrifuge (the steam turbine is above, among three ingredients). They are made through steel
     -- plate, so one belt of each material only; the reactor and the centrifuge also take concrete, whose column takes water, and advanced
@@ -405,7 +406,9 @@ local config = {
   -- The recipe that turns what a recipe of two items from one makes too much of into more of the item its rate is of, by the recipe and that
   -- item, once the force has unlocked it (see `recipe_tree.read_enrichment` and .agents/kovarex-plan.md): the Kovarex process takes 40
   -- uranium-235 and 5 uranium-238 and gives 41 and 2, so the uranium-238 of uranium processing makes more uranium-235. It is not a recipe a
-  -- player picks (it is not in `recipes`). Uranium-238 as the item of the rate has no entry: its blueprint stays as it is.
+  -- player picks (it is not in `recipes`, and the picker of the window leaves out the recipes that take the item and make it too, see
+  -- `recipes.picker_filters`). Uranium-238 as the item of the rate has no entry: its blueprint stays as it is. The column of centrifuges
+  -- that a recipe on belts takes its uranium-235 from (the fuel cell) is read through the same entry.
   enrichment = {
     ["uranium-processing"] = {["uranium-235"] = "kovarex-enrichment-process"},
   },

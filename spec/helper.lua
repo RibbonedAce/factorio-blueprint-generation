@@ -14,7 +14,7 @@
 -- keeps using Factorio's real types for the production code.
 rawset(_G, "defines", {
   direction = {north = "north", east = "east", south = "south", west = "west"},
-  wire_connector_id = {pole_copper = "pole_copper", circuit_green = "circuit_green"},
+  wire_connector_id = {pole_copper = "pole_copper", circuit_green = "circuit_green", circuit_red = "circuit_red"},
   inventory = {crafter_modules = "crafter_modules"},
 })
 

@@ -65,14 +65,69 @@ local function sorted_names(set)
   return names
 end
 
--- The filters of the picker of recipes in the window. A filter of recipes cannot ask for a recipe by its name (the game has no
--- such filter, and the unlocked recipes of a force are not a prototype property a filter can use), so these ask for what the
--- unlocked recipes make: the recipes that make one of their items and no fluid, or one of their fluids, and that are not hidden
--- (the game does not leave them out of a picker: the recycling of an item makes the items it is made of). A product that another
--- recipe makes too has that recipe in the picker as well; choosing it is answered with a message under the rate field.
----@param force LuaForce
+-- The items that another recipe makes more of (`config.enrichment`: the uranium-235 of the Kovarex process) among the items that the
+-- recipes on offer make, sorted.
+---@param items table<string, true>  the items the recipes on offer make
+---@return string[]
+local function enriched_among(items)
+  local found = {}
+  for _, by_item in pairs(config.enrichment) do
+    for item in pairs(by_item) do
+      if items[item] then
+        found[item] = true
+      end
+    end
+  end
+  return sorted_names(found)
+end
+
+-- A copy of a list of filters, with one more at the end.
+---@param filters RecipePrototypeFilter[]
+---@param last RecipePrototypeFilter
 ---@return RecipePrototypeFilter[]
-function recipes.picker_filters(force)
+local function with_last(filters, last)
+  local copy = {}
+  for index, filter in ipairs(filters) do
+    copy[index] = filter
+  end
+  copy[#copy + 1] = last
+  return copy
+end
+
+-- The filter that holds for a recipe that has no ingredient (`kind` "has-ingredient-item") or no product (`kind` "has-product-item")
+-- that is the item.
+---@param kind "has-ingredient-item"|"has-product-item"
+---@param item string
+---@return RecipePrototypeFilter
+local function lacking(kind, item)
+  return {filter = kind, elem_filters = {{filter = "name", name = item}}, invert = true, mode = "and"}
+end
+
+-- The recipe that makes more of an item takes it and gives it back (the Kovarex process: 40 uranium-235 and 5 uranium-238 make 41 and 2),
+-- and it is not one a player picks. A filter cannot name it, but it can leave out the recipes that take the item and make it too: what
+-- is kept lacks the item as an ingredient or lacks it as a product. The filters only say "and" within a group and "or" between groups, so
+-- there is a group for each way of choosing one of the two for every item. Returns, for each way, the filters of the way (none, and one
+-- way, when there are no items).
+---@param enriched string[]  the items that another recipe makes more of
+---@return RecipePrototypeFilter[][]
+local function ways_to_lack(enriched)
+  local ways = {{}}
+  for _, item in ipairs(enriched) do
+    local longer = {}
+    for _, way in ipairs(ways) do
+      longer[#longer + 1] = with_last(way, lacking("has-ingredient-item", item))
+      longer[#longer + 1] = with_last(way, lacking("has-product-item", item))
+    end
+    ways = longer
+  end
+  return ways
+end
+
+-- The items and the fluids that the recipes on offer make (the first product of each), as sets.
+---@param force LuaForce
+---@return table<string, true> items
+---@return table<string, true> fluids
+local function made_on_offer(force)
   local items, fluids = {}, {}
   for _, name in ipairs(recipes.unlocked(force)) do
     local prototype = prototypes.recipe[name]
@@ -82,11 +137,43 @@ function recipes.picker_filters(force)
       made[product.name] = true
     end
   end
-  local filters = {
-    {filter = "has-product-item", elem_filters = {{filter = "name", name = sorted_names(items)}}},
+  return items, fluids
+end
+
+-- The filters of one group, which hold together: the recipes that make one of the items `names`, make no fluid and are not hidden, and
+-- meet the filters of `lacks`. The group is joined to the ones before it with `mode`.
+---@param names string[]
+---@param lacks RecipePrototypeFilter[]
+---@param mode "or"|nil
+---@return RecipePrototypeFilter[]
+local function item_group(names, lacks, mode)
+  local group = {
+    {filter = "has-product-item", elem_filters = {{filter = "name", name = names}}, mode = mode},
     {filter = "has-product-fluid", invert = true, mode = "and"},
     {filter = "hidden", invert = true, mode = "and"},
   }
+  for _, filter in ipairs(lacks) do
+    group[#group + 1] = filter
+  end
+  return group
+end
+
+-- The filters of the picker of recipes in the window. A filter of recipes cannot ask for a recipe by its name (the game has no
+-- such filter, and the unlocked recipes of a force are not a prototype property a filter can use), so these ask for what the
+-- unlocked recipes make: the recipes that make one of their items and no fluid, or one of their fluids, and that are not hidden
+-- (the game does not leave them out of a picker: the recycling of an item makes the items it is made of). A product that another
+-- recipe makes too has that recipe in the picker as well; choosing it is answered with a message under the rate field, except for the
+-- recipe that makes more of an item for the recipes that take it (the Kovarex process), which the filters leave out (see `ways_to_lack`).
+---@param force LuaForce
+---@return RecipePrototypeFilter[]
+function recipes.picker_filters(force)
+  local items, fluids = made_on_offer(force)
+  local filters, item_names = {}, sorted_names(items)
+  for index, lacks in ipairs(ways_to_lack(enriched_among(items))) do
+    for _, filter in ipairs(item_group(item_names, lacks, index > 1 and "or" or nil)) do
+      filters[#filters + 1] = filter
+    end
+  end
   if next(fluids) then
     filters[#filters + 1] = {filter = "has-product-fluid", elem_filters = {{filter = "name", name = sorted_names(fluids)}}, mode = "or"}
     filters[#filters + 1] = {filter = "hidden", invert = true, mode = "and"}

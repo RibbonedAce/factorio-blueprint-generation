@@ -64,7 +64,7 @@ flowchart LR
   centrifuges -->|"EntryStart"| corner_entries
   corner_entries -->|"the entry of the ore belt added to the Entity list"| centrifuges
   centrifuges -->|"PairsRequest, when the column has pairs that make more of the product"| kovarex["kovarex.lua"]
-  kovarex -->|"pairs of machines, their inserters, green wires and poles added to the Entity list; the poles"| centrifuges
+  kovarex -->|"pairs of machines, their inserters, red and green wires and poles added to the Entity list; the poles"| centrifuges
   centrifuges -->|"Entity list, where the ore comes in"| generator
   generator -->|"FluidPlantRequest"| planner
   planner -->|"FluidPlantPlan"| generator
@@ -448,7 +448,14 @@ classDiagram
     fluids
     summaries
     excess
+    enriched
     build
+  }
+  class PairsToSeed {
+    pairs
+    item
+    seed
+    stock
   }
   class Demand {
     name
@@ -480,6 +487,7 @@ classDiagram
   PlannedStage o-- PlannedStage : suppliers
   PlannedStage *-- PlannedBlock : block, a step made in plants
   PlannedStage *-- PlannedBlock : fluid_block, the part that makes the fluid the step takes
+  PlannedBlock o-- PairsToSeed : enriched, the pairs of machines of the part that the player starts by hand
   Job *-- StageData : root
   Job *-- InputOptions : inputs, only for the new design
   TreeRequest ..> PlanTree : planner.plan_tree
@@ -881,6 +889,7 @@ classDiagram
     product
     machine_speed
     rate_per_minute
+    other_taken_per_product
     lane_items_per_minute
     unload_items_per_minute
     enrichment
@@ -895,7 +904,9 @@ classDiagram
     batch
     stock
     seed
+    limit
     tier
+    link_tier
   }
   class CentrifugePlan {
     machines
@@ -907,8 +918,10 @@ classDiagram
     unloaders
     pairs
     pair_tier
+    link_tier
     stock
     seed
+    limit
   }
   class CentrifugesBuild {
     machine
@@ -930,7 +943,9 @@ classDiagram
     recipe
     modules
     inserter
+    link_inserter
     stock
+    limit
   }
   class PairsRequest {
     count
@@ -939,9 +954,11 @@ classDiagram
     recipe
     modules
     inserter
+    link_inserter
     product
     other
     stock
+    limit
     columns
     pole
     pole_reach
@@ -1124,7 +1141,7 @@ classDiagram
 |---|---|
 | `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, BlockRequest, BlockCoproduct, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, InserterRates, CentrifugeRequest, EnrichmentRequest, PairRates, CentrifugePlan, CrackingStep, CrackingRequest, LeftoverRequest, CrackingColumn, LeftoverPlan, CrackingPlan, CrackingMachines, LeftoverBuild, CrackingBuild, MakerSupply, BlockProduct, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
 | `scripts/config.lua` | Config, CrackingRecipes |
-| `scripts/generator/dispatch.lua` | Kind, PlannedBlock |
+| `scripts/generator/dispatch.lua` | Kind, PairsToSeed, PlannedBlock |
 | `scripts/generator/kinds/belts.lua` | PlannedStage |
 | `scripts/generator/kinds/item_fluid_chain.lua` | ChainLimit, ItemFluidChainPlans |
 | `scripts/generator/kinds/nested_chain.lua` | NestedChainPlans, NestedPart |

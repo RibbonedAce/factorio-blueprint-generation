@@ -2,10 +2,12 @@
 -- The pairs of machines that make more of the item a column of centrifuges makes too little of (the uranium-235 of uranium processing) from the
 -- excess it makes too much of (the uranium-238), by the recipe that takes both and gives both back with one more of the first: the Kovarex
 -- enrichment process takes 40 uranium-235 and 5 uranium-238 and gives 41 and 2. Each craft gains one (and a productivity module only adds to
--- that one) and eats three of the excess. The two machines of a pair hand each other what they make, so that the 40 are never lost; only what
--- they gain leaves (see .agents/kovarex-pair.md). Here: what one machine does a minute, how many ore machines and pairs make a rate with the
--- fewest machines, and the most. Pure arithmetic: the tier of inserter of the pairs is chosen by scripts/planner/centrifuges.lua, which calls
--- this. Part of the planner (scripts/planner.lua).
+-- that one) and eats three of the excess. The two machines of a pair hand each other what they make, both items, so that the 40 are never lost;
+-- only what they gain leaves (see .agents/kovarex-pair.md). Here: what one machine does a minute, how many ore machines and pairs make a rate
+-- with the fewest machines, and the most. A consumer of the excess (the fuel cell takes 19 uranium-238 for each uranium-235) is a number of the
+-- excess for each of the product, which it takes before the pairs do: the pairs get what it leaves, 0 for a blueprint that has no consumer. A
+-- pair may get less of the excess than it could eat, and then runs slower: whole pairs do not have to be fed. Pure arithmetic: the tiers of
+-- inserter of the pairs are chosen by scripts/planner/centrifuges.lua, which calls this. Part of the planner (scripts/planner.lua).
 
 local constants = require("scripts.constants")
 
@@ -16,6 +18,10 @@ local EPSILON = constants.EPSILON
 -- How many batches of the item that goes round a pair keeps in its machines: two crafts running, and two waiting in the inputs of the machines
 -- or on their way between them. Three leave a pair out of step and slower, even with the fastest inserters; four keep the weakest at full speed.
 local STOCK_BATCHES = 4
+
+-- How many crafts' worth of the other item the feed of a machine lets it hold (counting the craft that is running): the one it is making and the
+-- one it makes next, so that the next craft finds what it eats in the input the moment it can begin.
+local LIMIT_CRAFTS = 2
 
 -- What the recipe takes and gives of an item. The recipe has to do both.
 ---@param recipe bpgen.Recipe
@@ -47,7 +53,8 @@ local function other_of(recipe, name)
 end
 
 -- What ONE machine of a pair does a minute. The recipe has to take the two items of the column and give them back, with more of the product and
--- less of the other (the plan is then of whole machines, for rates the recipe makes sense of).
+-- less of the other (the plan is then of whole machines, for rates the recipe makes sense of). The links carry both items a craft makes to the
+-- other machine, so the batch is the two of them.
 ---@param request bpgen.CentrifugeRequest  with an `enrichment`
 ---@return bpgen.PairRates
 function kovarex.rates_of(request)
@@ -60,67 +67,75 @@ function kovarex.rates_of(request)
   assert(given > taken and other_taken > other_given,
     "planner: the enrichment recipe " .. recipe.name .. " does not make more of " .. request.product .. " from " .. other)
   local crafts = 60 * request.enrichment.machine_speed / recipe.energy
-  return {gain = crafts * (given - taken), eaten = crafts * (other_taken - other_given), batch = crafts * given, stock = STOCK_BATCHES * taken, seed = taken}
+  return {
+    gain = crafts * (given - taken), eaten = crafts * (other_taken - other_given), batch = crafts * (given + other_given),
+    stock = STOCK_BATCHES * taken, seed = taken, limit = LIMIT_CRAFTS * other_taken,
+  }
 end
 
--- How many pairs the excess of `machines` ore machines feeds: whole pairs.
----@param machines integer
+-- What one ore machine gives of the product a minute, and what one pair gives. The other item the ore machines make has nowhere to go but the pairs
+-- and a consumer that takes `taken` of it for each one of the product, before the pairs do (0 without one), so whichever of the two kinds of machine
+-- there are fewer of slows the other down until all the other item that is made is eaten (the belt of the excess is full, or the pairs wait for it).
+-- With `worth` the other item an ore machine makes times what a machine of a pair gains, plus the product it makes times what a machine of a pair
+-- eats:
+--   * for each ore machine, when the pairs are slowed: the ore machines run at full speed and the pairs eat what the consumer leaves, so the
+--     product is `worth / (eaten + taken x gain)` for each ore machine, however many pairs there are;
+--   * for each pair, when the ore machines are slowed: the pairs run at full speed, and the product is `2 x worth / spare` for each pair, however many
+--     ore machines there are, where `spare` is the other item an ore machine makes less what the consumer takes for the product that machine makes.
+-- The product of a blueprint is the less of the two sums, and the fewest machines for a rate are the least of each kind that gives it.
 ---@param ore bpgen.CentrifugeRates
 ---@param pair bpgen.PairRates
----@return integer
-local function pairs_fed(machines, ore, pair)
-  return math.floor(machines * ore.other / (2 * pair.eaten) + EPSILON)
+---@param taken number
+---@return number per_ore_machine
+---@return number per_pair
+local function yields(ore, pair, taken)
+  local worth = ore.other * pair.gain + ore.product * pair.eaten
+  local spare = ore.other - taken * ore.product
+  assert(spare > EPSILON, "planner: a consumer takes more of the other item than the ore machines make")
+  return worth / (pair.eaten + taken * pair.gain), 2 * worth / spare
 end
 
--- What `machines` ore machines and `count` pairs make a minute of the product.
+-- What a blueprint of `machines` ore machines and `count` pairs makes a minute of the product, which a consumer of the other item can have: the
+-- less of what the ore machines give and what the pairs give (see `yields`). The ore machines' own product is counted at the speed they run.
 ---@param machines integer
 ---@param count integer
 ---@param ore bpgen.CentrifugeRates
 ---@param pair bpgen.PairRates
----@return number
-local function made(machines, count, ore, pair)
-  return machines * ore.product + 2 * count * pair.gain
+---@param taken number  of the other item that a consumer takes for each one of the product (0 without a consumer)
+---@return number product
+function kovarex.made_by(machines, count, ore, pair, taken)
+  local per_ore_machine, per_pair = yields(ore, pair, taken)
+  return math.min(machines * per_ore_machine, count * per_pair)
 end
 
--- The most a blueprint makes a minute of the product: as many ore machines as one belt feeds (`most`), with the pairs their excess feeds. Nothing
--- when that excess does not feed a pair, which a blueprint of pairs needs.
+-- The most a blueprint makes a minute of the product: as many ore machines as one belt feeds (`most`), with pairs enough to eat all of their excess,
+-- which they are then slowed by (or which a consumer, `taken` of the other item for each one of the product, takes first).
 ---@param ore bpgen.CentrifugeRates  what one ore machine does a minute
 ---@param pair bpgen.PairRates
 ---@param most integer  ore machines one belt of ore feeds
+---@param taken number  of the other item that a consumer takes for each one of the product (0 without a consumer)
 ---@return number
-function kovarex.most_made(ore, pair, most)
-  local count = pairs_fed(most, ore, pair)
-  return count >= 1 and made(most, count, ore, pair) or 0
+function kovarex.most_made(ore, pair, most, taken)
+  local per_ore_machine = yields(ore, pair, taken)
+  return most * per_ore_machine
 end
 
--- The ore machines and the pairs that make `rate` a minute of the product with the fewest machines altogether: for each number of ore machines,
--- up to what one belt feeds, the pairs the rate needs beyond what they make (at least one) when their excess feeds that many; the first number
--- with the fewest wins. Nil when no number does.
+-- The ore machines and the pairs that make `rate` a minute of the product with the fewest machines altogether: each kind of machine gives the
+-- rate by itself or not (see `yields`), so the fewest are the least of each, and at least one of each, since the blueprint is of pairs. A pair that
+-- gets less of the excess than it could eat is no harm, it runs slower. Nil when one belt of ore (`most` ore machines) feeds too few ore machines.
 ---@param rate number
 ---@param ore bpgen.CentrifugeRates
 ---@param pair bpgen.PairRates
 ---@param most integer  ore machines one belt of ore feeds
+---@param taken number  of the other item that a consumer takes for each one of the product (0 without a consumer)
 ---@return {machines: integer, pairs: integer}|nil
-function kovarex.fewest(rate, ore, pair, most)
-  local best
-  for machines = 1, most do
-    local needed = math.max(1, math.ceil((rate - machines * ore.product) / (2 * pair.gain) - EPSILON))
-    if needed <= pairs_fed(machines, ore, pair) and (not best or machines + 2 * needed < best.machines + 2 * best.pairs) then
-      best = {machines = machines, pairs = needed}
-    end
+function kovarex.fewest(rate, ore, pair, most, taken)
+  local per_ore_machine, per_pair = yields(ore, pair, taken)
+  local machines = math.max(1, math.ceil(rate / per_ore_machine - EPSILON))
+  if machines > most then
+    return nil
   end
-  return best
-end
-
--- What a blueprint of `machines` ore machines and `count` pairs makes a minute: of the product, and of the excess that the pairs do not take.
----@param machines integer
----@param count integer
----@param ore bpgen.CentrifugeRates
----@param pair bpgen.PairRates
----@return number product
----@return number leftover
-function kovarex.made_by(machines, count, ore, pair)
-  return made(machines, count, ore, pair), math.max(0, machines * ore.other - 2 * count * pair.eaten)
+  return {machines = machines, pairs = math.max(1, math.ceil(rate / per_pair - EPSILON))}
 end
 
 return kovarex

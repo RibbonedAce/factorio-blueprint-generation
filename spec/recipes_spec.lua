@@ -9,7 +9,7 @@ local config = require("scripts.config")
 local recipes = require("scripts.recipes")
 
 local fake_prototypes, a_recipe, fake_force = builders.fake_prototypes, builders.a_recipe, builders.fake_force
-local amount_of, fluid_of = builders.amount_of, builders.fluid_of
+local amount_of, fluid_of, chance_of = builders.amount_of, builders.fluid_of, builders.chance_of
 
 describe("recipes", function()
   local plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
@@ -207,6 +207,155 @@ describe("recipes", function()
       local filters = recipes.picker_filters(fake_force{})
 
       assert.are.same({"iron-plate"}, filters[1].elem_filters[1].name)
+    end)
+  end)
+
+  describe("the filters of the picker of recipes, which leave out the recipe that makes more of an item", function()
+    -- The game's recipes of uranium, with the amounts of its data: the process makes the two items of ore by chance, the Kovarex process takes
+    -- 40 of one and 5 of the other and gives 41 and 2 (so it takes the uranium-235 and makes it too), and the fuel cell takes both.
+    local uranium = a_recipe{energy = 12, category = "centrifuging", ingredients = {amount_of(10, "uranium-ore")},
+      products = {chance_of(0.007, "uranium-235"), chance_of(0.993, "uranium-238")}}
+    local kovarex = a_recipe{energy = 60, category = "centrifuging", ingredients = {amount_of(40, "uranium-235"), amount_of(5, "uranium-238")},
+      products = {amount_of(41, "uranium-235"), amount_of(2, "uranium-238")}}
+    local fuel_cell = a_recipe{energy = 10, ingredients = {amount_of(10, "iron-plate"), amount_of(1, "uranium-235"), amount_of(19, "uranium-238")},
+      products = {amount_of(10, "uranium-fuel-cell")}}
+    -- The recycling of a fuel cell makes uranium-235 too, and is hidden.
+    local recycling = a_recipe{energy = 0.1, category = "recycling", ingredients = {amount_of(1, "uranium-fuel-cell")}, products = {amount_of(1, "uranium-235")}}
+    recycling.hidden = true
+
+    local function game()
+      return fake_prototypes{recipes = {
+        ["iron-plate"] = plate, ["uranium-processing"] = uranium, ["uranium-fuel-cell"] = fuel_cell, ["kovarex-enrichment-process"] = kovarex,
+        ["uranium-fuel-cell-recycling"] = recycling,
+      }}
+    end
+
+    -- Whether filters of recipes ask for a recipe, as the game's documentation says they work: each filter holds for the recipe or not
+    -- (`invert` turns that around), the filters that follow one with `mode` "and" hold together with it, and the recipe is asked for
+    -- when all the filters of one such run hold ("and" goes before "or"). It knows the filters of the picker, with one name filter.
+    local function asked_for(filters, recipe)
+      local function has(entries, kind, item_filters)
+        local wanted = {}
+        if item_filters then
+          assert(#item_filters == 1 and item_filters[1].filter == "name", "this stand-in knows one name filter of items")
+          for _, name in ipairs(type(item_filters[1].name) == "table" and item_filters[1].name or {item_filters[1].name}) do
+            wanted[name] = true
+          end
+        end
+        for _, entry in ipairs(entries) do
+          if entry.type == kind and (not item_filters or wanted[entry.name]) then
+            return true
+          end
+        end
+        return false
+      end
+
+      local function holds(filter)
+        local held
+        if filter.filter == "has-product-item" then
+          held = has(recipe.products, "item", filter.elem_filters)
+        elseif filter.filter == "has-product-fluid" then
+          held = has(recipe.products, "fluid", filter.elem_filters)
+        elseif filter.filter == "has-ingredient-item" then
+          held = has(recipe.ingredients, "item", filter.elem_filters)
+        elseif filter.filter == "hidden" then
+          held = recipe.hidden == true
+        else
+          error("this stand-in does not know the recipe filter " .. tostring(filter.filter))
+        end
+        return held ~= (filter.invert == true)
+      end
+
+      local asked, run = false, nil
+      for _, filter in ipairs(filters) do
+        local held = holds(filter)
+        if run ~= nil and filter.mode == "and" then
+          run = run and held
+        else
+          asked = asked or run == true
+          run = held
+        end
+      end
+      return asked or run == true
+    end
+
+    it("ask for the recipes that lack the item as an ingredient, or lack it as a product, once a recipe on offer makes it", function()
+      _G.prototypes = game()
+
+      local filters = recipes.picker_filters(fake_force{})
+
+      local names = {"iron-plate", "uranium-235", "uranium-fuel-cell"}
+      assert.are.same({
+        {filter = "has-product-item", elem_filters = {{filter = "name", name = names}}},
+        {filter = "has-product-fluid", invert = true, mode = "and"},
+        {filter = "hidden", invert = true, mode = "and"},
+        {filter = "has-ingredient-item", elem_filters = {{filter = "name", name = "uranium-235"}}, invert = true, mode = "and"},
+        {filter = "has-product-item", elem_filters = {{filter = "name", name = names}}, mode = "or"},
+        {filter = "has-product-fluid", invert = true, mode = "and"},
+        {filter = "hidden", invert = true, mode = "and"},
+        {filter = "has-product-item", elem_filters = {{filter = "name", name = "uranium-235"}}, invert = true, mode = "and"},
+      }, filters)
+    end)
+
+    it("leave out the Kovarex process, which takes the uranium-235 and makes it with more, and keep the recipes that make it or take it", function()
+      _G.prototypes = game()
+
+      local filters = recipes.picker_filters(fake_force{})
+
+      assert.are.same({
+        ["iron-plate"] = true, ["uranium-processing"] = true, ["uranium-fuel-cell"] = true, ["kovarex-enrichment-process"] = false,
+        ["uranium-fuel-cell-recycling"] = false,
+      }, {
+        ["iron-plate"] = asked_for(filters, plate), ["uranium-processing"] = asked_for(filters, uranium), ["uranium-fuel-cell"] = asked_for(filters, fuel_cell),
+        ["kovarex-enrichment-process"] = asked_for(filters, kovarex), ["uranium-fuel-cell-recycling"] = asked_for(filters, recycling),
+      })
+    end)
+
+    it("would have the Kovarex process in the picker, by the uranium-235 it makes, were the item not enriched by another recipe", function()
+      _G.prototypes = game()
+      local enrichment = config.enrichment
+      config.enrichment = {}
+
+      local filters = recipes.picker_filters(fake_force{})
+
+      config.enrichment = enrichment
+      assert.are.same({true, true}, {asked_for(filters, kovarex), asked_for(filters, uranium)})
+    end)
+
+    it("leave the filters as they are while no recipe on offer makes the item, as no recipe that makes more of it is asked for then", function()
+      _G.prototypes = game()
+
+      local filters = recipes.picker_filters(fake_force{locked = {"uranium-processing"}})
+
+      assert.are.same({
+        {filter = "has-product-item", elem_filters = {{filter = "name", name = {"iron-plate", "uranium-fuel-cell"}}}},
+        {filter = "has-product-fluid", invert = true, mode = "and"},
+        {filter = "hidden", invert = true, mode = "and"},
+      }, filters)
+      assert.is_false(asked_for(filters, kovarex))
+    end)
+
+    it("leave out the recipes of every item that another recipe makes more of, a group of filters for each way of lacking them", function()
+      local gear_doubling = a_recipe{energy = 1, ingredients = {amount_of(2, "iron-gear-wheel")}, products = {amount_of(3, "iron-gear-wheel")}}
+      local gear = a_recipe{energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
+      _G.prototypes = fake_prototypes{recipes = {
+        ["iron-plate"] = plate, ["iron-gear-wheel"] = gear, ["uranium-processing"] = uranium, ["uranium-fuel-cell"] = fuel_cell,
+      }}
+      config.enrichment["iron-gear-wheel"] = {["iron-gear-wheel"] = "gear-doubling"}
+
+      local filters = recipes.picker_filters(fake_force{})
+
+      config.enrichment["iron-gear-wheel"] = nil
+      -- Two items, so four groups, each of the three filters every group has and two that lack the items.
+      assert.are.equal(4 * (3 + 2), #filters)
+      assert.are.same({
+        ["gear-doubling"] = false, ["kovarex-enrichment-process"] = false, ["iron-gear-wheel"] = true, ["uranium-processing"] = true,
+        ["uranium-fuel-cell"] = true,
+      }, {
+        ["gear-doubling"] = asked_for(filters, gear_doubling), ["kovarex-enrichment-process"] = asked_for(filters, kovarex),
+        ["iron-gear-wheel"] = asked_for(filters, gear), ["uranium-processing"] = asked_for(filters, uranium),
+        ["uranium-fuel-cell"] = asked_for(filters, fuel_cell),
+      })
     end)
   end)
 end)

@@ -13,9 +13,10 @@
 --      and one of the two is a machine, or it takes from a belt into a chest
 --   5. every entity that needs power is inside a pole's supply area
 --   6. every copper wire joins two poles within reach, and all poles form one network; every circuit wire joins two entities with a
---      circuit connection (the catalog's `circuit`) by the green connector, within `circuit_reach`; an inserter set to an item
---      (`use_filters`) is one the catalog says can be (`filters`); and an entity with a circuit condition (`control_behavior.circuit_condition`)
---      is on a wire network that a machine reporting its contents (`control_behavior.read_contents`) is on
+--      circuit connection (the catalog's `circuit`) by the same green or red connector at both ends, within `circuit_reach`; an inserter set
+--      to an item (`use_filters`) is one the catalog says can be (`filters`); and an entity with a circuit condition
+--      (`control_behavior.circuit_condition`) is on a wire network (the wires of one colour that meet) that a machine reporting its contents
+--      (`control_behavior.read_contents`) is on
 --   7. every machine that takes a fluid has a pipe at its fluid connection, every end of an underground pipe meets the other
 --      end, and the machines and the pipes form one network with a free end to bring the fluid to
 --   8. every machine with fixed fluid connections (the catalog's `fluid_connections`, turned for a machine that faces east or west and
@@ -317,10 +318,15 @@ local function new_network(poles)
   return network
 end
 
--- Whether the wire is a circuit wire: it uses the circuit connectors, not the copper ones of the poles.
+-- The connectors of the circuit wires, green and red, as a set.
+local function circuit_connectors()
+  return {[defines.wire_connector_id.circuit_green] = true, [defines.wire_connector_id.circuit_red] = true}
+end
+
+-- Whether the wire is a circuit wire: it uses a circuit connector (green or red), not the copper ones of the poles.
 local function is_circuit_wire(wire)
-  local green = defines.wire_connector_id.circuit_green
-  return wire[2] == green or wire[4] == green
+  local connectors = circuit_connectors()
+  return connectors[wire[2]] == true or connectors[wire[4]] == true
 end
 
 -- What is wrong with a wire between two poles, or nil.
@@ -335,14 +341,13 @@ local function copper_wire_fault(wire, from, to, index)
 end
 
 -- What is wrong with a circuit wire, or nil: it joins two entities the catalog gives a circuit connection (`circuit = true`), by the same
--- connector at both ends (a wire joins the connectors of one colour), and is no longer than `circuit_reach` (9 tiles by default).
+-- connector at both ends, green or red (a wire joins the connectors of one colour), and is no longer than `circuit_reach` (9 tiles by default).
 local function circuit_wire_fault(wire, from, to, index)
-  local green = defines.wire_connector_id.circuit_green
   if not (from and to and index.catalog[from.name].circuit and index.catalog[to.name].circuit) then
     return "has a circuit wire to an entity that has no circuit connection"
   end
-  if wire[2] ~= green or wire[4] ~= green then
-    return "has a circuit wire that does not use the green connector at both ends"
+  if wire[2] ~= wire[4] or not circuit_connectors()[wire[2]] then
+    return "has a circuit wire that does not use the green or the red connector at both ends"
   end
   local dx, dy = from.position.x - to.position.x, from.position.y - to.position.y
   local reach = math.min(index.catalog[from.name].circuit_reach or 9, index.catalog[to.name].circuit_reach or 9)
@@ -398,41 +403,53 @@ local function check_wires(index, problems)
   end
 end
 
--- The groups of entities that circuit wires join (a union-find over entity numbers): gives `find`, which says which group an entity is in by the
--- number of one of its entities.
+-- The networks that circuit wires make: the wires of one colour that meet are one network, and an entity on a green and on a red wire is on
+-- a network of each (a machine reports to both). A union-find over a connector and an entity number: gives `find`, which says which network
+-- of the colour of `connector` the entity with `number` is on.
 ---@param index table
----@return fun(number: integer): integer
+---@return fun(connector: any, number: integer): string
 local function circuit_groups(index)
   local parent = {}
-  local function find(number)
-    parent[number] = parent[number] or number
-    while parent[number] ~= number do
-      number = parent[number]
+  local function find(key)
+    parent[key] = parent[key] or key
+    while parent[key] ~= key do
+      key = parent[key]
     end
-    return number
+    return key
   end
   for _, owner in ipairs(index.usable) do
     for _, wire in ipairs(owner.wires or {}) do
       if is_circuit_wire(wire) and index.by_number[wire[3]] then
-        parent[find(wire[1])] = find(wire[3])
+        parent[find(wire[2] .. ":" .. wire[1])] = find(wire[2] .. ":" .. wire[3])
       end
     end
   end
-  return find
+  return function(connector, number)
+    return find(connector .. ":" .. number)
+  end
 end
 
 -- Check 6, continued: an entity that is switched by a circuit condition (an inserter with one) is on a wire network that a machine reports to, one
--- that sets `read_contents`: else what the condition reads is nothing, and the entity works or stands for no reason.
+-- that sets `read_contents`: else what the condition reads is nothing, and the entity works or stands for no reason. The networks of the two
+-- colours are apart, so an inserter on a red wire needs a machine on that red network, whatever a green wire of the machine joins.
 local function check_circuit_conditions(index, problems)
-  local find, reporting = circuit_groups(index), {}
+  local find, reporting, connectors = circuit_groups(index), {}, {defines.wire_connector_id.circuit_green, defines.wire_connector_id.circuit_red}
   for _, entity in ipairs(index.usable) do
     if entity.control_behavior and entity.control_behavior.read_contents then
-      reporting[find(entity.entity_number)] = true
+      for _, connector in ipairs(connectors) do
+        reporting[find(connector, entity.entity_number)] = true
+      end
     end
   end
   for _, entity in ipairs(index.usable) do
-    if entity.control_behavior and entity.control_behavior.circuit_condition and not reporting[find(entity.entity_number)] then
-      add_problem(problems, entity, "has a circuit condition, and no machine that reports what it holds is on its wire network")
+    if entity.control_behavior and entity.control_behavior.circuit_condition then
+      local reported = false
+      for _, connector in ipairs(connectors) do
+        reported = reported or reporting[find(connector, entity.entity_number)] == true
+      end
+      if not reported then
+        add_problem(problems, entity, "has a circuit condition, and no machine that reports what it holds is on its wire network")
+      end
     end
   end
 end

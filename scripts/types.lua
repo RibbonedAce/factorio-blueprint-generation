@@ -604,6 +604,7 @@
 ---@field machine_speed number  with the modules of the machines
 ---@field rate_per_minute number  of the product
 ---@field other_rate_per_minute? number  of the other item, when the blueprint is asked for some of it too (the machines are then as many as the larger rate needs)
+---@field other_taken_per_product? number  how many of the other item the step that takes the product takes for each one of it (the 19 uranium-238 of a fuel cell for its uranium-235), which it takes before the pairs of machines do; nil: no such step
 ---@field lane_items_per_minute number  what one lane of a belt carries
 ---@field inserters bpgen.InserterRates  every tier the force has, which the inserter that takes the item in chooses from
 ---@field filtering bpgen.InserterRates  those of them that can be set to an item (every inserter of the game's data can), which the inserters that take the items out choose from
@@ -617,23 +618,27 @@
 ---@class bpgen.PairRates  what ONE machine of a pair does a minute, and what a pair keeps
 ---@field gain number  of the product: what it makes more than it takes, which leaves the pair
 ---@field eaten number  of the other item: what it takes less what it gives back
----@field batch number  of the product: what it makes, all of which goes by the links to the other machine of the pair
+---@field batch number  of both items: what it makes, all of which goes by the links to the other machine of the pair
 ---@field stock number  of the product: what a pair keeps in its machines; the export works while it holds more. Put in by hand it starts a pair at full speed, split between its two machines (a hand puts 148 at most into the input of a machine)
----@field seed number  of the product: the least that starts a pair, put in by hand into one of its machines
----@field tier? bpgen.InserterTier  of the inserters of the pairs: the slowest that moves a batch (set by `planner.plan_centrifuges`)
+---@field seed number  of the product: the least that starts a machine of a pair, put in by hand into each of its two machines so that both begin at once
+---@field limit number  of the other item: what the feed of a machine lets it hold, two crafts' worth (the craft that is running counts)
+---@field tier? bpgen.InserterTier  of the feeds and the exports of the pairs: the slowest that can be set to an item and moves what they do (set by `planner.plan_centrifuges`)
+---@field link_tier? bpgen.InserterTier  of the links between the two machines of a pair: the best the force has, which has to move a batch (set by `planner.plan_centrifuges`)
 
 ---@class bpgen.CentrifugePlan
 ---@field machines integer  the ore machines
----@field output_per_minute number  of the item the rate is of: what all the machines make
----@field other_per_minute number  of the other item: what all the machines make (with pairs: what the pairs do not take)
+---@field output_per_minute number  of the item the rate is of: what all the machines make (with pairs and a step that takes the other item: no more than the excess that step leaves them allows)
+---@field other_per_minute number  of the other item: what all the machines make (with pairs: none, since nothing is put aside: the ore machines slow down)
 ---@field ore_per_minute number  what all the machines take
 ---@field input_tier bpgen.InserterTier  of the inserter that takes the item in, one for each machine
 ---@field filter_tier bpgen.InserterTier  of the inserters that are set to an item: for each machine the two that take the items out and the one that takes the excess of the other item out
----@field unloaders integer  the inserters that put what the belt of the excess carries into chests at its end
+---@field unloaders integer  the inserters that put what the belt of the excess carries into chests at its end (with pairs: none)
 ---@field pairs? integer  of a column with pairs of machines that enrich the excess: how many pairs (two machines each)
----@field pair_tier? bpgen.InserterTier  of the inserters of the pairs
+---@field pair_tier? bpgen.InserterTier  of the feeds and the exports of the pairs
+---@field link_tier? bpgen.InserterTier  of the links of the pairs, between their two machines
 ---@field stock? number  of the product: what each pair keeps, and what starts it at full speed when it is put in by hand, split between its two machines
----@field seed? number  of the product: the least each pair is started with by hand, into one of its machines
+---@field seed? number  of the product: the least each machine of a pair is started with by hand, into each of its two machines
+---@field limit? number  of the other item: what the feed of a machine of a pair lets it hold
 
 ---@class bpgen.CrackingStep  one column of machines of `planner.plan_cracking`: the source, or a cracking
 ---@field recipe bpgen.Recipe

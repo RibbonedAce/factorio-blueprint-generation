@@ -95,6 +95,36 @@ describe("entity_list", function()
 
       assert.are.same({1, 2}, {inserter.wires[1][3], inserter.wires[2][3]})
     end)
+
+    it("records a red wire from the red connectors when it is asked for one", function()
+      local list = {}
+      local machine = entity_list.append(list, {name = "machine"})
+      local inserter = entity_list.append(list, {name = "inserter"})
+
+      entity_list.connect_circuit(inserter, machine, "red")
+
+      local red = defines.wire_connector_id.circuit_red
+      assert.are.same({{2, red, 1, red}}, inserter.wires)
+    end)
+
+    it("records a green wire when it is asked for one by name, as it does without", function()
+      local list = {}
+      local machine = entity_list.append(list, {name = "machine"})
+      local inserter = entity_list.append(list, {name = "inserter"})
+
+      entity_list.connect_circuit(inserter, machine, "green")
+
+      local green = defines.wire_connector_id.circuit_green
+      assert.are.same({{2, green, 1, green}}, inserter.wires)
+    end)
+
+    it("refuses a colour that is neither", function()
+      local list = {}
+      local machine = entity_list.append(list, {name = "machine"})
+      local inserter = entity_list.append(list, {name = "inserter"})
+
+      assert.has_error(function() entity_list.connect_circuit(inserter, machine, "blue") end, "entity_list: a circuit wire is red or green")
+    end)
   end)
 
   describe("append", function()

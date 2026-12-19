@@ -1,23 +1,25 @@
 -- spec/kovarex_spec.lua
 -- The pairs of centrifuges that make more uranium-235 of the uranium-238 (scripts/kovarex.lua): where the machines, inserters and poles of a pair
--- stand, what each inserter is set to, and the green wires that tell the exports what the pair holds. The column they stand under is in
--- spec/centrifuges_spec.lua.
+-- stand, what each inserter is set to, and the wires: the red ones that tell the exports what the pair holds and the green ones that tell each feed
+-- what its machine holds. The column they stand under is in spec/centrifuges_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the entity is nil
 
 local builders = require("spec.support.builders")
 local kovarex = require("scripts.kovarex")
 
-local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
+local north, south, west = defines.direction.north, defines.direction.south, defines.direction.west
 local names = builders.NAMES
-local GREEN, COPPER = defines.wire_connector_id.circuit_green, defines.wire_connector_id.pole_copper
+local RED, GREEN, COPPER = defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green, defines.wire_connector_id.pole_copper
 
 describe("kovarex", function()
+  -- A pair at row 10: the machines at rows 10 and 14 (three rows each), the row between at 13, the feeds in the middle rows 11 and 15, the exports
+  -- in the rows next to the gap, 12 and 14. The links are bulk inserters and the others plain ones, to tell them apart.
   local function a_request(fields)
     local request = {
       count = 1, first_row = 10, machine = "centrifuge", recipe = "kovarex-enrichment-process", inserter = names.inserter,
-      product = "uranium-235", other = "uranium-238", stock = 160, columns = {inserters = 2, machines = 3, output = 6},
-      pole = builders.POLES.small.name, pole_reach = 2, pole_wire_distance = 7.5,
+      link_inserter = names.bulk_inserter, product = "uranium-235", other = "uranium-238", stock = 160, limit = 10,
+      columns = {inserters = 2, machines = 3, output = 6}, pole = builders.POLES.small.name, pole_reach = 2, pole_wire_distance = 7.5,
     }
     for key, value in pairs(fields or {}) do
       request[key] = value
@@ -86,36 +88,69 @@ describe("kovarex", function()
         assert.is_not_nil(machine_at(entities, 3, top), "a machine at row " .. top)
       end
     end)
+
+    it("says where the belt of the excess ends: the row of the feed of the second machine, five rows under the top of the last pair", function()
+      assert.are.equal(5, kovarex.LAST_FEED_ROW)
+      assert.is_not_nil(at(built(), names.inserter, 2, 10 + kovarex.LAST_FEED_ROW))
+    end)
   end)
 
   describe("the links", function()
-    it("are two inserters in the row between the machines, set to the product: one takes from the machine above, the other from the one below", function()
+    it("are two inserters in the row between the machines: one takes from the machine above, the other from the one below", function()
       local entities = built()
-      local down, up = at(entities, names.inserter, 3, 13), at(entities, names.inserter, 5, 13)
+      local down, up = at(entities, names.bulk_inserter, 3, 13), at(entities, names.bulk_inserter, 5, 13)
 
-      assert.are.same({north, "uranium-235", south, "uranium-235"}, {down.direction, filter_of(down), up.direction, filter_of(up)})
+      assert.are.same({north, south}, {down.direction, up.direction})
     end)
 
-    it("are on no circuit: they work whatever the pair holds", function()
+    it("are set to no item: they take everything a machine makes, both items, and the uranium-238 first", function()
       local entities = built()
 
-      assert.are.same({nil, nil}, {at(entities, names.inserter, 3, 13).control_behavior, at(entities, names.inserter, 5, 13).control_behavior})
+      assert.are.same({nil, nil}, {filter_of(at(entities, names.bulk_inserter, 3, 13)), filter_of(at(entities, names.bulk_inserter, 5, 13))})
+    end)
+
+    it("are of the tier they are asked for, which is not that of the feeds and the exports", function()
+      local entities = built({link_inserter = names.fast_inserter})
+
+      assert.is_not_nil(at(entities, names.fast_inserter, 3, 13))
+      assert.is_not_nil(at(entities, names.fast_inserter, 5, 13))
+      assert.is_nil(at(entities, names.bulk_inserter, 3, 13))
+    end)
+
+    it("are on no circuit and no wire: they work whatever the pair holds", function()
+      local entities = built()
+
+      for _, column in ipairs({3, 5}) do
+        local link = at(entities, names.bulk_inserter, column, 13)
+        assert.are.same({nil, nil}, {link.control_behavior, link.wires})
+      end
     end)
   end)
 
   describe("the west side of a machine", function()
-    it("has a feed that takes from the belt in the row of the machine away from the gap, which takes anything the belt has", function()
+    it("has a feed that takes from the belt in the middle row of the machine, which takes anything the belt has", function()
       local entities = built()
       local upper, lower = at(entities, names.inserter, 2, 11), at(entities, names.inserter, 2, 15)
 
       assert.are.same({west, nil, west, nil}, {upper.direction, filter_of(upper), lower.direction, filter_of(lower)})
     end)
 
-    it("has a return in the row next to the gap that puts the uranium-238 the machine gives back on the belt", function()
-      local entities = built()
-      local upper, lower = at(entities, names.inserter, 2, 12), at(entities, names.inserter, 2, 14)
+    it("works while its machine holds less of the uranium-238 than the limit", function()
+      local entities = built({limit = 10})
 
-      assert.are.same({east, "uranium-238", east, "uranium-238"}, {upper.direction, filter_of(upper), lower.direction, filter_of(lower)})
+      for _, row in ipairs({11, 15}) do
+        assert.are.same({
+          circuit_enabled = true, circuit_condition = {first_signal = {name = "uranium-238"}, constant = 10, comparator = "<"},
+        }, at(entities, names.inserter, 2, row).control_behavior)
+      end
+    end)
+
+    it("has nothing but the feeds: nothing is put back on the belt", function()
+      local entities = built()
+
+      for _, row in ipairs({10, 12, 13, 14, 16}) do
+        assert.is_nil(at(entities, names.inserter, 2, row), "an inserter at row " .. row)
+      end
     end)
   end)
 
@@ -125,6 +160,12 @@ describe("kovarex", function()
       local upper, lower = at(entities, names.inserter, 6, 12), at(entities, names.inserter, 6, 14)
 
       assert.are.same({west, "uranium-235", west, "uranium-235"}, {upper.direction, filter_of(upper), lower.direction, filter_of(lower)})
+    end)
+
+    it("takes one item a swing, so that it takes the one that is gained and no more", function()
+      local entities = built()
+
+      assert.are.same({1, 1}, {at(entities, names.inserter, 6, 12).override_stack_size, at(entities, names.inserter, 6, 14).override_stack_size})
     end)
 
     it("works while the pair holds more of the product than its stock", function()
@@ -138,22 +179,38 @@ describe("kovarex", function()
     end)
   end)
 
-  describe("the green wires", function()
-    it("join the two machines, and each export to its machine, and nothing else", function()
+  describe("the red wires", function()
+    it("join the two machines, and each export to its machine, so that an export reads what the pair holds", function()
       local entities = built()
       local upper, lower = machine_at(entities, 3, 10), machine_at(entities, 3, 14)
       local upper_export, lower_export = at(entities, names.inserter, 6, 12), at(entities, names.inserter, 6, 14)
 
-      assert.are.same({{upper.entity_number, GREEN, lower.entity_number, GREEN}}, upper.wires)
-      assert.are.same({{upper_export.entity_number, GREEN, upper.entity_number, GREEN}}, upper_export.wires)
-      assert.are.same({{lower_export.entity_number, GREEN, lower.entity_number, GREEN}}, lower_export.wires)
+      assert.are.same({{upper.entity_number, RED, lower.entity_number, RED}}, upper.wires)
+      assert.are.same({{upper_export.entity_number, RED, upper.entity_number, RED}}, upper_export.wires)
+      assert.are.same({{lower_export.entity_number, RED, lower.entity_number, RED}}, lower_export.wires)
+    end)
+  end)
+
+  describe("the green wires", function()
+    it("join each feed to its own machine and to nothing else, so that a feed reads what its machine holds alone", function()
+      local entities = built()
+      local upper, lower = machine_at(entities, 3, 10), machine_at(entities, 3, 14)
+      local upper_feed, lower_feed = at(entities, names.inserter, 2, 11), at(entities, names.inserter, 2, 15)
+
+      assert.are.same({{upper_feed.entity_number, GREEN, upper.entity_number, GREEN}}, upper_feed.wires)
+      assert.are.same({{lower_feed.entity_number, GREEN, lower.entity_number, GREEN}}, lower_feed.wires)
     end)
 
-    it("are on no other entity: the links, the feeds and the returns have none", function()
+    it("are the only green wires: the machines and the exports have none", function()
       local entities = built()
 
-      for _, spot in ipairs({{3, 13}, {5, 13}, {2, 11}, {2, 15}, {2, 12}, {2, 14}}) do
-        assert.is_nil(at(entities, names.inserter, spot[1], spot[2]).wires)
+      for _, entity in ipairs(entities) do
+        for _, wire in ipairs(entity.wires or {}) do
+          if wire[2] == GREEN then
+            assert.are.equal(names.inserter, entity.name)
+            assert.are.equal(2, math.floor(entity.position.x))
+          end
+        end
       end
     end)
   end)

@@ -4,8 +4,9 @@
 -- amount gives it, so a long run of crafts makes the amounts the plan counts. The other item is what the machines have in excess: it leaves on
 -- the other lane of the product belt and, when that lane is full, by the inserters that put it into chests. With an `enrichment` in the request
 -- (the Kovarex process, for the uranium-235) the excess feeds pairs of machines that make more of the item (scripts/planner/kovarex.lua), and
--- the plan is of the ore machines and the pairs that make the rate with the fewest machines, with the tier of inserter the pairs need. Part of the
--- planner (scripts/planner.lua).
+-- the plan is of the ore machines and the pairs that make the rate with the fewest machines, with the tiers of inserter the pairs need and no
+-- chests (the ore machines slow down when nothing takes the excess); a step that takes some of the excess before the pairs do (the fuel cell
+-- takes uranium-238) says how much for each one of the item. Part of the planner (scripts/planner.lua).
 
 local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
@@ -134,23 +135,46 @@ local function is_supported(request)
   return centrifuges.is_centrifuge_recipe(request.recipe, request.product)
 end
 
--- What one machine of a pair that enriches the excess does a minute (see scripts/planner/kovarex.lua), with the tier of inserter of the pairs: the
--- slowest of those that can be set to an item that moves what a machine makes of the product in a minute, which the link between the two machines
--- of a pair carries. Nil when none moves it.
+-- The best tier of inserter among the tiers `rates` gives, and what one of it moves a minute.
+---@param rates bpgen.InserterRates
+---@return bpgen.InserterTier tier
+---@return number rate
+local function best_tier(rates)
+  local chosen, chosen_rate = nil, 0
+  for _, tier in ipairs(TIERS) do
+    if rates[tier] and rates[tier] > chosen_rate then
+      chosen, chosen_rate = tier, rates[tier]
+    end
+  end
+  return assert(chosen, "planner: there is no inserter to move the items of a side"), chosen_rate
+end
+
+-- What one machine of a pair that enriches the excess does a minute (see scripts/planner/kovarex.lua), with the tiers of inserter of the pairs. The
+-- links between the two machines of a pair carry what a machine makes of both items in a minute (the most any inserter of a pair moves), so
+-- they are the best tier the force has, any of them (they are set to no item): nil when even that does not move it. The feeds and the exports,
+-- which move a few items a craft, are the slowest of those that can be set to an item (the exports are) that moves them.
 ---@param request bpgen.CentrifugeRequest  with an `enrichment`
 ---@return bpgen.PairRates|nil
 local function enriched_pair(request)
   local pair = kovarex.rates_of(request)
-  local tier, moved = tier_of(request.filtering, pair.batch)
+  local link_tier, moved = best_tier(request.inserters)
   if moved + EPSILON < pair.batch then
     return nil
   end
-  pair.tier = tier
+  pair.link_tier, pair.tier = link_tier, tier_of(request.filtering, math.max(pair.gain, pair.eaten))
   return pair
 end
 
+-- How much of the other item the step that takes the product takes for each one of it (the 19 uranium-238 of a fuel cell for its uranium-235),
+-- which it takes before the pairs of machines do: none for a blueprint that has no such step.
+---@param request bpgen.CentrifugeRequest
+---@return number
+local function taken_of(request)
+  return request.other_taken_per_product or 0
+end
+
 -- The most of the item the rate is of that a blueprint of these machines makes a minute: as many machines as one belt of ore feeds, with, when
--- the request has an enrichment, the pairs that their excess feeds.
+-- the request has an enrichment, pairs enough to eat all of their excess (what a step that takes the other item takes of it left out).
 ---@param request bpgen.CentrifugeRequest
 ---@return number|nil max_rate
 ---@return bpgen.PlanReason|nil reason
@@ -166,7 +190,7 @@ function centrifuges.max_centrifuge_rate(request)
   if not pair then
     return nil, "pair-inserters"
   end
-  return kovarex.most_made(rates, pair, most_machines(request, rates)), nil
+  return kovarex.most_made(rates, pair, most_machines(request, rates), taken_of(request)), nil
 end
 
 -- How many machines the rates asked for need: whole machines, at least one, for the item the rate is of and for the other item when the
@@ -198,9 +222,10 @@ local function plan_of(request, rates, machines)
   }
 end
 
--- The plan of the ore machines and the pairs: what the ore machines take and make as `plan_of` says, what the pairs add to the product and take
--- from the excess, and the inserters that put what is left of the excess into chests (at least one: the excess goes there whole while no pair
--- has been started).
+-- The plan of the ore machines and the pairs: what the ore machines take and make as `plan_of` says, and what the pairs add to the product. The
+-- excess has no chests to go into: what neither the pairs nor a step that takes the other item take stays on the belt of the excess and the ore
+-- machines slow down, so there are no inserters to put it into chests and nothing of the other item is made for the player. The product is the
+-- lesser of what the ore machines give and what the pairs give, either of which slows the other (see `kovarex.made_by`).
 ---@param request bpgen.CentrifugeRequest
 ---@param rates bpgen.CentrifugeRates
 ---@param pair bpgen.PairRates
@@ -208,9 +233,10 @@ end
 ---@return bpgen.CentrifugePlan
 local function enriched_of(request, rates, pair, split)
   local plan = plan_of(request, rates, split.machines)
-  plan.output_per_minute, plan.other_per_minute = kovarex.made_by(split.machines, split.pairs, rates, pair)
-  plan.unloaders = throughput.inserters_needed(plan.other_per_minute, request.unload_items_per_minute)
-  plan.pairs, plan.pair_tier, plan.stock, plan.seed = split.pairs, pair.tier, pair.stock, pair.seed
+  plan.output_per_minute = kovarex.made_by(split.machines, split.pairs, rates, pair, taken_of(request))
+  plan.other_per_minute, plan.unloaders = 0, 0
+  plan.pairs, plan.pair_tier, plan.link_tier = split.pairs, pair.tier, pair.link_tier
+  plan.stock, plan.seed, plan.limit = pair.stock, pair.seed, pair.limit
   return plan
 end
 
@@ -226,9 +252,9 @@ local function enriched_plan(request, rates)
   if not pair then
     return nil, "pair-inserters", nil
   end
-  local most = most_machines(request, rates)
-  local top = kovarex.most_made(rates, pair, most)
-  local split = request.rate_per_minute <= top + EPSILON and kovarex.fewest(request.rate_per_minute, rates, pair, most)
+  local most, taken = most_machines(request, rates), taken_of(request)
+  local top = kovarex.most_made(rates, pair, most, taken)
+  local split = request.rate_per_minute <= top + EPSILON and kovarex.fewest(request.rate_per_minute, rates, pair, most, taken)
   if not split then
     return nil, "rate-too-high", top
   end

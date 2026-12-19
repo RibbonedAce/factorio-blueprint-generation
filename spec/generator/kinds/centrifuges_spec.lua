@@ -307,56 +307,62 @@ describe("generator", function()
       assert.is_nil(job.enrichment)
     end)
 
-    it("builds ore machines and pairs of machines that make more of the uranium-235: 4 and 3 pairs for 5 a minute", function()
+    it("builds ore machines and pairs of machines that make more of the uranium-235: 3 and 3 pairs for 5 a minute", function()
       local result = built(5)
 
-      assert.are.same({4, 6}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+      assert.are.same({3, 6}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
     end)
 
-    it("says what it makes, the ore it takes, how many pairs there are and what to put into each by hand, and what is left of the excess", function()
-      assert.are.same({"",
-        {"blueprint-generation.generated-enriched", "6.14", {"item-name.uranium-235"}, {"", {"blueprint-generation.raw-amount", "200", {"item-name.uranium-ore"}}}, "3", "40", "160"},
-        "\n", {"blueprint-generation.excess-into-chests", {"", {"blueprint-generation.raw-amount", "1.86", {"item-name.uranium-238"}}}},
-      }, built(5).message)
+    it("says what it makes, the ore it takes, how many pairs there are and what to put into each machine by hand: and nothing of the excess, which is not put aside", function()
+      assert.are.same(
+        {"blueprint-generation.generated-enriched", "5.07", {"item-name.uranium-235"}, {"", {"blueprint-generation.raw-amount", "150", {"item-name.uranium-ore"}}}, "3", "40", "160"},
+        built(5).message)
     end)
 
     it("describes the blueprint with the ore machines and the machines of the pairs", function()
-      assert.are.equal("uranium-235: 6.14 per minute from 4 x centrifuge, 6 x centrifuge (kovarex-enrichment-process)", built(5).description)
+      assert.are.equal("uranium-235: 5.07 per minute from 3 x centrifuge, 6 x centrifuge (kovarex-enrichment-process)", built(5).description)
     end)
 
     it("fills the module slots of all the machines with productivity modules, which add to the one uranium-235 a craft gains only", function()
-      local result = built(5, {module_tiers = 3}) -- 4 ore machines at 0.0294 and 3 pairs at 0.84 a minute each machine: 5.1576
+      local result = built(5, {module_tiers = 3}) -- 3 ore machines at 0.0294 and the pairs that eat what they make of the uranium-238: 5.09292
 
       local pair_machine = machines_of(result)[5]
       assert.are.equal(KOVAREX, pair_machine.recipe)
       assert.are.same({"productivity-module-3", 2}, {pair_machine.items[1].id.name, #pair_machine.items[1].items.in_inventory})
-      assert.are.equal("uranium-235: 5.16 per minute from 4 x centrifuge, 6 x centrifuge (kovarex-enrichment-process)", result.description)
+      assert.are.equal("uranium-235: 5.09 per minute from 3 x centrifuge, 6 x centrifuge (kovarex-enrichment-process)", result.description)
     end)
 
-    it("makes the most of the uranium-235 that one belt of ore gives with the pairs its uranium-238 feeds: 28.63 a minute, 18 machines and 14 pairs", function()
+    it("makes the most of the uranium-235 that one belt of ore gives with the pairs that eat all its uranium-238: 30.42 a minute, 18 machines and 15 pairs", function()
       game({kovarex = true})
 
-      assert.are.same({"blueprint-generation.max-rate", "28.63"}, generator.max_rate_message(PROCESSING, fake_force{}))
+      assert.are.same({"blueprint-generation.max-rate", "30.42"}, generator.max_rate_message(PROCESSING, fake_force{}))
     end)
 
-    it("makes more with the modules, 25 ore machines and 24 pairs: 41.05 a minute", function()
+    it("makes more with the modules, 25 ore machines: 42.44 a minute", function()
       game({kovarex = true, module_tiers = 3})
 
-      assert.are.same({"blueprint-generation.max-rate", "41.05"}, generator.max_rate_message(PROCESSING, fake_force{}))
+      assert.are.same({"blueprint-generation.max-rate", "42.44"}, generator.max_rate_message(PROCESSING, fake_force{}))
     end)
 
     it("refuses a rate above that, and says the most", function()
-      assert.are.same({"blueprint-generation.error-rate-too-high", "28.63"}, refused(29))
+      assert.are.same({"blueprint-generation.error-rate-too-high", "30.42"}, refused(31))
     end)
 
     it("is built for the most as it says", function()
-      local result = built(28.63)
+      local result = built(30.42)
 
-      assert.are.same({18, 28}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+      assert.are.same({18, 30}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+    end)
+
+    it("builds an ore machine and a pair for the least, a pair that is slowed by the little uranium-238 it gets: 3 centrifuges for 0.07 a minute", function()
+      local result = built(0.07)
+
+      assert.are.same({1, 2}, {set_to(result, PROCESSING), set_to(result, KOVAREX)})
+      assert.are.equal("uranium-235: 1.69 per minute from 1 x centrifuge, 2 x centrifuge (kovarex-enrichment-process)", result.description)
     end)
 
     it("passes the validator: every inserter has what it takes from and what it drops on, everything is powered, the wires reach", function()
-      for _, rate in ipairs({0.5, 5, 28.63}) do
+      for _, rate in ipairs({0.5, 5, 30.42}) do
         assert.are.same({}, validator.validate(built(rate).entities, uranium_game.catalog()), "at " .. rate)
       end
     end)
@@ -365,14 +371,32 @@ describe("generator", function()
       assert.are.same({}, validator.validate(built(30, {module_tiers = 3}).entities, uranium_game.catalog()))
     end)
 
-    it("puts what the pairs leave of the excess into chests, with the best chest the force has", function()
-      assert.are.equal(1, count_named(built(5).entities, "storage-chest"))
+    it("puts none of what the pairs leave of the excess into chests: it builds no chest, and the ore machines slow down when nothing takes it", function()
+      assert.are.equal(0, count_named(built(5).entities, "storage-chest"))
+    end)
+
+    -- The game with the bulk inserter, which holds two items in a swing of its own (the bonus built into it), against the one of the fast inserter.
+    local WITH_BULK = {bulk_inserter = true, inserter_stacks = {["bulk-inserter"] = {built_in = 1}}}
+
+    it("links the two machines of a pair with the best inserters the force has: fast ones without bulk inserters, bulk ones with them", function()
+      assert.are.equal(0, count_named(built(5).entities, "bulk-inserter"))
+      assert.are.equal(6, count_named(built(5, WITH_BULK).entities, "bulk-inserter")) -- two for each of 3 pairs
+    end)
+
+    it("does not take the bulk inserter for the links when it moves no more than the fast one, which costs less", function()
+      assert.are.equal(0, count_named(built(5, {bulk_inserter = true}).entities, "bulk-inserter"))
+    end)
+
+    it("passes the validator with bulk inserters for the links too", function()
+      for _, rate in ipairs({0.5, 5, 30.42}) do
+        assert.are.same({}, validator.validate(built(rate, WITH_BULK).entities, uranium_game.catalog()), "at " .. rate)
+      end
     end)
 
     it("is of the uranium-235 when the item of the rate is not picked, as it starts in the window", function()
       game({kovarex = true})
 
-      assert.are.same({"blueprint-generation.max-rate", "28.63"}, generator.max_rate_message(PROCESSING, fake_force{}))
+      assert.are.same({"blueprint-generation.max-rate", "30.42"}, generator.max_rate_message(PROCESSING, fake_force{}))
     end)
 
     it("is not built for the uranium-238 the player picks: its blueprint is as it was", function()
@@ -404,7 +428,7 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.error-centrifuge-chest", {"item-name.uranium-235"}}, message)
     end)
 
-    it("is refused when no inserter the force has moves what the machines of a pair hand each other, 41 a minute", function()
+    it("is refused when no inserter the force has moves what the machines of a pair hand each other, 43 a minute", function()
       local slow = {inserter_rotation_speed = 0.005, fast_inserter_rotation_speed = 0.005} -- 18 a minute
       local locked = fake_force{locked = {"bulk-inserter"}}
 

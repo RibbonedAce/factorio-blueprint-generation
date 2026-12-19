@@ -454,11 +454,26 @@ describe("blueprint validator", function()
       assert.has_item_containing("no circuit connection", validator.validate(entities, a_catalog{}))
     end)
 
-    it("is reported when it does not use the green connector at both ends", function()
+    it("is reported when it does not use the green or the red connector at both ends", function()
       local entities, feeder = wired()
       feeder.wires[1][4] = "something_else"
 
-      assert.has_item_containing("green connector", validator.validate(entities, circuit_catalog()))
+      assert.has_item_containing("green or the red connector", validator.validate(entities, circuit_catalog()))
+    end)
+
+    it("is reported when it uses a green connector at one end and a red one at the other", function()
+      local entities, feeder = wired()
+      feeder.wires[1][4] = defines.wire_connector_id.circuit_red
+
+      assert.has_item_containing("green or the red connector", validator.validate(entities, circuit_catalog()))
+    end)
+
+    it("reports no problems for a red wire between them", function()
+      local feeder, machine = inserter(1, 0, west), furnace(2, 0)
+      local entities = blueprint_of(belt(0, 0), feeder, machine, pole(1, 1))
+      builders.circuit_between(feeder, machine, "red")
+
+      assert.are.same({}, validator.validate(entities, circuit_catalog()))
     end)
 
     it("is reported when it is longer than the reach of the circuit connection, 9 tiles unless the catalog says", function()
@@ -509,6 +524,26 @@ describe("blueprint validator", function()
         entities[3].control_behavior = {read_contents = true}
 
         assert.are.same({}, validator.validate(entities, circuit_catalog()))
+      end)
+
+      it("is fine when the machine that reports is on a red network and the inserter is on that red network, whatever a green wire joins", function()
+        local feeder, machine, other = inserter(1, 0, west), furnace(2, 0), furnace(2, 2)
+        local entities = blueprint_of(belt(0, 0), feeder, machine, other, pole(1, 1))
+        builders.circuit_between(feeder, machine, "red")
+        builders.circuit_between(machine, other, "green")
+        feeder.control_behavior, machine.control_behavior = CONDITION, {read_contents = true}
+
+        assert.are.same({}, validator.validate(entities, circuit_catalog()))
+      end)
+
+      it("is reported when the machine that reports is only on the network of the other colour: two networks of two colours do not meet", function()
+        local feeder, machine, other = inserter(1, 0, west), furnace(2, 0), furnace(2, 2)
+        local entities = blueprint_of(belt(0, 0), feeder, machine, other, pole(1, 1))
+        builders.circuit_between(feeder, machine, "green")
+        builders.circuit_between(machine, other, "red")
+        feeder.control_behavior, other.control_behavior = CONDITION, {read_contents = true}
+
+        assert.has_item_containing("no machine that reports what it holds", validator.validate(entities, circuit_catalog()))
       end)
     end)
   end)

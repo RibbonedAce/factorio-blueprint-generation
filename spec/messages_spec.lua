@@ -77,6 +77,7 @@ local function every_message()
     ready_with_excess = messages.ready_with_excess(0.7, "uranium-235", {{name = "uranium-ore", amount = 100}}, {name = "uranium-238", amount = 99}),
     ready_enriched = messages.ready_enriched(28.63, "uranium-235", {{name = "uranium-ore", amount = 900}}, 14, 40, 160),
     ready_with_excess_of_parts = messages.with_excess(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), {{name = "uranium-238", amount = 14}}),
+    ready_with_pairs_of_parts = messages.with_seed(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), {{pairs = 2, item = "uranium-235", seed = 40, stock = 160}}),
     on_two_belts = messages.on_two_belts(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})),
   }
 end
@@ -293,6 +294,20 @@ describe("messages", function()
       assert.are.same({
         PREFIX .. "generated-enriched", "28.63", {"item-name.iron-plate"}, {"", {PREFIX .. "raw-amount", "900", {"item-name.iron-ore"}}}, "14", "40", "160",
       }, message)
+    end)
+
+    it("adds no line when no part has pairs of machines to start by hand", function()
+      local ready = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})
+
+      assert.are.equal(ready, messages.with_seed(ready, {}))
+    end)
+
+    it("adds a line for the pairs of a part: how many, what goes into them, the least for one machine of each and what starts a pair at full speed", function()
+      local ready = messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})
+
+      local message = messages.with_seed(ready, {{pairs = 2, item = "coal", seed = 40, stock = 160}})
+
+      assert.are.same({"", ready, "\n", {PREFIX .. "pairs-to-seed", "2", {"item-name.coal"}, "40", "160"}}, message)
     end)
   end)
 

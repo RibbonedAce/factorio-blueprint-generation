@@ -416,12 +416,13 @@ function builders.wire_between(from, to)
   from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}
 end
 
--- Adds a green circuit wire from entity `from` to entity `to`, which both have a circuit connection. Both must already be numbered (see
--- `blueprint_of`). The wire is stored on `from`, as the layout stores it.
+-- Adds a circuit wire from entity `from` to entity `to`, which both have a circuit connection: green, or red when `colour` says so. Both must
+-- already be numbered (see `blueprint_of`). The wire is stored on `from`, as the layout stores it.
 ---@param from bpgen.Entity  already numbered
 ---@param to bpgen.Entity  already numbered
-function builders.circuit_between(from, to)
-  local connector = defines.wire_connector_id.circuit_green
+---@param colour? "red"|"green"  default green
+function builders.circuit_between(from, to, colour)
+  local connector = colour == "red" and defines.wire_connector_id.circuit_red or defines.wire_connector_id.circuit_green
   from.wires = from.wires or {}
   ---@diagnostic disable-next-line: assign-type-mismatch  -- the fake `defines` uses strings, not Factorio's numbers
   from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}

@@ -25,12 +25,15 @@ function entity_list.connect_poles(from, to)
   from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}
 end
 
--- Records a green circuit wire between two entities that have a circuit connection (a machine and an inserter that reads it, say). Stored
--- once, on the entity it starts from, as the copper wires of the poles are.
+-- Records a circuit wire between two entities that have a circuit connection (a machine and an inserter that reads it, say): green, or red when
+-- `colour` says so. Stored once, on the entity it starts from, as the copper wires of the poles are. The wires of one colour make a network of
+-- their own, so two entities that share a machine can be on networks that do not meet (the machine reports to the green and to the red).
 ---@param from bpgen.Entity
 ---@param to bpgen.Entity
-function entity_list.connect_circuit(from, to)
-  local connector = defines.wire_connector_id.circuit_green
+---@param colour? "red"|"green"  default green
+function entity_list.connect_circuit(from, to, colour)
+  assert(colour == nil or colour == "red" or colour == "green", "entity_list: a circuit wire is red or green")
+  local connector = colour == "red" and defines.wire_connector_id.circuit_red or defines.wire_connector_id.circuit_green
   from.wires = from.wires or {}
   from.wires[#from.wires + 1] = {from.entity_number, connector, to.entity_number, connector}
 end

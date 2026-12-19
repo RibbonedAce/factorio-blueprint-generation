@@ -36,16 +36,24 @@
 -- A blueprint for the player builds the entry of the ore belt at the top left corner too (`centrifuges.build`).
 --
 -- With pairs of machines that make more of the product from the excess (`bpgen.CentrifugesBuild.enrichment`, drawn by scripts/kovarex.lua) the
--- column is for the product alone and the excess is not put into chests but taken by the pairs, which stand under the last ore machine: the
--- collector belt goes on to the end of the ore machines, steps one tile east two rows lower (so that the end of the ore belt, which is the
--- column it steps into, does not feed it) and runs down the west side of the pairs as their belt of the excess. The belt of the product runs on
--- along their east side, and the inserters that put what the pairs do not take into chests stand under the last of them, taking from the
--- belt of the excess in its column. Drawn for two ore machines and one pair, with two columns more than the diagram above, `s` the step of the
--- collector belt and `e` the first tile of the belt of the excess (the rows of the machines as above, then):
+-- excess is not put into chests but taken by the pairs, which stand under the last ore machine: the collector belt goes on to the end of the
+-- ore machines, steps one tile east two rows lower (so that the end of the ore belt, which is the column it steps into, does not feed it) and
+-- runs down the west side of the pairs as their belt of the excess, which ends at the feed of the last of them. The belt of the product runs on
+-- along their east side, where the exports of the pairs drop on it. There are no chests: what the pairs and a step that takes the other item do
+-- not take stays on the belt of the excess, which fills, and the ore machines slow down until it moves. Drawn for two ore machines and one pair,
+-- with two columns more than the diagram above, `s` the step of the collector belt and `e` the first tile of the belt of the excess (the rows of
+-- the machines as above, then):
 --
 --   x:   0 1 2   3 4 5   6 7
 --   7    v . .   . . .   . v     the tiles under the last ore machine: the collector belt, and nothing in the column of the ore belt
 --   8    s e .   A A A   . v     the first row of the pair (the machines are drawn by scripts/kovarex.lua)
+--
+-- The column is either for the product alone (a blueprint of the uranium-235, where nothing takes the uranium-238 off the belt) or has both
+-- items on the winding belt, as the fuel cell takes them. In the second the cell takes the other item first: the inserters of the ore machines
+-- that take the excess out work only while the machine holds more of it than its output inserter has taken, that is while its lane of the belt
+-- is full, so the pairs get what the cell leaves. The belt goes on in the column the exports drop on, the inner column of the winding belt: a
+-- belt that ends in the outer column (an odd number of ore machines) turns west into it in the row under the last ore machine. The two lanes
+-- stay as they are through the curves, and an inserter drops on the far lane of a belt, the outer one, where the product rides.
 
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
@@ -81,32 +89,35 @@ local FIRST_ROW = 1
 ---@field input_inserter string  prototype name of the inserter that takes the ore in
 ---@field filter_inserter string  prototype name of the inserters that are set to an item: those that take the items out and the one that takes the excess out
 ---@field unloader string  prototype name of the inserters that put the excess into chests
----@field unloaders integer  how many, at least one
+---@field unloaders integer  how many, at least one (a column with pairs has none: its excess is not put into chests)
 ---@field chest string
 ---@field belt string
 ---@field underground string
 ---@field pole string
 ---@field pole_supply_distance number
 ---@field pole_wire_distance number
----@field enrichment? bpgen.PairsBuild  pairs of machines under the column that make more of the product from the excess (the column is then for the product alone: `product_only`)
+---@field enrichment? bpgen.PairsBuild  pairs of machines under the column that make more of the product from the excess (what a step that takes both items from the belt leaves of it, if the column has both on its belt)
 
 -- The pairs of machines of a column that enrich the excess (see scripts/kovarex.lua).
 ---@class bpgen.PairsBuild
 ---@field count integer  how many pairs, at least one
 ---@field recipe string  the recipe of their machines
 ---@field modules? bpgen.InsertPlan[]  what each machine asks for in its module slots
----@field inserter string  the prototype name of every inserter of the pairs (set to an item where they take one only)
+---@field inserter string  the prototype name of the feeds and the exports of the pairs (the exports are set to an item)
+---@field link_inserter string  the prototype name of the links between the two machines of a pair
 ---@field stock number  of the product: what a pair keeps, its exports work while it holds more
+---@field limit number  of the other item: what the feed of a machine lets it hold
 
 -- Where the end of the column is, which the pairs of machines move: the rows and the belt the collector belt, the inserters that put the excess
--- into chests, and the belt of the product run to.
+-- into chests (or the belt of the excess of the pairs, which has none), and the belt of the product run to.
 ---@class bpgen.ColumnTail
 ---@field bottom integer  the first row under the last ore machine
 ---@field collector_last integer  the last row of the collector belt in its own column
----@field belt_column integer  the column of the belt that the inserters that put into chests take from: the collector belt, or the belt of the excess of the pairs
----@field unloader_first integer  the row of the first of those inserters
+---@field belt_column? integer  without pairs: the column of the belt that the inserters that put into chests take from
+---@field unloader_first? integer  without pairs: the row of the first of those inserters
 ---@field product_last integer  the last row of the belt of the product
 ---@field pairs_first? integer  with pairs: the row of the step of the collector belt, and the top of the first pair
+---@field excess_last? integer  with pairs: the last row of the belt of the excess, the row of the feed of the last machine
 
 -- The tile row of the top of machine number `index` (from 0).
 ---@param index integer
@@ -237,11 +248,11 @@ local function add_west_poles(entities, build)
   return found
 end
 
--- The inserters that put the excess into chests, one under the other below the last machine, each taking from its tile of the belt the tail says
--- (the collector belt, or the belt of the excess of the pairs) into the chest two columns east of that belt.
+-- The inserters that put the excess into chests, one under the other below the last machine, each taking from its tile of the collector belt into
+-- the chest two columns east of it. A column with pairs has none.
 ---@param entities bpgen.Entity[]
 ---@param build bpgen.CentrifugesBuild
----@param tail bpgen.ColumnTail
+---@param tail bpgen.ColumnTail  without pairs
 local function add_unloaders(entities, build, tail)
   for row = tail.unloader_first, tail.unloader_first + build.unloaders - 1 do
     entity_list.append(entities, {name = build.unloader, position = grid.position(tail.belt_column + 1, row), direction = west})
@@ -253,7 +264,7 @@ end
 -- of rows a pole powers, in its middle or on the last row. Gives them, each in a group of its own.
 ---@param entities bpgen.Entity[]
 ---@param build bpgen.CentrifugesBuild
----@param tail bpgen.ColumnTail
+---@param tail bpgen.ColumnTail  without pairs
 ---@return bpgen.Entity[][]
 local function add_unloader_poles(entities, build, tail)
   local groups, first, reach = {}, tail.unloader_first, layout.pole_reach(build.pole_supply_distance)
@@ -264,28 +275,48 @@ local function add_unloader_poles(entities, build, tail)
   return groups
 end
 
--- The pairs of machines, with the step of the collector belt, the belt of the excess that runs down their west side to the end of the
--- unloaders, and the belt of the product on along their east side. Gives the poles of the pairs, wired from the top down.
+-- The belt of the product on along the pairs, in the column the exports of the pairs drop on (the one east of them, which is the inner column of a
+-- winding belt). A winding belt that ends in the outer column turns west into it in the row under the last ore machine, as a curve whose
+-- lanes are those of the belt. Gives the column.
+---@param entities bpgen.Entity[]
+---@param build bpgen.CentrifugesBuild
+---@param tail bpgen.ColumnTail
+---@param belt_column integer  the column the belt of the ore machines ends in
+---@return integer column  of the belt of the product
+local function add_product_belt(entities, build, tail, belt_column)
+  local drop = OUTPUT + 1
+  if belt_column ~= drop then
+    entity_list.append(entities, {name = build.belt, position = grid.position(belt_column, tail.bottom), direction = west})
+  end
+  add_run(entities, build, drop, tail.bottom, tail.product_last)
+  return drop
+end
+
+-- The pairs of machines, with the step of the collector belt, the belt of the excess that runs down their west side to the feed of the last
+-- machine, and the belt of the product on along their east side. Gives the poles of the pairs, wired from the top down, and the column of the
+-- belt of the product.
 ---@param entities bpgen.Entity[]
 ---@param build bpgen.CentrifugesBuild  with an `enrichment`
----@param tail bpgen.ColumnTail
----@param belt_column integer  of the belt of the product
----@return bpgen.Entity[]
+---@param tail bpgen.ColumnTail  with pairs
+---@param belt_column integer  the column the belt of the ore machines ends in
+---@return bpgen.Entity[] poles
+---@return integer product_column
 local function add_pairs(entities, build, tail, belt_column)
   local enrichment = build.enrichment --[[@as bpgen.PairsBuild]]
   entity_list.append(entities, {name = build.belt, position = grid.position(COLLECTOR, tail.pairs_first), direction = east})
-  add_run(entities, build, ORE, tail.pairs_first, tail.unloader_first + build.unloaders - 1)
-  add_run(entities, build, belt_column, tail.bottom, tail.product_last)
-  return kovarex.add(entities, {
+  add_run(entities, build, ORE, tail.pairs_first, tail.excess_last)
+  local product_column = add_product_belt(entities, build, tail, belt_column)
+  local poles = kovarex.add(entities, {
     count = enrichment.count, first_row = tail.pairs_first, machine = build.machine, recipe = enrichment.recipe, modules = enrichment.modules,
-    inserter = enrichment.inserter, product = build.product, other = build.other, stock = enrichment.stock,
-    columns = {inserters = INSERTERS, machines = MACHINES, output = OUTPUT},
+    inserter = enrichment.inserter, link_inserter = enrichment.link_inserter, product = build.product, other = build.other,
+    stock = enrichment.stock, limit = enrichment.limit, columns = {inserters = INSERTERS, machines = MACHINES, output = OUTPUT},
     pole = build.pole, pole_reach = layout.pole_reach(build.pole_supply_distance), pole_wire_distance = build.pole_wire_distance,
   })
+  return poles, product_column
 end
 
 -- Where the end of the column is (see `bpgen.ColumnTail`): the collector belt ends under the last machine, with the inserters that put into
--- chests beside it, or, with pairs, it goes on to the end of the ore machines and the pairs and their belts and those inserters follow.
+-- chests beside it, or, with pairs, it goes on to the end of the ore machines and the pairs and their belts follow, with no chests.
 ---@param build bpgen.CentrifugesBuild
 ---@return bpgen.ColumnTail
 local function tail_of(build)
@@ -293,9 +324,11 @@ local function tail_of(build)
   if not build.enrichment then
     return {bottom = bottom, collector_last = bottom + build.unloaders - 1, belt_column = COLLECTOR, unloader_first = bottom, product_last = bottom - 1}
   end
-  local pairs_end = bottom + 1 + kovarex.PAIR_HEIGHT * build.enrichment.count
+  local pairs_first = bottom + 1
+  local last_pair = pairs_first + kovarex.PAIR_HEIGHT * (build.enrichment.count - 1)
   return {
-    bottom = bottom, collector_last = bottom, belt_column = ORE, unloader_first = pairs_end, product_last = pairs_end - 1, pairs_first = bottom + 1,
+    bottom = bottom, collector_last = bottom, product_last = pairs_first + kovarex.PAIR_HEIGHT * build.enrichment.count - 1, pairs_first = pairs_first,
+    excess_last = last_pair + kovarex.LAST_FEED_ROW,
   }
 end
 
@@ -311,8 +344,9 @@ end
 ---@param build bpgen.CentrifugesBuild
 ---@return {entities: bpgen.Entity[], groups: bpgen.Entity[][], starts: bpgen.EntryStart[], product: {column: integer, last_row: integer}}
 function centrifuges.build_block(build)
-  assert(build.count >= 1 and build.unloaders >= 1, "centrifuges: a column has a machine and an inserter that puts the excess into a chest")
-  assert(not build.enrichment or (build.product_only and build.enrichment.count >= 1), "centrifuges: pairs of machines make a column for the product alone")
+  assert(build.count >= 1, "centrifuges: a column has a machine")
+  assert(build.enrichment or build.unloaders >= 1, "centrifuges: a column has an inserter that puts the excess into a chest, unless it has pairs of machines")
+  assert(not build.enrichment or build.enrichment.count >= 1, "centrifuges: a column with pairs of machines has at least one pair")
   local entities = {}
   local machines = add_machines(entities, build)
   local tail = tail_of(build)
@@ -321,11 +355,14 @@ function centrifuges.build_block(build)
   local east_poles, belt_column = output_side.add(entities, output_request(build))
   groups[#groups + 1] = east_poles
   if build.enrichment then
-    groups[#groups + 1] = add_pairs(entities, build, tail, belt_column)
-  end
-  add_unloaders(entities, build, tail)
-  for _, group in ipairs(add_unloader_poles(entities, build, tail)) do
-    groups[#groups + 1] = group
+    local pair_poles
+    pair_poles, belt_column = add_pairs(entities, build, tail, belt_column)
+    groups[#groups + 1] = pair_poles
+  else
+    add_unloaders(entities, build, tail)
+    for _, group in ipairs(add_unloader_poles(entities, build, tail)) do
+      groups[#groups + 1] = group
+    end
   end
   return {entities = entities, groups = groups, starts = starts_of(build), product = {column = belt_column, last_row = tail.product_last}}
 end

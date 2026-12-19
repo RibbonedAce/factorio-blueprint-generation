@@ -193,6 +193,19 @@ function accounting.excesses(planned)
   return excesses
 end
 
+-- The pairs of machines of the parts made apart that the player starts by hand (see `bpgen.PlannedBlock.enriched`), from the first step to the last.
+---@param planned bpgen.PlannedStage
+---@return bpgen.PairsToSeed[]
+function accounting.pairs_to_seed(planned)
+  local found = {}
+  for _, planned_stage in ipairs(accounting.in_order(planned, {})) do
+    if planned_stage.block and planned_stage.block.enriched then
+      found[#found + 1] = planned_stage.block.enriched
+    end
+  end
+  return found
+end
+
 -- What a chain takes in a minute, from the top of the blueprint down: what the steps on belts take (the raw items, then the fuel), the water
 -- (of both plants, together, with any other fluid they take that comes in by a pipe) and the crude oil of the machines that make the fluid.
 ---@param lists bpgen.RawAmount[][]

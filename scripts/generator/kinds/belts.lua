@@ -263,7 +263,10 @@ local function plan_fluid_blocks(planned, rate_per_minute)
 end
 
 -- The most a step makes a minute with what the parts made apart supply, to it and to the steps below it: they are planned for what the
--- rate asks, which can be less than the machines of the steps could take. No limit (`math.huge`) without such a part.
+-- rate asks, which can be less than the machines of the steps could take. No limit (`math.huge`) without such a part. What a part makes of its
+-- other item is the fixed amount it makes for one of its own, which is more than the part makes when pairs of machines turn that item into more
+-- of its own, but the part is planned to leave the step what it takes of that (`bpgen.CentrifugeRequest.other_taken_per_product`), so the other
+-- item never decides.
 ---@param planned bpgen.PlannedStage
 ---@return number
 local function most_from_parts(planned)
@@ -544,7 +547,7 @@ local function assemble(job, planned)
   return {
     entities = entities,
     description = messages.description(job.item_name, planned.plan.output_per_minute, accounting.stage_summaries(planned)),
-    message = messages.with_excess(ready, accounting.excesses(planned)),
+    message = messages.with_excess(messages.with_seed(ready, accounting.pairs_to_seed(planned)), accounting.excesses(planned)),
   }
 end
 

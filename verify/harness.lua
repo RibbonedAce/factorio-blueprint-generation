@@ -10,7 +10,7 @@
 -- The game's constants, which the modules read when they load (spec/helper.lua does the same for busted).
 rawset(_G, "defines", {
   direction = {north = "north", east = "east", south = "south", west = "west"},
-  wire_connector_id = {pole_copper = "pole_copper", circuit_green = "circuit_green"},
+  wire_connector_id = {pole_copper = "pole_copper", circuit_green = "circuit_green", circuit_red = "circuit_red"},
   inventory = {crafter_modules = "crafter_modules"},
 })
 

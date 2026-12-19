@@ -9,13 +9,21 @@
 ---@field plan_block? fun(job: bpgen.Job): bpgen.PlannedBlock  plans it as a part of another blueprint; the belts are never a part
 ---@field raws? fun(job: bpgen.Job): bpgen.RawAmount[]  what a kind that is never a part takes a minute at the rate of the job
 
+-- The pairs of machines of a part that make more of its item from what else it makes (the Kovarex process), which the player starts by hand.
+---@class bpgen.PairsToSeed
+---@field pairs integer  how many pairs
+---@field item string  what goes into them: the item of the part
+---@field seed number  the least to put into each machine of each pair
+---@field stock number  what starts a pair at full speed, split between its two machines
+
 -- A part made in plants of a recipe, planned for the rate it is asked for.
 ---@class bpgen.PlannedBlock
 ---@field output number  what it makes a minute: at least the rate it is asked for
 ---@field raws bpgen.RawAmount[]  what it takes a minute
 ---@field fluids table<string, true>  the names of the fluids among `raws`; the others are raw items
 ---@field summaries bpgen.StageSummary[]  its machines, from the first step to the last
----@field excess? bpgen.RawAmount  of a part that makes an item besides its own (the uranium-238 of a column of centrifuges): what it makes of that a minute, which goes into its chests when nothing takes it
+---@field excess? bpgen.RawAmount  of a part that makes an item besides its own (the uranium-238 of a column of centrifuges): what it makes of that a minute, which goes into its chests when nothing takes it; nil when it has no chests (the pairs of machines that make more of the item of the part take what is left, and the machines slow down when they do not)
+---@field enriched? bpgen.PairsToSeed  of a part with such pairs: what the player puts into them by hand before they make any
 ---@field build fun(options?: {beside_rows?: integer}): bpgen.PlantsBlock  draws it; a block that makes a fluid by a pipe that other plants stand beside is told how many rows they take
 
 local dispatch = {}

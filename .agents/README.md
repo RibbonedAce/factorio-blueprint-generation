@@ -22,7 +22,7 @@ Persistent notes for the AI assistant (Claude) working on this repo. They exist 
 15. [unverified.md](unverified.md): what has not been seen in game yet, one section for each feature, to check on the first in-game run.
 16. [verification.md](verification.md): how a change is checked against the game's real recipes: the fixed suite in `verify/` (2,137 cases, about a minute and a half), why those cases, when it is run, and how cases are added by hand for a new product or regime.
 17. [lanes-plan.md](lanes-plan.md): the owner's rule for giving ingredients more lanes (up to six in, four out), their hand-built prototypes and the lane rules they rely on (2026-12-13).
-18. [kovarex-plan.md](kovarex-plan.md) and [kovarex-pair.md](kovarex-pair.md): the plan to put the uranium-238 of uranium processing through the Kovarex enrichment process (decisions of 2026-12-17, rates, scope, the two commits, checks), and the design of a pair of centrifuges with the circuit that lets only the extra uranium-235 leave, with the tick model that checked it (2026-12-18). The standalone uranium processing (feature 5cw) is built, not run in game; the uranium fuel cell is not started.
+18. [kovarex-plan.md](kovarex-plan.md) and [kovarex-pair.md](kovarex-pair.md): the plan to put the uranium-238 of uranium processing through the Kovarex enrichment process (decisions of 2026-12-17, rates, scope, the two commits, checks), and the design of a pair of centrifuges with the circuit that lets only the extra uranium-235 leave, with the tick model that checked it (2026-12-18). The standalone uranium processing (feature 5cw) is built, and the uranium fuel cell with the pairs (feature 5cx); the first has been seen in game working, the second not yet.
 
 ## Maintenance rules
 

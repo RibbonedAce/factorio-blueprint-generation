@@ -435,19 +435,37 @@ function messages.ready_with_excess(made, product, raws, excess)
 end
 
 -- The message after a blueprint is made whose pairs of machines enrich the excess (the uranium-235 of uranium processing made of its uranium-238):
--- what it makes a minute, the raw item, and what the player puts in by hand before the pairs make any: the least for each pair, in one machine,
--- and what starts them at full speed (the stock they keep), split between the two machines of a pair (a hand puts 148 at most into the input
--- of a machine, so one machine cannot take it all). The excess that is left goes into chests: `with_excess` adds a line for it.
+-- what it makes a minute, the raw item, and what the player puts in by hand before the pairs make any: the least for each machine of a pair, which
+-- starts both at once, and what starts the pair at full speed (the stock it keeps), split between its two machines (a hand puts 148 at most into
+-- the input of a machine, so one machine cannot take it all). None of the excess is put aside, so there is no line for it.
 ---@param made number  of the product
 ---@param product string
 ---@param raws bpgen.RawAmount[]
 ---@param pairs_count integer
----@param seed number  the least to put in each pair, into one of its machines
+---@param seed number  the least to put into each machine of each pair
 ---@param stock number  to put in each pair to start it at full speed, split between its two machines
 ---@return LocalisedString
 function messages.ready_enriched(made, product, raws, pairs_count, seed, stock)
   return text("generated-enriched", messages.number(made), messages.item(product), amounts_list(raws), tostring(pairs_count),
     messages.number(seed), messages.number(stock))
+end
+
+-- The message of a blueprint that is ready, with a line for each part whose pairs of machines the player starts by hand (the uranium-235 the
+-- pairs of the fuel cell's centrifuges make more of): how many pairs there are and what to put into them, as `ready_enriched` says it for a blueprint
+-- of the pairs alone. The message as it is when there are none.
+---@param message LocalisedString
+---@param seeded bpgen.PairsToSeed[]
+---@return LocalisedString
+function messages.with_seed(message, seeded)
+  if #seeded == 0 then
+    return message
+  end
+  local lines = {"", message}
+  for _, found in ipairs(seeded) do
+    lines[#lines + 1] = "\n"
+    lines[#lines + 1] = text("pairs-to-seed", tostring(found.pairs), messages.item(found.item), messages.number(found.seed), messages.number(found.stock))
+  end
+  return lines
 end
 
 -- The text for the blueprint's description field: the machines, step by step. A plain

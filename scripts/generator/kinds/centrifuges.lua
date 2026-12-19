@@ -75,8 +75,22 @@ local function buildings_problem(job)
   return nil
 end
 
+-- The reason the pairs of machines that make more of the product from the excess cannot be had, as a message for the player, or nil: no inserter of
+-- the force moves what the two machines of a pair hand each other as fast as they make it. A part of a recipe on belts is asked for its most
+-- before it is planned, so the player is told here and not by the plan.
+---@param job bpgen.Job  with the buildings of `buildings_problem` (the chest the request needs)
+---@return LocalisedString|nil
+local function pairs_problem(job)
+  if not job.enrichment then
+    return nil
+  end
+  local _, reason = centrifuges_kind.max_rate(job)
+  return reason == "pair-inserters" and messages.plan_problem(reason) or nil
+end
+
 -- The reason the machines of the step cannot be built with, as a message for the player, or nil: a recipe of two items from one, in a square
--- electric machine of 3 x 3 (the size the winding belt is drawn for), and the buildings of `buildings_problem` and the underground belt.
+-- electric machine of 3 x 3 (the size the winding belt is drawn for), the buildings of `buildings_problem` and the underground belt, and, for
+-- pairs of machines that enrich the excess, an inserter that moves what they hand each other.
 ---@param job bpgen.Job
 ---@return LocalisedString|nil
 function centrifuges_kind.problem(job)
@@ -93,7 +107,7 @@ function centrifuges_kind.problem(job)
   if not game_data.all_exist({job.names.underground}) then
     return messages.missing_prototype()
   end
-  return buildings_problem(job)
+  return buildings_problem(job) or pairs_problem(job)
 end
 
 -- The item of the recipe that the rate is not of: the excess.
@@ -117,6 +131,7 @@ function centrifuges_kind.request(job)
   local unloader = assert(game_data.unloader_of(job), "generator: the excess of the machines has no inserter to put it into a chest")
   return {
     recipe = stage.recipe, product = stage.item, machine_speed = stage.machine_speed, rate_per_minute = job.rate_per_minute,
+    other_taken_per_product = job.other_taken_per_product,
     lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed),
     inserters = game_data.rates_of(inserters_of(job), job.belt_speed),
     filtering = game_data.rates_of(filtering_inserters(job), job.belt_speed), unload_items_per_minute = unloader.rate,
@@ -134,7 +149,8 @@ function centrifuges_kind.plan(job)
 end
 
 -- The pairs of machines of a plan that has them, as the layout is asked for them: the machines of the step that makes more of the product from the
--- excess (they are the machines of the column), the modules they take, and the one tier of inserter all their inserters are.
+-- excess (they are the machines of the column), the modules they take, the inserters of their feeds and exports and of the links between the
+-- two machines of a pair (a tier of its own), the stock they keep and what a feed lets a machine hold.
 ---@param job bpgen.Job  with an `enrichment`
 ---@param plan bpgen.CentrifugePlan  with `pairs`
 ---@return bpgen.PairsBuild
@@ -143,27 +159,31 @@ local function pairs_build_of(job, plan)
   assert(step.machine == job.root.machine, "generator: the machines of the pairs that enrich the excess are not those of the column")
   return {
     count = plan.pairs --[[@as integer]], recipe = step.recipe.name, modules = module_data.requests(step, 2 * plan.pairs, nil),
-    inserter = fluid_plant_kind.inserter_name(job.names, plan.pair_tier --[[@as bpgen.InserterTier]]), stock = plan.stock --[[@as number]],
+    inserter = fluid_plant_kind.inserter_name(job.names, plan.pair_tier --[[@as bpgen.InserterTier]]),
+    link_inserter = fluid_plant_kind.inserter_name(job.names, plan.link_tier --[[@as bpgen.InserterTier]]),
+    stock = plan.stock --[[@as number]], limit = plan.limit --[[@as number]],
   }
 end
 
--- What the layout is asked for the plan. A plan with pairs is of a column for the product alone: the excess goes to them.
+-- What the layout is asked for the plan. A column on its own with pairs is for the product alone (`product_only`): the excess goes to the pairs
+-- and nothing takes the other item off the belt. The column of a part of a recipe that takes both items has both on its belt, pairs or not.
 ---@param job bpgen.Job
 ---@param plan bpgen.CentrifugePlan
+---@param product_only boolean  the belt of the column carries the product alone
 ---@return bpgen.CentrifugesBuild
-local function build_of(job, plan)
+local function build_of(job, plan, product_only)
   local stage, names = job.root, job.names
   local unloader = assert(game_data.unloader_of(job))
   local build = {
     machine = stage.machine, recipe = stage.recipe.name, count = plan.machines, product = stage.item, other = other_item(stage),
-    modules = module_data.requests(stage, plan.machines, nil),
+    modules = module_data.requests(stage, plan.machines, nil), product_only = product_only,
     input_inserter = fluid_plant_kind.inserter_name(names, plan.input_tier), filter_inserter = fluid_plant_kind.inserter_name(names, plan.filter_tier),
     unloader = fluid_plant_kind.inserter_name(names, unloader.tier), unloaders = plan.unloaders, chest = job.chest --[[@as string]],
     belt = names.belt, underground = names.underground --[[@as string]], pole = names.pole,
     pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
   }
   if plan.pairs then
-    build.product_only, build.enrichment = true, pairs_build_of(job, plan)
+    build.enrichment = pairs_build_of(job, plan)
   end
   return build
 end
@@ -189,19 +209,17 @@ local function summaries_of(plan, build)
 end
 
 -- What the player is told of a blueprint: what it makes of both items and the ore it takes in a minute; with pairs of machines that enrich the
--- excess, what to put into them by hand and what of the excess is left for the chests.
+-- excess, what to put into them by hand (the excess is not put aside: nothing of it is made for the player).
 ---@param job bpgen.Job
 ---@param plan bpgen.CentrifugePlan
 ---@param other string  the excess
 ---@param raws bpgen.RawAmount[]
 ---@return LocalisedString
 local function message_of(job, plan, other, raws)
-  local excess = {name = other, amount = plan.other_per_minute}
   if not plan.pairs then
-    return messages.ready_with_excess(plan.output_per_minute, job.root.item, raws, excess)
+    return messages.ready_with_excess(plan.output_per_minute, job.root.item, raws, {name = other, amount = plan.other_per_minute})
   end
-  local ready = messages.ready_enriched(plan.output_per_minute, job.root.item, raws, plan.pairs, plan.seed --[[@as number]], plan.stock --[[@as number]])
-  return messages.with_excess(ready, excess.amount > constants.EPSILON and {excess} or {})
+  return messages.ready_enriched(plan.output_per_minute, job.root.item, raws, plan.pairs, plan.seed --[[@as number]], plan.stock --[[@as number]])
 end
 
 -- The column of machines for the item asked for, and the words for the player: what the blueprint makes of both items and the ore it takes in a
@@ -215,7 +233,7 @@ local function generate_centrifuges(job)
     ---@cast reason bpgen.PlanReason -- the planner always gives a reason when it gives no plan
     return nil, messages.plan_problem(reason, max_rate)
   end
-  local build = build_of(job, plan)
+  local build = build_of(job, plan, plan.pairs ~= nil)
   local entities, entries = centrifuges.build(build)
   local raws, sizes = raws_of(job, plan), {[build.machine] = constants.WINDING_MACHINE_SIZE}
   finishing.add_inlet_labels(job, entities, entries, {ore = {name = raws[1].name, type = "item"}}, sizes)
@@ -245,19 +263,23 @@ end
 
 -- The column of machines as a block among the columns of a recipe on belts (the fuel cell takes both uranium items from it, on one belt): planned
 -- for the rate of the job, with the belt of ore that comes in beside it. What it makes of the other item is what it has in excess, which it
--- puts into its chests, and the belt carries both items, one on each lane, or the step's item alone when the step takes only that.
+-- puts into its chests, and the belt carries both items, one on each lane, or the step's item alone when the step takes only that. With the
+-- pairs of machines that make more of the product from the excess (the force has the Kovarex process) the step takes the other item first and
+-- the pairs get what it leaves, with no chests (what they do not take stays on the belt and the ore machines slow down); the pairs have to be
+-- started by hand, which the block says (`bpgen.PlannedBlock.enriched`).
 ---@param job bpgen.Job
 ---@return bpgen.PlannedBlock
 local function plan_centrifuge_block(job)
   local plan = assert(centrifuges_kind.plan(job), "generator: the machines cannot make what the part asks of them, though the most they make said they can")
-  local build, raws = build_of(job, plan), raws_of(job, plan)
-  build.product_only = not job.root.coproducts -- the step that takes from the column asks for one item of the two
+  local build, raws = build_of(job, plan, not job.root.coproducts), raws_of(job, plan) -- the step that takes from the column asks for one item of the two
   local sizes = {[build.machine] = constants.WINDING_MACHINE_SIZE}
   local feeds = {ore = {items = {{name = raws[1].name, amount = raws[1].amount}}}}
+  local row_below = build.product_only and build.enrichment == nil -- the belt that takes the excess to the chests ends in the last row (the belt of the pairs ends inside)
   return {
-    output = plan.output_per_minute, raws = raws, fluids = {}, summaries = {{machines = plan.machines, machine = build.machine}},
-    excess = {name = build.other, amount = plan.other_per_minute},
-    build = function() return plants_block.of_centrifuges(centrifuges.build_block(build), feeds, sizes, build.product_only) end,
+    output = plan.output_per_minute, raws = raws, fluids = {}, summaries = summaries_of(plan, build),
+    excess = plan.other_per_minute > constants.EPSILON and {name = build.other, amount = plan.other_per_minute} or nil,
+    enriched = plan.pairs and {pairs = plan.pairs, item = build.product, seed = plan.seed, stock = plan.stock} or nil,
+    build = function() return plants_block.of_centrifuges(centrifuges.build_block(build), feeds, sizes, row_below) end,
   }
 end
 
