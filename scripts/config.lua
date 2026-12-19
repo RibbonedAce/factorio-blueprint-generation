@@ -278,6 +278,24 @@ local config = {
     -- itself, from uranium-235 and rocket fuel.
     ["atomic-bomb"] = true,
     ["nuclear-fuel"] = true,
+    -- The spent fuel cells go back into uranium-238 in a centrifuge. Nothing makes a spent cell in a blueprint (a reactor does), so they come in
+    -- like a raw item.
+    ["nuclear-fuel-reprocessing"] = true,
+    -- The express belts take the fast ones with gears and lubricant (the splitter advanced circuits too), the lubricant from the lubricant
+    -- blueprint (see `oil_fluids`).
+    ["express-transport-belt"] = true,
+    ["express-underground-belt"] = true,
+    ["express-splitter"] = true,
+    -- Assembling machine 3 (two of the second and four speed modules), the beacon, the modules of the third tier (four of the second, advanced
+    -- circuits and processing units), and what the late buildings take: the rocket silo, the cargo landing pad and the satellite.
+    ["assembling-machine-3"] = true,
+    ["beacon"] = true,
+    ["speed-module-3"] = true,
+    ["efficiency-module-3"] = true,
+    ["productivity-module-3"] = true,
+    ["rocket-silo"] = true,
+    ["cargo-landing-pad"] = true,
+    ["satellite"] = true,
     -- The buildings of nuclear power and the centrifuge (the steam turbine is above, among three ingredients). They are made through steel
     -- plate, so one belt of each material only; the reactor and the centrifuge also take concrete, whose column takes water, and advanced
     -- circuits, whose plastic is made in plants.

@@ -149,6 +149,28 @@ describe("generator", function()
     end)
   end)
 
+  describe("the reprocessing of spent fuel cells, which a centrifuge does", function()
+    local REPROCESSING = "nuclear-fuel-reprocessing"
+
+    -- 5 spent cells (which nothing in a blueprint makes: they come in like a raw item) make 3 uranium-238 in 60 seconds.
+    local function with_reprocessing()
+      local recipes = uranium_game.recipes()
+      recipes[REPROCESSING] = builders.a_recipe{
+        energy = 60, category = "centrifuging", ingredients = {amount_of(5, "depleted-uranium-fuel-cell")}, products = {amount_of(3, "uranium-238")},
+      }
+      _G.prototypes = uranium_game.prototypes({recipes = recipes})
+    end
+
+    it("is built with centrifuges set to the recipe, the spent cells coming in on a belt", function()
+      with_reprocessing()
+      local result, message = generator.generate(REPROCESSING, 4, fake_force{})
+
+      assert.is_not_nil(result, message and message[1])
+      assert.are.equal(2, machines_of(result.entities, REPROCESSING)) -- a machine makes 3 uranium-238 a minute at speed 1, so 4 take two
+      assert.are.same({}, validator.validate(result.entities, uranium_game.catalog()))
+    end)
+  end)
+
   describe("nuclear fuel, which a centrifuge makes", function()
     it("is built with centrifuges set to the recipe and a column of centrifuges that makes the uranium-235", function()
       local result = built(FUEL, 0.1)

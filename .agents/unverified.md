@@ -483,6 +483,13 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That the rates the window shows are usable: 0.021 bombs a minute at the most without the Kovarex process (one bomb in 48 minutes), 1.014 with it.
 - That a centrifuge set to nuclear fuel takes its rocket fuel and uranium-235 from the belts as drawn, and makes it in 90 seconds (the machine of the final recipe is a centrifuge, which has two module slots and no fluids).
 
+## Unverified in the twelve recipes of the config batch (5dc)
+
+- That each of the twelve is in the picker and builds in the game with its real 2.1 recipe: the probe used the data dump's recipes (Space Age) with the base game's for the modules of the third tier and the satellite, which the dump lacks or changes. A recipe that takes an item the config does not offer is refused with a message, which is the thing to look for first.
+- That the late blueprints are usable at their size: the rocket silo (1000 steel plates, 1000 concrete, 100 pipes, 200 processing units, 200 electric engine units) is 3,680 entities at 0.001 a minute and the satellite 5,173 at 0.01, and the most of the silo is 0.09 a minute on basic belts.
+- That nuclear fuel reprocessing takes its spent fuel cells from the belt that comes in (like a raw item) and gives uranium-238, and that nothing is wrong in how it is offered when the force has no spent cells (it is a recipe to take them from a chest or a reactor's output by hand).
+- The acid networks: blueprints with several systems of sulfuric acid (the modules of the third tier, the satellite, utility science) show a pipe problem on the validator only in the probe's catalog, which has one network of acid; nobody has looked at one in game.
+
 ## Unverified in the product of uranium processing picked in the window (5cv)
 
 - That the picker of the product shows under the recipe of uranium processing, with the uranium-235 picked, and that picking the uranium-238 changes the most the window shows to 89.37 a minute (basic belts).

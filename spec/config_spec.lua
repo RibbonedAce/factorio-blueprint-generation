@@ -194,6 +194,23 @@ describe("config", function()
       assert.is_true(config.recipes["uranium-fuel-cell"])
     end)
 
+    it("has the atomic bomb, nuclear fuel and the reprocessing of spent fuel cells", function()
+      for _, name in ipairs({"atomic-bomb", "nuclear-fuel", "nuclear-fuel-reprocessing"}) do
+        assert.is_true(config.recipes[name], name)
+      end
+    end)
+
+    it("has the express belts, assembling machine 3, the beacon, the modules of the third tier and the late buildings", function()
+      local names = {
+        "express-transport-belt", "express-underground-belt", "express-splitter", "assembling-machine-3", "beacon", "speed-module-3", "efficiency-module-3",
+        "productivity-module-3", "rocket-silo", "cargo-landing-pad", "satellite",
+      }
+
+      for _, name in ipairs(names) do
+        assert.is_true(config.recipes[name], name)
+      end
+    end)
+
     for _, recipe in ipairs({"nuclear-reactor", "heat-pipe", "heat-exchanger", "steam-turbine", "centrifuge"}) do
       it("has the " .. recipe .. ", of nuclear power", function()
         assert.is_true(config.recipes[recipe])
