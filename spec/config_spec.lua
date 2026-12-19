@@ -182,8 +182,8 @@ describe("config", function()
       assert.is_true(config.recipes["advanced-oil-processing"])
     end)
 
-    it("has no recipe of coal liquefaction, which the mod does not make", function()
-      assert.is_nil(config.recipes["coal-liquefaction"])
+    it("has coal liquefaction, which takes coal, steam and the heavy oil it makes, and makes the three oils", function()
+      assert.is_true(config.recipes["coal-liquefaction"])
     end)
 
     it("has uranium processing, which makes two items from one raw item", function()
@@ -227,8 +227,10 @@ describe("config", function()
   end)
 
   describe("the product the window starts with for a recipe that makes several", function()
-    it("is petroleum gas for advanced oil processing and uranium-235 for uranium processing", function()
-      assert.are.same({["advanced-oil-processing"] = "petroleum-gas", ["uranium-processing"] = "uranium-235"}, config.default_products)
+    it("is petroleum gas for advanced oil processing and coal liquefaction and uranium-235 for uranium processing", function()
+      assert.are.same({
+        ["advanced-oil-processing"] = "petroleum-gas", ["coal-liquefaction"] = "petroleum-gas", ["uranium-processing"] = "uranium-235",
+      }, config.default_products)
     end)
 
     it("belongs to a recipe that a player can ask for", function()

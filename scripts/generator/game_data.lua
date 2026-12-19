@@ -348,7 +348,7 @@ local function best_chest(force)
 end
 
 -- Adds to a job what the force has unlocked: the fast and the bulk inserter, the chest, the lamp, the design with one belt of each
--- material and the display panel for its belts.
+-- material and the display panel for its belts, and whether it can build the splitter and the underground belt.
 ---@param job bpgen.Job  with what the game says
 ---@param force LuaForce|nil
 ---@return bpgen.Job
@@ -356,6 +356,7 @@ function game_data.add_unlocked(job, force)
   local names = job.names
   job.fast_inserter = read_unlocked_inserter(names.fast_inserter, force)
   job.bulk_inserter = read_unlocked_inserter(names.bulk_inserter, force)
+  job.can_split_belts = can_build(force, names.splitter) and can_build(force, names.underground)
   job.chest = best_chest(force)
   job.lamp_supply_distance = lamp_distance(names, force)
   job.input_options = input_options(names, job.belt_speed, force)
@@ -391,14 +392,10 @@ function game_data.rates_of(inserters, belt_speed)
   return rates
 end
 
--- The inserter that takes items off the end of a belt into a chest: the one of those the force has that moves the most. Nil without the chest:
--- the belt then ends open.
+-- The inserter of those the force has that moves the most items a minute, by its tier and what it moves (the plain inserter is always there).
 ---@param job bpgen.Job
----@return {tier: bpgen.InserterTier, rate: number}|nil
-function game_data.unloader_of(job)
-  if not job.chest then
-    return nil
-  end
+---@return {tier: bpgen.InserterTier, rate: number}
+function game_data.best_inserter_of(job)
   local inserters = {plain = job.inserter, fast = job.fast_inserter, bulk = job.bulk_inserter}
   local best
   for _, tier in ipairs({"plain", "fast", "bulk"}) do
@@ -410,7 +407,18 @@ function game_data.unloader_of(job)
       end
     end
   end
-  return best
+  return assert(best, "generator: the game has no inserter")
+end
+
+-- The inserter that takes items off the end of a belt into a chest: the best one the force has. Nil without the chest: the belt then ends
+-- open.
+---@param job bpgen.Job
+---@return {tier: bpgen.InserterTier, rate: number}|nil
+function game_data.unloader_of(job)
+  if not job.chest then
+    return nil
+  end
+  return game_data.best_inserter_of(job)
 end
 
 -- The pipe connections of the machine of a step, as the game gives them (see scripts/generator/fluid_boxes.lua).

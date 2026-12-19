@@ -5,6 +5,7 @@
 --   ^ > v <   a belt, the way it runs
 --   S         a splitter, on both of its tiles (the way it faces shows in the shape: side by side or one above the other)
 --   ( )       the entrance and the exit of an underground belt that runs east
+--   [ ]       the entrance and the exit of one that runs west
 --   n u       the entrance and the exit of one that runs south
 --   N U       the entrance and the exit of one that runs north
 --   }         an inserter, fast or long-handed or not
@@ -12,7 +13,8 @@
 --   =         a pipe
 --   P         a pump (two tiles long, along the way it faces: east in a row of pipes, south down a trunk)
 --   e w t b   an end of an underground pipe whose opening faces east, west, north (top) or south (bottom)
---   letters   the machines, as `machines` says: {[entity name] = {size = 2, glyph = "i"}}
+--   letters   the machines, as `machines` says: {[entity name] = {size = 2, glyph = "i"}}; one that is not square (a boiler) says
+--             {width = 3, height = 2, glyph = "B"} for the way it faces north, and covers the other way round facing east or west
 --   .         nothing
 --   ?         an entity this module does not know
 
@@ -25,8 +27,8 @@ local NAMES = builders.NAMES
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
 
 local BELTS = {[north] = "^", [east] = ">", [south] = "v", [west] = "<"}
-local ENTRANCES = {[east] = "(", [south] = "n", [north] = "N"}
-local EXITS = {[east] = ")", [south] = "u", [north] = "U"}
+local ENTRANCES = {[east] = "(", [west] = "[", [south] = "n", [north] = "N"}
+local EXITS = {[east] = ")", [west] = "]", [south] = "u", [north] = "U"}
 
 -- What each kind of entity is drawn as, by name.
 local GLYPHS = {
@@ -59,6 +61,10 @@ local function size_of(entity, machines)
     return along_y and 1 or 2, along_y and 2 or 1
   end
   local machine = machines[entity.name]
+  if machine and machine.width then
+    local along_y = entity.direction == north or entity.direction == south
+    return along_y and machine.width or machine.height, along_y and machine.height or machine.width
+  end
   local size = machine and machine.size or 1
   return size, size
 end

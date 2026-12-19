@@ -8,6 +8,7 @@ local config = require("scripts.config")
 local planner = require("scripts.planner")
 local messages = require("scripts.messages")
 local recipe_tree = require("scripts.generator.recipe_tree")
+local steam_data = require("scripts.generator.steam_data")
 
 local arrangements = {}
 
@@ -162,6 +163,33 @@ local function named_step(name, force, kept)
   return recipe_tree.read_root(prototype, force, nil, kept ~= nil and not makes(prototype, kept))
 end
 
+-- The fluid a recipe takes that boilers make (`config.steam_makers`: coal liquefaction takes steam), or nil.
+---@param recipe bpgen.Recipe
+---@return string|nil
+local function steam_fluid_of(recipe)
+  for _, fluid in ipairs(recipe.fluids) do
+    if config.steam_makers[fluid.name] then
+      return fluid.name
+    end
+  end
+  return nil
+end
+
+-- Gives the arrangement of a recipe whose source takes steam the boilers that make it. Nil, or nil and the message for the player when the
+-- game lacks them or they cannot burn what the config says.
+---@param arrangement bpgen.Arrangement
+---@param force LuaForce|nil
+---@return LocalisedString|nil error_message
+local function add_boilers(arrangement, force)
+  local steam = steam_fluid_of(arrangement.source.recipe)
+  if not steam then
+    return nil
+  end
+  local boilers, problem = steam_data.read(steam, force)
+  arrangement.boilers = boilers
+  return problem
+end
+
 -- The arrangement of a recipe whose other products are cracked: each of the recipes that deal with them read as a step. Nil and the
 -- message for the player when the game lacks one, or one cannot be read.
 ---@param root bpgen.StageData  whose recipe has other products to deal with
@@ -171,6 +199,10 @@ end
 local function read_cracking_layout(root, force)
   local recipes = cracking_of(root) --[[@as bpgen.CrackingRecipes]]
   local arrangement = {kind = "cracking", source = root, cracking = {}}
+  local boilers_problem = add_boilers(arrangement, force)
+  if boilers_problem then
+    return nil, boilers_problem
+  end
   local kept = recipes.leftover and root.item -- nil without a leftover: then every step makes the blueprint's fluid
   for index, name in ipairs(recipes.crack) do
     local stage, problem = named_step(name, force, kept)
@@ -226,6 +258,7 @@ end
 ---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"|"centrifuges"
 ---@field root bpgen.StageData  the step of the recipe the player picked, with the steps below it
 ---@field source? bpgen.StageData
+---@field boilers? bpgen.BoilerData  of cracking: the boilers that make the steam the source's recipe takes (coal liquefaction)
 ---@field cracking? bpgen.StageData[]
 ---@field leftover? bpgen.StageData
 ---@field consumer? bpgen.StageData

@@ -45,6 +45,7 @@ local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 local layout = require("scripts.layout")
 local leftovers = require("scripts.leftovers")
+local liquefaction = require("scripts.liquefaction")
 local pipes = require("scripts.cracking_pipes")
 
 local cracking = {}
@@ -57,6 +58,29 @@ local SOURCE_SIZE, PLANT_SIZE = 5, 3
 -- The tile columns, from the west edge. HEAVY_OUT is the pipe of the heavy oil of the layout that makes it.
 local WATER, STUB, SOURCE_IN, SOURCE, SOURCE_OUT, LIGHT, HEAVY_OUT = 0, 1, 2, 3, 8, 9, 10
 local BRIDGE, FEED, PLANTS, MADE = 1, 2, 3, 6 -- from the trunk of a cracking
+
+-- The columns of the refineries and of what stands east of them, which move east by `shift` columns when the layout has more to its west
+-- than the water and the crude oil (the boilers and the belts of coal liquefaction, see scripts/liquefaction.lua).
+---@param shift integer
+---@return {source: integer, source_out: integer, light: integer, heavy_out: integer}
+local function columns_of(shift)
+  return {source = SOURCE + shift, source_out = SOURCE_OUT + shift, light = LIGHT + shift, heavy_out = HEAVY_OUT + shift}
+end
+
+-- A layout with its columns moved east by `shift`.
+---@param shape bpgen.CrackingShape
+---@param shift integer
+---@return bpgen.CrackingShape
+local function shifted(shape, shift)
+  local moved = {cracks = shape.cracks, trunks = {}}
+  for index, trunk in ipairs(shape.trunks) do
+    moved.trunks[index] = trunk + shift
+  end
+  for _, key in ipairs({"light_to", "gas_to", "leftover", "consumer", "outlet", "outlet_from"}) do
+    moved[key] = shape[key] and shape[key] + shift
+  end
+  return moved
+end
 
 -- What each layout draws, by the box of the source's fluid that it makes (1 heavy oil, 2 light oil, 3 petroleum gas).
 ---@class bpgen.CrackingShape
@@ -79,8 +103,9 @@ cracking.LAYOUTS = {
 -- The tile rows: the water that crosses to the plants, the first row of the plants and of the refineries.
 local WATER_ROW, PLANT_TOP, SOURCE_TOP = 0, 2, 3
 
--- The pole above the first refinery that joins the poles of the refineries to those of the first cracking.
-local TOP_POLE = {x = 6, y = 2}
+-- The pole above the first refinery that joins the poles of the refineries to those of the first cracking: three columns into the
+-- refineries, in the top row of the plants, or a row above it where liquefaction has the row of its heavy oil.
+local TOP_POLE_COLUMN, TOP_POLE_ROW, TOP_POLE_ROW_LIQUEFACTION = 3, 2, 1
 
 -- The most rows a network of pipes takes beyond those of the machines it runs along (the entries above them, the rows below them):
 -- a network spans the rows of its machines and these at the most.
@@ -189,16 +214,24 @@ local function add_machines(draw, machines, place)
   end
 end
 
+-- The water that crosses to the plants along the top row, from the pipe at the column `from`: under everything between it and the
+-- refineries' output (an underground pipe), and on east above the plants, to the pipe of the last cracking.
+---@param draw bpgen.CrackingDraw
+---@param from integer
+local function add_water_row(draw, from)
+  pipe(draw, from, WATER_ROW)
+  underground(draw, from + 1, WATER_ROW, west)
+  underground(draw, draw.cols.source_out - 2, WATER_ROW, east)
+  across(draw, WATER_ROW, draw.cols.source_out - 1, draw.shape.trunks[#draw.shape.trunks] + FEED)
+end
+
 -- What comes in: the water along the top, down its own column to the refineries and over to the plants, and the crude oil by the
 -- connections of the refineries.
 ---@param draw bpgen.CrackingDraw
 ---@param rows table<string, integer[]>  of the refineries' connections
-local function add_inputs(draw, rows)
+local function add_oil_inputs(draw, rows)
   local water, crude = runs_of(rows.water, 1), runs_of(rows.crude, 0)
-  pipe(draw, WATER, WATER_ROW)
-  underground(draw, STUB, WATER_ROW, west)
-  underground(draw, SOURCE_OUT - 2, WATER_ROW, east)
-  across(draw, WATER_ROW, SOURCE_OUT - 1, draw.shape.trunks[#draw.shape.trunks] + FEED)
+  add_water_row(draw, WATER)
   down(draw, WATER, WATER_ROW + 1, water[#water].from)
   for _, run in ipairs(water) do
     pipe(draw, STUB, run.from)
@@ -206,6 +239,25 @@ local function add_inputs(draw, rows)
   end
   underground(draw, SOURCE_IN, WATER_ROW, north) -- where the crude oil comes in
   dips(draw, SOURCE_IN, crude, WATER_ROW)
+end
+
+-- The first row of the refineries, the top row of the plants and the rows and the size liquefaction draws its west part by.
+---@return bpgen.LiquefactionFrame
+local function frame_of()
+  return {top = SOURCE_TOP, water_row = WATER_ROW, loop_row = PLANT_TOP, size = SOURCE_SIZE}
+end
+
+-- What comes in at the west: the water, and the crude oil, or for coal liquefaction the boilers, the belts of coal and the pipes of
+-- steam and of heavy oil.
+---@param draw bpgen.CrackingDraw
+---@param rows table<string, integer[]>  of the refineries' connections
+local function add_inputs(draw, rows)
+  if not draw.build.liquefaction then
+    add_oil_inputs(draw, rows)
+    return
+  end
+  add_water_row(draw, liquefaction.WATER)
+  liquefaction.add_west(draw, frame_of())
 end
 
 -- The pipes of what the refineries give: the heavy oil east, toward the first cracking or the pipe of its own, the light oil to its
@@ -217,17 +269,18 @@ end
 ---@param gas_row integer  below `light_row`
 ---@return table<integer, true>
 local function add_source_outputs(draw, rows, light_row, gas_row)
-  local heavy_to = draw.build.product_box == 1 and HEAVY_OUT or draw.shape.trunks[1]
+  local cols = draw.cols
+  local heavy_to = draw.build.product_box == 1 and cols.heavy_out or draw.shape.trunks[1]
   for _, row in ipairs(rows.heavy) do
-    across(draw, row, SOURCE_OUT, heavy_to - 1)
+    across(draw, row, cols.source_out, heavy_to - 1)
   end
   local light = {}
   for index, row in ipairs(rows.light) do
-    pipe(draw, SOURCE_OUT, row)
+    pipe(draw, cols.source_out, row)
     light[index] = {from = row, to = row}
   end
-  local gas_up = dips_to(draw, SOURCE_OUT, runs_of(rows.gas, 0), gas_row, {})
-  return dips_to(draw, LIGHT, light, light_row, gas_up)
+  local gas_up = dips_to(draw, cols.source_out, runs_of(rows.gas, 0), gas_row, {})
+  return dips_to(draw, cols.light, light, light_row, gas_up)
 end
 
 -- The heavy oil that the first cracking takes (of the layouts that do not make it): its pipe, from the top of the plants down to the
@@ -256,13 +309,13 @@ local function add_heavy_out(draw, rows, light_up, light_row, gas_row)
   for _, bottom in ipairs({light_row, gas_row}) do
     avoid[bottom - 1], avoid[bottom], avoid[bottom + 1] = true, true, true
   end
-  local runs = runs_of(rows, 1)
+  local runs, column = runs_of(rows, 1), draw.cols.heavy_out
   local first = table.remove(runs, 1)
-  down(draw, HEAVY_OUT, first.from, first.to)
-  underground(draw, HEAVY_OUT, first.to + 1, north)
+  down(draw, column, first.from, first.to)
+  underground(draw, column, first.to + 1, north)
   local exit = gas_row + 2
-  dips_to(draw, HEAVY_OUT, runs, exit, avoid, first.to + 1)
-  pipe(draw, HEAVY_OUT, exit)
+  dips_to(draw, column, runs, exit, avoid, first.to + 1)
+  pipe(draw, column, exit)
   down(draw, draw.shape.trunks[1], PLANT_TOP, light_row)
 end
 
@@ -287,7 +340,7 @@ end
 ---@param row integer
 local function add_consumer(draw, row)
   local trunk = draw.shape.consumer
-  add_outlet(draw, row, HEAVY_OUT + 1, trunk)
+  add_outlet(draw, row, draw.cols.heavy_out + 1, trunk)
   add_machines(draw, draw.build.consumer, {x = trunk + 1, y = PLANT_TOP, size = PLANT_SIZE, facing = west, unmirrored = true})
   down(draw, trunk + 1 + PLANT_SIZE, PLANT_TOP, row)
 end
@@ -377,14 +430,26 @@ local function add_plant_poles(draw, column, count)
   end
 end
 
+-- The poles of the refineries: the one above the first, and a pole for each pair beside them, below the pair, or the poles of the belt of
+-- coal and of the boilers (see scripts/liquefaction.lua).
+---@param draw bpgen.CrackingDraw
+local function add_source_poles(draw)
+  local liquefied = draw.build.liquefaction ~= nil
+  pole(draw, draw.cols.source + TOP_POLE_COLUMN, liquefied and TOP_POLE_ROW_LIQUEFACTION or TOP_POLE_ROW)
+  if liquefied then
+    liquefaction.add_poles(draw, pole, frame_of())
+    return
+  end
+  for index = 0, math.ceil(draw.build.source.count / 2) - 1 do
+    pole(draw, STUB, SOURCE_TOP + 6 + 2 * SOURCE_SIZE * index)
+  end
+end
+
 -- A pole for each pair of machines of a column, beside it: below a pair of refineries, and beside a pair of plants (those of a
 -- consumer west of its pipe).
 ---@param draw bpgen.CrackingDraw
 local function add_poles(draw)
-  pole(draw, TOP_POLE.x, TOP_POLE.y)
-  for index = 0, math.ceil(draw.build.source.count / 2) - 1 do
-    pole(draw, STUB, SOURCE_TOP + 6 + 2 * SOURCE_SIZE * index)
-  end
+  add_source_poles(draw)
   for position, step in ipairs(draw.build.steps) do
     add_plant_poles(draw, draw.shape.trunks[position] + BRIDGE, step.count)
   end
@@ -425,6 +490,15 @@ local function add_crackings(draw, light_row, gas_row)
   end
 end
 
+-- The heavy oil that the refineries make goes back to the pipe beside them that takes it in: a row of pipes above the first refinery runs
+-- from that pipe to the pipe of the heavy oil east of them. That is the pipe of the product in the layout that makes it, which starts a
+-- row under, so the row has a tile of it; and the pipe of the first cracking in the others, which starts in the row itself.
+---@param draw bpgen.CrackingDraw
+local function add_heavy_loop(draw)
+  local last = draw.build.product_box == 1 and draw.cols.heavy_out or draw.shape.trunks[1] - 1
+  liquefaction.add_loop(draw, frame_of(), last)
+end
+
 -- The source, the pipes of what comes in and of what the source gives, and the crackings, with the rows at the bottom.
 ---@param draw bpgen.CrackingDraw
 local function add_columns(draw)
@@ -432,16 +506,19 @@ local function add_columns(draw)
   local rows = source_connections(build.source.count)
   local light_row, gas_row = bottom_rows(build)
   add_inputs(draw, rows)
-  add_machines(draw, build.source, {x = SOURCE, y = SOURCE_TOP, size = SOURCE_SIZE, facing = east})
+  add_machines(draw, build.source, {x = draw.cols.source, y = SOURCE_TOP, size = SOURCE_SIZE, facing = east})
   local light_up = add_source_outputs(draw, rows, light_row, gas_row)
   if build.product_box == 1 then
     add_heavy_out(draw, rows.heavy, light_up, light_row, gas_row)
   else
     add_heavy_to_cracking(draw, rows.heavy)
   end
+  if build.liquefaction then
+    add_heavy_loop(draw)
+  end
   add_crackings(draw, light_row, gas_row)
-  across(draw, light_row, LIGHT, shape.light_to - 1)
-  across(draw, gas_row, SOURCE_OUT, shape.gas_to - 1)
+  across(draw, light_row, draw.cols.light, shape.light_to - 1)
+  across(draw, gas_row, draw.cols.source_out, shape.gas_to - 1)
   add_ends(draw, light_row, gas_row)
 end
 
@@ -456,31 +533,52 @@ local function add_leftover(draw, groups)
   end
 end
 
--- The entities of the layout, numbered, its first tile column the water's and its first row the one the water crosses along. Gives
--- too the tiles where the player's pipes come down to what comes in (`first` the water, `second` the crude oil, above them) and the
--- groups of poles to wire together. The petroleum gas goes out of the bottom right corner; the light and the heavy oil go out below
--- the rows at the bottom, what a consumer makes at the bottom of its pipe at the east end, and the item of the leftover into chests
--- at the end of its belt, or out at the south end.
+-- The layout that makes the fluid of the box of the source that the build asks for, after checking that the crackings, the leftover, the
+-- consumer and the block are the ones it has a place for.
 ---@param build bpgen.CrackingBuild
----@return bpgen.Entity[] entities
----@return {first: {x: integer, y: integer}, second: {x: integer, y: integer}} entries
----@return bpgen.Entity[][] pole_groups
----@return bpgen.BlockProduct|nil product  of a block (`outlet`): the pipe it sends its fluid out by
-function cracking.build(build)
+---@return bpgen.CrackingShape
+local function shape_of(build)
   local shape = assert(cracking.LAYOUTS[build.product_box], "cracking: no layout makes the fluid of that box of the source")
   assert(#build.steps == #shape.cracks and (build.leftover ~= nil) == (shape.leftover ~= nil) and build.source.count >= 1,
     "cracking: the crackings or the leftover are not those of the layout, or its source has no machine")
   assert(not build.consumer or shape.consumer, "cracking: the layout has no place for a consumer")
   assert(not build.outlet or shape.outlet, "cracking: the layout cannot be a block that makes a fluid")
-  local draw = {entities = {}, poles = {}, build = build, shape = shape}
+  assert(not (build.liquefaction and build.outlet), "cracking: the layout of coal liquefaction cannot be a block that makes a fluid")
+  return shape
+end
+
+-- The tiles above the layout where the player's pipes (and the belt) come down to what comes in.
+---@param build bpgen.CrackingBuild
+---@return {first: {x: integer, y: integer}, second: {x: integer, y: integer}, items?: {x: integer, y: integer}}
+local function entries_of(build)
+  if build.liquefaction then
+    return liquefaction.entries(frame_of())
+  end
+  return {first = {x = WATER, y = WATER_ROW}, second = {x = SOURCE_IN, y = WATER_ROW}}
+end
+
+-- The entities of the layout, numbered, its first tile column the water's and its first row the one the water crosses along. Gives
+-- too the tiles where the player's pipes come down to what comes in (`first` the water, `second` the crude oil, above them; for coal
+-- liquefaction `second` is the heavy oil that starts the refineries and `items` the belt of coal) and the groups of poles to wire
+-- together. The petroleum gas goes out of the bottom right corner; the light and the heavy oil go out below the rows at the bottom,
+-- what a consumer makes at the bottom of its pipe at the east end, and the item of the leftover into chests at the end of its belt, or
+-- out at the south end.
+---@param build bpgen.CrackingBuild
+---@return bpgen.Entity[] entities
+---@return {first: {x: integer, y: integer}, second: {x: integer, y: integer}, items?: {x: integer, y: integer}} entries
+---@return bpgen.Entity[][] pole_groups
+---@return bpgen.BlockProduct|nil product  of a block (`outlet`): the pipe it sends its fluid out by
+function cracking.build(build)
+  local shape = shape_of(build)
+  local shift = build.liquefaction and liquefaction.SHIFT or 0
+  local draw = {entities = {}, poles = {}, build = build, shape = shifted(shape, shift), cols = columns_of(shift)}
   add_columns(draw)
   add_poles(draw)
   local groups = groups_of(draw.poles, build.pole_wire_distance)
   if build.leftover then
     add_leftover(draw, groups)
   end
-  local entries = {first = {x = WATER, y = WATER_ROW}, second = {x = SOURCE_IN, y = WATER_ROW}}
-  return draw.entities, entries, groups, build.outlet and product_of(build, shape) or nil
+  return draw.entities, entries_of(build), groups, build.outlet and product_of(build, draw.shape) or nil
 end
 
 return cracking

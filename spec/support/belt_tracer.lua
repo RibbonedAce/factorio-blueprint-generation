@@ -138,8 +138,9 @@ local function report(index, text)
   index.problems[#index.problems + 1] = text
 end
 
--- How many tiles an entity covers across and along the map: a machine is square, a splitter is two
--- tiles wide across its way, so two wide facing north or south and two tall facing east or west.
+-- How many tiles an entity covers across and along the map: a machine is square (`size`) unless it says `width` and `height`, as it
+-- faces north, which turn the other way round facing east or west (a boiler); a splitter is two tiles wide across its way, so two wide
+-- facing north or south and two tall facing east or west.
 ---@param options table
 ---@param entity table
 ---@return integer width
@@ -152,6 +153,10 @@ local function dimensions(options, entity)
     return 1, 2
   end
   local machine = options.machines[entity.name]
+  if machine and machine.width then
+    local along_y = entity.direction == direction.north or entity.direction == direction.south
+    return along_y and machine.width or machine.height, along_y and machine.height or machine.width
+  end
   local size = machine and machine.size or 1
   return size, size
 end

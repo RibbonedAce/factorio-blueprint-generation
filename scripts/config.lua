@@ -25,6 +25,7 @@
 ---@field default_recipe string  the recipe the window starts with; must be a key of `recipes`
 ---@field default_products table<string, string>  the recipes of `recipes` that make several things, of which the player picks one in the window, each with the product picked at the start
 ---@field cracking table<string, table<string, bpgen.CrackingRecipes>>  by recipe and product asked for, how the recipe's other products are dealt with
+---@field steam_makers table<string, bpgen.MachineChoice>  by fluid that a recipe takes and boilers make (steam), the boilers that make it, from the one every blueprint can count on to the best, and the item each burns
 ---@field enrichment table<string, table<string, string>>  by recipe and the item its rate is of, the recipe that makes more of that item from the excess of the other (the Kovarex process), once the force has unlocked it
 
 ---@type bpgen.Config
@@ -173,6 +174,10 @@ local config = {
     -- with the heavy oil cracked into it and the petroleum gas turned into solid fuel, and heavy oil with both the others turned into solid
     -- fuel (see `cracking`).
     ["advanced-oil-processing"] = true,
+    -- Makes the same three fluids from coal, the heavy oil it makes itself and steam, so its refineries take the heavy oil back from their
+    -- own output, and boilers make its steam: the layouts of advanced oil processing east of the refineries, with the boilers and the
+    -- belts of coal west of them (see `cracking`, `steam_makers` and scripts/liquefaction.lua).
+    ["coal-liquefaction"] = true,
     -- Takes one fluid of advanced oil processing and makes a fluid: the layout of that fluid, with the plants of the recipe east of it
     -- (see `cracked_fluids`).
     ["lubricant"] = true,
@@ -340,7 +345,8 @@ local config = {
   -- Basic oil processing makes petroleum gas from crude oil in a row of refineries. Advanced oil processing makes it with the other
   -- two oils cracked into it, which takes more machines and water and makes more of it from the same crude oil (see `cracking`).
   -- A fluid that is not named has no recipe the mod builds (water and crude oil are raw: they come in by a pipe). Coal liquefaction
-  -- makes petroleum gas too, with other inputs and other products, and is not named.
+  -- makes petroleum gas too, and has a blueprint of its own (see `cracking`), but is not named: the recipes that take petroleum gas get it
+  -- from the oil that comes in by a pipe, not from coal, which needs a belt.
   fluid_makers = {
     ["petroleum-gas"] = {"basic-oil-processing", "advanced-oil-processing"},
   },
@@ -411,19 +417,33 @@ local config = {
   -- processing starts with the uranium-235, the one it makes less of, which a rate with no pick is of too (see `recipe_tree.read_root`).
   default_products = {
     ["advanced-oil-processing"] = "petroleum-gas",
+    ["coal-liquefaction"] = "petroleum-gas",
     ["uranium-processing"] = "uranium-235",
   },
 
   -- How a product of a recipe that makes several is made, by the recipe and the product (see scripts/cracking.lua). For petroleum gas the
   -- heavy oil of advanced oil processing is cracked into light oil, and all the light oil into petroleum gas. For light oil the heavy oil
   -- is cracked into it, and the petroleum gas turned into solid fuel. For heavy oil the light oil is cracked into petroleum gas, and all
-  -- the petroleum gas is turned into solid fuel.
+  -- the petroleum gas is turned into solid fuel. Coal liquefaction makes the same three, and is dealt with the same way: the heavy oil
+  -- that is the product, or that is cracked, is what it makes beyond the heavy oil it takes (see scripts/planner/cracking.lua).
   cracking = {
     ["advanced-oil-processing"] = {
       ["petroleum-gas"] = {crack = {"heavy-oil-cracking", "light-oil-cracking"}},
       ["light-oil"] = {crack = {"heavy-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
       ["heavy-oil"] = {crack = {"light-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
     },
+    ["coal-liquefaction"] = {
+      ["petroleum-gas"] = {crack = {"heavy-oil-cracking", "light-oil-cracking"}},
+      ["light-oil"] = {crack = {"heavy-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
+      ["heavy-oil"] = {crack = {"light-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
+    },
+  },
+
+  -- The boilers that make a fluid a recipe takes besides its items (coal liquefaction takes steam), by the fluid, and the item each
+  -- burns (`tiers` and `fuels` as in `machines`): the blueprint has as many as the steam of the refineries takes, in a column beside the
+  -- belt of coal that feeds them and the refineries (see scripts/liquefaction.lua). A boiler is 3 x 2 and takes its water in at one end.
+  steam_makers = {
+    steam = {tiers = {"boiler"}, fuels = {boiler = "coal"}},
   },
 
   -- The recipe that turns what a recipe of two items from one makes too much of into more of the item its rate is of, by the recipe and that

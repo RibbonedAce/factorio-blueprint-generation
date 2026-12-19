@@ -645,14 +645,26 @@
 ---@field machine_speed number
 ---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
 ---@field machines_that_fit integer  how many of its machines stand one under the other in the length a run of pipes may have
+---@field crafts_fed? number  of the source that takes an item: the most crafts a minute the inserter that brings the item to a machine lets it make; nil for a column with no such inserter
+
+-- The boilers that make a fluid the source takes (the steam of coal liquefaction), as the planner counts them.
+---@class bpgen.SteamRequest
+---@field fluid string  the fluid they make
+---@field water string  the fluid they take: a unit of it for each unit they make
+---@field fuel string  the item they burn, which rides the belt of the item the source takes
+---@field per_minute number  the units of the fluid one boiler makes a minute at full load
+---@field fuel_per_unit number  how many of the fuel one boiler burns for each unit of the fluid it makes
 
 -- What `planner.plan_cracking` is asked for: a source whose recipe makes several fluids, and the crackings that turn them into one, or into
--- one and, with the plants of `leftover`, what is left into an item.
+-- one and, with the plants of `leftover`, what is left into an item. A source that takes a fluid it makes too (coal liquefaction: heavy oil)
+-- takes it back from what it makes; one that takes a fluid that boilers make says so in `steam`.
 ---@class bpgen.CrackingRequest
 ---@field product string  the fluid asked for
 ---@field source bpgen.CrackingStep
 ---@field steps bpgen.CrackingStep[]  the crackings, in the order the fluids pass them: each takes one fluid of the source or of one before it
 ---@field leftover? bpgen.LeftoverRequest
+---@field steam? bpgen.SteamRequest  of a source that takes a fluid that boilers make
+---@field belt_items_per_minute? number  of a source that takes an item: what the belt that brings it in carries, with the boilers' fuel
 ---@field rate_per_minute number  units of the fluid a minute
 
 ---@class bpgen.LeftoverRequest: bpgen.CrackingStep  the plants that make an item of the one fluid left after the crackings, and what takes it away
@@ -674,12 +686,17 @@
 ---@field per_minute number  the items they make a minute at the blueprint's output
 ---@field unloaders integer  the inserters that take the items into chests at the end of the belt; none when it ends open
 
+---@class bpgen.BoilersPlan  the boilers that make the steam of a source
+---@field machines integer
+---@field steam_per_minute number  what the source takes a minute at the output of the plan
+
 ---@class bpgen.CrackingPlan
 ---@field output_per_minute number  what the tightest column lets through, at least the rate asked
 ---@field source bpgen.CrackingColumn
 ---@field steps bpgen.CrackingColumn[]  in the order of the request's
 ---@field leftover? bpgen.LeftoverPlan
----@field taken bpgen.RawAmount[]  the fluids brought in a minute at that output
+---@field boilers? bpgen.BoilersPlan  of a source that takes steam
+---@field taken bpgen.RawAmount[]  what is brought in a minute at that output: the items and the fluids (the boilers' water and fuel among them)
 
 ---@class bpgen.CrackingMachines  one column of machines of `cracking.build`
 ---@field machine string  prototype name of the machines
@@ -697,9 +714,20 @@
 ---@field unloader? string  prototype name of those inserters
 ---@field chest? string
 
+-- What `liquefaction` draws besides the source and the crackings (see scripts/liquefaction.lua): the boilers that make the steam of the
+-- source, and the belts, the splitter and the inserters that bring the coal.
+---@class bpgen.LiquefactionBuild
+---@field boilers {machine: string, count: integer}  3 x 2, as the boiler: they stand facing east, one under the other
+---@field fuel_inserter string  prototype name of the inserters that take the boilers' fuel from the belt
+---@field coal_inserter string  prototype name of the inserter at each refinery that takes the coal from the belt
+---@field belt string
+---@field splitter string
+---@field underground string  the underground belt
+
 -- What `cracking.build` is asked for.
 ---@class bpgen.CrackingBuild
 ---@field product_box integer  the box of the source's fluid that the blueprint makes, which picks the layout (see `cracking.LAYOUTS`)
+---@field liquefaction? bpgen.LiquefactionBuild  of coal liquefaction: what comes west of the refineries (the boilers and the belts of coal) instead of the water and the crude oil
 ---@field source bpgen.CrackingMachines  5 x 5, as the oil refinery
 ---@field steps bpgen.CrackingMachines[]  columns of 3 x 3, as the chemical plant, one for each cracking of the layout
 ---@field leftover? bpgen.LeftoverBuild  the plants that take the source's third fluid, of the layouts that have them

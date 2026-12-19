@@ -161,10 +161,11 @@ local function pump_footprint(pump)
 end
 
 -- How many tiles an entity of the blueprint covers across and along the map: a splitter two across the way it faces, a pump
--- two along it, a machine as many as `machine_sizes` says of its name, anything else (belts, inserters, poles) one.
+-- two along it, a machine as many as `machine_sizes` says of its name (a number for a square one, its width and height as it stands for
+-- one that is not: a boiler), anything else (belts, inserters, poles) one.
 ---@param entity bpgen.Entity
 ---@param names bpgen.SharedNames
----@param machine_sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param machine_sizes table<string, integer|bpgen.MachineTiles>  the tiles of each machine, by name
 ---@return integer width
 ---@return integer height
 function inputs.footprint(entity, names, machine_sizes)
@@ -175,6 +176,9 @@ function inputs.footprint(entity, names, machine_sizes)
     return pump_footprint(entity)
   end
   local size = machine_sizes[entity.name] or 1
+  if type(size) == "table" then
+    return size.width, size.height
+  end
   return size, size
 end
 

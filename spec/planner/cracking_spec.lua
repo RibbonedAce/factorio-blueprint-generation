@@ -248,6 +248,86 @@ describe("planner of cracking", function()
     end)
   end)
 
+  describe("a source that takes an item, steam and some of its own heavy oil (coal liquefaction)", function()
+    -- At speed 1 a craft takes 10 coal, 25 heavy oil it makes itself and 50 steam, and makes 90 heavy oil, 20 light oil and 10 gas, in 12
+    -- crafts a minute: 65 heavy oil, 20 light oil and 10 gas to deal with. The heavy cracking takes the 65 heavy oil in 1.625 crafts and makes
+    -- 48.75 light oil, the light cracking takes the 68.75 light oil in 2.2917 crafts and makes 45.83 gas: 55.83 gas a craft, 670 a minute.
+    -- A boiler makes 3600 steam a minute and burns 0.0075 coal for each, so a craft burns 0.375 coal on top of its 10.
+    local liquefaction = {
+      energy = 5, ingredients = {builders.amount_of(10, "coal")}, fluids = {fluid(25, "heavy"), fluid(50, "steam")},
+      products = {fluid(90, "heavy"), fluid(20, "light"), fluid(10, "gas")},
+    }
+    local boilers = {fluid = "steam", water = "water", fuel = "coal", per_minute = 3600, fuel_per_unit = 0.0075}
+
+    local function coal(rate, changes)
+      return builders.merged(request(rate, {source = step(liquefaction, 1, 62), steam = boilers}), changes)
+    end
+
+    local function near(expected, actual)
+      return math.abs(expected - actual) < 1e-6
+    end
+
+    it("makes the gas of the heavy oil it does not take back and of the other oils, cracked", function()
+      local plan = planner.plan_cracking(coal(100))
+
+      assert.are.same({1, 1, 1}, counts(plan))
+      assert.is_true(near(670, plan.output_per_minute))
+    end)
+
+    it("has as many sources as the crafts of the rate take", function()
+      local plan = planner.plan_cracking(coal(2000)) -- 35.8 crafts a minute, 12 for each source
+
+      assert.are.same({3, 2, 3}, counts(plan))
+    end)
+
+    it("brings in the coal of the recipe and of the boilers, and the water of the steam and of the crackings", function()
+      local taken = planner.plan_cracking(coal(100)).taken
+
+      assert.are.same({"coal", "water"}, {taken[1].name, taken[2].name})
+      assert.is_true(near(12 * 10.375, taken[1].amount))
+      assert.is_true(near(12 * 167.5, taken[2].amount)) -- 50 of steam, 48.75 and 68.75 of the crackings for a craft
+      assert.are.equal(2, #taken)
+    end)
+
+    it("makes the steam of the crafts in as many boilers as it takes", function()
+      local one, many = planner.plan_cracking(coal(100)).boilers, planner.plan_cracking(coal(4200)).boilers
+
+      assert.are.same({1, 600}, {one.machines, one.steam_per_minute})
+      assert.are.equal(2, many.machines) -- 78 crafts a minute take 3900 steam, more than one boiler makes
+    end)
+
+    it("makes no more than the belt of the coal carries, with the boilers' fuel", function()
+      local most = planner.max_cracking_rate(coal(1, {belt_items_per_minute = 900}))
+
+      assert.is_true(near(900 / 10.375 * 55.8333333333, most))
+    end)
+
+    it("takes no more coal than its belt carries, whatever the machines of the rate could take", function()
+      local plan = planner.plan_cracking(coal(4800, {belt_items_per_minute = 900})) -- 8 sources make 96 crafts a minute, the belt carries 86.7
+
+      assert.is_true(near(900, plan.taken[1].amount))
+    end)
+
+    it("holds a source to the crafts its inserter feeds", function()
+      local plan = planner.plan_cracking(coal(600, {source = step(liquefaction, 1, 62, {crafts_fed = 6})})) -- 10.7 crafts a minute, 6 for each source
+
+      assert.are.equal(2, plan.source.machines)
+    end)
+
+    it("makes no more than the inserters of the sources that fit feed", function()
+      local most = planner.max_cracking_rate(coal(1, {source = step(liquefaction, 1, 2, {crafts_fed = 6})}))
+
+      assert.is_true(near(2 * 6 * 55.8333333333, most))
+    end)
+
+    it("stops for a recipe that makes no more of the fluid it takes back than it takes", function()
+      local stopped = coal(1)
+      stopped.source.recipe = builders.merged(liquefaction, {products = {fluid(25, "heavy"), fluid(20, "light"), fluid(10, "gas")}})
+
+      assert.has_error(function() planner.plan_cracking(stopped) end)
+    end)
+  end)
+
   describe("recipes it cannot turn into one fluid", function()
     local function refused(changes)
       local plan, reason = planner.plan_cracking(request(100, changes))

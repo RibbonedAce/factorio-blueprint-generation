@@ -231,6 +231,15 @@ function messages.cracking_shapes(item_name)
   return text("error-cracking-shapes", messages.item(item_name))
 end
 
+-- Why a product of coal liquefaction cannot be built: its coal comes in on a belt that a splitter divides between the boilers and the
+-- refineries and that goes under the pipes of steam, so the force needs the splitter and an underground belt that spans as far as the layout
+-- has it go.
+---@param item_name string  the product
+---@return LocalisedString
+function messages.liquefaction_belts(item_name)
+  return text("error-liquefaction-belts", messages.item(item_name))
+end
+
 -- Why a step that takes a fluid cannot be made with the machine it has: its recipe takes more than one fluid or more than four
 -- items, or the machine is not a 3 x 3 machine with a fluid input.
 ---@param item_name string  the item the step makes
@@ -468,6 +477,16 @@ function messages.with_seed(message, seeded)
     lines[#lines + 1] = text("pairs-to-seed", tostring(found.pairs), messages.item(found.item), messages.number(found.seed), messages.number(found.stock))
   end
   return lines
+end
+
+-- The message of a blueprint that is ready, with a line for the heavy oil that starts the refineries of coal liquefaction: they take it
+-- too, and make more of it than they take, which goes round to them, so the player brings it only to start them.
+---@param message LocalisedString
+---@param fluid string  the heavy oil
+---@param units number  how much of it starts all the refineries: what one craft of each takes
+---@return LocalisedString
+function messages.with_oil_seed(message, fluid, units)
+  return {"", message, "\n", text("oil-seed", messages.item(fluid), messages.number(units))}
 end
 
 -- The text for the blueprint's description field: the machines, step by step. A plain

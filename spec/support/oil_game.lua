@@ -11,7 +11,7 @@ local builders = require("spec.support.builders")
 local config = require("scripts.config")
 
 local a_machine, a_recipe, amount_of, fluid_of = builders.a_machine, builders.a_recipe, builders.amount_of, builders.fluid_of
-local north, south = defines.direction.north, defines.direction.south
+local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
 
 local oil_game = {}
 
@@ -23,6 +23,19 @@ oil_game.REFINERY_BOXES = {
 oil_game.PLANT_BOXES = {
   {production_type = "input", position = {x = -1, y = -1}, direction = north}, {production_type = "input", position = {x = 1, y = -1}, direction = north},
   {production_type = "output", position = {x = -1, y = 1}, direction = south}, {production_type = "output", position = {x = 1, y = 1}, direction = south},
+}
+-- The boiler, 3 x 2 facing north, as the game's data has it: a box for the water, which has two connections, in and out at both ends of the
+-- bottom row, and a box for the steam, which has one out at the middle of the top row.
+oil_game.BOILER_BOXES = {
+  {
+    production_type = "input", filter = "water",
+    connections = {{position = {x = -1, y = 0.5}, direction = west}, {position = {x = 1, y = 0.5}, direction = east}},
+  },
+  {production_type = "output", filter = "steam", position = {x = 0, y = -0.5}, direction = north},
+}
+-- What the game says of the heat of the two fluids of a boiler: it heats water from 15 degrees to 165 into steam, 200 joules a unit and degree.
+oil_game.FLUID_DATA = {
+  water = {heat_capacity = 2000, default_temperature = 15}, steam = {heat_capacity = 200, default_temperature = 15},
 }
 
 local function item(name, count) return amount_of(count, name) end
@@ -118,6 +131,12 @@ oil_game.ITEMS = {
 }
 
 -- The machines of the game: the assembling machines, the refinery (with the fluid boxes given) and the chemical plant.
+-- The boiler of the base game: 1.8 megawatts (30000 joules a tick), burning coal, heating water to 165 degrees.
+oil_game.BOILER = a_machine{
+  type = "boiler", crafting_speed = false, size = 3, height = 2, burns = {"chemical"}, energy_usage = 30000, target_temperature = 165,
+  pipe_boxes = oil_game.BOILER_BOXES,
+}
+
 ---@param refinery_boxes table[]
 ---@return table
 local function machines(refinery_boxes)
@@ -126,6 +145,7 @@ local function machines(refinery_boxes)
     ["assembling-machine-2"] = a_machine{crafting_speed = 0.75, size = 3, fluid_input = true},
     ["oil-refinery"] = a_machine{crafting_speed = 1, size = 5, pipe_boxes = refinery_boxes},
     ["chemical-plant"] = a_machine{crafting_speed = 1, size = 3, pipe_boxes = oil_game.PLANT_BOXES},
+    boiler = oil_game.BOILER,
   }
 end
 
@@ -134,14 +154,17 @@ end
 ---@return table
 function oil_game.the_game(changes)
   return builders.fake_prototypes(builders.merged(
-    {furnace_speed = 1, items = oil_game.ITEMS, recipes = oil_game.RECIPES, machines = machines(oil_game.REFINERY_BOXES)}, changes))
+    {furnace_speed = 1, items = oil_game.ITEMS, recipes = oil_game.RECIPES, machines = machines(oil_game.REFINERY_BOXES), fluid_data = oil_game.FLUID_DATA},
+    changes))
 end
 
 -- The same game with the fluid boxes of the refinery that `boxes` says.
 ---@param boxes table[]
 ---@return table
 function oil_game.the_game_with_refinery(boxes)
-  return builders.fake_prototypes{furnace_speed = 1, items = oil_game.ITEMS, recipes = oil_game.RECIPES, machines = machines(boxes)}
+  return builders.fake_prototypes{
+    furnace_speed = 1, items = oil_game.ITEMS, recipes = oil_game.RECIPES, machines = machines(boxes), fluid_data = oil_game.FLUID_DATA,
+  }
 end
 
 -- The same game with the recipe of `name` missing.
@@ -152,7 +175,9 @@ function oil_game.the_game_without_recipe(name)
   for key, recipe in pairs(oil_game.RECIPES) do
     recipes[key] = key ~= name and recipe or nil
   end
-  return builders.fake_prototypes{furnace_speed = 1, items = oil_game.ITEMS, recipes = recipes, machines = machines(oil_game.REFINERY_BOXES)}
+  return builders.fake_prototypes{
+    furnace_speed = 1, items = oil_game.ITEMS, recipes = recipes, machines = machines(oil_game.REFINERY_BOXES), fluid_data = oil_game.FLUID_DATA,
+  }
 end
 
 -- Advanced oil processing, the crackings that turn its heavy and light oil into petroleum gas and the recipe that turns that into solid
@@ -212,6 +237,15 @@ oil_game.CRACKING_RECIPES = {
     energy = 5, ingredients = {fluid("water", 50), fluid("crude-oil", 100)},
     products = {fluid("heavy-oil", 25), fluid("light-oil", 45), fluid("petroleum-gas", 55)}, category = "oil-processing", productivity = true,
   },
+  -- Coal liquefaction takes coal, heavy oil and steam and makes more heavy oil than it takes (25 of the 90 are the oil it took, which
+  -- productivity leaves out), with light oil and petroleum gas.
+  ["coal-liquefaction"] = a_recipe{
+    energy = 5, ingredients = {item("coal", 10), fluid("heavy-oil", 25), fluid("steam", 50)},
+    products = {
+      {name = "heavy-oil", amount = 90, type = "fluid", ignored_by_productivity = 25}, fluid("light-oil", 20), fluid("petroleum-gas", 10),
+    },
+    category = "oil-processing", productivity = true,
+  },
   ["heavy-oil-cracking"] = a_recipe{
     energy = 2, ingredients = {fluid("water", 30), fluid("heavy-oil", 40)}, products = {fluid("light-oil", 30)}, category = "chemistry",
     productivity = true,
@@ -243,10 +277,12 @@ local FILLER_NAMES = {
   ["rocket-fuel"] = "rocket-assembler", ["electric-engine-unit"] = "engine-assembler",
 }
 
+-- The entities with the machines told apart by name, as the catalog has them: the plants by the recipe they make, the refineries of coal
+-- liquefaction (which take heavy oil and steam) from those of the other recipes, and the first boiler of a column, which takes the water.
 ---@param entities table[]
 ---@return table[]
 function oil_game.named(entities)
-  local copies = {}
+  local copies, first_boiler = {}, nil
   for index, entity in ipairs(entities) do
     copies[index] = {}
     for key, value in pairs(entity) do
@@ -256,7 +292,14 @@ function oil_game.named(entities)
       copies[index].name = PLANT_NAMES[entity.recipe]
     elseif entity.name == "assembling-machine-2" and FILLER_NAMES[entity.recipe] then
       copies[index].name = FILLER_NAMES[entity.recipe]
+    elseif entity.name == "oil-refinery" and entity.recipe == "coal-liquefaction" then
+      copies[index].name = "coal-refinery"
+    elseif entity.name == "boiler" and (not first_boiler or entity.position.y < first_boiler.position.y) then
+      first_boiler = copies[index]
     end
+  end
+  if first_boiler then
+    first_boiler.name = "first-boiler"
   end
   return copies
 end
@@ -359,6 +402,15 @@ function oil_game.cracking_catalog()
   entries["light-plant"] = machine(3, {water = {{x = 0, y = -1}}, light = {{x = 2, y = -1}}, gas = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["fuel-plant"] = machine(3, {gas = {{x = 0, y = -1}, {x = 2, y = -1}}})
   entries["lubricant-plant"] = machine(3, {heavy = {{x = 0, y = -1}, {x = 2, y = -1}}, lubricant = {{x = 0, y = 3}, {x = 2, y = 3}}})
+  -- Coal liquefaction: its refinery takes the heavy oil it makes (its first box and its first output are one network) and steam, and its
+  -- boilers, which stand facing east, take the water at one end of the first one and give the steam at the middle of their east side.
+  entries["coal-refinery"] = machine(5, {
+    heavy = {{x = 1, y = 5}, {x = 0, y = -1}}, steam = {{x = 3, y = 5}}, light = {{x = 2, y = -1}}, gas = {{x = 4, y = -1}},
+  })
+  entries.boiler = {kind = "machine", width = 3, height = 2, turns = true, fluid_connections = {steam = {{x = 1, y = -1}}}}
+  entries["first-boiler"] = {
+    kind = "machine", width = 3, height = 2, turns = true, fluid_connections = {water = {{x = -1, y = 1}}, steam = {{x = 1, y = -1}}},
+  }
   for _, chest in ipairs({"wooden-chest", "iron-chest", "steel-chest", "storage-chest"}) do
     entries[chest] = {kind = "chest", width = 1, height = 1}
   end

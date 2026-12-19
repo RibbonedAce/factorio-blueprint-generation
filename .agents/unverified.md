@@ -490,6 +490,14 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That nuclear fuel reprocessing takes its spent fuel cells from the belt that comes in (like a raw item) and gives uranium-238, and that nothing is wrong in how it is offered when the force has no spent cells (it is a recipe to take them from a chest or a reactor's output by hand).
 - The acid networks: blueprints with several systems of sulfuric acid (the modules of the third tier, the satellite, utility science) show a pipe problem on the validator only in the probe's catalog, which has one network of acid; nobody has looked at one in game.
 
+## Unverified in coal liquefaction (5dd)
+
+The owner placed a blueprint of coal liquefaction in game and reported on 2026-12-19 that it works perfectly. That settles what the specs assumed about the game: the recipe in the picker with its three products, the heavy oil going round with the start brought in by the pump of the third entry, the steam the planner counts from the boiler, the shape of the boiler and the water passing through a column of them, the plain inserter at each boiler, the splitter between the boilers' belt and the refineries', the inserters taking coal at the entrance and the exit of an underground belt, and the poles. What the owner ran (the product, the rate, the inserter tier, modules) was not said, so these stay to see:
+
+- That heavy oil as the product stops the refineries when a consumer takes all of it (the pipe it goes out by is the one they take it from).
+- That the refinery's output holds what a craft with productivity modules makes of heavy oil (90 plus what the modules add to the other 65, over the 100 a box holds).
+- That a force without the splitter or the underground belt, and no force at all, is refused with the message that names the belt it lacks. The locale keys `error-liquefaction-belts` and `oil-seed` are new: a full restart of the game.
+
 ## Unverified in the product of uranium processing picked in the window (5cv)
 
 - That the picker of the product shows under the recipe of uranium processing, with the uranium-235 picked, and that picking the uranium-238 changes the most the window shows to 89.37 a minute (basic belts).

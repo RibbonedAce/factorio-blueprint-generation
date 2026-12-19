@@ -19,6 +19,7 @@ local in_order = accounting.in_order
 ---@field item_name string  the product of the recipe the player picked, or the one of its products picked (of a recipe that makes several)
 ---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"|"centrifuges"  how it is laid out (centrifuges are the column of machines of scripts/centrifuges.lua, which make two items from one raw item by chance; a nested chain is the blueprint of `item_fluid_chain.build_nested`: an item made from two items on belts and a fluid that a chain of its own makes; an item fluid chain is the blueprint of scripts/item_fluid_chain.lua, a fluid made from two items and a fluid, one item made in plants and the other on belts; cracking is the blueprint of scripts/cracking.lua, a recipe whose other products are cracked into the one asked for); the others: columns of machines with belts, a row of machines that make a fluid from a fluid (see scripts/fluid_row.lua), or plants that make an item from a fluid with the machines that make the fluid (see scripts/fluid_plant.lua)
 ---@field source? bpgen.StageData  of cracking: the step of the oil recipe, for the product its blueprint makes
+---@field boilers? bpgen.BoilerData  of cracking: the boilers that make the steam the oil recipe takes (coal liquefaction, see `config.steam_makers`); nil for a recipe that takes none
 ---@field cracking? bpgen.StageData[]  of cracking: the steps that crack, in the order the fluids pass them (see `config.cracking`)
 ---@field leftover? bpgen.StageData  of cracking: the step that turns the fluid left after them into an item, when the config names one
 ---@field consumer? bpgen.StageData  of cracking: the step of the recipe picked, when it makes something of the oil recipe's product (see `config.cracked_fluids`)
@@ -38,6 +39,7 @@ local in_order = accounting.in_order
 ---@field long_inserter bpgen.InserterData  the long-handed inserter's, or the plain inserter's when the game has none
 ---@field fast_inserter? bpgen.InserterData  the fast inserter's, when the force has researched it and the game gives its speed; nil: no fast inserters
 ---@field bulk_inserter? bpgen.InserterData  the same for the bulk inserter
+---@field can_split_belts boolean  whether the force has unlocked the splitter and the underground belt and the game has them (nothing is known without a force)
 ---@field chest? string  the prototype name of the best chest the force has researched and the game has (see `config.entities.chests`)
 ---@field lamp_supply_distance? number  how far a pole powers, when the blueprint gets lamps (the force has unlocked the small lamp); nil: no lamps
 ---@field labels boolean  whether the belts the player brings in get display panels (see scripts/labels.lua)
@@ -108,7 +110,7 @@ local function arranged(job, rate_per_minute, arrangement, force)
   job.item_name, job.rate_per_minute, job.root, job.kind = arrangement.root.item, rate_per_minute, arrangement.root, arrangement.kind
   job.maker, job.made_fluid, job.parts, job.nested = arrangement.maker, arrangement.made_fluid, arrangement.parts, arrangement.nested
   job.source, job.cracking, job.leftover, job.consumer = arrangement.source, arrangement.cracking, arrangement.leftover, arrangement.consumer
-  job.enrichment = arrangement.enrichment
+  job.boilers, job.enrichment = arrangement.boilers, arrangement.enrichment
   job.maker_part = arrangement.maker_cracking and job_reader.part_of(job, {
     kind = "cracking", root = arrangement.maker, source = arrangement.maker, cracking = arrangement.maker_cracking,
     item_name = arrangement.made_fluid, rate_per_minute = 1,

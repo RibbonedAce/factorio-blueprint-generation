@@ -564,12 +564,14 @@ end
 -- its edge (not of the pipe outside it), and the direction the connection points in. A refinery of 5 x 5 has an input under it at
 -- {x = 1, y = 2}, pointing south (the game's own example is the assembling machine 2: `position = {0, -1}`, `direction = north`).
 -- A box may say `connection_type` too, "normal" unless it says "underground" or "linked", and `no_position = true` for a connection
--- the game gives no position for.
+-- the game gives no position for. A box with more than one connection (the water of a boiler, which goes in and out at both ends) lists them in
+-- `connections`, each with its `position` and `direction`, in place of the one of the box; a box with a `filter` takes that fluid only.
+-- `target_temperature` is a boiler's.
 --     a_machine{crafting_speed = 1, size = 5, pipe_boxes = {{production_type = "input", position = {x = 1, y = 2}, direction = defines.direction.south}}}
 -- `module_slots` is how many modules the machine holds (the game's `module_inventory_size`, nil for none); it takes the
 -- effects `allowed_effects` lists (speed, consumption, pollution and productivity unless said otherwise) from modules of
 -- the categories `module_categories` lists (any unless said).
----@param options {crafting_speed: number|false, size: integer, height?: integer, burns?: string[], heat?: boolean, energy_usage?: number, type?: string, fluid_input?: boolean, fluid_boxes?: string[], pipe_boxes?: {production_type: string, position: {x: number, y: number}, direction: defines.direction, connection_type?: string, no_position?: boolean}[], module_slots?: integer, allowed_effects?: string[], module_categories?: string[]}  `height` defaults to `size`; give it for a machine that is not square; `fluid_input` gives it a fluid box that takes a fluid in; `fluid_boxes` the production types of its fluid boxes, which `fluid_input` leaves to {"input", "output"}; `pipe_boxes` its fluid boxes with their pipe connections
+---@param options {crafting_speed: number|false, size: integer, height?: integer, burns?: string[], heat?: boolean, energy_usage?: number, type?: string, fluid_input?: boolean, fluid_boxes?: string[], pipe_boxes?: {production_type: string, position?: {x: number, y: number}, direction?: defines.direction, connection_type?: string, no_position?: boolean, connections?: {position: {x: number, y: number}, direction: defines.direction}[], filter?: string}[], module_slots?: integer, allowed_effects?: string[], module_categories?: string[], target_temperature?: number}  `height` defaults to `size`; give it for a machine that is not square; `fluid_input` gives it a fluid box that takes a fluid in; `fluid_boxes` the production types of its fluid boxes, which `fluid_input` leaves to {"input", "output"}; `pipe_boxes` its fluid boxes with their pipe connections
 ---@return table
 function builders.a_machine(options)
   return {
@@ -586,6 +588,7 @@ function builders.a_machine(options)
     module_slots = options.module_slots,
     allowed_effects = options.allowed_effects,
     module_categories = options.module_categories,
+    target_temperature = options.target_temperature,
   }
 end
 
@@ -637,6 +640,8 @@ end
 --   coal_fuel_value         the energy of one coal in joules, default 4000000 (4 MJ)
 --   module_tiers            gives the game the speed, efficiency and productivity modules of the first this many tiers
 --                           (`builders.MODULES`), which a force has researched unless it locks them; default 0, none
+--   fluid_data              by fluid name, what the game says of it besides its name: {heat_capacity = 200, default_temperature = 15}
+--                           for steam, whose boiler heats it from the temperature of the water; default none
 -- The buildings the layout uses (furnace, belt, inserter, pole, the medium pole that a force that
 -- has unlocked it gets instead, and the splitter and the underground belt of the input design that
 -- brings in one belt of each material) exist unless listed as missing. Every item a recipe mentions exists, and so does coal, the
@@ -645,7 +650,7 @@ end
 -- form {filter = "fuel-category", ["fuel-category"] = name} combined with "or"
 -- (anything else is an error), and an empty list of filters gives every item,
 -- as the worst case of what the game might do.
----@param options? {module_tiers?: integer, items?: string[], recipes?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false,express_belts?: boolean, express_belt_speed?: number, express_underground_distance?: number, fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
+---@param options? {module_tiers?: integer, items?: string[], recipes?: table<string, table>, fluid_data?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false,express_belts?: boolean, express_belt_speed?: number, express_underground_distance?: number, fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
 ---@return table  a stand-in for the game's `prototypes`
 function builders.fake_prototypes(options)
   options = options or {}
@@ -691,12 +696,16 @@ function builders.fake_prototypes(options)
   local function fluid_boxes(fields)
     local boxes = {}
     for index, box in ipairs(fields.pipe_boxes or {}) do
+      local connections = {}
+      for _, connection in ipairs(box.connections or {box}) do
+        connections[#connections + 1] = {
+          connection_type = box.connection_type or "normal", positions = box.no_position and {} or turned_positions(connection.position),
+          direction = connection.direction,
+        }
+      end
       boxes[#boxes + 1] = {
-        production_type = box.production_type, index = index,
-        pipe_connections = {{
-          connection_type = box.connection_type or "normal", positions = box.no_position and {} or turned_positions(box.position),
-          direction = box.direction,
-        }},
+        production_type = box.production_type, index = index, pipe_connections = connections,
+        filter = box.filter and {name = box.filter} or nil, -- `builders.fake_prototypes` makes it the prototype of the fluid
       }
     end
     for _, production_type in ipairs(fields.fluid_boxes or (fields.fluid_input and {"input", "output"} or {})) do
@@ -717,6 +726,7 @@ function builders.fake_prototypes(options)
     local burner = fields.burns
     local electric = fields.is_machine and not burner and not fields.heat
     return {
+      name = name,
       localised_name = {"entity-name." .. name},
       type = fields.type or (fields.is_machine and "assembling-machine" or nil),
       get_crafting_speed = function() return fields.crafting_speed or nil end,
@@ -726,6 +736,7 @@ function builders.fake_prototypes(options)
       filter_count = fields.filter_count,
       bulk = fields.bulk,
       get_max_energy_usage = function() return fields.energy_usage or nil end,
+      target_temperature = fields.target_temperature,
       belt_speed = fields.belt_speed or nil,
       max_underground_distance = fields.underground_distance or nil,
       get_supply_area_distance = function() return fields.supply_area_distance or nil end,
@@ -828,17 +839,25 @@ function builders.fake_prototypes(options)
   for _, recipe in pairs(recipes) do
     for _, amount in ipairs(recipe.ingredients) do
       if amount.type == "fluid" then
-        fluids[amount.name] = {localised_name = {"fluid-name." .. amount.name}}
+        fluids[amount.name] = {name = amount.name, localised_name = {"fluid-name." .. amount.name}}
       else
         items[amount.name] = items[amount.name] or item(amount.name)
       end
     end
     for _, amount in ipairs(recipe.products) do
       if amount.type == "fluid" then
-        fluids[amount.name] = {localised_name = {"fluid-name." .. amount.name}}
+        fluids[amount.name] = {name = amount.name, localised_name = {"fluid-name." .. amount.name}}
       else
         items[amount.name] = items[amount.name] or item(amount.name)
       end
+    end
+  end
+  for name, data in pairs(options.fluid_data or {}) do -- what the game says of a fluid's heat: `heat_capacity` (joules to heat a unit by a degree), `default_temperature`
+    fluids[name] = builders.merged({name = name, localised_name = {"fluid-name." .. name}}, data)
+  end
+  for _, machine in pairs(entities) do -- a fluid box with a filter names its fluid's prototype
+    for _, box in ipairs(machine.fluidbox_prototypes) do
+      box.filter = box.filter and assert(fluids[box.filter.name], "the fake game has no fluid " .. box.filter.name .. " for the filter of a fluid box")
     end
   end
 

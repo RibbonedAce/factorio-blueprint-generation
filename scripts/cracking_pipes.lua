@@ -14,7 +14,8 @@ local north, south = defines.direction.north, defines.direction.south
 ---@field entities bpgen.Entity[]
 ---@field poles bpgen.Entity[]
 ---@field build bpgen.CrackingBuild
----@field shape bpgen.CrackingShape  the layout of the product asked for
+---@field shape bpgen.CrackingShape  the layout of the product asked for, its columns where this blueprint has them
+---@field cols {source: integer, source_out: integer, light: integer, heavy_out: integer}  the columns of the refineries and of the pipes east of them, where this blueprint has them
 
 -- A pipe on one tile.
 ---@param draw bpgen.CrackingDraw

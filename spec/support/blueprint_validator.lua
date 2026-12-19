@@ -637,13 +637,13 @@ end
 
 -- A connection tile of a machine facing north, as it is when the machine faces the way it does: turned a quarter clockwise for
 -- east and a quarter counterclockwise for west. A mirrored machine is flipped across the way it faces first, which swaps its left
--- and right sides (the columns of a machine facing north).
-local function turned_tile(tile, direction, width, mirror)
+-- and right sides (the columns of a machine facing north). A machine that is not square (a boiler) is `width` x `height` facing north.
+local function turned_tile(tile, direction, width, height, mirror)
   if mirror then
     tile = {x = width - 1 - tile.x, y = tile.y}
   end
   if direction == defines.direction.east then
-    return width - 1 - tile.y, tile.x
+    return height - 1 - tile.y, tile.x
   end
   if direction == defines.direction.west then
     return tile.y, width - 1 - tile.x
@@ -656,10 +656,11 @@ end
 -- facing north, and are turned for one that faces east or west, and flipped for one that is mirrored.
 local function pieces_at(index, machine, flow, problems)
   local description = index.catalog[machine.name]
-  local left, top = machine.position.x - description.width / 2, machine.position.y - description.height / 2
+  local covers_x, covers_y = size_of(machine, description)
+  local left, top = machine.position.x - covers_x / 2, machine.position.y - covers_y / 2
   local pieces = {}
   for _, tile in ipairs(description.fluid_connections[flow] or {}) do
-    local x, y = turned_tile(tile, machine.direction, description.width, machine.mirror)
+    local x, y = turned_tile(tile, machine.direction, description.width, description.height, machine.mirror)
     local piece = index.by_tile[tile_key(left + x, top + y)]
     if piece and is_pipe(index, piece) then
       pieces[#pieces + 1] = piece
