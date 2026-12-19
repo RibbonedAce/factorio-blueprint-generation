@@ -23,21 +23,23 @@ local function text(key, ...)
   return {"blueprint-generation." .. key, ...} --[[@as LocalisedString]]
 end
 
--- Turn a number into short text for messages: 56.25 -> "56.25", 60 -> "60".
--- (`string.format` rounds to 2 decimals; the gsub then trims trailing zeros.
--- The extra parentheses keep only gsub's first result, the text.)
+-- Turn a number into short text for messages: 56.25 -> "56.25", 60 -> "60", 0.0063 -> "0.0063".
+-- (`string.format` rounds to 2 decimals, or to 4 for a number under 0.01, which two decimals would show as 0: the atomic bomb takes 100
+-- uranium-235, so its rates are that small; the gsub then trims trailing zeros. The extra parentheses keep only gsub's first result, the text.)
 ---@param value number
 ---@return string
 function messages.number(value)
-  return (string.format("%.2f", value):gsub("%.?0+$", ""))
+  local format = (value > 0 and value < 0.01) and "%.4f" or "%.2f"
+  return (string.format(format, value):gsub("%.?0+$", ""))
 end
 
--- A most a minute as short text: cut to two decimals, not rounded, so that the player can ask for what it says (5/3 is "1.66", since a rate of
--- 1.67 is refused). One that came out a hair under a number of two decimals, as sums of fractions do, is that number.
+-- A most a minute as short text: cut to two decimals (four under 0.01), not rounded, so that the player can ask for what it says (5/3 is "1.66",
+-- since a rate of 1.67 is refused). One that came out a hair under a number of two decimals, as sums of fractions do, is that number.
 ---@param value number
 ---@return string
 local function most_text(value)
-  return messages.number(math.floor((value + constants.EPSILON) * 100) / 100)
+  local scale = value + constants.EPSILON < 0.01 and 10000 or 100
+  return messages.number(math.floor((value + constants.EPSILON) * scale) / scale)
 end
 
 -- The localised name of an item, or of a fluid (water is a raw "item" of a recipe that takes it). One the game does not have

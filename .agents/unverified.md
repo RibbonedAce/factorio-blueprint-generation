@@ -476,6 +476,13 @@ On 2026-11-29 the owner reported that the blueprints work correctly in game with
 - That a starved pair takes as long as the model says to its first export from 40 in each machine: 52 minutes with 4.965 uranium-238 a minute (a lone ore machine and its pair), 432 with 0.5864 (the pair of a fuel cell of 1 cell a minute), and that one seeded with 160 exports as soon as it gains one.
 - That the blueprint makes the uranium-235 the plan says with fewer ore machines than before: a lone ore machine and a pair, 1.69 a minute (the ore machine at full speed and the pair eating all it makes of the uranium-238), and, when the pairs set the product, ore machines slowed by a full belt of the excess with the ore the message names a little more than they take.
 
+## Unverified in the atomic bomb and nuclear fuel (5db)
+
+- That both recipes appear in the window's picker and are built with the game's real recipes (amounts checked by the owner in 2.1: the bomb takes 10 processing units, 10 explosives and 30 uranium-235; nuclear fuel a rocket fuel and a uranium-235; the rest as the 2.0.65 dump has it).
+- That the bomb's blueprint, with the column of centrifuges for its uranium-235, the plants of the processing units (sulfuric acid, advanced circuits) and of the explosives (sulfur, coal, water) next to each other, places and runs: the specs check it with the stand-in oil game, by systems of the oils, not the real combination.
+- That the rates the window shows are usable: 0.021 bombs a minute at the most without the Kovarex process (one bomb in 48 minutes), 1.014 with it.
+- That a centrifuge set to nuclear fuel takes its rocket fuel and uranium-235 from the belts as drawn, and makes it in 90 seconds (the machine of the final recipe is a centrifuge, which has two module slots and no fluids).
+
 ## Unverified in the product of uranium processing picked in the window (5cv)
 
 - That the picker of the product shows under the recipe of uranium processing, with the uranium-235 picked, and that picking the uranium-238 changes the most the window shows to 89.37 a minute (basic belts).

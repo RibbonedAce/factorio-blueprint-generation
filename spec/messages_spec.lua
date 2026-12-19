@@ -166,6 +166,13 @@ describe("messages", function()
       assert.are.equal("100", messages.number(100))
       assert.are.equal("1000", messages.number(1000))
     end)
+
+    it("keeps four decimals under 0.01, which two would show as 0: the rates of a recipe that takes 100 uranium-235", function()
+      assert.are.equal("0.0063", messages.number(0.0063))
+      assert.are.equal("0.005", messages.number(0.005))
+      assert.are.equal("0.01", messages.number(0.01))
+      assert.are.equal("0", messages.number(0))
+    end)
   end)
 
   describe("item", function()

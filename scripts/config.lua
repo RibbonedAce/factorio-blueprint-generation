@@ -273,6 +273,11 @@ local config = {
     -- plenty (a cell takes 19 of it for 1 of the other, and the centrifuges make 142). Once the force has the Kovarex process (see
     -- `enrichment`) its column has pairs of machines too, which make more uranium-235 of the uranium-238 the cell does not take.
     ["uranium-fuel-cell"] = true,
+    -- The atomic bomb takes uranium-235 alone (with processing units and explosives, made in plants), so its centrifuges put that on the belt and
+    -- the uranium-238 into the chests, or into pairs of Kovarex machines once the force has that process. Nuclear fuel is made in a centrifuge
+    -- itself, from uranium-235 and rocket fuel.
+    ["atomic-bomb"] = true,
+    ["nuclear-fuel"] = true,
     -- The buildings of nuclear power and the centrifuge (the steam turbine is above, among three ingredients). They are made through steel
     -- plate, so one belt of each material only; the reactor and the centrifuge also take concrete, whose column takes water, and advanced
     -- circuits, whose plastic is made in plants.
