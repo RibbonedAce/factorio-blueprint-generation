@@ -26,6 +26,10 @@
 --
 -- From the third pair on, the second belt passes under a pair of the first in the same way, its entrance in row 1 of the pair and its
 -- exit in row 0 of the next.
+--
+-- A column with beacons has one between one pair and the next (`bpgen.MachineColumn.between_pairs`), where the two belts run straight down, the
+-- exit of the second belt in the first row of the beacon, and the pairs are drawn as they are. A beacon so reaches the second machine of a pair
+-- and the first of the next.
 
 local constants = require("scripts.constants")
 local output_side = require("scripts.output_side")
@@ -66,7 +70,7 @@ function split_belts.pole_plan(column, count)
     plan[index] = output_side.machine_top(column, index)
   end
   if count == 2 and column.count % 2 == 0 then
-    plan[column.count - 1] = output_side.machine_top(column, column.count) - 1
+    plan[column.count - 1] = output_side.machine_top(column, column.count - 1) + column.size - 1
   end
   return plan
 end
@@ -78,7 +82,16 @@ end
 ---@field outer integer  the tile column beside that
 ---@field number integer  of the pair, from 0
 ---@field top integer  the tile row of its top
+---@field gap? integer  the rows of a beacon between one pair and the next, when the column has beacons
 ---@field drops table<integer, boolean>  the tile rows of the output inserters
+
+-- The tile row of the top of pair number `number` (from 0).
+---@param column bpgen.MachineColumn
+---@param number integer
+---@return integer
+local function pair_top(column, number)
+  return output_side.machine_top(column, 2 * number)
+end
 
 -- Adds a tile, `row` rows from the top of the pair.
 ---@param pair bpgen.SplitPair
@@ -120,12 +133,13 @@ local function add_first_belt_pair(pair)
 end
 
 -- A pair that the second belt takes: the first goes under in the inner column, from row 0 to row 5, and the second comes up in the outer
--- column (but in the second pair, where it starts), turns into the inner one, and stays in the outer column after its run.
+-- column (but in the second pair, where it starts), turns into the inner one, and stays in the outer column after its run. Under a beacon
+-- before the pair it came up already, in the first row of the beacon (see `add_beacon_rows`).
 ---@param pair bpgen.SplitPair
 local function add_second_belt_pair(pair)
   add(pair, pair.inner, 0, south, "input")
   if pair.number > 1 then
-    add(pair, pair.outer, 0, south, "output")
+    add(pair, pair.outer, 0, south, not pair.gap and "output" or nil)
   end
   add(pair, pair.inner, 1, south)
   add(pair, pair.outer, 1, west)
@@ -134,11 +148,31 @@ local function add_second_belt_pair(pair)
   add(pair, pair.outer, 5, south)
 end
 
+-- The rows of a beacon between a pair and the next: the belts run straight down, the first in the inner column and the second, once it has
+-- started, in the outer one, where it comes up out of its underground belt in the first row when the pair before went over it.
+---@param pair bpgen.SplitPair
+local function add_beacon_rows(pair)
+  local first_belt = pair.number % 2 == 0
+  for row = PAIR_ROWS, PAIR_ROWS + pair.gap - 1 do
+    add(pair, pair.inner, row, south)
+    if pair.number > 0 then
+      add(pair, pair.outer, row, south, (first_belt and row == PAIR_ROWS) and "output" or nil)
+    end
+  end
+end
+
+-- The number of the last pair.
+---@param column bpgen.MachineColumn
+---@return integer
+local function last_pair(column)
+  return math.ceil(column.count / 2) - 1
+end
+
 -- Whether the second belt still has to come up a row below the last pair: it went under a last pair that the first belt takes.
 ---@param column bpgen.MachineColumn
 ---@return boolean
 local function ends_a_row_down(column)
-  local last = math.ceil(column.count / 2) - 1
+  local last = last_pair(column)
   return last % 2 == 0 and last > 0
 end
 
@@ -147,7 +181,7 @@ end
 ---@param column bpgen.MachineColumn
 ---@return integer
 function split_belts.end_row(column)
-  return column.first_row + math.ceil(column.count / 2) * PAIR_ROWS + (ends_a_row_down(column) and 1 or 0)
+  return pair_top(column, last_pair(column)) + PAIR_ROWS + (ends_a_row_down(column) and 1 or 0)
 end
 
 -- The tile rows that have an output inserter.
@@ -173,14 +207,17 @@ end
 ---@param outer integer  tile column
 ---@return bpgen.BeltTile[]
 function split_belts.tiles(column, count, inner, outer)
-  local tiles, drops = {}, drop_rows(column, count)
-  local pair_count = math.ceil(column.count / 2)
-  for number = 0, pair_count - 1 do
+  local tiles, drops, last = {}, drop_rows(column, count), last_pair(column)
+  for number = 0, last do
     local draw = number % 2 == 0 and add_first_belt_pair or add_second_belt_pair
-    draw({tiles = tiles, inner = inner, outer = outer, number = number, top = column.first_row + number * PAIR_ROWS, drops = drops})
+    local pair = {tiles = tiles, inner = inner, outer = outer, number = number, top = pair_top(column, number), gap = column.pair_gap, drops = drops}
+    draw(pair)
+    if pair.gap and number < last then
+      add_beacon_rows(pair)
+    end
   end
   if ends_a_row_down(column) then
-    local below = {tiles = tiles, inner = inner, outer = outer, number = pair_count, top = column.first_row + pair_count * PAIR_ROWS, drops = drops}
+    local below = {tiles = tiles, inner = inner, outer = outer, number = last + 1, top = pair_top(column, last) + PAIR_ROWS, drops = drops}
     add(below, inner, 0, south)
     add(below, outer, 0, south, "output")
   end

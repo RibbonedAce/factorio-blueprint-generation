@@ -6,12 +6,15 @@ local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
 local inserter_flow = require("scripts.planner.inserter_flow")
 local fluid_shared = require("scripts.planner.fluid_shared")
+local modules = require("scripts.planner.modules")
+local beacons = require("scripts.planner.beacons")
 
 local fluid_blocks = {}
 
 local EPSILON = constants.EPSILON
 local slow_lone_machine, output_inserter_count = fluid_shared.slow_lone_machine, fluid_shared.output_inserter_count
 local output_winds, plants_carried, plants_needed = fluid_shared.output_winds, fluid_shared.plants_carried, fluid_shared.plants_needed
+local plants_able = fluid_shared.plants_able
 
 -- Whether the recipe takes one fluid and nothing else and makes the product (see `throughput.is_supported`): a row of machines makes a fluid
 -- from it, or a plant of machines an item.
@@ -68,6 +71,30 @@ function fluid_blocks.max_fluid_row_rate(request)
   return most_fluid_machines(request) * fluid_output_per_machine(request), nil
 end
 
+-- The fewest machines of a column that needs `without` of them for `request.rate_per_minute` when a beacon stands between the two machines of each
+-- pair (scripts/planner/beacons.lua), and what they make a minute in all: nil for both when the request has no `boosted_speed`, or the column needs
+-- three machines or fewer or no fewer with beacons. The machines run at the speed in the field `speed_field`, or at `boosted_speed` where a beacon
+-- reaches them, and `makes` says what one of them makes a minute in a request.
+---@generic T: {rate_per_minute: number, boosted_speed?: number, beaconed_that_fit?: integer}
+---@param request T
+---@param speed_field string
+---@param makes fun(request: T): number
+---@param without integer
+---@return integer|nil machines
+---@return number|nil output
+function fluid_blocks.with_beacons(request, speed_field, makes, without)
+  if not request.boosted_speed then
+    return nil, nil
+  end
+  local plain, better = makes(request), makes(modules.at_speed(request, speed_field, request.boosted_speed))
+  local most = assert(request.beaconed_that_fit, "planner: a column that may have beacons says no number of machines that fit with them")
+  local fewer = beacons.fewest_for(without, request.rate_per_minute, plain, better, most)
+  if not fewer then
+    return nil, nil
+  end
+  return fewer, beacons.capacity(fewer, beacons.in_pairs, plain, better)
+end
+
 -- How many machines a row needs for `request.rate_per_minute` units of the fluid a minute, and what they make in all (a whole
 -- number of machines makes a little more than asked). Nil, the reason and the most a row can make when the rate is more
 -- than the machines that fit make.
@@ -87,7 +114,11 @@ function fluid_blocks.plan_fluid_row(request)
   if machines > most_fluid_machines(request) then
     return nil, "rate-too-high", max_rate
   end
-  return {machines = machines, output_per_minute = machines * per_machine, per_machine = per_machine, speed_modules = speed_modules}
+  local fewer, output = fluid_blocks.with_beacons(request, "machine_speed", fluid_output_per_machine, machines)
+  return {
+    machines = fewer or machines, output_per_minute = output or machines * per_machine, per_machine = per_machine, speed_modules = speed_modules,
+    beaconed = fewer and true or nil,
+  }
 end
 
 -- The tier of an inserter of a plant that moves `flow` items a minute, with what it moves: of the slowest of which one
@@ -310,50 +341,55 @@ end
 -- the blueprint then makes of the item a minute (what its `plants` machines make, or what the fluid of those machines
 -- allows, if less) and the speed modules of a lone one of them (nil for every slot).
 ---@param request bpgen.FluidPlantRequest
----@param plants integer
+---@param made number  what the plants make a minute at the most
 ---@return integer makers
 ---@return number output_per_minute
 ---@return integer|nil maker_speed_modules
-local function fed_by_makers(request, plants)
+---@return boolean beaconed  whether a beacon stands between the two machines of each pair of the makers
+local function fed_by_makers(request, made)
   local fed, speed_modules = slow_lone_machine(request, "maker_speed", request.maker_slower_speeds, items_per_maker, request.rate_per_minute)
   local each = items_per_maker(fed)
   local makers = throughput.whole_machines(request.rate_per_minute / each)
-  return makers, math.min(plants_on_belt(request, plants) * plant_output_each(request), makers * each), speed_modules
+  local view = modules.at_speed(fed, "boosted_speed", fed.maker_boosted_speed) -- the fields that `with_beacons` reads, of the makers
+  view.beaconed_that_fit = fed.makers_beaconed_that_fit
+  local fewer, beaconed_output = fluid_blocks.with_beacons(view, "maker_speed", items_per_maker, makers)
+  return fewer or makers, math.min(made, beaconed_output or makers * each), speed_modules, fewer ~= nil
 end
 
 -- The block that makes the fluid (of several columns of machines), planned for what the rate asks of it, and what the blueprint then makes of the
 -- item: what all the plants make, or what the fluid of the block allows, if less.
 ---@param request bpgen.FluidPlantRequest  with `maker_supply`
----@param plants integer
+---@param made number  what the plants make a minute at the most
 ---@return bpgen.PlannedBlock block
 ---@return number output
-local function fed_by_block(request, plants)
+local function fed_by_block(request, made)
   local per_item = fluid_per_item(request)
   local supply = request.maker_supply(request.rate_per_minute * per_item)
-  return supply.block, math.min(plants_on_belt(request, plants) * plant_output_each(request), supply.output / per_item)
+  return supply.block, math.min(made, supply.output / per_item)
 end
 
--- What the makers of the fluid are in a plan: the machines of a row (and the speed modules of a lone one) or the block, and what the blueprint
--- makes of the item with the fluid they make.
+-- What the makers of the fluid are in a plan: the machines of a row (and the speed modules of a lone one, and whether they have beacons) or the block,
+-- and what the blueprint makes of the item with the fluid they make.
 ---@param request bpgen.FluidPlantRequest
----@param plants integer
+---@param made number  what the plants make a minute at the most
 ---@return number output
----@return {makers?: integer, maker_speed_modules?: integer, maker_block?: bpgen.PlannedBlock}
-local function makers_of(request, plants)
+---@return {makers?: integer, maker_speed_modules?: integer, makers_beaconed?: boolean, maker_block?: bpgen.PlannedBlock}
+local function makers_of(request, made)
   if request.maker_supply then
-    local block, output = fed_by_block(request, plants)
+    local block, output = fed_by_block(request, made)
     return output, {maker_block = block}
   end
-  local makers, output, speed_modules = fed_by_makers(request, plants)
-  return output, {makers = makers, maker_speed_modules = speed_modules}
+  local makers, output, speed_modules, beaconed = fed_by_makers(request, made)
+  return output, {makers = makers, maker_speed_modules = speed_modules, makers_beaconed = beaconed or nil}
 end
 
 -- The plan of `plants` plants and of the machines that make their fluid, without what one plant makes and its speed modules.
 ---@param request bpgen.FluidPlantRequest  with the speed of the plants as they are built
 ---@param plants integer
+---@param made? number  what the plants make a minute at the most, when beacons make it other than the plants of the request do
 ---@return bpgen.FluidPlantPlan
-local function plants_plan(request, plants)
-  local output, makers = makers_of(request, plants)
+local function plants_plan(request, plants, made)
+  local output, makers = makers_of(request, made or plants_on_belt(request, plants) * plant_output_each(request))
   local crafts = output / throughput.amount_made(request.recipe, request.product)
   local fluid = crafts * assert(source_ingredient(request)).amount
   local maker, input = request.maker_recipe, plant_input(request)
@@ -392,9 +428,38 @@ function fluid_blocks.plan_fluid_plant(request)
   request, speed_modules = slow_lone_machine(request, "machine_speed", request.slower_speeds, lone_plant_output, request.rate_per_minute)
   local each = plant_output_each(request)
   local plants = plants_needed(request.rate_per_minute / each, plant_belt(request))
-  local plan = plants_plan(request, plants)
-  plan.per_plant, plan.speed_modules = each, speed_modules
+  local fewer, made, boosted = fluid_blocks.beaconed_plants(request, request.rate_per_minute, plants)
+  local plan = plants_plan(boosted or request, fewer or plants, made)
+  plan.per_plant, plan.speed_modules, plan.plants_beaconed = each, speed_modules, fewer and true or nil
   return plan
+end
+
+-- The plants of a column that make an item, when a beacon stands between the two plants of each pair (scripts/planner/beacons.lua): the fewest plants, below
+-- the `plants` that `wanted` items a minute take without beacons, whose output belt takes what they make, the last plant of an odd number counted at its plain
+-- speed; what they make a minute at the most; and the request at the speed a beacon gives, which their inserters are chosen for. Nil when the request has no
+-- `boosted_speed`, the column needs three plants or fewer, or no fewer plants will do, or fit in the length of the pipes.
+---@param request bpgen.FluidPlantRequest  as planned for the rate, with the speed of the plants
+---@param wanted number
+---@param plants integer
+---@return integer|nil count
+---@return number|nil made
+---@return bpgen.FluidPlantRequest|nil boosted
+function fluid_blocks.beaconed_plants(request, wanted, plants)
+  if not request.boosted_speed or plants <= beacons.MOST_WITHOUT then
+    return nil, nil, nil
+  end
+  local boosted = modules.at_speed(request, "machine_speed", request.boosted_speed)
+  local each = fluid_blocks.plant_output_each(boosted)
+  local share = math.min(fluid_blocks.plant_output_each(request), each) / each
+  local load, one_lane, winding = wanted / each, fluid_blocks.plant_belt(boosted)
+  local count = fluid_shared.plants_needed(load, one_lane, winding)
+  while plants_able(count, share) < load - EPSILON do
+    count = count + 1
+  end
+  if count >= plants or count > assert(request.beaconed_that_fit, "planner: plants that may have beacons say no number that fit with them") then
+    return nil, nil, nil
+  end
+  return count, math.min(fluid_blocks.plants_on_belt(boosted, count), plants_able(count, share)) * each, boosted
 end
 
 -- The output side of plants that make an item, which the plants of the leftover of cracking share (scripts/planner/cracking.lua).

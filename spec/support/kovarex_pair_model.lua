@@ -413,9 +413,11 @@ local function new_world(pair, options)
     drop_ignores_limit = options.drop_ignores_limit == true, belt = 0, supply_per_tick = options.supply and options.supply / TICKS_PER_MINUTE or nil,
   }, {}
   for _, template in ipairs(pair.machines) do
+    local speed = (options.speeds or {})[template.name]
     local machine = {
       reads = template.reads, counts_crafting = template.counts_crafting, networks = template.networks, in235 = seed_of(options, template.name),
       in238 = 0, out235 = 0, out238 = 0, crafting = false, left = 0, bar = 0, crafts = 0,
+      craft_ticks = speed and math.floor(TICKS_PER_MINUTE / speed + 0.5) or nil,
     }
     by_name[template.name], world.machines[#world.machines + 1] = machine, machine
   end
@@ -468,7 +470,7 @@ local function advance(world, options, tick, craft_ticks)
     end
   end
   for _, machine in ipairs(world.machines) do
-    if start(machine, craft_ticks) then
+    if start(machine, machine.craft_ticks or craft_ticks) then
       world.changes = world.changes + 1
     end
   end
@@ -553,7 +555,8 @@ local function has_timers(world)
   return false
 end
 
--- Runs a pair for `options.minutes`. Options: `speed` of the machines (1), `productivity` they have (0), `seed` (what the player put into the
+-- Runs a pair for `options.minutes`. Options: `speed` of the machines (1), or `speeds` of each (`{upper = 2.2, lower = 1}`, for a machine that a
+-- beacon reaches and one it does not), `productivity` they have (0), `seed` (what the player put into the
 -- input of each machine by hand, 148 at most: `{upper = 40}`), `blocked` (`{from = minute, to = minute}` while which the belt of the product takes
 -- nothing), `refuse_output_at` (`{["uranium-235"] = n, ["uranium-238"] = n}`: a machine whose output holds that much of an item takes nothing in;
 -- by default the most an output holds, 82 and 4, which is what the owner measured), `drop_ignores_limit` (an inserter that holds an item drops it
@@ -568,7 +571,7 @@ end
 -- the two together hold no more than the stock: with outputs of 82 each, the 164 the two hold are above the stock of 160, by 4. `peak` is the most
 -- that an input and an output held in the run, of each item.
 ---@param pair table  from `model.read_pair`
----@param options {minutes: integer, speed?: number, productivity?: number, seed?: table<string, integer>, blocked?: {from: number, to: number}, refuse_output_at?: table<string, integer>, drop_ignores_limit?: boolean, supply?: number, every_tick?: boolean}
+---@param options {minutes: integer, speed?: number, speeds?: table<string, number>, productivity?: number, seed?: table<string, integer>, blocked?: {from: number, to: number}, refuse_output_at?: table<string, integer>, drop_ignores_limit?: boolean, supply?: number, every_tick?: boolean}
 ---@return {series: {crafts: integer, exported: integer}[], first_export: number|nil, frozen: number|nil, peak: {in235: integer, out235: integer, in238: integer, out238: integer}, world: table}
 function model.run(pair, options)
   local world = new_world(pair, options)

@@ -3,6 +3,7 @@
 -- another blueprint that makes its fluid. Part of the generator (scripts/generator.lua).
 
 local config = require("scripts.config")
+local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local poles = require("scripts.poles")
 local layout = require("scripts.layout")
@@ -89,6 +90,17 @@ function fluid_row_kind.machines_that_fit(stage, spare_tiles)
   return math.floor((config.fluid_pipeline_tiles - (spare_tiles or 0)) / stage.machine_size)
 end
 
+-- The same for a row with a beacon between the two machines of each pair, or nil for a stage whose machines no beacon reaches.
+---@param stage bpgen.StageData
+---@param spare_tiles? integer
+---@return integer|nil
+function fluid_row_kind.beaconed_that_fit(stage, spare_tiles)
+  if not stage.boosted_speed then
+    return nil
+  end
+  return planner.machines_that_fit_with_beacons(config.fluid_pipeline_tiles - (spare_tiles or 0), stage.machine_size --[[@as integer]])
+end
+
 -- What the planner is asked for a row of machines that make a fluid.
 ---@param job bpgen.Job
 ---@return bpgen.FluidRowRequest
@@ -96,7 +108,8 @@ local function fluid_row_request(job)
   local stage = job.root
   return {
     product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, slower_speeds = stage.slower_speeds,
-    rate_per_minute = job.rate_per_minute, machines_that_fit = fluid_row_kind.machines_that_fit(stage),
+    rate_per_minute = job.rate_per_minute, machines_that_fit = fluid_row_kind.machines_that_fit(stage), boosted_speed = stage.boosted_speed,
+    beaconed_that_fit = fluid_row_kind.beaconed_that_fit(stage),
   }
 end
 
@@ -104,9 +117,10 @@ end
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData  the step that makes the fluid
 ---@param count integer
----@param speed_modules integer|nil  of a lone machine, as its plan says
+---@param speed_modules integer|nil  of a lone machine, as its plan says (nil for every slot)
+---@param beaconed? boolean  whether the plan builds the row with beacons
 ---@return bpgen.FluidRowBuild
-function fluid_row_kind.fluid_row_build(job, stage, count, speed_modules)
+function fluid_row_kind.fluid_row_build(job, stage, count, speed_modules, beaconed)
   local size = recipe_tree.machine_size_of(stage)
   local boxes = game_data.fluid_boxes_of(stage)
   return {
@@ -114,10 +128,11 @@ function fluid_row_kind.fluid_row_build(job, stage, count, speed_modules)
     rows = assert(fluid_row.rows_of(boxes, size), "generator: the pipe connections of the machine are not in rows"),
     modules = module_data.requests(stage, count, speed_modules), pipe = job.names.pipe, pole = job.names.pole,
     pole_supply_distance = job.names.pole_supply_distance, pole_wire_distance = job.names.pole_wire_distance,
+    beacon = module_data.beacon_shape(stage, beaconed),
   }
 end
 
--- The sizes of the machines of a row, or of the plants and the machines that make their fluid, by name.
+-- The sizes of the machines of a row, or of the plants and the machines that make their fluid, by name, and of the beacons they may have.
 ---@param job bpgen.Job
 ---@return table<string, integer>
 function fluid_row_kind.row_sizes(job)
@@ -125,7 +140,24 @@ function fluid_row_kind.row_sizes(job)
   if job.maker then
     sizes[job.maker.machine] = recipe_tree.machine_size_of(job.maker)
   end
+  for _, stage in ipairs({job.root, job.maker or job.root}) do
+    if stage.beacon then
+      sizes[stage.beacon.name] = constants.BEACON_SIZE
+    end
+  end
   return sizes
+end
+
+-- The machines of a row for the description of the blueprint, and its beacons.
+---@param stage bpgen.StageData
+---@param plan bpgen.FluidRowPlan
+---@return bpgen.StageSummary[]
+function fluid_row_kind.summaries_of(stage, plan)
+  local summaries = {{machines = plan.machines, machine = stage.machine}}
+  if plan.beaconed then
+    summaries[#summaries + 1] = {machines = math.floor(plan.machines / 2), machine = stage.beacon.name}
+  end
+  return summaries
 end
 
 -- Wires the poles of the pumps of the entries to the poles of the row, with poles between them where a wire does not reach.
@@ -161,8 +193,8 @@ local function generate_fluid_row(job)
     ---@cast reason bpgen.PlanReason -- the planner always gives a reason when it gives no plan
     return nil, messages.plan_problem(reason, max_rate)
   end
-  local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines, plan.speed_modules))
-  fluid_row.turn(entities, entries, stage.machine, recipe_tree.machine_size_of(stage))
+  local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines, plan.speed_modules, plan.beaconed))
+  fluid_row.turn(entities, entries, stage.machine, recipe_tree.machine_size_of(stage), plan.beaconed and stage.beacon.name or nil)
   local inlets = corner_entries.add(entities, {{key = "input", x = entries.input.x, y = entries.input.y, name = job.names.pipe}}, {pump = job.names.pump, pole = job.names.pole})
   join_row_poles(entities, inlets, job.names, fluid_row_kind.row_sizes(job))
   finishing.add_inlet_labels(job, entities, inlets, {input = {name = stage.recipe.fluids[1].name, type = "fluid"}}, fluid_row_kind.row_sizes(job))
@@ -171,7 +203,7 @@ local function generate_fluid_row(job)
   local taken = {name = stage.recipe.fluids[1].name, amount = crafts * stage.recipe.fluids[1].amount}
   return {
     entities = entities,
-    description = messages.description(job.item_name, plan.output_per_minute, {{machines = plan.machines, machine = stage.machine}}),
+    description = messages.description(job.item_name, plan.output_per_minute, fluid_row_kind.summaries_of(stage, plan)),
     message = messages.ready(plan.output_per_minute, stage.item, {taken}, nil),
   }
 end
@@ -185,12 +217,15 @@ local function plan_fluid_row_block(job)
   local taken = stage.recipe.fluids[1]
   local crafts = plan.output_per_minute / planner.amount_made(stage.recipe, stage.item)
   local sizes = {[stage.machine] = recipe_tree.machine_size_of(stage)}
+  if plan.beaconed then
+    sizes[stage.beacon.name] = constants.BEACON_SIZE
+  end
   return {
     output = plan.output_per_minute, raws = {{name = taken.name, amount = crafts * taken.amount}}, fluids = {[taken.name] = true},
-    summaries = {{machines = plan.machines, machine = stage.machine}},
+    summaries = fluid_row_kind.summaries_of(stage, plan),
     build = function()
-      local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines, plan.speed_modules))
-      fluid_row.turn(entities, entries, stage.machine, sizes[stage.machine])
+      local entities, entries = fluid_row.build(fluid_row_kind.fluid_row_build(job, stage, plan.machines, plan.speed_modules, plan.beaconed))
+      fluid_row.turn(entities, entries, stage.machine, sizes[stage.machine], plan.beaconed and stage.beacon.name or nil)
       return plants_block.of_fluid_row({entities = entities, entries = entries}, taken.name, sizes, job.names)
     end,
   }

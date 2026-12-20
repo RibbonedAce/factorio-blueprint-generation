@@ -133,6 +133,7 @@
 ---@field recipe bpgen.Recipe
 ---@field machine_speed number  the machine's crafting speed, with its modules (a speed module in every slot, when it takes them)
 ---@field slower_speeds? number[]  of machines that take speed modules: their speeds with fewer of them than they have slots, from none up, which a machine that stands alone may do with (see scripts/planner/modules.lua)
+---@field boosted_speed? number  of machines a beacon may reach: their crafting speed when one does, with their own modules and the beacon's added up. The planner builds the column with beacons (between the two machines of each pair) when it needs more than three machines without them and fewer with them (see scripts/planner/beacons.lua); nil for machines that cannot, or a force without the beacon
 ---@field fuel? string  item the machine burns; it takes one of the two input lanes (a stage fed raw items, or one that eats one made ingredient)
 ---@field inserters? bpgen.InserterLimits  nil means no limit: one inserter a side, full speed
 ---@field block? bpgen.BlockRequest  the stage is a block made apart (see `bpgen.PlantsBlock`), not a column of machines: it makes at most `max_output` of its product a minute, as many as are asked for up to that, and what it takes it brings in itself, so it has no suppliers in the tree and takes no inserters or belts of it
@@ -206,6 +207,7 @@
 ---@field two_in? boolean  whether the stage takes its ingredient from two belts, which the column before splits its product onto (see `bpgen.TreeRequest.transfer`)
 ---@field output_plain? boolean  of the root stage: one lane carries what is asked for, so its output belt does not wind (see `throughput.for_rate`)
 ---@field speed_modules? integer  of a stage whose lone machine does with fewer speed modules than it has slots: how many it takes; nil for a speed module in every slot (and for machines that take none)
+---@field beaconed? boolean  whether the machines stand in pairs with a beacon between the two of each, so that `machines` and `load` count machines at their boosted speed (see `bpgen.StageRequest.boosted_speed`); the last machine of an odd number has no beacon and makes less
 
 ---@class bpgen.Position  the centre of an entity, in tiles
 ---@field x number
@@ -216,6 +218,11 @@
 ---@field y number
 
 ---@alias bpgen.Wire [integer, defines.wire_connector_id, integer, defines.wire_connector_id]  {from entity number, connector, to entity number, connector}
+
+-- The beacons of a column of machines.
+---@class bpgen.BeaconShape
+---@field name string  the prototype name
+---@field modules bpgen.InsertPlan[]  what each asks for: its speed modules
 
 -- What the layout needs to know about the machine.
 ---@class bpgen.Shape
@@ -235,6 +242,7 @@
 ---@field fluid_input? boolean  the machines take a fluid in, through the side they face: the column faces them west, has a pipe in the row of each connection of its input side (an underground pipe from a trunk of pipes under the belts), and so its inserters stand in the rows that have none (see scripts/layout.lua); for a 3x3 machine, and the first column of a chain; `input_belts` is nil or two belts with one inserter each
 ---@field fluid_connections? integer[]  of a machine that takes a fluid: the rows from the top of a machine of the connections of what it takes, as it faces west (see `input_side.connection_rows`); the middle row, {1}, of an assembling machine when nil. A machine with a connection in its top and its bottom row (the chemical plant) has one row left for its inserter, so one input belt
 ---@field modules? bpgen.InsertPlan[]  the modules each machine asks for (nil: none)
+---@field beacon? bpgen.BeaconShape  a beacon between the two machines of each pair of the column (see `bpgen.MachineColumn.pair_gap`); the last machine of an odd number has none
 ---@field second_input_belt? boolean  the column draws its two input belts itself, woven (belt a goes under for two rows in the column beside the inserters while belt b, one column west, comes into it and goes back; `input_inserters` is 2), since they come down from the band: for a stage fed raw items that takes its second belt from there; the first column of a chain only
 
 -- One column of machines in a chain.
@@ -425,8 +433,8 @@
 ---@class bpgen.WeavePlan
 ---@field kind "abc"|"aba"|"bba"|"pipes"
 ---@field pole_column integer  the tile column of the free tiles the poles may take, from the inner column: the taps column, or the inner column for `plan_with_pipes`
----@field rows table<integer, "a"|"b"|"c">  the belt each row of the machines shows, from row 0
----@field row_count integer  how many rows the machines take
+---@field rows table<integer, "a"|"b"|"c">  the belt each row of the machines shows, from row 0 (the rows of a beacon between the two machines of a pair included, which show belt a: `gap` of `weave.plan`)
+---@field row_count integer  how many rows the machines take, with the rows of the beacons
 ---@field tiles bpgen.WeaveTile[]
 ---@field inserters {row: integer, belt: "a"|"b"|"c"}[]  where the inserters are, with the belt each takes from
 ---@field free_taps integer[]  the rows where the column of the poles holds nothing, which poles may take, from the first row up
@@ -441,6 +449,8 @@
 ---@field spacing integer  the rows from the top of one machine to the top of the next
 ---@field size integer  tiles a side of a machine
 ---@field count integer  how many machines
+---@field pair_gap? integer  the rows added between the two machines of each pair (the first and the second, the third and the fourth, ...) for a beacon, `constants.BEACON_SIZE`; none when nil, and none after the last machine of an odd number, which has no partner
+---@field between_pairs? boolean  with `pair_gap`: the rows are added between one pair and the next instead (above the third machine, the fifth, ...), where the two machines of a pair stand side by side (the column of a split output, scripts/split_belts.lua)
 
 -- A tile of the winding belt, or of the two belts of a split output.
 ---@class bpgen.BeltTile
@@ -506,6 +516,8 @@
 ---@field rate_per_minute number  units of the fluid a minute
 ---@field machines_that_fit integer  how many machines stand one under the other in the length a run of pipes may have
 ---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
+---@field boosted_speed? number  the speed of a machine that a beacon reaches (see `bpgen.StageRequest.boosted_speed`); nil when no beacon may be built
+---@field beaconed_that_fit? integer  how many machines stand one under the other in the length a run of pipes may have, with a beacon between the two of each pair; given with `boosted_speed`
 
 -- What `planner.plan_fluid_plant` is asked for: machines that make an item from one fluid, and the row of machines that make that fluid.
 ---@class bpgen.FluidPlantRequest
@@ -527,6 +539,10 @@
 ---@field output_inserters_max? integer  how many output inserters a machine may get: 2 for the machines of 3 x 3 that the winding output belt serves (see scripts/output_side.lua), 1 (or nil) for the others
 ---@field slower_speeds? number[]  of the plants: see `bpgen.StageRequest.slower_speeds`
 ---@field maker_slower_speeds? number[]  the same for the machines that make the fluid
+---@field boosted_speed? number  of the plants: the speed of a plant that a beacon reaches (see `bpgen.StageRequest.boosted_speed`); nil when no beacon may be built
+---@field beaconed_that_fit? integer  how many plants stand one under the other in the length a run of pipes may have, with a beacon between the two of each pair; given with `boosted_speed`
+---@field maker_boosted_speed? number  the same for the machines that make the fluid
+---@field makers_beaconed_that_fit? integer  how many of those stand in that length with beacons; given with `maker_boosted_speed`
 ---@field faster_inserters? {fast?: number, bulk?: number}  what a fast and a bulk inserter move a minute, of those the force has researched; the plants choose their inserters as the assembling machines do
 
 -- What a maker that is a block of several columns of machines makes when asked for some of its fluid: the plan of that block.
@@ -549,6 +565,8 @@
 ---@field input_tier bpgen.InserterTier  of the inserter that takes the item in (plain without one)
 ---@field speed_modules? integer  of a lone plant: see `bpgen.Plan.speed_modules`
 ---@field maker_speed_modules? integer  the same for a lone machine that makes the fluid
+---@field plants_beaconed? boolean  a beacon stands between the two plants of each pair
+---@field makers_beaconed? boolean  the same for the machines that make the fluid
 ---@field items bpgen.RawAmount[]  the item the plants take, which comes in by a belt, if they take one: what all of them take a minute
 
 -- What `planner.plan_item_fluid_plants` is asked: plants that make a fluid from two items and a fluid, each fed by one inserter from a belt that
@@ -566,6 +584,8 @@
 ---@field output_inserters_max? integer  how many output inserters a plant that makes an item may get: 2 for plants of 3 x 3, which the winding output belt serves
 ---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
 ---@field faster_inserters? bpgen.HandInserter[]  the faster inserters the force has researched, slowest first, which the plants may take
+---@field boosted_speed? number  the speed of the plants with a beacon reaching them, when the force has one (see `bpgen.FluidRowRequest.boosted_speed`)
+---@field beaconed_that_fit? integer  how many machines stand one under the other in that length with a beacon between each pair; given with `boosted_speed`
 
 ---@class bpgen.HandInserter : bpgen.InserterData  an inserter of a tier
 ---@field tier bpgen.InserterTier
@@ -580,14 +600,16 @@
 ---@field output_inserters integer  how many output inserters each plant has (1 for a recipe that makes a fluid)
 ---@field output_winds boolean  the output belt winds, so that both lanes carry the item (never for a fluid)
 ---@field output_tier bpgen.InserterTier  the tier of the output inserters (plain for a fluid)
+---@field plants_beaconed? boolean  a beacon stands between the two plants of each pair
 ---@field input_tier bpgen.InserterTier  of the inserter that takes the two items in
 ---@field speed_modules? integer  of a lone plant: see `bpgen.Plan.speed_modules`
 
 ---@class bpgen.FluidRowPlan
 ---@field machines integer
 ---@field output_per_minute number  what all the machines make
----@field per_machine number  what one machine makes
+---@field per_machine number  what one machine makes (without a beacon)
 ---@field speed_modules? integer  of a lone machine: see `bpgen.Plan.speed_modules`
+---@field beaconed? boolean  whether a beacon stands between the two machines of each pair, which makes `output_per_minute` more than the machines would without
 
 -- Machines that split one raw item into two by chance (scripts/planner/centrifuges.lua) --------------------
 
@@ -602,6 +624,7 @@
 ---@field recipe bpgen.Recipe  one item in, two items out (see `planner.is_centrifuge_recipe`), with the amounts the modules of the machines make of them
 ---@field product string  the item the rate is of: the one the recipe makes less of
 ---@field machine_speed number  with the modules of the machines
+---@field boosted_speed? number  of a machine that a beacon reaches, when the column may have beacons (see `bpgen.StageRequest.boosted_speed`)
 ---@field rate_per_minute number  of the product
 ---@field other_rate_per_minute? number  of the other item, when the blueprint is asked for some of it too (the machines are then as many as the larger rate needs)
 ---@field other_taken_per_product? number  how many of the other item the step that takes the product takes for each one of it (the 19 uranium-238 of a fuel cell for its uranium-235), which it takes before the pairs of machines do; nil: no such step
@@ -614,6 +637,12 @@
 ---@class bpgen.EnrichmentRequest  the recipe of the pairs of machines that turn the excess into more of the product (the Kovarex process)
 ---@field recipe bpgen.Recipe  two items in and the same two out, one of them in a larger amount (the product), with the amounts the modules of the machines make of them
 ---@field machine_speed number  of the machines of the pairs, with their modules
+---@field boosted_speed? number  of a machine of a pair that a beacon reaches, when the pairs may have beacons
+
+-- What one machine does a minute when a beacon reaches it, for each kind of machine of a column with pairs that enrich the excess, of the kinds that have beacons.
+---@class bpgen.BoostedRates
+---@field ore? bpgen.CentrifugeRates  of an ore machine
+---@field pair? bpgen.PairRates  of a machine of a pair
 
 ---@class bpgen.PairRates  what ONE machine of a pair does a minute, and what a pair keeps
 ---@field gain number  of the product: what it makes more than it takes, which leaves the pair
@@ -633,7 +662,9 @@
 ---@field input_tier bpgen.InserterTier  of the inserter that takes the item in, one for each machine
 ---@field filter_tier bpgen.InserterTier  of the inserters that are set to an item: for each machine the two that take the items out and the one that takes the excess of the other item out
 ---@field unloaders integer  the inserters that put what the belt of the excess carries into chests at its end (with pairs: none)
+---@field beaconed? boolean  whether the ore machines have a beacon between the two machines of each pair of them (all but the last of an odd number are reached)
 ---@field pairs? integer  of a column with pairs of machines that enrich the excess: how many pairs (two machines each)
+---@field pairs_beaconed? boolean  whether the pairs have a beacon between one pair and the next (the first and the last pair are not reached)
 ---@field pair_tier? bpgen.InserterTier  of the feeds and the exports of the pairs
 ---@field link_tier? bpgen.InserterTier  of the links of the pairs, between their two machines
 ---@field stock? number  of the product: what each pair keeps, and what starts it at full speed when it is put in by hand, split between its two machines
@@ -646,6 +677,8 @@
 ---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
 ---@field machines_that_fit integer  how many of its machines stand one under the other in the length a run of pipes may have
 ---@field crafts_fed? number  of the source that takes an item: the most crafts a minute the inserter that brings the item to a machine lets it make; nil for a column with no such inserter
+---@field boosted_speed? number  the speed of a machine that a beacon reaches, for a column that may have beacons (see `bpgen.StageRequest.boosted_speed`)
+---@field beaconed_that_fit? integer  how many of its machines stand one under the other in that length with a beacon between the two of each pair; given with `boosted_speed`
 
 -- The boilers that make a fluid the source takes (the steam of coal liquefaction), as the planner counts them.
 ---@class bpgen.SteamRequest
@@ -678,6 +711,7 @@
 ---@class bpgen.CrackingColumn  the machines of a column
 ---@field machines integer
 ---@field speed_modules? integer  of a lone machine: see `bpgen.Plan.speed_modules`
+---@field beaconed? boolean  whether a beacon stands between the two machines of each pair
 
 ---@class bpgen.LeftoverPlan: bpgen.CrackingColumn  the plants of what is left, their output side and the inserters at the end of its belt
 ---@field output_inserters integer  each plant has
@@ -703,6 +737,7 @@
 ---@field recipe string  the recipe they are set to
 ---@field count integer
 ---@field modules? bpgen.InsertPlan[]  what each machine asks for
+---@field beacon? {name: string, modules: bpgen.InsertPlan[]}  a beacon between the two machines of each pair, in the rows that gap takes (see `bpgen.StageData.beacon`); nil without beacons
 
 ---@class bpgen.LeftoverBuild: bpgen.CrackingMachines  the plants of what is left, 3 x 3 as the chemical plant, their output side and the chests
 ---@field belt string
@@ -752,13 +787,14 @@
 ---@field pole_supply_distance number
 ---@field pole_wire_distance number
 ---@field modules? bpgen.InsertPlan[]  the modules each machine asks for
+---@field beacon? {name: string, modules: bpgen.InsertPlan[]}  a beacon in the three columns between the two machines of each pair (see `bpgen.StageData.beacon`); nil without beacons
 
 -- What `fluid_plant.build` is asked for: the machines that make a fluid, and the machines that make an item from it.
 ---@class bpgen.FluidPlantBuild
 ---@field makers bpgen.FluidRowBuild  the machines that make the fluid, which stand turned (see `fluid_row.turn`); with `maker_block` only the names of the pipe and the pole and the numbers of the pole are used
 ---@field maker_block? bpgen.PlantsBlock  a block of several columns of machines that makes the fluid, instead of a row (the oil blueprint of advanced oil processing, with `outlet`): the plants stand beside its pipe, from `product.first_row`, and the pipe is made to span them (see `bpgen.CrackingBuild.beside_rows`)
 ---@field pump? string  prototype name of the pump each pipe entry starts with (none without it)
----@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, fluid_boxes?: {source: integer, supplied: integer}, modules?: bpgen.InsertPlan[]}  the machines that make the item from it, with the pipe connections they have as they face north; `fluid_boxes` for a recipe that takes a second fluid too: the input boxes (1-based among the input ones) that take the fluid the machines make and the one that comes in; `modules` what each asks for
+---@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, fluid_boxes?: {source: integer, supplied: integer}, modules?: bpgen.InsertPlan[], beacon?: {name: string, modules: bpgen.InsertPlan[]}}  the machines that make the item from it, with the pipe connections they have as they face north; `fluid_boxes` for a recipe that takes a second fluid too: the input boxes (1-based among the input ones) that take the fluid the machines make and the one that comes in; `modules` what each asks for
 ---@field output_inserter? string  prototype name of the output inserters, when not `inserter`
 ---@field item_inserter? string  prototype name of the inserter that takes the item in, when not `inserter`
 ---@field output_inserters? integer  how many output inserters each plant has, 1 or 2
@@ -772,7 +808,7 @@
 -- What `item_fluid_plants.build` is asked for: plants that make a fluid from two items and a fluid, with the belt, the pipes and the poles
 -- beside them (see scripts/item_fluid_plants.lua).
 ---@class bpgen.ItemFluidPlantsBuild
----@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, item_output?: boolean, output_inserters?: integer, output_winds?: boolean, modules?: bpgen.InsertPlan[]}  the plants, with the pipe connections they have as they face north; `item_output` when they make an item, which leaves each by an inserter onto a belt on their east side instead of by a pipe, and `output_winds` when that belt winds (scripts/output_side.lua), with `output_inserters` for each plant; `modules` what each asks for
+---@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, item_output?: boolean, output_inserters?: integer, output_winds?: boolean, modules?: bpgen.InsertPlan[], beacon?: {name: string, modules: bpgen.InsertPlan[]}}  the plants, with the pipe connections they have as they face north, and the beacon between the two plants of each pair when they have them; `item_output` when they make an item, which leaves each by an inserter onto a belt on their east side instead of by a pipe, and `output_winds` when that belt winds (scripts/output_side.lua), with `output_inserters` for each plant; `modules` what each asks for
 ---@field inserter string  prototype name of the inserter that takes the items from the belt into each plant (and the made item out)
 ---@field output_inserter? string  prototype name of the output inserters, when not `inserter`
 ---@field item_inserter? string  prototype name of the inserter that takes the items in, when not `inserter`

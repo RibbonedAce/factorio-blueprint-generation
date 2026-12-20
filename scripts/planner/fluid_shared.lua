@@ -73,4 +73,13 @@ function fluid_shared.plants_needed(load, one_lane, winding)
   return throughput.whole_machines(load)
 end
 
+-- How many plants' worth of work `count` plants do when a beacon stands between the two plants of each pair: all of them but the last of an odd number,
+-- which has no beacon and does `plain_share` of what the others do.
+---@param count integer
+---@param plain_share number
+---@return number
+function fluid_shared.plants_able(count, plain_share)
+  return count % 2 == 1 and count - (1 - plain_share) or count
+end
+
 return fluid_shared

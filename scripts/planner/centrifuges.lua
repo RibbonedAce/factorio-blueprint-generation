@@ -6,10 +6,13 @@
 -- (the Kovarex process, for the uranium-235) the excess feeds pairs of machines that make more of the item (scripts/planner/kovarex.lua), and
 -- the plan is of the ore machines and the pairs that make the rate with the fewest machines, with the tiers of inserter the pairs need and no
 -- chests (the ore machines slow down when nothing takes the excess); a step that takes some of the excess before the pairs do (the fuel cell
--- takes uranium-238) says how much for each one of the item. Part of the planner (scripts/planner.lua).
+-- takes uranium-238) says how much for each one of the item. With beacons (a `boosted_speed` in the request) the ore machines are as many as they
+-- are with a beacon between the two machines of each pair, when that is fewer and they are more than three without, and the pairs have one between
+-- one pair and the next when that takes fewer of them (see scripts/planner/beacons.lua). Part of the planner (scripts/planner.lua).
 
 local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
+local beacons = require("scripts.planner.beacons")
 local kovarex = require("scripts.planner.kovarex")
 
 local centrifuges = {}
@@ -114,6 +117,21 @@ local function machine_rates(request)
   }
 end
 
+-- What one machine that a beacon reaches does a minute, or nil for a request whose machines may have no beacon.
+---@param request bpgen.CentrifugeRequest
+---@return bpgen.CentrifugeRates|nil
+local function boosted_rates(request)
+  if not request.boosted_speed then
+    return nil
+  end
+  local faster = {}
+  for key, value in pairs(request) do
+    faster[key] = value
+  end
+  faster.machine_speed = request.boosted_speed
+  return machine_rates(faster)
+end
+
 -- How many machines one belt of ore feeds (both lanes carry the ore), one lane takes the excess of the other item from (the stubs of
 -- the machines side-load the belt that takes it to the chests, which fills one lane), and one lane carries the product of.
 ---@param request bpgen.CentrifugeRequest
@@ -152,17 +170,28 @@ end
 -- What one machine of a pair that enriches the excess does a minute (see scripts/planner/kovarex.lua), with the tiers of inserter of the pairs. The
 -- links between the two machines of a pair carry what a machine makes of both items in a minute (the most any inserter of a pair moves), so
 -- they are the best tier the force has, any of them (they are set to no item): nil when even that does not move it. The feeds and the exports,
--- which move a few items a craft, are the slowest of those that can be set to an item (the exports are) that moves them.
+-- which move a few items a craft, are the slowest of those that can be set to an item (the exports are) that moves them. At the speed of the
+-- machines of the pairs, or at `speed`, which a beacon gives them.
 ---@param request bpgen.CentrifugeRequest  with an `enrichment`
+---@param speed? number
 ---@return bpgen.PairRates|nil
-local function enriched_pair(request)
-  local pair = kovarex.rates_of(request)
+local function enriched_pair(request, speed)
+  local pair = kovarex.rates_of(request, speed)
   local link_tier, moved = best_tier(request.inserters)
   if moved + EPSILON < pair.batch then
     return nil
   end
   pair.link_tier, pair.tier = link_tier, tier_of(request.filtering, math.max(pair.gain, pair.eaten))
   return pair
+end
+
+-- What one machine that a beacon reaches does, for each kind of machine of a column with pairs that may have beacons: the pairs only when the links
+-- of a pair can move what the faster machines hand each other (a force whose best inserter cannot has pairs without beacons).
+---@param request bpgen.CentrifugeRequest  with an `enrichment`
+---@return bpgen.BoostedRates
+local function offered_rates(request)
+  local speed = request.enrichment.boosted_speed
+  return {ore = boosted_rates(request), pair = speed and enriched_pair(request, speed) or nil}
 end
 
 -- How much of the other item the step that takes the product takes for each one of it (the 19 uranium-238 of a fuel cell for its uranium-235),
@@ -206,19 +235,64 @@ local function machines_for(request, rates)
   return math.max(1, wanted)
 end
 
+-- What `machines` ore machines do a minute in all (`field` of their rates): with `boosted`, the rates of a machine a beacon reaches, there is a
+-- beacon between the two machines of each pair of them, and all but the last of an odd number make the boosted amount.
+---@param field "ore"|"product"|"other"
+---@param rates bpgen.CentrifugeRates
+---@param machines integer
+---@param boosted? bpgen.CentrifugeRates
+---@return number
+local function total(field, rates, machines, boosted)
+  if not boosted then
+    return machines * rates[field]
+  end
+  return beacons.capacity(machines, beacons.in_pairs, rates[field], boosted[field])
+end
+
+-- Whether `count` ore machines with beacons make what the request asks of the item the rate is of, and of the other item when it asks that too.
+---@param request bpgen.CentrifugeRequest
+---@param rates bpgen.CentrifugeRates
+---@param boosted bpgen.CentrifugeRates
+---@param count integer
+---@return boolean
+local function make_enough(request, rates, boosted, count)
+  local other = request.other_rate_per_minute
+  return total("product", rates, count, boosted) >= request.rate_per_minute - EPSILON
+    and (not other or total("other", rates, count, boosted) >= other - EPSILON)
+end
+
+-- The rates of the ore machines a beacon reaches when the column has beacons: when it is more than three machines without them and fewer with them.
+-- Nil for a column that is built without.
+---@param request bpgen.CentrifugeRequest
+---@param rates bpgen.CentrifugeRates
+---@param machines integer  without beacons
+---@return bpgen.CentrifugeRates|nil boosted
+---@return integer|nil machines  with beacons
+local function beaconed(request, rates, machines)
+  local boosted = boosted_rates(request)
+  if not boosted or machines <= beacons.MOST_WITHOUT then
+    return nil, nil
+  end
+  local fewer = beacons.fewest(machines, function(count) return make_enough(request, rates, boosted, count) end)
+  return fewer and boosted or nil, fewer
+end
+
 -- What the blueprint is planned as (see `bpgen.CentrifugePlan`): the machines, what they make and take, the inserters, and the inserters
 -- that empty the belt of the excess into chests (as many as it takes to move all of what the machines make of the other item, which is all
--- of it when nothing takes it off the product belt).
+-- of it when nothing takes it off the product belt). With `boosted` the column has beacons (see `total`), and the inserters are of the tier its
+-- machines need.
 ---@param request bpgen.CentrifugeRequest
 ---@param rates bpgen.CentrifugeRates
 ---@param machines integer
+---@param boosted? bpgen.CentrifugeRates
 ---@return bpgen.CentrifugePlan
-local function plan_of(request, rates, machines)
+local function plan_of(request, rates, machines, boosted)
   local unload = assert(request.unload_items_per_minute, "planner: the excess of the machines has no inserter to put it into chests")
+  local used, other = boosted or rates, total("other", rates, machines, boosted)
   return {
-    machines = machines, output_per_minute = machines * rates.product, other_per_minute = machines * rates.other,
-    ore_per_minute = machines * rates.ore, input_tier = rates.input_tier, filter_tier = rates.filter_tier,
-    unloaders = throughput.inserters_needed(machines * rates.other, unload),
+    machines = machines, output_per_minute = total("product", rates, machines, boosted), other_per_minute = other,
+    ore_per_minute = total("ore", rates, machines, boosted), input_tier = used.input_tier, filter_tier = used.filter_tier,
+    unloaders = throughput.inserters_needed(other, unload), beaconed = boosted ~= nil or nil,
   }
 end
 
@@ -229,13 +303,15 @@ end
 ---@param request bpgen.CentrifugeRequest
 ---@param rates bpgen.CentrifugeRates
 ---@param pair bpgen.PairRates
----@param split {machines: integer, pairs: integer}
+---@param split {machines: integer, pairs: integer, boosted: bpgen.BoostedRates}
 ---@return bpgen.CentrifugePlan
 local function enriched_of(request, rates, pair, split)
-  local plan = plan_of(request, rates, split.machines)
-  plan.output_per_minute = kovarex.made_by(split.machines, split.pairs, rates, pair, taken_of(request))
+  local boosted = split.boosted
+  local plan = plan_of(request, rates, split.machines, boosted.ore)
+  plan.output_per_minute = kovarex.made_by(split.machines, split.pairs, rates, pair, taken_of(request), boosted)
   plan.other_per_minute, plan.unloaders = 0, 0
-  plan.pairs, plan.pair_tier, plan.link_tier = split.pairs, pair.tier, pair.link_tier
+  local used = boosted.pair or pair
+  plan.pairs, plan.pairs_beaconed, plan.pair_tier, plan.link_tier = split.pairs, boosted.pair ~= nil or nil, used.tier, used.link_tier
   plan.stock, plan.seed, plan.limit = pair.stock, pair.seed, pair.limit
   return plan
 end
@@ -254,7 +330,7 @@ local function enriched_plan(request, rates)
   end
   local most, taken = most_machines(request, rates), taken_of(request)
   local top = kovarex.most_made(rates, pair, most, taken)
-  local split = request.rate_per_minute <= top + EPSILON and kovarex.fewest(request.rate_per_minute, rates, pair, most, taken)
+  local split = request.rate_per_minute <= top + EPSILON and kovarex.fewest(request.rate_per_minute, rates, pair, most, taken, offered_rates(request))
   if not split then
     return nil, "rate-too-high", top
   end
@@ -278,7 +354,8 @@ function centrifuges.plan_centrifuges(request)
   if machines > most then
     return nil, "rate-too-high", most * rates.product
   end
-  return plan_of(request, rates, machines), nil, nil
+  local boosted, fewer = beaconed(request, rates, machines)
+  return plan_of(request, rates, fewer or machines, boosted), nil, nil
 end
 
 return centrifuges

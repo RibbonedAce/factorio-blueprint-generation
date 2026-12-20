@@ -41,8 +41,19 @@ local function add_block_summaries(summaries, block)
   end
 end
 
+-- Adds the beacons of a step that has them to a list of summaries: one between the two machines of each pair, and none after the last machine of an odd
+-- number; or, when the step's product leaves on two belts, one between one pair of machines and the next.
+---@param summaries bpgen.StageSummary[]
+---@param planned_stage bpgen.PlannedStage
+local function add_beacon_summary(summaries, planned_stage)
+  local plan = planned_stage.plan
+  if plan.beaconed then
+    summaries[#summaries + 1] = {machines = planner.beacons_in_column(plan.machines, plan.split == true), machine = planned_stage.stage.beacon.name}
+  end
+end
+
 -- The machines of every step, from the first to the last, for the blueprint's description: those of the part that makes the fluid a step takes come right
--- before the machines of the step.
+-- before the machines of the step, and its beacons right after them.
 ---@param planned bpgen.PlannedStage
 ---@return bpgen.StageSummary[]
 function accounting.stage_summaries(planned)
@@ -55,6 +66,7 @@ function accounting.stage_summaries(planned)
         add_block_summaries(summaries, planned_stage.fluid_block)
       end
       summaries[#summaries + 1] = {machines = planned_stage.plan.machines, machine = planned_stage.stage.machine}
+      add_beacon_summary(summaries, planned_stage)
     end
   end
   return summaries

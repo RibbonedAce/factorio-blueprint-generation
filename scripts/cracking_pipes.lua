@@ -64,6 +64,26 @@ function cracking_pipes.assert_spans(entrance, exit)
   assert(gap >= 1 and gap < constants.PIPE_REACH, "cracking: no underground pipe spans from one of these ends to the other")
 end
 
+-- Where the end of an underground pipe at the row `after` is too far from the one at the row `entrance` below for one pipe to span, the pipe comes up
+-- on the way, as often as it takes, on none of the rows `avoid`. Gives the row of the last end drawn, or `after` when it needed none.
+---@param draw bpgen.CrackingDraw
+---@param x integer
+---@param after integer
+---@param entrance integer
+---@param avoid table<integer, true>
+---@return integer
+function cracking_pipes.come_up(draw, x, after, entrance, avoid)
+  while entrance - after >= constants.PIPE_REACH do
+    local row = after + constants.PIPE_REACH - 1
+    while avoid[row] do
+      row = row - 1
+    end
+    assert(row - 1 > after, "cracking: no row for a pipe to come up on between two ends of an underground pipe")
+    after = cracking_pipes.dips(draw, x, {{from = row, to = row}}, after, avoid)
+  end
+  return after
+end
+
 -- Pipes of one fluid down a column that passes the pipes of others: each run comes up between an end of an underground pipe above it
 -- and one below it, which joins it to the next run under whatever lies between. The first run is joined to the end of an underground
 -- pipe on the row `after`, when there is one above it (where it comes down from). Gives the row of the last end drawn, or `after`
@@ -72,10 +92,12 @@ end
 ---@param x integer
 ---@param runs {from: integer, to: integer}[]  from the top
 ---@param after integer|nil
+---@param avoid? table<integer, true>  the rows a pipe may not come up on where the span from one run to the next is too long for one underground pipe
 ---@return integer|nil
-function cracking_pipes.dips(draw, x, runs, after)
+function cracking_pipes.dips(draw, x, runs, after, avoid)
   for _, run in ipairs(runs) do
     if after then
+      after = cracking_pipes.come_up(draw, x, after, run.from - 1, avoid or {})
       cracking_pipes.assert_spans(after, run.from - 1)
     end
     cracking_pipes.underground(draw, x, run.from - 1, south)
@@ -97,7 +119,7 @@ end
 ---@param after integer|nil
 ---@return table<integer, true>
 function cracking_pipes.dips_to(draw, x, runs, bottom, avoid, after)
-  after = assert(cracking_pipes.dips(draw, x, runs, after), "cracking: no pipe to take down to the bottom row")
+  after = assert(cracking_pipes.dips(draw, x, runs, after, avoid), "cracking: no pipe to take down to the bottom row")
   local up = {}
   while bottom - 1 - after >= constants.PIPE_REACH do
     local row = math.min(after + constants.PIPE_REACH - 1, bottom - 3)

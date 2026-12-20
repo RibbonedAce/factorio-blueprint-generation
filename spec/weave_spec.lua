@@ -533,6 +533,90 @@ describe("weave", function()
     end)
   end)
 
+  describe("with the rows of a beacon between the two machines of each pair of machines", function()
+    -- The gaps are counted from the far end of the column, so a column of an odd number has none after the first machine, which is nearest
+    -- the source of the belts. No inserter stands beside a gap, and it shows belt a, which goes on as a plain tile.
+    it("draws two machines of three belts: belt a runs through the rows of the beacon, and belts b and c go under it", function()
+      local plan = weave.plan({a = 1, b = 1, c = 1}, 2, 3)
+
+      assert.are.same({
+        "SSSSn}  a",
+        "vnv>>}  b",
+        ">(v)>}  c",
+        "..v+u.  a",
+        "..v.v.  a",
+        ".uv+v.  a",
+        "SSSS>}  a",
+        "v..>>}  b",
+        ">(.)>}  c",
+      }, drawn(plan, weave.pole_rows(plan, 3)))
+    end)
+
+    it("draws three machines of two belts, two inserters on belt a: the gap is after the second machine, not the first", function()
+      local plan = weave.plan({a = 2, b = 1}, 3, 3)
+
+      assert.are.same({
+        "..SSn}  a",
+        "..v>>}  b",
+        "..v+u}  a",
+        "..SSn}  a",
+        "..v>>}  b",
+        "..v.u}  a",
+        "..v.v.  a",
+        "..v+v.  a",
+        "..v.v.  a",
+        "..SSn}  a",
+        "...>>}  b",
+        "...+u}  a",
+      }, drawn(plan, weave.pole_rows(plan, 2)))
+    end)
+
+    it("draws two machines of two belts, two inserters on belt b", function()
+      local plan = weave.plan({a = 1, b = 2}, 2, 3)
+
+      assert.are.same({
+        "..SSn}  a",
+        "..v>v}  b",
+        "..v+>}  b",
+        "..v.u.  a",
+        "..v.v.  a",
+        "..v.v.  a",
+        "..SS>}  a",
+        "...>v}  b",
+        "...+>}  b",
+      }, drawn(plan, weave.pole_rows(plan, 2)))
+    end)
+
+    for _, case in ipairs({{"abc", {a = 1, b = 1, c = 1}}, {"aba", {a = 2, b = 1}}, {"bba", {a = 1, b = 2}}}) do
+      it("takes three rows for each pair and puts no inserter in them, for belts " .. case[1] .. " and 1 to 9 machines", function()
+        for machines = 1, 9 do
+          local plan = weave.plan(case[2], machines, 3)
+          local inserters_a_machine = (case[2].a or 0) + (case[2].b or 0) + (case[2].c or 0)
+
+          assert.are.same({3 * machines + 3 * math.floor(machines / 2), inserters_a_machine * machines, 0},
+            {plan.row_count, #plan.inserters, plan.starts.a})
+        end
+      end)
+    end
+
+    it("starts belt a in row 0 and draws without two things on a tile, poles included, for every number of machines", function()
+      for _, counts in ipairs({{a = 1, b = 1, c = 1}, {a = 2, b = 1}, {a = 1, b = 2}, {a = 1, b = 1}}) do
+        for machines = 1, 12 do
+          local plan = weave.plan(counts, machines, 3)
+
+          assert.is_true(#drawn(plan, weave.pole_rows(plan, 3)) > 0) -- `drawn` stops when two things stand on one tile
+          assert.are.equal(0, plan.starts.a)
+        end
+      end
+    end)
+
+    it("takes the machines with a pipe the same way: two machines with a gap of three rows", function()
+      local plan = weave.plan_with_pipes(2, 3)
+
+      assert.are.same({9, 0}, {plan.row_count, plan.starts.a})
+    end)
+  end)
+
   describe("counts it cannot draw", function()
     local TWO_BELTS = "weave: two belts need an inserter each and at most three in all"
 

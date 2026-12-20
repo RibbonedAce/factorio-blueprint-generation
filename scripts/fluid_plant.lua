@@ -69,6 +69,7 @@
 --        = . W  [C C C]
 --        = . n  [C C C]
 
+local constants = require("scripts.constants")
 local entity_list = require("scripts.entity_list")
 local fluid_row = require("scripts.fluid_row")
 local grid = require("scripts.grid")
@@ -177,18 +178,35 @@ local function top_of(plants)
   return plants.top or 0
 end
 
--- The plants, one under the other from the top, in a column. A plant is mirrored when `mirrored(index)` says so (index from 0).
+-- The column of plants as the output side and the input side draw it: with the rows of a beacon after each pair of plants when the plants have beacons.
+-- The pipes beside the plants stretch over those rows: the pipe that takes the fluid out of the machines that make it is filled in to the last
+-- connection, and the pipes of the fluid that comes in beside plants that take two fluids run from the bottom row of a plant to the top row of the next.
+---@param plants table  `bpgen.FluidPlantBuild.plants`
+---@return bpgen.MachineColumn
+local function plants_column(plants)
+  return {
+    first_row = top_of(plants), spacing = plants.size, size = plants.size, count = plants.count,
+    pair_gap = plants.beacon and constants.BEACON_SIZE or nil,
+  }
+end
+
+-- The plants, one under the other from the top, in a column, with a beacon after each pair when they have them. A plant is mirrored when
+-- `mirrored(index)` says so (index from 0).
 ---@param entities bpgen.Entity[]
 ---@param plants table
 ---@param column integer  of the plants
 ---@param facing defines.direction
 ---@param mirrored? fun(index: integer): boolean
 local function add_plants(entities, plants, column, facing, mirrored)
+  local rows = plants_column(plants)
   for index = 0, plants.count - 1 do
     entity_list.append(entities, {
       name = plants.machine, recipe = plants.recipe, direction = facing, mirror = mirrored and mirrored(index) or nil,
-      position = grid.position(column, top_of(plants) + index * plants.size, plants.size, plants.size), items = plants.modules,
+      position = grid.position(column, output_side.machine_top(rows, index), plants.size, plants.size), items = plants.modules,
     })
+  end
+  if plants.beacon then
+    output_side.add_beacons(entities, rows, plants.beacon, column)
   end
 end
 
@@ -234,14 +252,15 @@ end
 ---@return integer first
 ---@return integer last
 local function stretch_rows(plants, index)
-  local size, top = plants.size, top_of(plants)
+  local rows = plants_column(plants)
   if index == 0 then
-    return top, top
+    return top_of(plants), top_of(plants)
   end
+  local above = output_side.machine_top(rows, index - 1) + plants.size - 1 -- the bottom row of the plant above
   if index == plants.count then
-    return top + index * size - 1, top + index * size - 1
+    return above, above
   end
-  return top + index * size - 1, top + index * size
+  return above, output_side.machine_top(rows, index) -- with a beacon between a pair, the rows of the beacon lie between the two
 end
 
 -- The pipes of the fluid that comes in and the fluid the machines make, in the two columns beside the plants (see the head of this
@@ -255,7 +274,7 @@ local function add_two_fluid_pipes(entities, request, column)
   assert(ground, "fluid_plant: no pipe to ground for the pipes of two fluids")
   assert(2 * plants.size - 3 <= request.underground_reach, "fluid_plant: a pipe to ground does not reach under the pipes of the other fluid")
   local outer, inner = column + 1, column + 2
-  fill_pipes(entities, pipe, column, top_of(plants), top_of(plants) + plants.count * plants.size - 1)
+  fill_pipes(entities, pipe, column, top_of(plants), output_side.end_row(plants_column(plants)) - 1)
   for index = 0, plants.count do
     local first, last = stretch_rows(plants, index)
     add_pipes(entities, pipe, inner, first, last)
@@ -281,7 +300,7 @@ end
 local function output_request(request, inserter_column)
   local plants, makers = request.plants, request.makers
   return {
-    column = {first_row = top_of(plants), spacing = plants.size, size = plants.size, count = plants.count},
+    column = plants_column(plants),
     inserters = request.output_inserters or 1, winds = request.output_winds == true,
     inserter = request.output_inserter or request.inserter, belt = request.belt, pole = makers.pole, pole_reach = layout.pole_reach(makers.pole_supply_distance),
     pole_wire_distance = makers.pole_wire_distance, inserter_column = inserter_column,
@@ -317,7 +336,7 @@ end
 local function input_request(request, column, facing)
   local plants, makers = request.plants, request.makers
   return {
-    column = {first_row = top_of(plants), spacing = plants.size, size = plants.size, count = plants.count},
+    column = plants_column(plants),
     connections = connection_rows(plants, facing), inserters = 1,
     inserter = request.item_inserter or request.inserter, pipe_to_ground = request.pipe_to_ground,
     pole = makers.pole, pole_reach = layout.pole_reach(makers.pole_supply_distance), pole_wire_distance = makers.pole_wire_distance,
@@ -336,7 +355,7 @@ local function add_item_side(entities, request, column, facing)
   local plants = request.plants
   assert(request.pipe_to_ground, "fluid_plant: no pipe to ground for the pipes under the belt of the item")
   local poles = input_side.add(entities, input_request(request, column, facing))
-  for y = top_of(plants), top_of(plants) + plants.count * plants.size - 1 do
+  for y = top_of(plants), output_side.end_row(plants_column(plants)) - 1 do
     entity_list.append(entities, {name = request.belt, position = grid.position(column + 2, y), direction = south})
   end
   return poles
@@ -367,6 +386,9 @@ local function join_poles(entities, request, groups, entry_poles)
   local sizes = {[request.plants.machine] = request.plants.size}
   for machine, size in pairs(request.maker_block and request.maker_block.sizes or {[request.makers.machine] = request.makers.size}) do
     sizes[machine] = size
+  end
+  for _, beacon in pairs({plants = request.plants.beacon, makers = request.makers.beacon}) do -- whichever the blueprint has
+    sizes[beacon.name] = constants.BEACON_SIZE
   end
   local taken = grid.taken_tiles(entities, function(entity)
     local across = sizes[entity.name] or 1
@@ -429,7 +451,7 @@ local function add_plants_and_pipes(entities, entries, request, column, facing)
   if not plants.fluid_boxes then
     local plant_column = column + (request.item_input and 4 or 1)
     add_plants(entities, plants, plant_column, facing)
-    fill_pipes(entities, request.makers.pipe, column, top_of(plants) + first, top_of(plants) + (plants.count - 1) * plants.size + last)
+    fill_pipes(entities, request.makers.pipe, column, top_of(plants) + first, output_side.machine_top(plants_column(plants), plants.count - 1) + last)
     return plant_column
   end
   local rows = assert(fluid_plant.two_input_rows(plants.boxes, plants.size, plants.rows), "fluid_plant: the connections of what the plants take are not at their top and bottom rows")
@@ -479,7 +501,7 @@ local function add_makers(request)
   local makers = request.makers
   assert(makers.rows.inputs == makers.size, "fluid_plant: the machines that make the fluid have to take it in on the side that turns to the west")
   local entities, entries = fluid_row.build(makers)
-  fluid_row.turn(entities, entries, makers.machine, makers.size)
+  fluid_row.turn(entities, entries, makers.machine, makers.size, makers.beacon and makers.beacon.name or nil)
   return entities, entries, {poles_of(entities, makers.pole)}, entries.output.x
 end
 
@@ -503,7 +525,7 @@ function fluid_plant.build_block(request)
   end
   return {
     entities = entities, entries = entries, groups = groups,
-    product_belt = {column = belt_column, last_row = top_of(plants) + plants.count * plants.size - 1},
+    product_belt = {column = belt_column, last_row = output_side.end_row(plants_column(plants)) - 1},
   }
 end
 

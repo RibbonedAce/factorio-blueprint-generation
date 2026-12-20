@@ -8,6 +8,7 @@ local inserter_flow = require("scripts.planner.inserter_flow")
 local belt_lanes = require("scripts.planner.belt_lanes")
 local double_lanes = require("scripts.planner.double_lanes")
 local lone_machine = require("scripts.planner.lone_machine")
+local beacons = require("scripts.planner.beacons")
 local plain_stages = require("scripts.planner.plain_stages")
 
 local stage_tree = {}
@@ -85,6 +86,7 @@ end
 ---@field split? "split"|"transfer"  set when the stage puts its product on two belts (see `belt_lanes.can_split`): "transfer" when the next column takes both
 ---@field two_in? boolean  whether the stage takes its ingredient from two belts, those of the stage that feeds it
 ---@field machines_worth number  how many machines' worth of work the belts of a column carry before a lane is full (not a whole number)
+---@field plain_share? number  of a stage built with beacons (see scripts/planner/beacons.lua), whose machines are worked out at their boosted speed: how much a machine that no beacon reaches (the last of an odd number) does of what one that a beacon reaches does
 
 local stage_context -- defined below: a stage is worked out with the stages that feed it
 
@@ -322,11 +324,11 @@ end
 ---@param sizes bpgen.Sizes
 local function size_stages(stage, wanted, sizes)
   sizes.speed_modules[stage] = lone_machine.slow(stage, wanted)
-  local per_machine = stage.per_machine
-  sizes.loads[stage] = wanted / per_machine.output
+  sizes.loads[stage] = wanted / stage.per_machine.output
   sizes.machines[stage] = belt_lanes.machines_for(stage, sizes.loads[stage])
+  beacons.add(stage, wanted, sizes)
   for _, supplier in ipairs(stage.suppliers) do
-    size_stages(supplier, wanted * asked_of(stage, supplier) / per_machine.output, sizes)
+    size_stages(supplier, wanted * asked_of(stage, supplier) / stage.per_machine.output, sizes)
   end
 end
 
@@ -342,7 +344,7 @@ end
 local function stage_rates(stage, load)
   local limits = stage.request.inserters
   local used = math.min(load, 1) -- the share of its full speed the busiest machine runs at
-  if not limits or used >= 1 - EPSILON or stage.wide or stage.two_in then
+  if not limits or used >= 1 - EPSILON or stage.wide or stage.two_in or stage.plain_share then
     return stage.per_machine
   end
   return inserter_flow.rates_per_machine(stage.request, stage.belts, {share = used, rates = stage.per_machine}) --[[@as bpgen.MachineRates]] -- it fitted once, at full speed
@@ -451,6 +453,7 @@ local function stage_plan(stage, machines, load, rates, output)
     split = stage.split and true,
     two_in = stage.two_in,
     output_plain = stage.winds and stage.one_lane,
+    beaconed = stage.plain_share ~= nil or nil,
   }
 end
 

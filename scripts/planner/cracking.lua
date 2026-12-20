@@ -220,8 +220,21 @@ local function belt_crafts(request, flows)
   return math.huge
 end
 
+-- The fewest machines of a column that needs `machines` of them for `wanted` crafts a minute, when a beacon stands between the two machines of each
+-- pair, and the crafts a minute they make at the most; nil for both when the column has no beacons or they take no fewer.
+---@param step bpgen.CrackingStep
+---@param wanted number
+---@param machines integer
+---@return integer|nil
+---@return number|nil
+local function beaconed_column(step, wanted, machines)
+  local asked = modules.at_speed(step, "machine_speed", step.machine_speed)
+  asked.rate_per_minute = wanted
+  return fluid_blocks.with_beacons(asked, "machine_speed", function(request) return crafts_a_minute(request, request.machine_speed) end, machines)
+end
+
 -- The machines of one column for `wanted` crafts a minute: one with fewer speed modules than it has slots when that is enough, else
--- as many at its full speed as the work takes.
+-- as many at its full speed as the work takes, with fewer where a beacon between the two machines of each pair takes fewer.
 ---@param step bpgen.CrackingStep
 ---@param wanted number
 ---@return bpgen.CrackingColumn column
@@ -232,6 +245,10 @@ local function column_for(step, wanted)
     return {machines = 1, speed_modules = count}, crafts_a_minute(step, speed --[[@as number]])
   end
   local machines = throughput.whole_machines(wanted / crafts_a_minute(step, step.machine_speed))
+  local fewer, made = beaconed_column(step, wanted, machines)
+  if fewer then
+    return {machines = fewer, beaconed = true}, made --[[@as number]]
+  end
   return {machines = machines}, machines * crafts_a_minute(step, step.machine_speed)
 end
 
@@ -291,12 +308,16 @@ local function leftover_for(leftover, wanted)
   local request = throughput.for_rate(leftover --[[@as bpgen.FluidPlantRequest]], wanted)
   local fitted, speed_modules = fluid_shared.slow_lone_machine(request, "machine_speed", leftover.slower_speeds, fluid_blocks.lone_plant_output, wanted)
   local plants = fluid_shared.plants_needed(wanted / fluid_blocks.plant_output_each(fitted), fluid_blocks.plant_belt(fitted))
+  local fewer, made, boosted = fluid_blocks.beaconed_plants(fitted, wanted, plants)
+  if fewer then
+    fitted, plants = boosted, fewer
+  end
   local count, inserter = fluid_blocks.plant_output(fitted)
   local plan = {
-    machines = plants, speed_modules = speed_modules, output_inserters = count, output_tier = inserter.tier,
+    machines = plants, speed_modules = speed_modules, output_inserters = count, output_tier = inserter.tier, beaconed = fewer and true or nil,
     output_winds = not fitted.one_lane and fluid_shared.output_winds(count, fitted.output_inserters_max, plants),
   }
-  return plan, items_a_minute(fitted --[[@as bpgen.LeftoverRequest]], plants)
+  return plan, made or items_a_minute(fitted --[[@as bpgen.LeftoverRequest]], plants)
 end
 
 -- The machines of each column for `wanted` crafts of the source a minute, and the crafts of the source a minute that they let through.

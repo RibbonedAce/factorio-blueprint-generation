@@ -23,6 +23,8 @@ local function can_build(force, name)
   return recipe ~= nil and recipe.enabled and prototypes.entity[name] ~= nil
 end
 
+game_data.can_build = can_build -- the beacon is read the same way (scripts/generator/module_data.lua)
+
 -- The prototype names of a tier of a building: the name itself for a building of one piece (a pole, a machine), the
 -- names of its pieces for one of several (a belt, a splitter and an underground belt).
 ---@param tier string|table<string, string>

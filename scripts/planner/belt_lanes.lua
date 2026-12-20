@@ -182,22 +182,52 @@ function belt_lanes.machines_per_belt(stage)
   return most
 end
 
+-- How many of `machines` machines of a column with beacons no beacon reaches: the last of an odd number, which has no partner. In a column whose
+-- product leaves on two belts (`split`), the pairs of machines stand side by side with a beacon between one pair and the next, and the first
+-- machine has no beacon beside it, nor the last when the number is even.
+---@param machines integer
+---@param split boolean
+---@return integer
+function belt_lanes.unreached(machines, split)
+  if not split then
+    return machines % 2
+  end
+  return math.min(machines, machines % 2 == 0 and 2 or 1)
+end
+
+-- How many machines' worth of work `machines` machines of the stage can do before the belts limit them: all of them, but for a stage built
+-- with beacons, whose machines no beacon reaches (see `belt_lanes.unreached`) do only `stage.plain_share` of what the others do.
+---@param stage bpgen.StageContext
+---@param machines number
+---@return number
+local function machines_able(stage, machines)
+  if not stage.plain_share then
+    return machines
+  end
+  return machines - belt_lanes.unreached(machines, stage.split ~= nil) * (1 - stage.plain_share)
+end
+
 -- The fewest machines of the stage whose output belt takes `load` machines' worth of work, no more than it carries (see
--- `throughput.machines_for`).
+-- `throughput.machines_for`), and that do it (see `machines_able`).
 ---@param stage bpgen.StageContext
 ---@param load number
 ---@return integer
 function belt_lanes.machines_for(stage, load)
-  return throughput.machines_for(load, one_lane_worth(stage), output_winding(stage))
+  local machines = throughput.machines_for(load, one_lane_worth(stage), output_winding(stage))
+  while machines_able(stage, machines) < load - EPSILON do
+    machines = machines + 1
+  end
+  return machines
 end
 
--- How many machines' worth of work `machines` machines of the stage do: as much as they can, but no more than the belts carry, which
--- depends on how many machines there are for the paired winding belt (see `throughput.belt_carried`).
+-- How many machines' worth of work `machines` machines of the stage do: as much as they can (see `machines_able`), but no more than the belts
+-- carry, which depends on how many machines there are for the paired winding belt (see `throughput.belt_carried`).
 ---@param stage bpgen.StageContext
 ---@param machines number
 ---@return number
 function belt_lanes.working(stage, machines)
-  return math.min(stage.machines_worth, throughput.belt_carried(machines, one_lane_worth(stage), output_winding(stage)))
+  local carried = math.min(stage.machines_worth, throughput.belt_carried(machines, one_lane_worth(stage), output_winding(stage)))
+  return stage.plain_share and math.min(carried, machines_able(stage, machines)) or carried
 end
 
 -- The lanes of a stage that burns fuel and is fed by another stage: the one ingredient that
@@ -383,7 +413,7 @@ end
 -- What one machine does when it has a second plain input inserter, for belt b.
 ---@param rates bpgen.MachineRates
 ---@return bpgen.MachineRates
-local function with_second_inserter(rates)
+function belt_lanes.with_second_inserter(rates)
   local wide = {}
   for key, value in pairs(rates) do
     wide[key] = value
@@ -416,7 +446,7 @@ function belt_lanes.widened(stage, suppliers, lanes, per_machine, may_widen, sec
   if stage.fuel == nil and not second then
     return true, lanes, per_machine
   end
-  return true, wide_lanes(lanes, suppliers), with_second_inserter(per_machine)
+  return true, wide_lanes(lanes, suppliers), belt_lanes.with_second_inserter(per_machine)
 end
 
 -- Whether a stage could take the product of the one stage that feeds it on two belts side by side (the next column after a split
@@ -437,7 +467,7 @@ end
 ---@return string[] lanes
 ---@return bpgen.MachineRates per_machine
 function belt_lanes.from_two(lanes, per_machine)
-  return {lanes[1], lanes[1], lanes[1], lanes[1]}, with_second_inserter(per_machine)
+  return {lanes[1], lanes[1], lanes[1], lanes[1]}, belt_lanes.with_second_inserter(per_machine)
 end
 
 -- The lanes, the belts and what one machine does for a stage fed by `suppliers`, before it is built wide, or nil when it

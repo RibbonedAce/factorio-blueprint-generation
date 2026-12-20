@@ -209,6 +209,24 @@ function builders.entities_named(entities, name)
   return found
 end
 
+-- The top left tiles of the machines called `name` that a beacon reaches, top to bottom: those whose body is within 3 tiles of its own, in both
+-- directions (the area of 9 x 9 around it).
+---@param entities table[]
+---@param beacon table  the entity of the beacon
+---@param name string  of the machines
+---@return {x: integer, y: integer}[]
+function builders.machines_reached(entities, beacon, name)
+  local at, reached = grid.top_left_tile(beacon.position, 3, 3), {}
+  for _, machine in ipairs(builders.entities_named(entities, name)) do
+    local tile = grid.top_left_tile(machine.position, 3, 3)
+    if tile.x <= at.x + 5 and tile.x + 2 >= at.x - 3 and tile.y <= at.y + 5 and tile.y + 2 >= at.y - 3 then
+      reached[#reached + 1] = tile
+    end
+  end
+  table.sort(reached, function(a, b) return a.y < b.y end)
+  return reached
+end
+
 -- Copies of the entities in which each entity called `name` is called by the column it stands in, among the columns of such entities from the
 -- west: `names[1]` for the first, `names[2]` for the second, and so on. The validator and the belt tracer know machines by name, and the furnaces of
 -- a chain (the iron plates, then the steel plates) are all stone furnaces, one column each.
@@ -473,6 +491,7 @@ function builders.a_catalog(options)
       supply_radius = options.medium_pole_supply_radius or builders.POLES.medium.supply_distance,
       wire_reach = options.medium_pole_wire_reach or builders.POLES.medium.wire_distance,
     },
+    ["beacon"] = {kind = "machine", width = 3, height = 3, needs_power = true},
     [names.lamp] = {kind = "lamp", width = 1, height = 1, needs_power = true},
     [names.panel] = {kind = "panel", width = 1, height = 1},
     [names.pipe] = {kind = "pipe", width = 1, height = 1},
@@ -640,6 +659,9 @@ end
 --   coal_fuel_value         the energy of one coal in joules, default 4000000 (4 MJ)
 --   module_tiers            gives the game the speed, efficiency and productivity modules of the first this many tiers
 --                           (`builders.MODULES`), which a force has researched unless it locks them; default 0, none
+--   beacon                  true gives the game the beacon as the base game has it (3 x 3, two slots, effectivity 1.5, an area that reaches 3 tiles,
+--                           a profile that starts with 1, speed effects only); a table changes what it lists of `size`, `module_slots`,
+--                           `distribution_effectivity`, `supply_area_distance`, `profile` and `allowed_effects`; default false (a force then has none to build)
 --   fluid_data              by fluid name, what the game says of it besides its name: {heat_capacity = 200, default_temperature = 15}
 --                           for steam, whose boiler heats it from the temperature of the water; default none
 -- The buildings the layout uses (furnace, belt, inserter, pole, the medium pole that a force that
@@ -650,7 +672,7 @@ end
 -- form {filter = "fuel-category", ["fuel-category"] = name} combined with "or"
 -- (anything else is an error), and an empty list of filters gives every item,
 -- as the worst case of what the game might do.
----@param options? {module_tiers?: integer, items?: string[], recipes?: table<string, table>, fluid_data?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false,express_belts?: boolean, express_belt_speed?: number, express_underground_distance?: number, fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
+---@param options? {module_tiers?: integer, beacon?: boolean|table, items?: string[], recipes?: table<string, table>, fluid_data?: table<string, table>, furnace_speed?: number|false, machines?: table<string, table>, belt_speed?: number|false,express_belts?: boolean, express_belt_speed?: number, express_underground_distance?: number, fast_belts?: boolean, fast_belt_speed?: number|false, fast_underground_distance?: number, inserter_rotation_speed?: number|false, long_inserter_rotation_speed?: number, fast_inserter_rotation_speed?: number|false, bulk_inserter?: boolean, bulk_inserter_rotation_speed?: number, inserter_stacks?: table<string, {built_in?: number|false, takes_research?: boolean|"unsaid", bulk?: boolean|"unsaid"}>,underground_distance?: number|false, small_pole_supply_distance?: number|false, small_pole_wire_distance?: number|false, medium_pole_supply_distance?: number|false, medium_pole_wire_distance?: number|false, missing_entities?: string[]}
 ---@return table  a stand-in for the game's `prototypes`
 function builders.fake_prototypes(options)
   options = options or {}
@@ -750,6 +772,8 @@ function builders.fake_prototypes(options)
       module_inventory_size = fields.module_slots,
       allowed_effects = fields.module_slots and as_set(fields.allowed_effects or {"speed", "consumption", "pollution", "productivity"}) or nil,
       allowed_module_categories = fields.module_categories and as_set(fields.module_categories) or nil,
+      distribution_effectivity = fields.distribution_effectivity,
+      profile = fields.profile,
     }
   end
   local function item(name, fuel_categories, fuel_value)
@@ -801,6 +825,16 @@ function builders.fake_prototypes(options)
   }
   if options.bulk_inserter then
     entities["bulk-inserter"] = inserter("bulk-inserter", option(options.bulk_inserter_rotation_speed, 0.04))
+  end
+  if options.beacon then
+    local beacon = builders.merged({
+      size = 3, module_slots = 2, distribution_effectivity = 1.5, supply_area_distance = 3, profile = {1, 0.7071, 0.5773, 0.5},
+      allowed_effects = {"consumption", "speed", "pollution"},
+    }, options.beacon == true and {} or options.beacon)
+    entities["beacon"] = entity("beacon", {
+      width = beacon.size, height = beacon.size, module_slots = beacon.module_slots, allowed_effects = beacon.allowed_effects,
+      distribution_effectivity = beacon.distribution_effectivity, supply_area_distance = beacon.supply_area_distance, profile = beacon.profile,
+    })
   end
   for name, machine in pairs(options.machines or {}) do
     machine.is_machine = true

@@ -2,6 +2,7 @@
 -- The machines of a column with the inserters beside them, the poles that power them, the pipes of their fluid and the wires. Requiring this file
 -- adds these methods to `bpgen.Builder` (scripts/layout/builder.lua). Part of the layout (scripts/layout.lua).
 
+local constants = require("scripts.constants")
 local grid = require("scripts.grid")
 local input_side = require("scripts.input_side")
 local output_side = require("scripts.output_side")
@@ -92,13 +93,47 @@ function Builder:add_input_inserters(index)
   self:add_inserters(self.names.long_inserter, geometry.input_inserter_column, self:long_input_top(index), geometry.long_count)
 end
 
--- One machine with its inserters, and its poles if it is one of those that get them.
--- `index` counts machines from 0 down the column.
+-- The number of the beacon that stands right above machine `index` (from 0), or nil when none does: above the second machine of each pair, and, in a
+-- column whose pairs stand side by side (`Shape.output_split`), above the third, the fifth, ... machine, which is the first of a pair.
+---@param index integer
+---@return integer|nil
+function Builder:beacon_above(index)
+  local first = self.geometry.output_split and 2 or 1
+  if not self.geometry.beacon or index < first or (index - first) % 2 ~= 0 then
+    return nil
+  end
+  return (index - first) / 2
+end
+
+-- Beacon number `number` of the column (see `output_side.beacon_top`): it stands between two machines. The poles of the machines are further from it
+-- than they reach, and from each other than a wire does, so each side that has poles of its own gets one beside the beacon, in its middle row. (A
+-- column with rows of poles has poles in the rows at both ends of the beacon: see `Builder:add_pole_rows`.)
+---@param number integer  from 0, top to bottom
+function Builder:add_beacon(number)
+  local geometry = self.geometry
+  local top, size = output_side.beacon_top(self:machine_column(), number), constants.BEACON_SIZE
+  self:add({name = geometry.beacon.name, position = grid.position(geometry.machine_column, top, size, size), items = geometry.beacon.modules})
+  if geometry.has_pole_rows then
+    return
+  end
+  for _, side in ipairs({"input", "output"}) do
+    if next(self.pole_plan[side]) then -- the input side may be powered from the output side, or across the belt
+      self:add_pole(side, top + 1)
+    end
+  end
+end
+
+-- One machine with its inserters, and its poles if it is one of those that get them. A machine with a beacon above it has the beacon first,
+-- so that the poles of the column are added from the top down. `index` counts machines from 0 down the column.
 ---@param index integer
 function Builder:add_machine_row(index)
   local geometry = self.geometry
   local size = geometry.size
 
+  local beacon = self:beacon_above(index)
+  if beacon then
+    self:add_beacon(beacon)
+  end
   local direction = geometry.fluid and west or nil -- its fluid connection is on the side it faces
   self:add({
     name = self.names.machine, position = grid.position(geometry.machine_column, self:machine_top(index), size, size),
@@ -112,10 +147,24 @@ function Builder:add_machine_row(index)
   end
 end
 
+-- The rows of poles, top to bottom: above the first machine, between machines and below the last, and, in a column with beacons, one more row
+-- of poles under the first machine of each pair, beside the top of its beacon: the row above the second machine is a beacon further.
+---@return integer[]
+function Builder:pole_row_list()
+  local rows = {}
+  for index = 0, self.machine_count - 1 do
+    rows[#rows + 1] = self:machine_top(index) - 1
+    if self.geometry.beacon and index % 2 == 0 and index + 1 < self.machine_count then
+      rows[#rows + 1] = output_side.beacon_top(self:machine_column(), index / 2)
+    end
+  end
+  rows[#rows + 1] = self:end_row() - 1
+  return rows
+end
+
 -- The rows of poles above the first machine, between machines and below the last.
 function Builder:add_pole_rows()
-  for index = 0, self.machine_count do
-    local row = self:machine_top(index) - 1
+  for _, row in ipairs(self:pole_row_list()) do
     self:add_pole("input", row)
     self:add_pole("output", row)
   end

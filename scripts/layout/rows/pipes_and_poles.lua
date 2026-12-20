@@ -25,6 +25,9 @@ local function machine_sizes(columns)
   for _, column in ipairs(columns) do
     for _, stage in ipairs(column.stages or {}) do
       sizes[stage.machine] = stage.shape.machine_size
+      if stage.shape.beacon then
+        sizes[stage.shape.beacon.name] = constants.BEACON_SIZE
+      end
     end
     for machine, size in pairs(column.sizes or {}) do
       sizes[machine] = size

@@ -112,7 +112,7 @@ local function stage_request(job, stage)
     product = stage.item,
     recipe = stage.recipe,
     machine_speed = stage.machine_speed,
-    slower_speeds = stage.slower_speeds,
+    slower_speeds = stage.slower_speeds, boosted_speed = stage.boosted_speed,
     fuel = stage.fuel,
     inserters = {
       items_per_minute = items_per_minute(job, job.inserter),
@@ -441,6 +441,7 @@ local function shape_of(planned, pole_reach)
     fluid_input = fluid or nil,
     fluid_connections = fluid and stage_checks.fluid_connections_of(planned.stage) or nil,
     modules = module_data.requests(planned.stage, planned.plan.machines, planned.plan.speed_modules),
+    beacon = module_data.beacon_shape(planned.stage, planned.plan.beaconed),
   }
 end
 

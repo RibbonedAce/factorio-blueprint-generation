@@ -206,6 +206,20 @@ local function block_maker(job)
   }
 end
 
+-- What lets the planner build the plants, and the row of machines that makes their fluid, with beacons between the machines of each pair, when the
+-- force has them (the oil blueprint that makes the fluid for the plants has its own).
+---@param job bpgen.Job
+---@param request bpgen.FluidPlantRequest
+local function add_beacons(job, request)
+  local stage, maker = job.root, job.maker
+  if stage.boosted_speed then
+    request.boosted_speed, request.beaconed_that_fit = stage.boosted_speed, fluid_row_kind.beaconed_that_fit(stage)
+  end
+  if maker.boosted_speed and not job.maker_part then
+    request.maker_boosted_speed, request.makers_beaconed_that_fit = maker.boosted_speed, fluid_row_kind.beaconed_that_fit(maker)
+  end
+end
+
 -- What the planner is asked for plants that make an item from a fluid, and the machines that make the fluid.
 ---@param job bpgen.Job
 ---@return bpgen.FluidPlantRequest
@@ -226,6 +240,7 @@ function fluid_plant_kind.fluid_plant_request(job)
   for key, value in pairs(job.maker_part and block_maker(job) or {}) do
     request[key] = value
   end
+  add_beacons(job, request)
   return request
 end
 
@@ -260,7 +275,15 @@ function fluid_plant_kind.maker_summaries(job, plan)
   if plan.maker_block then
     return plan.maker_block.summaries
   end
-  return {{machines = plan.makers, machine = job.maker.machine}}
+  return fluid_row_kind.summaries_of(job.maker, {machines = plan.makers, beaconed = plan.makers_beaconed})
+end
+
+-- The plants of a plan for the description of the blueprint, and their beacons.
+---@param job bpgen.Job
+---@param plan bpgen.FluidPlantPlan
+---@return bpgen.StageSummary[]
+function fluid_plant_kind.plant_summaries(job, plan)
+  return fluid_row_kind.summaries_of(job.root, {machines = plan.plants, beaconed = plan.plants_beaconed})
 end
 
 -- The names the layout builds the pipes and the poles of the plants with, for plants beside a block that makes the fluid (a row of machines
@@ -286,8 +309,17 @@ local function plants_of(job, plan, top)
     machine = stage.machine, recipe = stage.recipe.name, size = size, count = plan.plants, boxes = boxes,
     rows = assert(fluid_row.rows_of(boxes, size), "generator: the pipe connections of the machine are not in rows"),
     fluid_boxes = #stage.recipe.fluids == 2 and plant_fluid_boxes(stage.recipe, job.made_fluid --[[@as string]]) or nil,
-    modules = module_data.requests(stage, plan.plants, plan.speed_modules), top = top,
+    modules = module_data.requests(stage, plan.plants, plan.speed_modules), top = top, beacon = module_data.beacon_shape(stage, plan.plants_beaconed),
   }
+end
+
+-- The rows the plants of a plan take one under the other: their machines, and the rows of the beacons between the pairs.
+---@param stage bpgen.StageData
+---@param plan bpgen.FluidPlantPlan
+---@return integer
+local function plant_rows(stage, plan)
+  local size = recipe_tree.machine_size_of(stage)
+  return plan.plants * size + (plan.plants_beaconed and math.floor(plan.plants / 2) * constants.BEACON_SIZE or 0)
 end
 
 -- What `fluid_plant.build` is asked for: `fluid_plant_problem` has already checked the machines.
@@ -296,9 +328,10 @@ end
 ---@return bpgen.FluidPlantBuild
 function fluid_plant_kind.fluid_plant_build(job, plan)
   local stage = job.root
-  local block = plan.maker_block and plan.maker_block.build({beside_rows = plan.plants * recipe_tree.machine_size_of(stage)})
+  local block = plan.maker_block and plan.maker_block.build({beside_rows = plant_rows(stage, plan)})
   return {
-    makers = block and names_of(job) or fluid_row_kind.fluid_row_build(job, job.maker, plan.makers, plan.maker_speed_modules), maker_block = block,
+    makers = block and names_of(job) or fluid_row_kind.fluid_row_build(job, job.maker, plan.makers, plan.maker_speed_modules, plan.makers_beaconed),
+    maker_block = block,
     plants = plants_of(job, plan, block and block.product.first_row),
     inserter = job.names.inserter, belt = job.names.belt, output_inserters = plan.output_inserters, output_winds = plan.output_winds,
     output_inserter = fluid_plant_kind.inserter_name(job.names, plan.output_tier),
@@ -342,7 +375,7 @@ local function generate_fluid_plant(job)
   }, fluid_row_kind.row_sizes(job))
   finishing.add_row_lights(job, entities, entries.inlets, fluid_row_kind.row_sizes(job))
   local taken = plant_raws(job, plan)
-  local summaries = accounting.merged_summaries({fluid_plant_kind.maker_summaries(job, plan), {{machines = plan.plants, machine = job.root.machine}}})
+  local summaries = accounting.merged_summaries({fluid_plant_kind.maker_summaries(job, plan), fluid_plant_kind.plant_summaries(job, plan)})
   return {
     entities = entities,
     description = messages.description(job.item_name, plan.output_per_minute, summaries),
@@ -373,11 +406,12 @@ local function plan_fluid_plant_block(job)
   local by_key, names = fluid_plant_kind.fluids_of({
     input = {name = fluid_plant_kind.maker_input(job), type = "fluid"}, supplied = plan.supplied[1] and {name = plan.supplied[1].name, type = "fluid"},
   })
-  local sizes = {[job.maker.machine] = recipe_tree.machine_size_of(job.maker), [job.root.machine] = recipe_tree.machine_size_of(job.root)}
+  local sizes = fluid_row_kind.row_sizes(job)
+  sizes[job.root.machine] = recipe_tree.machine_size_of(job.root)
   local feeds = {items = item and {items = {{name = item.name, amount = item.amount}}} or nil}
   return {
     output = plan.output_per_minute, raws = plant_raws(job, plan), fluids = names,
-    summaries = accounting.merged_summaries({fluid_plant_kind.maker_summaries(job, plan), {{machines = plan.plants, machine = job.root.machine}}}),
+    summaries = accounting.merged_summaries({fluid_plant_kind.maker_summaries(job, plan), fluid_plant_kind.plant_summaries(job, plan)}),
     build = function() return plants_block.of_fluid_plant(fluid_plant.build_block(fluid_plant_kind.fluid_plant_build(job, plan)), by_key, feeds, sizes) end,
   }
 end

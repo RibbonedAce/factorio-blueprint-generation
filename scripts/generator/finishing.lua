@@ -3,6 +3,7 @@
 -- job asks for them (see scripts/labels.lua and scripts/lights.lua). Pure, like scripts/generator/accounting.lua: it reads the names and the wishes of the
 -- job and moves nothing.
 
+local constants = require("scripts.constants")
 local inputs = require("scripts.inputs")
 local labels = require("scripts.labels")
 local lights = require("scripts.lights")
@@ -24,6 +25,9 @@ end
 ---@return table<string, integer>
 function finishing.machine_sizes_of(stage, sizes)
   sizes[stage.machine] = stage.shape.machine_size
+  if stage.shape.beacon then -- the beacons between its machines cover tiles that no lamp or label may take
+    sizes[stage.shape.beacon.name] = constants.BEACON_SIZE
+  end
   if stage.fluid_supplier then -- the part that makes its fluid has machines of its own
     add_sizes(sizes, stage.fluid_supplier.sizes)
   end

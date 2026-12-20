@@ -30,7 +30,14 @@
 -- more than the stock the pair keeps (the hand of an export is one item, so that it takes the one gained and no more); each feed is on a green
 -- wire to its own machine alone and works only while that machine holds less of the uranium-238 than `limit` (two crafts' worth, counting the
 -- craft that is running). Everything else runs free.
+--
+-- With beacons (`bpgen.PairsRequest.beacon`) there is one in the three rows between each pair and the next and none at the ends, so that the second
+-- machine of a pair and the first of the next have one beside them and the first machine of the first pair and the last of the last have none (the
+-- beacon reaches three tiles past itself: the machines a row or more of links away from it are out of its reach). A pair runs at the speed of its
+-- slower machine, since the two hand each other everything, so the first pair and the last run at the plain speed. A pole beside each beacon, in
+-- the column of the inserters, powers it and joins the poles of the two pairs, which are further apart than a wire reaches with the beacon between.
 
+local constants = require("scripts.constants")
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 
@@ -70,6 +77,17 @@ kovarex.LAST_FEED_ROW = SIZE + 2
 ---@field pole string
 ---@field pole_reach integer  how many tiles each way a pole powers
 ---@field pole_wire_distance number
+---@field beacon? bpgen.BeaconShape  a beacon between each pair and the next, when the pairs have beacons
+
+-- The tile row of the top of pair number `index` (from 0) of pairs from `first_row` down: a pair's height under the one before it, and with beacons the
+-- rows of a beacon between them.
+---@param first_row integer
+---@param index integer
+---@param beaconed boolean  whether the pairs have beacons
+---@return integer
+function kovarex.pair_top(first_row, index, beaconed)
+  return first_row + index * (kovarex.PAIR_HEIGHT + (beaconed and constants.BEACON_SIZE or 0))
+end
 
 -- An inserter of the pairs, set to an item if it is given one. It faces the side it picks up from.
 ---@param entities bpgen.Entity[]
@@ -161,8 +179,30 @@ local function add_pair(entities, request, top)
   return add_links(entities, request, top + SIZE)
 end
 
+-- The beacon in the rows above the pair whose top is `top`, between it and the pair above, with the pole beside it in the column of the inserters, at
+-- the middle row: it powers the beacon, and a wire reaches from it to the pole of each of the two pairs. Gives the pole.
+---@param entities bpgen.Entity[]
+---@param request bpgen.PairsRequest  with a beacon
+---@param top integer
+---@return bpgen.Entity
+local function add_beacon(entities, request, top)
+  local size, first = constants.BEACON_SIZE, top - constants.BEACON_SIZE
+  entity_list.append(entities, {name = request.beacon.name, position = grid.position(request.columns.machines, first, size, size), items = request.beacon.modules})
+  return entity_list.append(entities, {name = request.pole, position = grid.position(request.columns.inserters, first + 1)})
+end
+
+-- Adds a pole to the list of the poles, from the top down, and wires it to the one before it.
+---@param poles bpgen.Entity[]
+---@param pole bpgen.Entity
+local function append_pole(poles, pole)
+  poles[#poles + 1] = pole
+  if #poles > 1 then
+    entity_list.connect_poles(poles[#poles - 1], pole)
+  end
+end
+
 -- The pairs, one under the other from `first_row`: the machines, their inserters, the wires, and a pole in each, which powers everything of
--- its pair and is wired to the one before it. Gives the poles, from the top down.
+-- its pair and is wired to the one before it, through the pole of the beacon between them when there is one. Gives the poles, from the top down.
 ---@param entities bpgen.Entity[]
 ---@param request bpgen.PairsRequest
 ---@return bpgen.Entity[]
@@ -171,10 +211,11 @@ function kovarex.add(entities, request)
   assert(request.pole_wire_distance >= kovarex.PAIR_HEIGHT, "kovarex: a wire has to reach from the pole of one pair to the next")
   local poles = {}
   for index = 0, request.count - 1 do
-    poles[#poles + 1] = add_pair(entities, request, request.first_row + index * kovarex.PAIR_HEIGHT)
-    if #poles > 1 then
-      entity_list.connect_poles(poles[#poles - 1], poles[#poles])
+    local top = kovarex.pair_top(request.first_row, index, request.beacon ~= nil)
+    if request.beacon and index > 0 then
+      append_pole(poles, add_beacon(entities, request, top))
     end
+    append_pole(poles, add_pair(entities, request, top))
   end
   return poles
 end

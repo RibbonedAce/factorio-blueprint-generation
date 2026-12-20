@@ -35,7 +35,11 @@
 -- east, the inserters that take the item out of the plants (in the top row of the first plant of a pair and the bottom row of the second),
 -- the poles beside them, and the belt they drop on, which runs south and winds, in a column more, when each plant has two inserters or the
 -- plants go in twos. What they take in is as for the plants of the acid.
+--
+-- Plants with beacons (`plants.beacon`) have the rows of a beacon between the two plants of each pair, in the column of the plants, as the machines
+-- of a column of assembling machines have them (scripts/output_side.lua); the pipes, the belts and the poles run past those rows.
 
+local constants = require("scripts.constants")
 local entity_list = require("scripts.entity_list")
 local fluid_plant = require("scripts.fluid_plant")
 local grid = require("scripts.grid")
@@ -103,6 +107,22 @@ function item_fluid_plants.fits(plants)
   end))
 end
 
+-- The column of plants as the input and output sides draw it: with the rows of a beacon after each pair of plants when the plants have beacons.
+---@param plants table  `bpgen.ItemFluidPlantsBuild.plants`
+---@return bpgen.MachineColumn
+local function plants_column(plants)
+  return {
+    first_row = 0, spacing = plants.size, size = plants.size, count = plants.count, pair_gap = plants.beacon and constants.BEACON_SIZE or nil,
+  }
+end
+
+-- The first row of the last plant.
+---@param plants table  `bpgen.ItemFluidPlantsBuild.plants`
+---@return integer
+local function last_plant_row(plants)
+  return output_side.machine_top(plants_column(plants), plants.count - 1)
+end
+
 -- A pipe at each row from `first` to `last` of a column.
 ---@param entities bpgen.Entity[]
 ---@param pipe string
@@ -137,7 +157,7 @@ end
 local function input_request(request, columns, inputs)
   local plants = request.plants
   return {
-    column = {first_row = 0, spacing = plants.size, size = plants.size, count = plants.count},
+    column = plants_column(plants),
     connections = inputs, inserters = 1, inserter = request.item_inserter or request.inserter, pipe_to_ground = request.pipe_to_ground,
     pole = request.pole, pole_reach = layout.pole_reach(request.pole_supply_distance), pole_wire_distance = request.pole_wire_distance,
     inserter_column = columns.inserter, tunnel_column = columns.tunnel,
@@ -153,7 +173,7 @@ end
 local function add_plant_poles(entities, request, columns)
   local plants, added = request.plants, {}
   for index = 0, plants.count - 1 do
-    local at = index * plants.size + math.floor(plants.size / 2)
+    local at = output_side.machine_top(plants_column(plants), index) + math.floor(plants.size / 2)
     added[#added + 1] = entity_list.append(entities, {name = request.pole, position = grid.position(columns.pole, at)})
   end
   for index = 2, #added do
@@ -168,11 +188,15 @@ end
 ---@param columns table
 ---@param facing defines.direction
 local function add_plants(entities, plants, columns, facing)
+  local rows = plants_column(plants)
   for index = 0, plants.count - 1 do
     entity_list.append(entities, {
       name = plants.machine, recipe = plants.recipe, direction = facing, items = plants.modules,
-      position = grid.position(columns.plant, index * plants.size, plants.size, plants.size),
+      position = grid.position(columns.plant, output_side.machine_top(rows, index), plants.size, plants.size),
     })
+  end
+  if plants.beacon then
+    output_side.add_beacons(entities, rows, plants.beacon, columns.plant)
   end
 end
 
@@ -184,7 +208,7 @@ end
 local function output_request(request, columns)
   local plants = request.plants
   return {
-    column = {first_row = 0, spacing = plants.size, size = plants.size, count = plants.count},
+    column = plants_column(plants),
     inserters = plants.output_inserters or 1, winds = plants.output_winds == true,
     inserter = request.output_inserter or request.inserter, belt = request.belt, pole = request.pole, pole_reach = layout.pole_reach(request.pole_supply_distance),
     pole_wire_distance = request.pole_wire_distance, inserter_column = columns.output,
@@ -209,7 +233,7 @@ local function add_output_side(entities, request, columns, facing)
     return poles, nil, belt_column
   end
   local outputs = connection_rows(plants, "output", facing, plants.size)
-  local last = (plants.count - 1) * plants.size + outputs[#outputs]
+  local last = last_plant_row(plants) + outputs[#outputs]
   add_pipes(entities, request.pipe, columns.output, outputs[1], last)
   return add_plant_poles(entities, request, columns), last
 end
@@ -217,7 +241,8 @@ end
 -- Stops when the poles, the wires or the underground pipes of the request cannot do what the layout needs of them.
 ---@param request bpgen.ItemFluidPlantsBuild
 local function check_reaches(request)
-  assert(request.plants.size <= request.pole_wire_distance, "item_fluid_plants: a wire has to reach from the pole of one plant to the next")
+  local apart = request.plants.size + (request.plants.beacon and constants.BEACON_SIZE or 0) -- the poles of the two plants of a pair, with a beacon between
+  assert(apart <= request.pole_wire_distance, "item_fluid_plants: a wire has to reach from the pole of one plant to the next")
   assert(layout.pole_reach(request.pole_supply_distance) >= 2, "item_fluid_plants: a pole has to reach two tiles to power a plant or an inserter from beyond the pipes")
   assert(request.underground_reach >= 2, "item_fluid_plants: an underground pipe has to reach under the belt")
 end
@@ -233,7 +258,7 @@ function item_fluid_plants.build(request)
   local columns, facing = item_fluid_plants.columns(plants.size), facing_of(plants.rows, plants.size)
   columns.width = columns.width + (plants.item_output and plants.output_winds and 1 or 0) -- the winding belt has a column more
   local inputs = connection_rows(plants, "input", facing, -1)
-  local last_plant = (plants.count - 1) * plants.size
+  local last_plant = last_plant_row(plants)
   local entities = {}
   add_plants(entities, plants, columns, facing)
   add_pipes(entities, request.pipe, columns.trunk, 0, last_plant + inputs[#inputs])

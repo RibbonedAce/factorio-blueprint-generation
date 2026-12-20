@@ -3,6 +3,7 @@
 -- plans of its input belts. scripts/layout/builder_belts.lua adds the methods that draw its belts and scripts/layout/builder_machines.lua those of
 -- the inserters, poles and pipes beside the machines. Part of the layout (scripts/layout.lua).
 
+local constants = require("scripts.constants")
 local entity_list = require("scripts.entity_list")
 local input_side = require("scripts.input_side")
 local output_side = require("scripts.output_side")
@@ -23,6 +24,13 @@ local MACHINE_OFFSET = 2
 -- the diagrams in scripts/layout.lua).
 local WEAVE_ROWS = 4
 
+-- The step of the one row of the weave that is plain belt: in a column with beacons, the pattern of four rows starts again for the second machine
+-- of each pair, so that it ends in the last row of the machine (see `Builder:weave_step`).
+local WEAVE_PLAIN_STEP = WEAVE_ROWS
+
+-- The rows of a pair of 3 x 3 machines with a beacon between them: two patterns of four rows and a plain row between them.
+local WEAVE_PAIR_ROWS = 2 * WEAVE_ROWS + 1
+
 -- Where things go, worked out once from the shape.
 ---@class bpgen.Geometry
 ---@field size integer  machine size
@@ -35,6 +43,7 @@ local WEAVE_ROWS = 4
 ---@field output_count integer  output inserters per machine
 ---@field output_tier bpgen.InserterTier  the tier of those
 ---@field modules? bpgen.InsertPlan[]  what each machine asks for (see `bpgen.Shape.modules`)
+---@field beacon? bpgen.BeaconShape  a beacon stands between the two machines of each pair (see `bpgen.Shape.beacon` and `bpgen.MachineColumn.pair_gap`); nil for a column of one machine
 ---@field output_inserter_column integer
 ---@field output_belt_column integer  the belt the product leaves on: the outer one when the belt winds
 ---@field output_winds boolean  the output belt winds, so that the output inserters fill a lane each and both lanes carry product (see `Builder:add_winding_output_belt`)
@@ -132,6 +141,15 @@ local function set_columns(geometry, shape, place)
   geometry.fluid_connections = shape.fluid_input and (shape.fluid_connections or {1}) or nil
 end
 
+-- The beacon of a column of `machine_count` machines: a machine alone has no partner to stand beside it, and in a column whose product leaves
+-- on two belts (the pairs of machines stand side by side, and the beacons between one pair and the next) there are none for fewer than three.
+---@param shape bpgen.Shape
+---@param machine_count integer
+---@return bpgen.BeaconShape|nil
+local function beacon_of(shape, machine_count)
+  return machine_count >= (shape.output_split and 3 or 2) and shape.beacon or nil
+end
+
 ---@param shape bpgen.Shape
 ---@param place bpgen.Place
 ---@param machine_count integer
@@ -147,7 +165,7 @@ local function geometry_of(shape, place, machine_count)
     output_count = shape.output_inserters,
     output_tier = shape.output_tier or "plain", modules = shape.modules,
     output_winds = winds_output(shape, place, has_pole_rows, machine_count), output_split = shape.output_split == true,
-    has_pole_rows = has_pole_rows,
+    has_pole_rows = has_pole_rows, beacon = beacon_of(shape, machine_count),
     powered_from_output = shape.powered_from_output == true,
     belt_counts = shape.input_belts,
     weave = shape.input_belts ~= nil,
@@ -257,9 +275,9 @@ function Builder:plan_weave()
   if geometry.fluid then
     local counts = geometry.belt_counts
     assert(counts.a == 1 and counts.b == 1 and counts.c == nil, "layout: machines with a pipe take one inserter from each of two woven belts")
-    self.weave = weave.plan_with_pipes(self.machine_count)
+    self.weave = weave.plan_with_pipes(self.machine_count, self:machine_column().pair_gap)
   else
-    self.weave = weave.plan(geometry.belt_counts, self.machine_count)
+    self.weave = weave.plan(geometry.belt_counts, self.machine_count, self:machine_column().pair_gap)
   end
   self.weave_pole_rows = self:pole_rows_of(self.weave)
 end
@@ -327,18 +345,23 @@ function Builder:connect(from, to)
   Builder.connect_poles(from, to)
 end
 
--- The tile row of the top edge of machine number `index` (from 0).
+-- The tile row of the top edge of machine number `index` (from 0): see `output_side.machine_top`.
 ---@param index integer
 ---@return integer
 function Builder:machine_top(index)
-  return self.geometry.first_machine_row + index * self.geometry.spacing
+  return output_side.machine_top(self:machine_column(), index)
 end
 
--- Where the machines of the column stand, for the code that decides where the inserters and the poles go (scripts/output_side.lua).
+-- Where the machines of the column stand, for the code that decides where the inserters and the poles go (scripts/output_side.lua). A column
+-- with beacons has the rows of a beacon between the two machines of each pair, or between one pair and the next when its product leaves on two
+-- belts (`Shape.output_split`), whose pairs of machines stand side by side.
 ---@return bpgen.MachineColumn
 function Builder:machine_column()
   local geometry = self.geometry
-  return {first_row = geometry.first_machine_row, spacing = geometry.spacing, size = geometry.size, count = self.machine_count}
+  return {
+    first_row = geometry.first_machine_row, spacing = geometry.spacing, size = geometry.size, count = self.machine_count,
+    pair_gap = geometry.beacon and constants.BEACON_SIZE or nil, between_pairs = geometry.beacon and geometry.output_split or nil,
+  }
 end
 
 -- The tile row of the first of `count` inserters in a column beside machine number `index` (from 0): see `output_side.inserter_top`.
@@ -404,12 +427,13 @@ end
 
 -- The tile row of the last tile of the input belts that the column draws. Belt a of a column built wide ends in the exit
 -- of its hop under belt b's detour, which comes two rows under the last inserter when that inserter is in the second row of
--- the pattern: after an odd number of 2 x 2 furnaces, and after one or two more than a multiple of four 3 x 3 furnaces.
+-- the pattern: after an odd number of 2 x 2 furnaces, and after one or two more than a multiple of four 3 x 3 furnaces (with beacons,
+-- after an odd number of them).
 ---@return integer
 function Builder:last_input_belt_row()
   local last = self:last_input_row()
   local woven = self.geometry.second_belt or self.geometry.fuel_weave
-  if woven and (last - self.geometry.first_row) % WEAVE_ROWS == 1 then
+  if woven and self:weave_step(last) == 1 then
     return last + 2
   end
   return last
@@ -419,8 +443,8 @@ end
 -- of four rows down to the last input inserter.
 ---@return integer
 function Builder:from_below_end_row()
-  local first_row = self.geometry.first_row
-  return first_row + math.ceil((self:last_input_row() - first_row + 1) / WEAVE_ROWS) * WEAVE_ROWS
+  local last = self:last_input_row()
+  return last + WEAVE_ROWS - self:weave_step(last)
 end
 
 -- The tile row of the first output inserter of machine number `index` (from 0).
@@ -442,7 +466,7 @@ end
 -- One past the last row of the column of machines.
 ---@return integer
 function Builder:end_row()
-  return self:machine_top(self.machine_count)
+  return output_side.end_row(self:machine_column())
 end
 
 -- One past the last row the output belt runs to: where the belt to the next column ends when that column shares it
@@ -479,11 +503,27 @@ function Builder:extent_end_row()
   return extent
 end
 
--- The place of a row in the weave of the input belts: 0 to `WEAVE_ROWS` - 1, from the first row of the column.
+-- The place of a row in the weave of the input belts: 0 to `WEAVE_ROWS` - 1, from the first row of the column. Where a beacon stands between the two
+-- machines of each pair, the weave goes by the pair: the pattern of four rows starts at the top of the first machine, one row of plain belt
+-- follows it (`WEAVE_PLAIN_STEP`) and a second pattern ends in the last row of the second machine, so that the two input inserters of every
+-- machine, in the rows beside the first pattern for the first machine and the second for the second, have a tile of each belt. Where the beacons
+-- stand between the pairs of a split output, the two machines of a pair stand side by side, the first with its inserters in its top rows and the
+-- second in its bottom rows, and so the patterns of four rows follow each other from the top of the pair, and the plain row comes last.
 ---@param row integer
 ---@return integer
 function Builder:weave_step(row)
-  return (row - self.geometry.first_row) % WEAVE_ROWS
+  local geometry = self.geometry
+  if not geometry.beacon then
+    return (row - geometry.first_row) % WEAVE_ROWS
+  end
+  local offset = (row - geometry.first_machine_row) % WEAVE_PAIR_ROWS
+  if geometry.output_split then
+    return offset == WEAVE_PAIR_ROWS - 1 and WEAVE_PLAIN_STEP or offset % WEAVE_ROWS
+  end
+  if offset < WEAVE_ROWS then
+    return offset
+  end
+  return offset == WEAVE_ROWS and WEAVE_PLAIN_STEP or offset - WEAVE_ROWS - 1
 end
 
 -- The tile row of row `row` of the pattern of the woven input belts (see scripts/weave.lua), which counts from the first row
@@ -504,11 +544,11 @@ function Builder:inserter_name(tier)
 end
 
 -- How many rows the column would take if it had only the machines the work needs (a
--- machine that is used for a fifth counts as a fifth). That grows in step with the
--- rate, so comparing two columns' lengths gives the same answer at any rate.
+-- machine that is used for a fifth counts as a fifth), with the beacon that stands between two of them when it has beacons. That grows in
+-- step with the rate, so comparing two columns' lengths gives the same answer at any rate.
 ---@return number
 function Builder:length_for_load()
-  return self.load * self.geometry.spacing
+  return self.load * (self.geometry.spacing + (self:machine_column().pair_gap or 0) / 2)
 end
 
 Builder.needs_pole_rows = needs_pole_rows -- the chain asks it too

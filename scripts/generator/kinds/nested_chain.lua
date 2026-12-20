@@ -14,6 +14,7 @@ local job_reader = require("scripts.generator.job_reader")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local stage_checks = require("scripts.generator.stage_checks")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
+local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
 local belts_kind = require("scripts.generator.kinds.belts")
 local item_fluid_chain_kind = require("scripts.generator.kinds.item_fluid_chain")
 
@@ -200,6 +201,9 @@ end
 ---@return table<string, integer>
 local function nested_sizes(job, parts)
   local sizes = {[job.root.machine] = recipe_tree.machine_size_of(job.root)}
+  if job.root.beacon then
+    sizes[job.root.beacon.name] = constants.BEACON_SIZE
+  end
   for _, part in pairs(parts) do
     for machine, size in pairs(part.sizes) do
       sizes[machine] = size
@@ -222,6 +226,16 @@ local function nested_request(job, plans, parts, sizes)
   }
 end
 
+-- The machines of a nested chain for the description of the blueprint: those of its parts, then its own plants and their beacons.
+---@param job bpgen.Job
+---@param plans table
+---@param parts table
+---@return bpgen.StageSummary[]
+local function nested_summaries(job, plans, parts)
+  local own = fluid_row_kind.summaries_of(job.root, {machines = plans.final.plants, beaconed = plans.final.plants_beaconed})
+  return accounting.merged_summaries({parts.first.summaries, parts.second.summaries, parts.chain.summaries, own})
+end
+
 -- The item asked for, made in plants from two items made on belts and a fluid that a chain makes (see `item_fluid_chain.build_nested`): the
 -- blueprint of the steps that make each item, of the chain that makes the fluid, and of the plants, and the words for the player.
 ---@param job bpgen.Job
@@ -240,7 +254,7 @@ local function generate_nested_chain(job)
   finishing.add_inlet_labels(job, built.entities, built.inlets, things, sizes)
   finishing.add_row_lights(job, built.entities, built.inlets, sizes)
   local made, raws = plans.final.output_per_minute, accounting.merged_raws({parts.first.raws, parts.second.raws, parts.chain.raws})
-  local summaries = accounting.merged_summaries({parts.first.summaries, parts.second.summaries, parts.chain.summaries, {{machines = plans.final.plants, machine = job.root.machine}}})
+  local summaries = nested_summaries(job, plans, parts)
   return {
     entities = built.entities, description = messages.description(job.item_name, made, summaries),
     message = messages.ready(made, job.root.item, raws, item_fluid_chain_kind.belts_from_the_top(job, built.inlets, things)),
@@ -255,7 +269,7 @@ local function plan_nested_block(job)
   local parts = {first = belts_part(plans.first_job, plans.first), second = belts_part(plans.second_job, plans.second), chain = chain_part(plans.chain_job, plans.chain)}
   local sizes = nested_sizes(job, parts)
   local by_key, names = fluid_plant_kind.fluids_of(nested_things(parts))
-  local summaries = accounting.merged_summaries({parts.first.summaries, parts.second.summaries, parts.chain.summaries, {{machines = plans.final.plants, machine = job.root.machine}}})
+  local summaries = nested_summaries(job, plans, parts)
   return {
     output = plans.final.output_per_minute, raws = accounting.merged_raws({parts.first.raws, parts.second.raws, parts.chain.raws}), fluids = names, summaries = summaries,
     build = function() return plants_block.of_nested(item_fluid_chain.build_nested_block(nested_request(job, plans, parts, sizes)), by_key, {}, sizes) end,

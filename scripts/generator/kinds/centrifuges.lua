@@ -130,12 +130,12 @@ function centrifuges_kind.request(job)
   local stage, step = job.root, job.enrichment
   local unloader = assert(game_data.unloader_of(job), "generator: the excess of the machines has no inserter to put it into a chest")
   return {
-    recipe = stage.recipe, product = stage.item, machine_speed = stage.machine_speed, rate_per_minute = job.rate_per_minute,
+    recipe = stage.recipe, product = stage.item, machine_speed = stage.machine_speed, boosted_speed = stage.boosted_speed, rate_per_minute = job.rate_per_minute,
     other_taken_per_product = job.other_taken_per_product,
     lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed),
     inserters = game_data.rates_of(inserters_of(job), job.belt_speed),
     filtering = game_data.rates_of(filtering_inserters(job), job.belt_speed), unload_items_per_minute = unloader.rate,
-    enrichment = step and {recipe = step.recipe, machine_speed = step.machine_speed} or nil,
+    enrichment = step and {recipe = step.recipe, machine_speed = step.machine_speed, boosted_speed = step.boosted_speed} or nil,
   }
 end
 
@@ -159,6 +159,7 @@ local function pairs_build_of(job, plan)
   assert(step.machine == job.root.machine, "generator: the machines of the pairs that enrich the excess are not those of the column")
   return {
     count = plan.pairs --[[@as integer]], recipe = step.recipe.name, modules = module_data.requests(step, 2 * plan.pairs, nil),
+    beacon = module_data.beacon_shape(step, plan.pairs_beaconed),
     inserter = fluid_plant_kind.inserter_name(job.names, plan.pair_tier --[[@as bpgen.InserterTier]]),
     link_inserter = fluid_plant_kind.inserter_name(job.names, plan.link_tier --[[@as bpgen.InserterTier]]),
     stock = plan.stock --[[@as number]], limit = plan.limit --[[@as number]],
@@ -176,7 +177,7 @@ local function build_of(job, plan, product_only)
   local unloader = assert(game_data.unloader_of(job))
   local build = {
     machine = stage.machine, recipe = stage.recipe.name, count = plan.machines, product = stage.item, other = other_item(stage),
-    modules = module_data.requests(stage, plan.machines, nil), product_only = product_only,
+    modules = module_data.requests(stage, plan.machines, nil), product_only = product_only, beacon = module_data.beacon_shape(stage, plan.beaconed),
     input_inserter = fluid_plant_kind.inserter_name(names, plan.input_tier), filter_inserter = fluid_plant_kind.inserter_name(names, plan.filter_tier),
     unloader = fluid_plant_kind.inserter_name(names, unloader.tier), unloaders = plan.unloaders, chest = job.chest --[[@as string]],
     belt = names.belt, underground = names.underground --[[@as string]], pole = names.pole,
@@ -196,16 +197,46 @@ local function raws_of(job, plan)
   return {{name = job.root.recipe.ingredients[1].name, amount = plan.ore_per_minute}}
 end
 
--- The machines of a plan for the description of the blueprint: the ore machines, and the machines of the pairs with the recipe they are set to.
+-- How many beacons a build has: one between the two machines of each pair of ore machines, and one between a pair of machines of the Kovarex
+-- process and the next.
+---@param build bpgen.CentrifugesBuild
+---@return integer
+local function beacon_count(build)
+  local count = build.beacon and math.floor(build.count / 2) or 0
+  local pairs_build = build.enrichment
+  if pairs_build and pairs_build.beacon then
+    count = count + pairs_build.count - 1
+  end
+  return count
+end
+
+-- The machines of a plan for the description of the blueprint: the ore machines, and the machines of the pairs with the recipe they are set to, and
+-- the beacons of either.
 ---@param plan bpgen.CentrifugePlan
 ---@param build bpgen.CentrifugesBuild
 ---@return bpgen.StageSummary[]
 local function summaries_of(plan, build)
   local summaries = {{machines = plan.machines, machine = build.machine}}
   if build.enrichment then
-    summaries[2] = {machines = 2 * build.enrichment.count, machine = build.machine .. " (" .. build.enrichment.recipe .. ")"}
+    summaries[#summaries + 1] = {machines = 2 * build.enrichment.count, machine = build.machine .. " (" .. build.enrichment.recipe .. ")"}
+  end
+  local beacon = build.beacon or (build.enrichment and build.enrichment.beacon)
+  if beacon then
+    summaries[#summaries + 1] = {machines = beacon_count(build), machine = beacon.name}
   end
   return summaries
+end
+
+-- The tiles on a side of what the build has that covers more than one: the machines, and the beacons of the column or of the pairs.
+---@param build bpgen.CentrifugesBuild
+---@return table<string, integer>
+local function sizes_of(build)
+  local sizes = {[build.machine] = constants.WINDING_MACHINE_SIZE}
+  local beacon = build.beacon or (build.enrichment and build.enrichment.beacon)
+  if beacon then
+    sizes[beacon.name] = constants.BEACON_SIZE
+  end
+  return sizes
 end
 
 -- What the player is told of a blueprint: what it makes of both items and the ore it takes in a minute; with pairs of machines that enrich the
@@ -235,7 +266,7 @@ local function generate_centrifuges(job)
   end
   local build = build_of(job, plan, plan.pairs ~= nil)
   local entities, entries = centrifuges.build(build)
-  local raws, sizes = raws_of(job, plan), {[build.machine] = constants.WINDING_MACHINE_SIZE}
+  local raws, sizes = raws_of(job, plan), sizes_of(build)
   finishing.add_inlet_labels(job, entities, entries, {ore = {name = raws[1].name, type = "item"}}, sizes)
   finishing.add_row_lights(job, entities, entries, sizes)
   return {
@@ -272,7 +303,7 @@ end
 local function plan_centrifuge_block(job)
   local plan = assert(centrifuges_kind.plan(job), "generator: the machines cannot make what the part asks of them, though the most they make said they can")
   local build, raws = build_of(job, plan, not job.root.coproducts), raws_of(job, plan) -- the step that takes from the column asks for one item of the two
-  local sizes = {[build.machine] = constants.WINDING_MACHINE_SIZE}
+  local sizes = sizes_of(build)
   local feeds = {ore = {items = {{name = raws[1].name, amount = raws[1].amount}}}}
   local row_below = build.product_only and build.enrichment == nil -- the belt that takes the excess to the chests ends in the last row (the belt of the pairs ends inside)
   return {

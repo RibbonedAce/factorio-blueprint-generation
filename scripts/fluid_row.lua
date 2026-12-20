@@ -19,8 +19,14 @@
 --   ============== the fluid that comes in, from column 0 (the west edge) to column 3 of the last machine
 --   ..+....+....+   a pole under the middle column of each machine
 --
+-- With beacons (`request.beacon`, 5dg in .agents/feature-log.md) the machines go in twos, and the three columns after each pair hold a beacon,
+-- which reaches the two machines beside it. The rows of pipes run on through the gap, as does the row of poles, which has one more pole under the
+-- middle of each beacon, and the beacon stands in the three rows of the machines nearest the poles, whose supply area reaches the first row of the
+-- machines beyond the pipes (the pole beyond the pipes that bring the fluid in is the only one that powers it).
+--
 -- A machine whose connections are not in such rows (see `fluid_row.rows_of`) is not laid out.
 
+local constants = require("scripts.constants")
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 local layout = require("scripts.layout")
@@ -88,6 +94,16 @@ local function columns_of(boxes, production_type)
   return first, last
 end
 
+-- The tile column of the left side of the machine `index` (from 0): the machines stand side by side, with the width of a beacon after each pair
+-- of them when the row has beacons.
+---@param request bpgen.FluidRowBuild
+---@param index integer
+---@return integer
+local function left_of(request, index)
+  local gap = request.beacon and constants.BEACON_SIZE or 0
+  return index * request.size + math.floor((index + 1) / 2) * gap
+end
+
 ---@param entities bpgen.Entity[]
 ---@param request bpgen.FluidRowBuild
 ---@param top integer  the tile row of the top of the machines
@@ -95,7 +111,25 @@ local function add_machines(entities, request, top)
   for index = 0, request.count - 1 do
     entity_list.append(entities, {
       name = request.machine, recipe = request.recipe, items = request.modules,
-      position = grid.position(index * request.size, top, request.size, request.size),
+      position = grid.position(left_of(request, index), top, request.size, request.size),
+    })
+  end
+end
+
+-- A beacon in the gap after each pair of machines, in the rows of the machines on the side of the pole row, so that a pole there powers it (its supply
+-- area reaches the first row of the machines beyond the pipes, see `fluid_row.build`).
+---@param entities bpgen.Entity[]
+---@param request bpgen.FluidRowBuild
+---@param top integer  the tile row of the top of the machines
+local function add_beacons(entities, request, top)
+  local beacon, size = request.beacon, constants.BEACON_SIZE
+  if not beacon then
+    return
+  end
+  local row = top + (request.rows.inputs == request.size and request.size - size or 0)
+  for pair = 0, math.floor(request.count / 2) - 1 do
+    entity_list.append(entities, {
+      name = beacon.name, items = beacon.modules, position = grid.position(left_of(request, 2 * pair) + request.size, row, size, size),
     })
   end
 end
@@ -112,14 +146,28 @@ local function add_pipes(entities, pipe, row, first, last)
   end
 end
 
--- A pole under the middle column of each machine, wired to the one before it.
+-- The tile columns of the poles, from the west: one under the middle column of each machine, and with beacons one under the middle column of each.
+---@param request bpgen.FluidRowBuild
+---@return integer[]
+local function pole_columns(request)
+  local columns = {}
+  for index = 0, request.count - 1 do
+    columns[#columns + 1] = left_of(request, index) + math.floor(request.size / 2)
+  end
+  for pair = 0, request.beacon and math.floor(request.count / 2) - 1 or -1 do
+    columns[#columns + 1] = left_of(request, 2 * pair) + request.size + math.floor(constants.BEACON_SIZE / 2)
+  end
+  table.sort(columns)
+  return columns
+end
+
+-- The poles, each wired to the one before it.
 ---@param entities bpgen.Entity[]
 ---@param request bpgen.FluidRowBuild
 ---@param row integer
 local function add_poles(entities, request, row)
   local poles = {}
-  for index = 0, request.count - 1 do
-    local column = index * request.size + math.floor(request.size / 2)
+  for _, column in ipairs(pole_columns(request)) do
     poles[#poles + 1] = entity_list.append(entities, {name = request.pole, position = grid.position(column, row)})
   end
   for index = 2, #poles do
@@ -141,9 +189,10 @@ function fluid_row.build(request)
   local top = -math.min(rows.inputs, rows.outputs, pole_row) -- one of the pipe rows is above the machines (-1), so this is 1 or 2
   local _, last_in = columns_of(request.boxes, "input")
   local first_out, last_out = columns_of(request.boxes, "output")
-  local last_machine = (request.count - 1) * request.size
+  local last_machine = left_of(request, request.count - 1)
   local entities = {}
   add_machines(entities, request, top)
+  add_beacons(entities, request, top)
   add_pipes(entities, request.pipe, rows.inputs + top, 0, last_machine + last_in)
   add_pipes(entities, request.pipe, rows.outputs + top, first_out, last_machine + last_out)
   add_poles(entities, request, pole_row + top)
@@ -158,10 +207,12 @@ end
 ---@param entries {input: {x: integer, y: integer}, output: {x: integer, y: integer}}
 ---@param machine string  the name of the machines, which are `size` tiles on a side
 ---@param size integer
+---@param beacon? string  the name of the beacons of the row, if it has them
 ---@return {input: {x: integer, y: integer}, output: {x: integer, y: integer}}
-function fluid_row.turn(entities, entries, machine, size)
+function fluid_row.turn(entities, entries, machine, size, beacon)
+  local sizes = {[machine] = size, [beacon or false] = constants.BEACON_SIZE}
   local function tiles_of(entity)
-    local across = entity.name == machine and size or 1
+    local across = sizes[entity.name] or 1
     return grid.top_left_tile(entity.position, across, across), across
   end
   local height = 0

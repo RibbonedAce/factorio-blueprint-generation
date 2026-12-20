@@ -33,6 +33,44 @@ describe("output_side", function()
 
       assert.are.same({1, 5, 9}, {output_side.machine_top(spaced, 0), output_side.machine_top(spaced, 1), output_side.machine_top(spaced, 2)})
     end)
+
+    it("adds the rows of a beacon between the two machines of each pair, and none between one pair and the next", function()
+      local with_beacons = {first_row = 0, spacing = 3, size = 3, count = 5, pair_gap = 3}
+      local tops = {}
+      for index = 0, 4 do
+        tops[#tops + 1] = output_side.machine_top(with_beacons, index)
+      end
+
+      assert.are.same({0, 6, 9, 15, 18}, tops)
+    end)
+  end)
+
+  describe("end_row", function()
+    it("is a spacing under the top of the last machine", function()
+      local spaced = {first_row = 1, spacing = 4, size = 3, count = 3}
+
+      assert.are.equal(13, output_side.end_row(spaced))
+    end)
+
+    it("takes the rows of every beacon of a column of an even number of machines", function()
+      local with_beacons = {first_row = 0, spacing = 3, size = 3, count = 4, pair_gap = 3}
+
+      assert.are.equal(18, output_side.end_row(with_beacons)) -- four machines and two beacons
+    end)
+
+    it("takes no beacon for the last machine of an odd number, which has no partner", function()
+      local with_beacons = {first_row = 0, spacing = 3, size = 3, count = 5, pair_gap = 3}
+
+      assert.are.equal(21, output_side.end_row(with_beacons)) -- five machines and two beacons
+    end)
+  end)
+
+  describe("beacon_top", function()
+    it("is right under the first machine of the pair, where its two machines have the rows of the beacon between them", function()
+      local with_beacons = {first_row = 2, spacing = 4, size = 3, count = 4, pair_gap = 3}
+
+      assert.are.same({5, 16}, {output_side.beacon_top(with_beacons, 0), output_side.beacon_top(with_beacons, 1)}) -- the third machine is at 2 + 2 x 4 + 3
+    end)
   end)
 
   describe("inserter_top", function()

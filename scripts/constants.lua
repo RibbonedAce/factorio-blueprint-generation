@@ -20,4 +20,10 @@ constants.WINDING_OUTPUT_INSERTERS = 2
 -- The farthest apart the two ends of an underground pipe may be: the game allows 10; a hop here stays under it, 9 at the most.
 constants.PIPE_REACH = 10
 
+-- The beacon the layout draws: 3 x 3, whose area reaches this many tiles past its body. Standing between the two 3 x 3 machines of a pair it
+-- reaches exactly those two: the machine before the pair and the one after it are more than three rows away, and so is every machine of the
+-- column beside it, with an output inserter, a belt and an input inserter in between. The generator stops at a game whose beacon is not so.
+constants.BEACON_SIZE = 3
+constants.BEACON_REACH = 3
+
 return constants

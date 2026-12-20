@@ -6,10 +6,14 @@
 -- only what they gain leaves (see .agents/kovarex-pair.md). Here: what one machine does a minute, how many ore machines and pairs make a rate
 -- with the fewest machines, and the most. A consumer of the excess (the fuel cell takes 19 uranium-238 for each uranium-235) is a number of the
 -- excess for each of the product, which it takes before the pairs do: the pairs get what it leaves, 0 for a blueprint that has no consumer. A
--- pair may get less of the excess than it could eat, and then runs slower: whole pairs do not have to be fed. Pure arithmetic: the tiers of
--- inserter of the pairs are chosen by scripts/planner/centrifuges.lua, which calls this. Part of the planner (scripts/planner.lua).
+-- pair may get less of the excess than it could eat, and then runs slower: whole pairs do not have to be fed. With beacons (`bpgen.BoostedRates`)
+-- the ore machines are counted as the other columns are (a beacon between the two machines of each pair of them), and the pairs have a beacon
+-- between one pair and the next only: the two machines of a pair hand each other everything, so a pair runs at its slower machine's speed, and
+-- the first and the last pair, each with a machine that no beacon reaches, run at the plain speed. Pure arithmetic: the tiers of inserter of
+-- the pairs are chosen by scripts/planner/centrifuges.lua, which calls this. Part of the planner (scripts/planner.lua).
 
 local constants = require("scripts.constants")
+local beacons = require("scripts.planner.beacons")
 
 local kovarex = {}
 
@@ -54,10 +58,11 @@ end
 
 -- What ONE machine of a pair does a minute. The recipe has to take the two items of the column and give them back, with more of the product and
 -- less of the other (the plan is then of whole machines, for rates the recipe makes sense of). The links carry both items a craft makes to the
--- other machine, so the batch is the two of them.
+-- other machine, so the batch is the two of them. At the speed of the request's machines, or at `speed` (what a beacon gives them).
 ---@param request bpgen.CentrifugeRequest  with an `enrichment`
+---@param speed? number
 ---@return bpgen.PairRates
-function kovarex.rates_of(request)
+function kovarex.rates_of(request, speed)
   local recipe = request.enrichment.recipe
   local other = other_of(request.recipe, request.product)
   assert(#recipe.ingredients == 2 and #recipe.products == 2 and #recipe.fluids == 0 and recipe.energy > 0,
@@ -66,7 +71,7 @@ function kovarex.rates_of(request)
   local other_taken, other_given = amounts_of(recipe, other)
   assert(given > taken and other_taken > other_given,
     "planner: the enrichment recipe " .. recipe.name .. " does not make more of " .. request.product .. " from " .. other)
-  local crafts = 60 * request.enrichment.machine_speed / recipe.energy
+  local crafts = 60 * (speed or request.enrichment.machine_speed) / recipe.energy
   return {
     gain = crafts * (given - taken), eaten = crafts * (other_taken - other_given), batch = crafts * (given + other_given),
     stock = STOCK_BATCHES * taken, seed = taken, limit = LIMIT_CRAFTS * other_taken,
@@ -95,17 +100,48 @@ local function yields(ore, pair, taken)
   return worth / (pair.eaten + taken * pair.gain), 2 * worth / spare
 end
 
+-- What `machines` ore machines give of the product by themselves (see `yields`): the pairs of them that a beacon reaches, with a beacon
+-- between the two machines of each pair, at the rates it gives them (the plain ones without `boosted`).
+---@param machines integer
+---@param rates {ore: bpgen.CentrifugeRates, pair: bpgen.PairRates, taken: number}  of a plain machine of each kind
+---@param boosted? bpgen.CentrifugeRates  of an ore machine a beacon reaches, when the column has beacons
+---@return number
+local function ore_made(machines, rates, boosted)
+  local plain = yields(rates.ore, rates.pair, rates.taken)
+  if not boosted then
+    return machines * plain
+  end
+  return beacons.capacity(machines, beacons.in_pairs, plain, (yields(boosted, rates.pair, rates.taken)))
+end
+
+-- What `count` pairs give of the product by themselves (see `yields`): with a beacon between one pair and the next only, all but the first and
+-- the last pair run at the rates it gives them (the plain ones without `boosted`).
+---@param count integer
+---@param rates {ore: bpgen.CentrifugeRates, pair: bpgen.PairRates, taken: number}  of a plain machine of each kind
+---@param boosted? bpgen.PairRates  of a machine of a pair a beacon reaches, when the pairs have beacons
+---@return number
+local function pairs_made(count, rates, boosted)
+  local _, plain = yields(rates.ore, rates.pair, rates.taken)
+  if not boosted then
+    return count * plain
+  end
+  local _, better = yields(rates.ore, boosted, rates.taken)
+  return beacons.capacity(count, beacons.between_pairs, plain, better)
+end
+
 -- What a blueprint of `machines` ore machines and `count` pairs makes a minute of the product, which a consumer of the other item can have: the
--- less of what the ore machines give and what the pairs give (see `yields`). The ore machines' own product is counted at the speed they run.
+-- less of what the ore machines give and what the pairs give (see `yields`). The ore machines' own product is counted at the speed they run. For
+-- a kind that has beacons `boosted` gives the rates of its machines when one reaches them.
 ---@param machines integer
 ---@param count integer
 ---@param ore bpgen.CentrifugeRates
 ---@param pair bpgen.PairRates
 ---@param taken number  of the other item that a consumer takes for each one of the product (0 without a consumer)
+---@param boosted? bpgen.BoostedRates
 ---@return number product
-function kovarex.made_by(machines, count, ore, pair, taken)
-  local per_ore_machine, per_pair = yields(ore, pair, taken)
-  return math.min(machines * per_ore_machine, count * per_pair)
+function kovarex.made_by(machines, count, ore, pair, taken, boosted)
+  local rates, better = {ore = ore, pair = pair, taken = taken}, boosted or {}
+  return math.min(ore_made(machines, rates, better.ore), pairs_made(count, rates, better.pair))
 end
 
 -- The most a blueprint makes a minute of the product: as many ore machines as one belt feeds (`most`), with pairs enough to eat all of their excess,
@@ -120,22 +156,68 @@ function kovarex.most_made(ore, pair, most, taken)
   return most * per_ore_machine
 end
 
+-- The ore machines that make `rate` with beacons between the two machines of each pair of them, when that takes fewer than the `without` they take
+-- without, and the column has more than three of them without; nil when it does not.
+---@param rate number
+---@param without integer
+---@param rates {ore: bpgen.CentrifugeRates, pair: bpgen.PairRates, taken: number}  of a plain machine of each kind
+---@param boosted? bpgen.CentrifugeRates  of an ore machine a beacon reaches
+---@return integer|nil
+local function beaconed_machines(rate, without, rates, boosted)
+  if not boosted or without <= beacons.MOST_WITHOUT then
+    return nil
+  end
+  return beacons.fewest(without, function(count) return ore_made(count, rates, boosted) >= rate - EPSILON end)
+end
+
+-- The pairs that make `rate` with a beacon between one pair and the next, when that takes fewer than the `without` they take without; nil when it
+-- does not.
+---@param rate number
+---@param without integer
+---@param rates {ore: bpgen.CentrifugeRates, pair: bpgen.PairRates, taken: number}  of a plain machine of each kind
+---@param boosted? bpgen.PairRates  of a machine of a pair a beacon reaches
+---@return integer|nil
+local function beaconed_pairs(rate, without, rates, boosted)
+  if not boosted then
+    return nil
+  end
+  return beacons.fewest(without, function(count) return pairs_made(count, rates, boosted) >= rate - EPSILON end)
+end
+
+-- The counts `found` without beacons, with the fewer that beacons allow, and which kinds of machine have them.
+---@param found {machines: integer, pairs: integer}
+---@param rate number
+---@param rates {ore: bpgen.CentrifugeRates, pair: bpgen.PairRates, taken: number}  of a plain machine of each kind
+---@param offered bpgen.BoostedRates
+---@return {machines: integer, pairs: integer, boosted: bpgen.BoostedRates}
+local function with_beacons(found, rate, rates, offered)
+  local machines = beaconed_machines(rate, found.machines, rates, offered.ore)
+  local pair_count = beaconed_pairs(rate, found.pairs, rates, offered.pair)
+  found.boosted = {ore = machines and offered.ore, pair = pair_count and offered.pair}
+  found.machines, found.pairs = machines or found.machines, pair_count or found.pairs
+  return found
+end
+
 -- The ore machines and the pairs that make `rate` a minute of the product with the fewest machines altogether: each kind of machine gives the
 -- rate by itself or not (see `yields`), so the fewest are the least of each, and at least one of each, since the blueprint is of pairs. A pair that
 -- gets less of the excess than it could eat is no harm, it runs slower. Nil when one belt of ore (`most` ore machines) feeds too few ore machines.
+-- With `offered`, the rates of the machines a beacon reaches, each kind has beacons when that takes fewer of it, and `boosted` of the answer says
+-- which kinds do.
 ---@param rate number
 ---@param ore bpgen.CentrifugeRates
 ---@param pair bpgen.PairRates
 ---@param most integer  ore machines one belt of ore feeds
 ---@param taken number  of the other item that a consumer takes for each one of the product (0 without a consumer)
----@return {machines: integer, pairs: integer}|nil
-function kovarex.fewest(rate, ore, pair, most, taken)
+---@param offered? bpgen.BoostedRates
+---@return {machines: integer, pairs: integer, boosted: bpgen.BoostedRates?}|nil
+function kovarex.fewest(rate, ore, pair, most, taken, offered)
   local per_ore_machine, per_pair = yields(ore, pair, taken)
   local machines = math.max(1, math.ceil(rate / per_ore_machine - EPSILON))
   if machines > most then
     return nil
   end
-  return {machines = machines, pairs = math.max(1, math.ceil(rate / per_pair - EPSILON))}
+  local found = {machines = machines, pairs = math.max(1, math.ceil(rate / per_pair - EPSILON))}
+  return offered and with_beacons(found, rate, {ore = ore, pair = pair, taken = taken}, offered) or found
 end
 
 return kovarex

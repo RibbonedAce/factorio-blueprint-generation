@@ -130,8 +130,8 @@ end
 -- The weave of the two belts that come from below, by the step of a row: what the belt beside the inserters has there (an exit, an
 -- entrance, or a belt that points a way) and the way the other belt, west of it, points. It comes into the column of the first in
 -- step 2 and goes back in step 1.
-local FROM_BELOW_INNER = {[0] = "output", [1] = west, [2] = north, [3] = "input"}
-local FROM_BELOW_OUTER = {[0] = north, [1] = north, [2] = east, [3] = north}
+local FROM_BELOW_INNER = {[0] = "output", [1] = west, [2] = north, [3] = "input", [4] = north}
+local FROM_BELOW_OUTER = {[0] = north, [1] = north, [2] = east, [3] = north, [4] = north}
 local UNDERGROUND_KINDS = {input = true, output = true}
 
 -- One row of that weave.
@@ -161,21 +161,22 @@ function Builder:add_belts_from_below()
   self:add_belt_column(inner - 1, woven_end, turn - woven_end, north)
 end
 
--- The inner column of the weave of two input belts, the one beside the inserters, which holds the belt that goes under:
--- an entrance in step 0, the detour of the other belt in steps 1 and 2 (it comes in, east to west, in a tile that runs
--- south and one that runs west), an exit in step 3, and the next entrance right under it. An odd number of machines ends
--- in step 1, where an entrance would have no exit: an exit follows two rows under the last inserter.
+-- What the inner column of the weave has in each step (see `Builder:weave_step`): an entrance in step 0, the detour of the other belt in steps 1
+-- and 2 (it comes in, east to west, in a tile that runs south and one that runs west), an exit in step 3, and the next entrance right under it,
+-- and the plain belt of the step that stands between two patterns.
+local WEAVE_INNER = {[0] = "input", [1] = south, [2] = west, [3] = "output", [4] = south}
+
+-- The inner column of the weave of two input belts, the one beside the inserters, which holds the belt that goes under (see `WEAVE_INNER`).
+-- An odd number of machines ends in step 1, where an entrance would have no exit: an exit follows two rows under the last inserter.
 ---@param inner integer  tile column
 function Builder:add_weave_hop(inner)
   local first_row = self.geometry.first_row
   for row = first_row, self:last_input_row() do
-    local step = self:weave_step(row)
-    if step == 0 then
-      self:add_underground(inner, row, "input")
-    elseif step == 3 then
-      self:add_underground(inner, row, "output")
+    local tile = WEAVE_INNER[self:weave_step(row)]
+    if UNDERGROUND_KINDS[tile] then
+      self:add_underground(inner, row, tile --[[@as "input"|"output"]])
     else
-      self:add_belt(inner, row, step == 1 and south or west)
+      self:add_belt(inner, row, tile --[[@as defines.direction]])
     end
   end
   if self:last_input_belt_row() > self:last_input_row() then

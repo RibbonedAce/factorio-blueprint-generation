@@ -16,6 +16,7 @@
 --   + i . .    the last inserter takes from the end of the belt
 --   . C . .    into the chest below it
 
+local constants = require("scripts.constants")
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 local output_side = require("scripts.output_side")
@@ -49,12 +50,26 @@ end
 ---@param build bpgen.LeftoverBuild
 ---@param at bpgen.LeftoverPlace
 local function add_plants(entities, build, at)
+  local column = leftovers.column_of(build, at)
   for index = 0, build.count - 1 do
     entity_list.append(entities, {
       name = build.machine, recipe = build.recipe, direction = west, items = build.modules,
-      position = grid.position(at.x, at.y + index * PLANT_SIZE, PLANT_SIZE, PLANT_SIZE),
+      position = grid.position(at.x, output_side.machine_top(column, index), PLANT_SIZE, PLANT_SIZE),
     })
   end
+  if build.beacon then
+    output_side.add_beacons(entities, column, build.beacon, at.x)
+  end
+end
+
+-- The column of plants as the output side draws it: a beacon's rows after each pair of plants when the plants have beacons.
+---@param build bpgen.LeftoverBuild
+---@param at bpgen.LeftoverPlace
+---@return bpgen.MachineColumn
+function leftovers.column_of(build, at)
+  return {
+    first_row = at.y, spacing = PLANT_SIZE, size = PLANT_SIZE, count = build.count, pair_gap = build.beacon and constants.BEACON_SIZE or nil,
+  }
 end
 
 -- The output side of the plants. Gives its poles, wired, and the column its belt ends in.
@@ -65,7 +80,7 @@ end
 ---@return integer belt_column
 local function add_output_side(entities, build, at)
   return output_side.add(entities, {
-    column = {first_row = at.y, spacing = PLANT_SIZE, size = PLANT_SIZE, count = build.count}, inserter_column = at.x + PLANT_SIZE,
+    column = leftovers.column_of(build, at), inserter_column = at.x + PLANT_SIZE,
     inserter = build.inserter, inserters = build.inserters, winds = build.winds, belt = build.belt, pole = at.pole,
     pole_reach = build.pole_reach, pole_wire_distance = at.pole_wire_distance,
   })
@@ -116,7 +131,7 @@ function leftovers.add(entities, build, at)
   local poles, column = add_output_side(entities, build, at)
   local groups = {poles}
   if build.unloaders > 0 then
-    local first = at.y + build.count * PLANT_SIZE
+    local first = output_side.end_row(leftovers.column_of(build, at))
     add_unloaders(entities, build, column, first)
     for _, group in ipairs(add_unloader_poles(entities, build, at, column, first)) do
       groups[#groups + 1] = group

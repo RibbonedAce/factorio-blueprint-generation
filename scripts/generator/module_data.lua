@@ -1,10 +1,12 @@
 -- scripts/generator/module_data.lua
 -- What the game says of modules: those the force has researched, what the machines of a step may take of them and what that
--- changes in the numbers of the step, and the request a blueprint makes for the modules of a machine. Part of the generator
--- (scripts/generator.lua).
+-- changes in the numbers of the step, the request a blueprint makes for the modules of a machine, and the beacon that adds its speed to
+-- the machines it reaches. Part of the generator (scripts/generator.lua).
 
 local config = require("scripts.config")
+local constants = require("scripts.constants")
 local planner = require("scripts.planner")
+local game_data = require("scripts.generator.game_data")
 
 local module_data = {}
 
@@ -28,6 +30,12 @@ local DECIMALS = 10000
 ---@field speed? bpgen.Module
 ---@field efficiency? bpgen.Module
 ---@field productivity? bpgen.Module
+
+---@class bpgen.BeaconData  the beacon a force can build, filled with the best speed module it has researched
+---@field name string  the prototype name
+---@field module string  the name of the speed module in every slot
+---@field slots integer  how many modules it holds
+---@field bonus number  the speed it adds to a machine that no other beacon reaches, as a share of the speed of the machine without modules (1.5 is +150 %): its effectivity times the speed of its modules
 
 -- An effect of a module. A module that does not say what it is for is a bug, not a case to fall back from.
 ---@param prototype LuaItemPrototype
@@ -100,6 +108,32 @@ local function allows(holder, kind, module)
   return effects ~= nil and effects[MAIN_EFFECT[kind]] == true and (categories == nil or categories[module.category] == true)
 end
 
+-- The beacon the force can build, with the best speed module it has researched in every slot, or nil: without a force, without the beacon,
+-- without a speed module (the beacons of a blueprint always hold them), or with a beacon that takes no speed module. The beacon has to be the
+-- one the layout draws, 3 x 3 with an area that reaches 3 tiles past it, and a machine that one beacon reaches has to get all of its effect (the
+-- first number of its profile is 1): a game that says otherwise is a bug, not a case to fall back from.
+---@param force LuaForce|nil
+---@param available bpgen.AvailableModules|nil
+---@return bpgen.BeaconData|nil
+function module_data.beacon(force, available)
+  local name, speed = config.entities.beacon, available and available.speed
+  if not (speed and game_data.can_build(force, name)) then
+    return nil
+  end
+  local prototype = prototypes.entity[name]
+  if not allows(prototype, "speed", speed) then
+    return nil
+  end
+  local size, reach = constants.BEACON_SIZE, constants.BEACON_REACH
+  assert(game_data.square_size(prototype) == size and prototype.get_supply_area_distance() == reach,
+    "generator: the layout draws a beacon of " .. size .. " x " .. size .. " whose area reaches " .. reach .. " tiles, which " .. name .. " is not")
+  assert(assert(prototype.profile, "generator: the game does not give the profile of " .. name)[1] == 1,
+    "generator: a machine that one " .. name .. " reaches does not get all of its effect")
+  local slots = assert(prototype.module_inventory_size, "generator: the game does not give the module slots of " .. name)
+  local effectivity = assert(prototype.distribution_effectivity, "generator: the game does not give the distribution effectivity of " .. name)
+  return {name = name, module = speed.name, slots = slots, bonus = effectivity * slots * speed.speed}
+end
+
 ---@param base number  the speed of the machine without modules
 ---@param count integer  modules that change it
 ---@param change number  what each adds (negative: takes)
@@ -130,6 +164,7 @@ end
 ---@param recipe LuaRecipePrototype
 ---@param slots integer
 ---@param module bpgen.Module
+---@return number speed_change  what the modules add to the speed of a machine (negative: take), before the game's lowest speed
 local function add_productivity(stage, recipe, slots, module)
   local most = assert(recipe.maximum_productivity, "generator: the game does not give the most productivity of " .. stage.recipe.name)
   local bonus = math.min(slots * module.productivity, most)
@@ -145,12 +180,14 @@ local function add_productivity(stage, recipe, slots, module)
   stage.recipe = boosted
   stage.machine_speed = speed_with(stage.machine_speed, slots, module.speed)
   stage.modules = {slots = slots, productivity = module.name}
+  return slots * module.speed
 end
 
 -- Gives a step the speed of its machines with a speed module in every slot, and their speeds with fewer.
 ---@param stage bpgen.StageData
 ---@param slots integer
 ---@param module bpgen.Module
+---@return number speed_change  what the modules add to the speed of a machine
 local function add_speeds(stage, slots, module)
   local base, slower = stage.machine_speed, {}
   for count = 0, slots - 1 do
@@ -158,6 +195,7 @@ local function add_speeds(stage, slots, module)
   end
   stage.slower_speeds = slower
   stage.machine_speed = speed_with(base, slots, module.speed)
+  return slots * module.speed
 end
 
 -- Gives a step that takes no productivity modules its speed and efficiency modules, those there are.
@@ -165,13 +203,16 @@ end
 ---@param slots integer
 ---@param speed bpgen.Module|nil
 ---@param efficiency bpgen.Module|nil
+---@return number speed_change  what the modules add to the speed of a machine
 local function add_speed_and_efficiency(stage, slots, speed, efficiency)
+  local change = 0
   if speed then
-    add_speeds(stage, slots, speed)
+    change = add_speeds(stage, slots, speed)
   end
   if speed or efficiency then
     stage.modules = {slots = slots, speed = speed and speed.name or nil, efficiency = efficiency and efficiency.name or nil}
   end
+  return change
 end
 
 -- The researched module of each kind that both the machine and the recipe let in.
@@ -187,23 +228,50 @@ local function let_in(available, machine, recipe)
   return taken
 end
 
+-- Whether a machine or a recipe lets the speed effect in, which a beacon's modules have (no category of module to ask for).
+---@param holder LuaEntityPrototype|LuaRecipePrototype
+---@return boolean
+local function allows_speed(holder)
+  return holder.allowed_effects ~= nil and holder.allowed_effects.speed == true
+end
+
+-- Gives a step whose machines a beacon may reach the speed they then have: the speed effects of their own modules and of the beacon add up
+-- (the productivity modules take from the beacon's), as one bonus on the speed of the machine without modules, which the game does not let
+-- fall under a fifth. The machine and the recipe have to allow the speed effect.
+---@param stage bpgen.StageData
+---@param machine LuaEntityPrototype  with module slots
+---@param recipe LuaRecipePrototype
+---@param speeds {base: number, own: number}  the speed of a machine without modules, and what its own modules add to it
+---@param beacon bpgen.BeaconData|nil
+local function add_beacon(stage, machine, recipe, speeds, beacon)
+  if not (beacon and allows_speed(machine) and allows_speed(recipe)) then
+    return
+  end
+  stage.boosted_speed = speed_with(speeds.base, 1, speeds.own + beacon.bonus)
+  stage.beacon = beacon
+end
+
 -- Gives a step the modules its machines may take, and what they change in its numbers: with productivity modules, what a
--- craft makes and the speed of the machines; with speed modules, that speed with all of them and with fewer.
+-- craft makes and the speed of the machines; with speed modules, that speed with all of them and with fewer. With a beacon (which only a
+-- machine that takes modules is given), also the speed its machines have when one reaches them (`bpgen.StageData.boosted_speed`).
 ---@param stage bpgen.StageData  with the numbers of its recipe and machine without modules
 ---@param machine LuaEntityPrototype
 ---@param available bpgen.AvailableModules|nil
-function module_data.apply(stage, machine, available)
+---@param beacon? bpgen.BeaconData|nil
+function module_data.apply(stage, machine, available, beacon)
   local slots = machine.module_inventory_size or 0 -- the game gives none for a machine that holds no modules
   if not available or slots == 0 then
     return
   end
   local recipe = assert(prototypes.recipe[stage.recipe.name], "generator: the game has no recipe " .. tostring(stage.recipe.name))
   local taken = let_in(available, machine, recipe)
+  local base, own = stage.machine_speed, nil
   if taken.productivity then
-    add_productivity(stage, recipe, slots, taken.productivity)
-    return
+    own = add_productivity(stage, recipe, slots, taken.productivity)
+  else
+    own = add_speed_and_efficiency(stage, slots, taken.speed, taken.efficiency)
   end
-  add_speed_and_efficiency(stage, slots, taken.speed, taken.efficiency)
+  add_beacon(stage, machine, recipe, {base = base, own = own}, beacon)
 end
 
 -- The request a blueprint entity makes for its modules, one in each slot of its module inventory from the first, or nil.
@@ -223,6 +291,29 @@ function module_data.items(filled)
     items[index] = {id = {name = entry.name}, items = {in_inventory = positions}}
   end
   return items
+end
+
+-- The request a blueprint makes for the modules of a beacon: its speed module in every slot of its module inventory, from the first.
+---@param beacon bpgen.BeaconData
+---@return bpgen.InsertPlan[]
+function module_data.beacon_items(beacon)
+  local positions = {}
+  for slot = 1, beacon.slots do
+    positions[slot] = {inventory = defines.inventory.beacon_modules, stack = slot - 1}
+  end
+  return {{id = {name = beacon.module}, items = {in_inventory = positions}}}
+end
+
+-- What the layout is told of the beacons of a step: their prototype and what each asks for. Nil for a step that is built without them.
+---@param stage bpgen.StageData
+---@param beaconed boolean|nil  whether the plan builds the step with beacons
+---@return bpgen.BeaconShape|nil
+function module_data.beacon_shape(stage, beaconed)
+  if not beaconed then
+    return nil
+  end
+  local beacon = assert(stage.beacon, "generator: a step is planned with beacons, which the game does not give it")
+  return {name = beacon.name, modules = module_data.beacon_items(beacon)}
 end
 
 -- What each of the `machines` machines of a step asks for (see `planner.fill_modules`), as a blueprint entity asks.

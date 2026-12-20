@@ -97,11 +97,13 @@ local FIRST_ROW = 1
 ---@field pole_supply_distance number
 ---@field pole_wire_distance number
 ---@field enrichment? bpgen.PairsBuild  pairs of machines under the column that make more of the product from the excess (what a step that takes both items from the belt leaves of it, if the column has both on its belt)
+---@field beacon? bpgen.BeaconShape  a beacon between the two machines of each pair of the machines of the column (not of the pairs under it), when it has beacons
 
 -- The pairs of machines of a column that enrich the excess (see scripts/kovarex.lua).
 ---@class bpgen.PairsBuild
 ---@field count integer  how many pairs, at least one
 ---@field recipe string  the recipe of their machines
+---@field beacon? bpgen.BeaconShape  a beacon between one pair and the next, when the pairs have beacons
 ---@field modules? bpgen.InsertPlan[]  what each machine asks for in its module slots
 ---@field inserter string  the prototype name of the feeds and the exports of the pairs (the exports are set to an item)
 ---@field link_inserter string  the prototype name of the links between the two machines of a pair
@@ -119,16 +121,25 @@ local FIRST_ROW = 1
 ---@field pairs_first? integer  with pairs: the row of the step of the collector belt, and the top of the first pair
 ---@field excess_last? integer  with pairs: the last row of the belt of the excess, the row of the feed of the last machine
 
+-- The column of the ore machines, as `scripts/output_side.lua` takes it: with the rows of a beacon between the two machines of each pair of them when
+-- the column has beacons.
+---@param build bpgen.CentrifugesBuild
+---@return bpgen.MachineColumn
+local function column_of(build)
+  return {first_row = FIRST_ROW, spacing = SIZE, size = SIZE, count = build.count, pair_gap = build.beacon and constants.BEACON_SIZE or nil}
+end
+
 -- The tile row of the top of machine number `index` (from 0).
+---@param build bpgen.CentrifugesBuild
 ---@param index integer
 ---@return integer
-local function machine_top(index)
-  return FIRST_ROW + index * SIZE
+local function machine_top(build, index)
+  return output_side.machine_top(column_of(build), index)
 end
 
 -- The machines of the column, facing north, set to the recipe and to the modules, and reading what they hold for the inserters that
 -- take the excess (what is being crafted is left out, so that the ore it takes in does not count). A column for one item alone reads
--- nothing: its inserters take the other item whenever it is there.
+-- nothing: its inserters take the other item whenever it is there. A column with beacons has them between the two machines of each pair.
 ---@param entities bpgen.Entity[]
 ---@param build bpgen.CentrifugesBuild
 ---@return bpgen.Entity[]
@@ -136,9 +147,12 @@ local function add_machines(entities, build)
   local machines = {}
   for index = 0, build.count - 1 do
     machines[#machines + 1] = entity_list.append(entities, {
-      name = build.machine, recipe = build.recipe, items = build.modules, position = grid.position(MACHINES, machine_top(index), SIZE, SIZE),
+      name = build.machine, recipe = build.recipe, items = build.modules, position = grid.position(MACHINES, machine_top(build, index), SIZE, SIZE),
       control_behavior = not build.product_only and {read_contents = true, include_in_crafting = false} or nil,
     })
+  end
+  if build.beacon then
+    output_side.add_beacons(entities, column_of(build), build.beacon, MACHINES)
   end
   return machines
 end
@@ -160,7 +174,7 @@ end
 ---@param build bpgen.CentrifugesBuild
 ---@param index integer
 local function add_input_inserter(entities, build, index)
-  local row = machine_top(index) + (index % 2 == 0 and 0 or SIZE - 1)
+  local row = machine_top(build, index) + (index % 2 == 0 and 0 or SIZE - 1)
   entity_list.append(entities, {name = build.input_inserter, position = grid.position(INSERTERS, row), direction = west})
 end
 
@@ -173,7 +187,7 @@ end
 ---@param machine bpgen.Entity
 local function add_excess_inserter(entities, build, index, machine)
   local inserter = entity_list.append(entities, {
-    name = build.filter_inserter, position = grid.position(INSERTERS, machine_top(index) + 1), direction = east,
+    name = build.filter_inserter, position = grid.position(INSERTERS, machine_top(build, index) + 1), direction = east,
     filters = {{index = 1, name = build.other, quality = "normal", comparator = "="}}, use_filters = true,
   })
   if not build.product_only then
@@ -194,6 +208,17 @@ local function add_run(entities, build, column, first, last)
   end
 end
 
+-- The belt of the ore through the rows of the beacons, which stand between the two machines of each pair: plain belt, with no stub to go under.
+---@param entities bpgen.Entity[]
+---@param build bpgen.CentrifugesBuild  with beacons
+local function add_beacon_rows(entities, build)
+  local column = column_of(build)
+  for pair = 0, math.floor(build.count / 2) - 1 do
+    local first = output_side.beacon_top(column, pair)
+    add_run(entities, build, ORE, first, first + constants.BEACON_SIZE - 1)
+  end
+end
+
 -- The ore belt, the stubs, the inserters of the west side and the green wires, for every machine, and the collector belt, which runs down
 -- the column of the stubs from the row of the first machine to the row `last`.
 ---@param entities bpgen.Entity[]
@@ -203,9 +228,12 @@ end
 local function add_west_side(entities, build, machines, last)
   add_run(entities, build, COLLECTOR, FIRST_ROW, last)
   for index, machine in ipairs(machines) do
-    add_ore_hop(entities, build, machine_top(index - 1))
+    add_ore_hop(entities, build, machine_top(build, index - 1))
     add_input_inserter(entities, build, index - 1)
     add_excess_inserter(entities, build, index - 1, machine)
+  end
+  if build.beacon then
+    add_beacon_rows(entities, build)
   end
 end
 
@@ -216,7 +244,7 @@ end
 local function output_request(build)
   local both = not build.product_only
   return {
-    column = {first_row = FIRST_ROW, spacing = SIZE, size = SIZE, count = build.count}, inserters = both and constants.WINDING_OUTPUT_INSERTERS or 1, winds = both,
+    column = column_of(build), inserters = both and constants.WINDING_OUTPUT_INSERTERS or 1, winds = both,
     inserter = build.filter_inserter, belt = build.belt, pole = build.pole, pole_reach = layout.pole_reach(build.pole_supply_distance),
     pole_wire_distance = build.pole_wire_distance, inserter_column = OUTPUT,
     filter_of = function(index, number)
@@ -231,21 +259,8 @@ end
 ---@param build bpgen.CentrifugesBuild
 ---@return bpgen.Entity[]
 local function add_west_poles(entities, build)
-  local column = {first_row = FIRST_ROW, spacing = SIZE, size = SIZE, count = build.count}
-  local plan = output_side.pole_plan(column, constants.WINDING_OUTPUT_INSERTERS, layout.pole_reach(build.pole_supply_distance))
-  local found, previous = {}, nil
-  for index = 0, build.count - 1 do
-    local row = plan[index]
-    if row then
-      assert(not previous or row - previous <= build.pole_wire_distance, "centrifuges: a wire has to reach from one pole to the next")
-      found[#found + 1] = entity_list.append(entities, {name = build.pole, position = grid.position(INSERTERS, row)})
-      if #found > 1 then
-        entity_list.connect_poles(found[#found - 1], found[#found])
-      end
-      previous = row
-    end
-  end
-  return found
+  local rows = output_side.pole_rows(column_of(build), constants.WINDING_OUTPUT_INSERTERS, layout.pole_reach(build.pole_supply_distance))
+  return output_side.add_pole_chain(entities, build, INSERTERS, rows)
 end
 
 -- The inserters that put the excess into chests, one under the other below the last machine, each taking from its tile of the collector belt into
@@ -311,6 +326,7 @@ local function add_pairs(entities, build, tail, belt_column)
     inserter = enrichment.inserter, link_inserter = enrichment.link_inserter, product = build.product, other = build.other,
     stock = enrichment.stock, limit = enrichment.limit, columns = {inserters = INSERTERS, machines = MACHINES, output = OUTPUT},
     pole = build.pole, pole_reach = layout.pole_reach(build.pole_supply_distance), pole_wire_distance = build.pole_wire_distance,
+    beacon = enrichment.beacon,
   })
   return poles, product_column
 end
@@ -320,14 +336,14 @@ end
 ---@param build bpgen.CentrifugesBuild
 ---@return bpgen.ColumnTail
 local function tail_of(build)
-  local bottom = machine_top(build.count)
+  local bottom = output_side.end_row(column_of(build))
   if not build.enrichment then
     return {bottom = bottom, collector_last = bottom + build.unloaders - 1, belt_column = COLLECTOR, unloader_first = bottom, product_last = bottom - 1}
   end
   local pairs_first = bottom + 1
-  local last_pair = pairs_first + kovarex.PAIR_HEIGHT * (build.enrichment.count - 1)
+  local last_pair = kovarex.pair_top(pairs_first, build.enrichment.count - 1, build.enrichment.beacon ~= nil)
   return {
-    bottom = bottom, collector_last = bottom, product_last = pairs_first + kovarex.PAIR_HEIGHT * build.enrichment.count - 1, pairs_first = pairs_first,
+    bottom = bottom, collector_last = bottom, product_last = last_pair + kovarex.PAIR_HEIGHT - 1, pairs_first = pairs_first,
     excess_last = last_pair + kovarex.LAST_FEED_ROW,
   }
 end
@@ -375,8 +391,9 @@ end
 function centrifuges.build(build)
   local block = centrifuges.build_block(build)
   local entries = corner_entries.add(block.entities, block.starts)
+  local beacon = build.beacon or (build.enrichment and build.enrichment.beacon) or {} -- the beacons of both columns are one prototype
   local taken = grid.taken_tiles(block.entities, function(entity)
-    local across = entity.name == build.machine and SIZE or 1
+    local across = (entity.name == build.machine or entity.name == beacon.name) and SIZE or 1
     return across, across
   end)
   poles.join(block.groups, {entities = block.entities, taken = taken, pole = build.pole, wire_distance = build.pole_wire_distance})

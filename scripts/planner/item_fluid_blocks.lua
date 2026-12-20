@@ -5,10 +5,13 @@ local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
 local inserter_flow = require("scripts.planner.inserter_flow")
 local fluid_shared = require("scripts.planner.fluid_shared")
+local modules = require("scripts.planner.modules")
+local beacons = require("scripts.planner.beacons")
 
 local item_fluid_blocks = {}
 
 local EPSILON = constants.EPSILON
+local plants_able = fluid_shared.plants_able
 local slow_lone_machine, output_inserter_count = fluid_shared.slow_lone_machine, fluid_shared.output_inserter_count
 local output_winds, plants_carried, plants_needed = fluid_shared.output_winds, fluid_shared.plants_carried, fluid_shared.plants_needed
 
@@ -191,17 +194,31 @@ function item_fluid_blocks.max_item_fluid_plants_rate(request)
   return plants_carried(item_fluid_most_plants(request), item_fluid_belt(request)) * item_fluid_output_each(request), nil
 end
 
--- The plan of the plants of two items for `request.rate_per_minute`, without their speed modules.
----@param request bpgen.ItemFluidPlantsRequest  with the speed of the plants as they are built
----@return bpgen.ItemFluidPlantsPlan
-local function item_fluid_plan(request)
-  local each = item_fluid_output_each(request)
+-- How many plants' worth of work `plants` plants do: what the belt carries of what they make, no more than one lane when the request says so, and with
+-- beacons no more than the plants a beacon reaches do (the last of an odd number does `plain_share` of what the others do).
+---@param request bpgen.ItemFluidPlantsRequest
+---@param plants integer
+---@param plain_share? number
+---@return number
+local function plants_working(request, plants, plain_share)
   local one_lane, winding = item_fluid_belt(request)
-  local plants = plants_needed(request.rate_per_minute / each, one_lane, winding)
   local working = plants_carried(plants, one_lane, winding)
   if request.one_lane then
     working = math.min(working, one_lane)
   end
+  return plain_share and math.min(working, plants_able(plants, plain_share)) or working
+end
+
+-- The plan of the plants of two items for `request.rate_per_minute`, without their speed modules.
+---@param request bpgen.ItemFluidPlantsRequest  with the speed of the plants as they are built
+---@param count? integer  how many plants, when the plan says (with beacons) and not the fewest that make the rate
+---@param plain_share? number  with beacons: what the last plant of an odd number does, which has none, of what the others do
+---@return bpgen.ItemFluidPlantsPlan
+local function item_fluid_plan(request, count, plain_share)
+  local each = item_fluid_output_each(request)
+  local one_lane, winding = item_fluid_belt(request)
+  local plants = count or plants_needed(request.rate_per_minute / each, one_lane, winding)
+  local working = plants_working(request, plants, plain_share)
   local items, fluids = item_fluid_amounts(request, working)
   local output_tier = makes_item(request.recipe) and select(2, item_fluid_output(request)).tier or "plain"
   return {
@@ -234,7 +251,33 @@ function item_fluid_blocks.plan_item_fluid_plants(request)
   request, speed_modules = slow_lone_machine(request, "machine_speed", request.slower_speeds, lone_item_fluid_output, request.rate_per_minute)
   local plan = item_fluid_plan(request)
   plan.speed_modules = speed_modules
-  return plan
+  return item_fluid_blocks.beaconed_plan(request, plan) or plan
+end
+
+-- The plan of the plants of two items when a beacon stands between the two plants of each pair (scripts/planner/beacons.lua): the fewest plants,
+-- below those of `plan`, that make the rate asked, the last of an odd number counted at its plain speed. Nil when the request has no
+-- `boosted_speed`, the plants are three or fewer, or no fewer plants will do, or fit in the length of the pipes.
+---@param request bpgen.ItemFluidPlantsRequest  as planned for the rate
+---@param plan bpgen.ItemFluidPlantsPlan  the plan without beacons
+---@return bpgen.ItemFluidPlantsPlan|nil
+function item_fluid_blocks.beaconed_plan(request, plan)
+  if not request.boosted_speed or plan.plants <= beacons.MOST_WITHOUT then
+    return nil
+  end
+  local boosted = modules.at_speed(request, "machine_speed", request.boosted_speed)
+  local each = item_fluid_output_each(boosted)
+  local share = math.min(plan.per_plant, each) / each
+  local load, one_lane, winding = request.rate_per_minute / each, item_fluid_belt(boosted)
+  local count = plants_needed(load, one_lane, winding)
+  while plants_able(count, share) < load - EPSILON do
+    count = count + 1
+  end
+  if count >= plan.plants or count > assert(request.beaconed_that_fit, "planner: plants that may have beacons say no number that fit with them") then
+    return nil
+  end
+  local beaconed = item_fluid_plan(boosted, count, share)
+  beaconed.plants_beaconed = true
+  return beaconed
 end
 
 -- Each amount times `share`.

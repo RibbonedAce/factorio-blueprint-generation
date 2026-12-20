@@ -259,6 +259,7 @@ flowchart TD
   input_side --> output_side
   input_side --> weave
   input_side --> grid
+  weave --> weave_poles["weave_poles.lua"]
   planner --> throughput["planner/throughput"]
   planner --> belt_lanes["planner/belt_lanes"]
   planner --> fluid_blocks["planner/fluid_blocks"]
@@ -304,7 +305,7 @@ flowchart TD
   inputs --> grid
 ```
 
-`chain`, `messages`, `weave`, `config`, `grid` and `constants` require nothing: they work on plain tables; `feeds` needs only `constants`. `scripts/planner.lua` holds the planner's public functions and the other modules require only it; the modules of `scripts/planner/` do the work and need only `constants` and each other. `scripts/layout.lua` likewise holds the layout's public functions, with the work in `scripts/layout/`. In the data flow of section 1, `generator` is `scripts/generator.lua` with `scripts/generator/`; it fills the table of `generator/dispatch` with the kinds, so that a kind can ask for a part of any kind without requiring it. `types.lua` is never required; it only feeds the editor.
+`chain`, `messages`, `weave_poles`, `config`, `grid` and `constants` require nothing: they work on plain tables; `feeds` needs only `constants`, and `weave` only `weave_poles`. `scripts/planner.lua` holds the planner's public functions and the other modules require only it; the modules of `scripts/planner/` do the work and need only `constants` and each other. `scripts/layout.lua` likewise holds the layout's public functions, with the work in `scripts/layout/`. In the data flow of section 1, `generator` is `scripts/generator.lua` with `scripts/generator/`; it fills the table of `generator/dispatch` with the kinds, so that a kind can ask for a part of any kind without requiring it. `types.lua` is never required; it only feeds the editor.
 
 ## 3. Class diagrams
 

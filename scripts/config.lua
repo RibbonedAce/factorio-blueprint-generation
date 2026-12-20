@@ -11,7 +11,7 @@
 ---@field leftover? string  the recipe that turns the fluid left after them into an item, which the blueprint stores or sends out on a belt
 
 ---@class bpgen.Config
----@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, chests: string[], poles: string[], belts: bpgen.BeltTier[]}
+---@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, beacon: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, chests: string[], poles: string[], belts: bpgen.BeltTier[]}
 ---@field recipes table<string, true>  the recipes a player may ask for, by recipe name; the rate is of the product of the recipe
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field fluid_makers table<string, string[]>  the recipes that make a fluid that another recipe takes, by the name of the fluid, from the one every blueprint can count on to the best: the blueprint is built with the last that the force has unlocked, as a row of machines ahead of the recipe, or as the blueprint of an oil recipe (see `cracking`), or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
@@ -36,6 +36,7 @@ local config = {
     long_inserter = "long-handed-inserter", -- for a second input belt (recipes with three or four ingredients) when the belts cannot be woven
     fast_inserter = "fast-inserter", -- for a machine whose side needs more than one plain inserter moves, once researched
     bulk_inserter = "bulk-inserter", -- for a side that needs more than one fast inserter moves, once researched
+    beacon = "beacon", -- between the two machines of each pair of a column of more than three machines, with speed modules, once researched (see scripts/generator/module_data.lua)
     lamp = "small-lamp", -- the lights of the blueprint, once researched (see scripts/lights.lua)
     panel = "display-panel", -- beside each belt the player brings in, once researched, showing its item (see scripts/labels.lua)
     pipe = "pipe", -- the trunk of pipes of a step that takes a fluid (see scripts/layout.lua)

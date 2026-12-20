@@ -93,6 +93,7 @@ end
 ---@field water_row integer  the row the water crosses to the plants along, its first tile above the boilers' water
 ---@field loop_row integer  the row above the first refinery, where the heavy oil goes round
 ---@field size integer  the rows of a refinery
+---@field gap integer  the rows of a beacon after each pair of refineries, 0 without beacons
 
 -- The top row of each refinery, from the first.
 ---@param frame bpgen.LiquefactionFrame
@@ -101,7 +102,7 @@ end
 local function tops_of(frame, count)
   local tops = {}
   for index = 1, count do
-    tops[index] = frame.top + (index - 1) * frame.size
+    tops[index] = frame.top + (index - 1) * frame.size + math.floor(index / 2) * frame.gap
   end
   return tops
 end
@@ -197,9 +198,12 @@ local function add_coal_belt(draw, frame, tops)
     name = draw.build.liquefaction.splitter, position = grid.position(STEAM, row, 2, 1), direction = south,
   })
   belt(draw, COAL, row + 1, south)
-  for _, top in ipairs(tops) do
+  for index, top in ipairs(tops) do
     belt(draw, COAL, top, south, "input")
     belt(draw, COAL, top + frame.size - 1, south, "output")
+    for at = top + frame.size, (tops[index + 1] or 0) - 1 do
+      belt(draw, COAL, at, south) -- the rows of a beacon between a pair of refineries
+    end
   end
 end
 

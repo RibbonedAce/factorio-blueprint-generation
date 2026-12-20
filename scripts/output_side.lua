@@ -47,12 +47,61 @@ local north, east, south, west = defines.direction.north, defines.direction.east
 local WINDING_MACHINE_SIZE = constants.WINDING_MACHINE_SIZE
 local WINDING_OUTPUT_INSERTERS = constants.WINDING_OUTPUT_INSERTERS
 
--- The tile row of the top of machine number `index` (from 0).
+-- The tile row of the top of machine number `index` (from 0). The machines are `spacing` rows apart, and a column with beacons has the
+-- `pair_gap` rows of a beacon between the two machines of each pair: above the second, the fourth, ... machine; or, with `between_pairs`, between
+-- one pair and the next: above the third, the fifth, ... machine.
 ---@param column bpgen.MachineColumn
 ---@param index integer
 ---@return integer
 function output_side.machine_top(column, index)
-  return column.first_row + index * column.spacing
+  local gaps_above = math.floor((index + (column.between_pairs and 0 or 1)) / 2)
+  return column.first_row + index * column.spacing + gaps_above * (column.pair_gap or 0)
+end
+
+-- One past the last row of the column of machines, a spacing under the top of the last: the last machine of an odd number has no partner, so
+-- no beacon above it, which a machine after it would have (see `output_side.machine_top`).
+---@param column bpgen.MachineColumn
+---@return integer
+function output_side.end_row(column)
+  return output_side.machine_top(column, column.count - 1) + column.spacing
+end
+
+-- How many beacons a column has: one for each pair of machines (the first and the second, the third and the fourth, ...), or, with `between_pairs`,
+-- one for each two pairs side by side.
+---@param column bpgen.MachineColumn
+---@return integer
+function output_side.beacon_count(column)
+  if not column.pair_gap then
+    return 0
+  end
+  return column.between_pairs and math.ceil(column.count / 2) - 1 or math.floor(column.count / 2)
+end
+
+-- The tile row of the top of beacon number `number` (from 0) of a column with beacons: right under the first machine of pair number `number`, with
+-- the `pair_gap` rows it takes between that machine and the second; or, with `between_pairs`, right under the second machine of that pair, with the
+-- rows it takes before the next pair.
+---@param column bpgen.MachineColumn
+---@param number integer
+---@return integer
+function output_side.beacon_top(column, number)
+  if column.between_pairs then
+    return output_side.machine_top(column, 2 * number + 2) - column.pair_gap
+  end
+  return output_side.machine_top(column, 2 * number) + column.size
+end
+
+-- The beacons of a column with beacons (`pair_gap`), appended to `entities`: one right under the first machine of each pair of machines, in the
+-- tile column `tile_column` of the left of the machines, asking for the modules of `beacon`.
+---@param entities bpgen.Entity[]
+---@param column bpgen.MachineColumn
+---@param beacon bpgen.BeaconShape
+---@param tile_column integer
+function output_side.add_beacons(entities, column, beacon, tile_column)
+  local size = constants.BEACON_SIZE
+  for number = 0, output_side.beacon_count(column) - 1 do
+    local position = grid.position(tile_column, output_side.beacon_top(column, number), size, size)
+    entity_list.append(entities, {name = beacon.name, position = position, items = beacon.modules})
+  end
 end
 
 -- The tile row of the first of `count` inserters in a column beside machine number `index` (from 0): in the top rows of a machine that is
@@ -329,24 +378,51 @@ local function add_inserters(entities, request)
   return rows
 end
 
--- The poles of the machines (see `output_side.pole_plan`), in the column of the inserters, each wired to the one before it, which a wire has to
+-- The rows of the poles of one side of a column, top to bottom: those of the machines (see `output_side.pole_plan`) and, for a column with beacons,
+-- one in the middle row of each beacon. It powers the beacon, and the poles of the machines on either side of a beacon can be further apart than a
+-- wire reaches (with one inserter beside each machine, a column of beacons has up to 9 rows between them).
+---@param column bpgen.MachineColumn
+---@param count integer  of inserters on the side beside each machine
+---@param reach integer
+---@return integer[]
+function output_side.pole_rows(column, count, reach)
+  local rows = {}
+  for number = 0, output_side.beacon_count(column) - 1 do
+    rows[#rows + 1] = output_side.beacon_top(column, number) + 1
+  end
+  for _, row in pairs(output_side.pole_plan(column, count, reach)) do
+    rows[#rows + 1] = row
+  end
+  table.sort(rows)
+  return rows
+end
+
+-- Poles in the tile column `tile_column` at the rows given, top to bottom, each wired to the one before it, which a wire has to reach. Gives them.
+---@param entities bpgen.Entity[]
+---@param request {pole: string, pole_wire_distance: number}
+---@param tile_column integer
+---@param rows integer[]
+---@return bpgen.Entity[]
+function output_side.add_pole_chain(entities, request, tile_column, rows)
+  local poles = {}
+  for index, row in ipairs(rows) do
+    assert(index == 1 or row - rows[index - 1] <= request.pole_wire_distance, "output_side: a wire has to reach from the pole of one machine to the next")
+    poles[index] = entity_list.append(entities, {name = request.pole, position = grid.position(tile_column, row)})
+    if index > 1 then
+      entity_list.connect_poles(poles[index - 1], poles[index])
+    end
+  end
+  return poles
+end
+
+-- The poles of the machines (see `output_side.pole_rows`), in the column of the inserters, each wired to the one before it, which a wire has to
 -- reach. Gives them.
 ---@param entities bpgen.Entity[]
 ---@param request bpgen.OutputSideRequest
 ---@return bpgen.Entity[]
 local function add_poles(entities, request)
-  local plan, poles, previous = output_side.pole_plan(request.column, request.inserters, request.pole_reach), {}, nil
-  for index = 0, request.column.count - 1 do
-    if plan[index] then
-      assert(not previous or plan[index] - previous <= request.pole_wire_distance, "output_side: a wire has to reach from the pole of one machine to the next")
-      poles[#poles + 1] = entity_list.append(entities, {name = request.pole, position = grid.position(request.inserter_column, plan[index])})
-      if #poles > 1 then
-        entity_list.connect_poles(poles[#poles - 1], poles[#poles])
-      end
-      previous = plan[index]
-    end
-  end
-  return poles
+  local rows = output_side.pole_rows(request.column, request.inserters, request.pole_reach)
+  return output_side.add_pole_chain(entities, request, request.inserter_column, rows)
 end
 
 -- The belt the inserters drop on: plain, one column, from the first row to the last row of the last machine; or winding, in two.
@@ -356,7 +432,7 @@ end
 ---@return integer column  the belt ends in: the column the belt that takes the product on goes on in
 local function add_belt(entities, request, rows)
   local column = request.column
-  local first, end_row = column.first_row, output_side.machine_top(column, column.count)
+  local first, end_row = column.first_row, output_side.end_row(column)
   local inner = request.inserter_column + 1
   if not request.winds then
     for row = first, end_row - 1 do

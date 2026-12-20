@@ -8,6 +8,7 @@
 -- and a belt of coal that comes in with the pipes (scripts/liquefaction.lua). Part of the generator (scripts/generator.lua).
 
 local config = require("scripts.config")
+local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local cracking = require("scripts.cracking")
 local corner_entries = require("scripts.corner_entries")
@@ -253,13 +254,18 @@ end
 
 -- What the planner is asked of a column of machines of a step.
 ---@param stage bpgen.StageData
+---@param beaconed? boolean  whether the layout draws beacons between the machines of this column
 ---@return bpgen.CrackingStep
-local function column_request(stage)
-  local length = config.fluid_pipeline_tiles - cracking.PIPE_ROWS
-  return {
+local function column_request(stage, beaconed)
+  local length, size = config.fluid_pipeline_tiles - cracking.PIPE_ROWS, recipe_tree.machine_size_of(stage)
+  local request = {
     recipe = stage.recipe, machine_speed = stage.machine_speed, slower_speeds = stage.slower_speeds,
-    machines_that_fit = math.floor(length / recipe_tree.machine_size_of(stage)),
+    machines_that_fit = math.floor(length / size),
   }
+  if beaconed and stage.boosted_speed then
+    request.boosted_speed, request.beaconed_that_fit = stage.boosted_speed, planner.machines_that_fit_with_beacons(length, size)
+  end
+  return request
 end
 
 -- What the planner is asked of the plants of the leftover, their output side and what takes their item away.
@@ -268,7 +274,7 @@ end
 local function leftover_request(job)
   local stage, plain = job.leftover --[[@as bpgen.StageData]], job.inserter
   local unloader = game_data.unloader_of(job)
-  local request = column_request(stage) --[[@as bpgen.LeftoverRequest]]
+  local request = column_request(stage, true) --[[@as bpgen.LeftoverRequest]]
   request.product, request.output_inserters_max = stage.item, fluid_plant_kind.output_inserters_max(stage)
   request.inserter_items_per_minute = planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed)
   request.faster_inserters = fluid_plant_kind.faster_rates(job)
@@ -297,10 +303,10 @@ end
 local function request_of(job)
   local steps = {}
   for position, stage in ipairs(fluid_steps_of(job)) do
-    steps[position] = column_request(stage)
+    steps[position] = column_request(stage, true)
   end
   local request = {
-    product = job.item_name, source = column_request(job.source), steps = steps, leftover = job.leftover and leftover_request(job) or nil,
+    product = job.item_name, source = column_request(job.source, true), steps = steps, leftover = job.leftover and leftover_request(job) or nil,
     rate_per_minute = job.rate_per_minute,
   }
   if job.boilers then
@@ -316,7 +322,7 @@ end
 local function machines_of(stage, column)
   return {
     machine = stage.machine, recipe = stage.recipe.name, count = column.machines,
-    modules = module_data.requests(stage, column.machines, column.speed_modules),
+    modules = module_data.requests(stage, column.machines, column.speed_modules), beacon = module_data.beacon_shape(stage, column.beaconed),
   }
 end
 
@@ -431,7 +437,11 @@ local function machine_summaries(job, plan)
   local sizes, summaries = {}, {}
   for position, stage in ipairs(stages_of(job)) do
     sizes[stage.machine] = recipe_tree.machine_size_of(stage)
-    summaries[position] = {machines = columns[position].machines, machine = stage.machine}
+    summaries[#summaries + 1] = {machines = columns[position].machines, machine = stage.machine}
+    if columns[position].beaconed then
+      sizes[stage.beacon.name] = constants.BEACON_SIZE
+      summaries[#summaries + 1] = {machines = math.floor(columns[position].machines / 2), machine = stage.beacon.name}
+    end
   end
   if job.boilers then
     sizes[job.boilers.machine] = liquefaction.BOILER_TILES

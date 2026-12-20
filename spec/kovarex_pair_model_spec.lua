@@ -166,6 +166,31 @@ describe("a pair of machines that make more uranium-235", function()
       assert.near(1.2, rate.exported / rate.crafts, 0.03)
     end)
 
+    -- A beacon between one pair and the next reaches one machine of each pair (the planner counts the pairs between the first and the last at the
+    -- speed a beacon gives, and these two at the plain speed): the model has the machines at 2.2 times the speed (two productivity modules 3 and
+    -- a beacon of two speed modules 3) and at 1.
+    describe("with one machine that a beacon reaches and one that it does not", function()
+      it("crafts at the speed of the slower: two machines at 1 craft a minute, though one of them could do 2.2", function()
+        local upper = half_an_hour(nil, {speeds = {upper = 2.2, lower = 1}})
+        local lower = half_an_hour(nil, {speeds = {upper = 1, lower = 2.2}})
+
+        assert.near(2, model.rate(upper, 10, 30).crafts, 0.05)
+        assert.near(2, model.rate(lower, 10, 30).crafts, 0.05)
+      end)
+
+      it("crafts at the faster speed when a beacon reaches both: 4.4 a minute", function()
+        local result = half_an_hour(nil, {speeds = {upper = 2.2, lower = 2.2}})
+
+        assert.near(4.4, model.rate(result, 10, 30).crafts, 0.1)
+      end)
+
+      it("lets out the same for every craft as before", function()
+        local rate = model.rate(half_an_hour(nil, {speeds = {upper = 2.2, lower = 2.2}}), 10, 30)
+
+        assert.near(1, rate.exported / rate.crafts, 0.03)
+      end)
+    end)
+
     it("crafts at full speed with fast links and with plain ones as well: the stock hides the time they take", function()
       for _, link in ipairs({names.fast_inserter, names.inserter}) do
         local result = half_an_hour({link_inserter = link})

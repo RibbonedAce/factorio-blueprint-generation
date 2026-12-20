@@ -16,10 +16,13 @@ local centrifuges = require("scripts.planner.centrifuges")
 local stage_tree = require("scripts.planner.stage_tree")
 local chain_requests = require("scripts.planner.chain_requests")
 local modules = require("scripts.planner.modules")
+local beacons = require("scripts.planner.beacons")
 
 local planner = {}
 
 planner.fill_modules = modules.fill
+planner.machines_that_fit_with_beacons = beacons.most_in
+planner.beacons_in_column = beacons.count
 
 planner.amount_made = throughput.amount_made
 planner.taken_per_product = throughput.taken_per_product

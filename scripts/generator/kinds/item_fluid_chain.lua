@@ -99,6 +99,7 @@ function item_fluid_chain_kind.item_fluid_request(job, fit)
     slower_speeds = stage.slower_speeds, faster_inserters = fluid_plant_kind.faster_inserters(job),
     inserter_rotation_speed = inserter.rotation_speed, inserter_stack_size = inserter.stack_size, belt_speed = job.belt_speed,
     plants_that_fit = fit, lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed), output_inserters_max = fluid_plant_kind.output_inserters_max(stage),
+    boosted_speed = stage.boosted_speed, beaconed_that_fit = fluid_row_kind.beaconed_that_fit(stage, fluid_row_kind.CHAIN_RUN_SPARE_TILES),
   }
 end
 
@@ -272,6 +273,7 @@ function item_fluid_chain_kind.item_fluid_plants_request(job, plan)
   local names = job.names
   local plants = plants_of(job.root, plan.plants, plan.output_inserters, plan.output_winds)
   plants.modules = module_data.requests(job.root, plan.plants, plan.speed_modules)
+  plants.beacon = module_data.beacon_shape(job.root, plan.plants_beaconed)
   return {
     plants = plants, inserter = names.inserter, belt = names.belt, pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
     output_inserter = fluid_plant_kind.inserter_name(names, plan.output_tier),
@@ -332,6 +334,9 @@ function item_fluid_chain_kind.chain_sizes(job, belts_root)
   local sizes = belts_root and finishing.machine_sizes_of(belts_root, {}) or {}
   for _, stage in ipairs({job.root, parts.plants, job.maker}) do
     sizes[stage.machine] = recipe_tree.machine_size_of(stage)
+    if stage.beacon then
+      sizes[stage.beacon.name] = constants.BEACON_SIZE
+    end
   end
   return sizes
 end
@@ -397,8 +402,8 @@ end
 ---@return bpgen.StageSummary[]
 function item_fluid_chain_kind.chain_summaries(job, plans)
   return accounting.merged_summaries({
-    fluid_plant_kind.maker_summaries(job, plans.plants), {{machines = plans.plants.plants, machine = job.parts.plants.machine}},
-    plans.belts and accounting.stage_summaries(plans.belts) or {}, {{machines = plans.final.plants, machine = job.root.machine}},
+    fluid_plant_kind.maker_summaries(job, plans.plants), fluid_row_kind.summaries_of(job.parts.plants, {machines = plans.plants.plants, beaconed = plans.plants.plants_beaconed}),
+    plans.belts and accounting.stage_summaries(plans.belts) or {}, fluid_row_kind.summaries_of(job.root, {machines = plans.final.plants, beaconed = plans.final.plants_beaconed}),
   })
 end
 

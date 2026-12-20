@@ -1,19 +1,21 @@
 -- verify/harness.lua
 -- Generates a blueprint with the repo's own modules from the game's recipes (verify/recipes.lua) and checks it with the validator and
--- the belt tracer of spec/support/. Eleven environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
+-- the belt tracer of spec/support/. Fifteen environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
 -- `b` has the fast belts, the steel furnace, the assembling machine 2 and the bulk inserter too; `c` is `b` with the first tier of
 -- the modules; `d` is `b` with the electric furnace too, `e` is `d` with the first tier of the modules, and `f` is `e` without the
 -- productivity module (the furnaces then take speed modules). `g` is `b` and `h` is `c` with the Kovarex process (the game has the recipe,
 -- which no other environment has, so that the blueprints of the others do not change). `i` is `b`, `j` is `c` and `k` is `e` with the
 -- assembling machine 3 too (every environment has the machine in its game, and a force that has not researched it, as in the other eight,
--- builds as before). Two designs: `new` is a force that has researched everything the environment has (the design with one belt of each
--- material), `old` is no force at all (the original design).
+-- builds as before). `l`, `m`, `n` and `o` have the beacon and all three tiers of the modules: `l` has the assembling machine 2, `m` the
+-- assembling machine 3 too, `n` the electric furnace as well, and `o` is `l` with the Kovarex process (every environment has the beacon in
+-- its game, and a force that has not researched it builds as before). Two designs: `new` is a force that has researched everything the
+-- environment has (the design with one belt of each material), `old` is no force at all (the original design).
 
 -- The game's constants, which the modules read when they load (spec/helper.lua does the same for busted).
 rawset(_G, "defines", {
   direction = {north = "north", east = "east", south = "south", west = "west"},
   wire_connector_id = {pole_copper = "pole_copper", circuit_green = "circuit_green", circuit_red = "circuit_red"},
-  inventory = {crafter_modules = "crafter_modules"},
+  inventory = {crafter_modules = "crafter_modules", beacon_modules = "beacon_modules"},
 })
 
 local builders = require("spec.support.builders")
@@ -35,6 +37,10 @@ local ENVIRONMENTS = {
   i = {fast = true, steel = true, assembler2 = true, assembler3 = true, bulk = true},
   j = {fast = true, steel = true, assembler2 = true, assembler3 = true, bulk = true, module_tiers = 1},
   k = {fast = true, steel = true, electric = true, assembler2 = true, assembler3 = true, bulk = true, module_tiers = 1},
+  l = {fast = true, steel = true, assembler2 = true, bulk = true, module_tiers = 3, beacon = true},
+  m = {fast = true, steel = true, assembler2 = true, assembler3 = true, bulk = true, module_tiers = 3, beacon = true},
+  n = {fast = true, steel = true, electric = true, assembler2 = true, assembler3 = true, bulk = true, module_tiers = 3, beacon = true},
+  o = {fast = true, steel = true, assembler2 = true, bulk = true, module_tiers = 3, kovarex = true, beacon = true},
 }
 
 -- The recipes that only the environments that have researched them know.
@@ -91,6 +97,7 @@ local function fake_game(environment)
   end
   return builders.fake_prototypes{
     items = items, recipes = recipes, fast_belts = environment.fast, bulk_inserter = environment.bulk, module_tiers = environment.module_tiers,
+    beacon = true,
     machines = {
       ["assembling-machine-1"] = {crafting_speed = 0.5, width = 3, height = 3},
       ["assembling-machine-2"] = {crafting_speed = 0.75, width = 3, height = 3, fluid_input = true, module_slots = 2},
@@ -180,9 +187,9 @@ local function raw_supplies(grid, entities, raw_stages, belt)
   return supplies
 end
 
--- The recipes that the force of an environment has not researched: the game of every environment has the assembling machines 2 and 3, and an
--- environment without the research of one builds as it did before the machine was there (and one that leaves out the productivity module
--- locks that).
+-- The recipes that the force of an environment has not researched: the game of every environment has the assembling machines 2 and 3 and the
+-- beacon, and an environment without the research of one builds as it did before the machine was there (and one that leaves out the
+-- productivity module locks that).
 ---@param environment table
 ---@return string[]
 function harness.locked_recipes(environment)
@@ -192,6 +199,9 @@ function harness.locked_recipes(environment)
   end
   if not environment.assembler3 then
     locked[#locked + 1] = "assembling-machine-3"
+  end
+  if not environment.beacon then
+    locked[#locked + 1] = "beacon"
   end
   if environment.no_productivity then
     locked[#locked + 1] = "productivity-module"
@@ -283,12 +293,20 @@ function harness.problems(result, environment, design)
 end
 
 -- The generators of an environment, one for each design: sets the fake game too.
----@param letter "a"|"b"|"c"|"d"|"e"|"f"|"g"|"h"|"i"|"j"|"k"
+---@param letter "a"|"b"|"c"|"d"|"e"|"f"|"g"|"h"|"i"|"j"|"k"|"l"|"m"|"n"|"o"
 ---@return table  {new = inst, old = inst}
 function harness.environment(letter)
   local environment = assert(ENVIRONMENTS[letter], "verify: no environment " .. tostring(letter))
   _G.prototypes = fake_game(environment)
   return {new = instance(environment, "new"), old = instance(environment, "old")}
+end
+
+-- A force that has researched what the environment has, as the design `new` of `harness.environment` builds with: for the most a recipe makes in it.
+---@param letter "a"|"b"|"c"|"d"|"e"|"f"|"g"|"h"|"i"|"j"|"k"|"l"|"m"|"n"|"o"
+---@return table
+function harness.force_of(letter)
+  local environment = assert(ENVIRONMENTS[letter], "verify: no environment " .. tostring(letter))
+  return builders.fake_force{locked = harness.locked_recipes(environment), bulk_inserter_capacity_bonus = BULK_BONUS}
 end
 
 return harness
