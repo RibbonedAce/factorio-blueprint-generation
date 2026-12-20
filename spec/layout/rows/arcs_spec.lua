@@ -5,6 +5,8 @@
 
 local builders = require("spec.support.builders")
 local rows = require("scripts.layout.rows")
+local arcs = require("scripts.layout.rows.arcs")
+local grid = require("scripts.grid")
 local helpers = require("spec.support.rows_helpers")
 
 local NAMES = builders.NAMES
@@ -168,6 +170,100 @@ describe("rows", function()
       local suppliers = {furnaces("iron-furnace", 1), on_belt(furnaces("brick-furnace", 1), "b"), on_belt(furnaces("copper-furnace", 1), "c")}
 
       assert.has_error(function() rows.build(woven_assembler(2, {a = 1, b = 1, c = 1}, suppliers), NAMES) end)
+    end)
+  end)
+
+  describe("an arc under a chain whose belt ends in its last row", function()
+    -- A gadget of iron plates, cables and slabs. The cables and the slabs ride belt b, the cables first: their arc passes under the chain of the slabs,
+    -- which is bricks, then presses (the tallest step), then the slabs. The belt of bricks, which the presses take from, stops at the last input
+    -- inserter, and that is in the last row of the chain when the presses are an even number: the second press of a pair has its inserter in its
+    -- bottom row. An arc right under the chain would be fed by that belt, so it runs one row lower; when the presses are odd the belt stops two rows
+    -- short and the arc stays right under the chain.
+    local function gadget(presses)
+      local iron = furnaces("iron-furnace", 1)
+      local cables = on_belt(assemblers("cable-assembler", 1, 1, 2, {furnaces("copper-furnace", 1)}), "b")
+      local pressed = assemblers("press-assembler", presses, 1, 1, {furnaces("brick-furnace", 1)})
+      local slabs = on_belt(assemblers("slab-assembler", 1, 1, 1, {pressed}), "b")
+      return woven_assembler(1, {a = 1, b = 2}, {iron, cables, slabs})
+    end
+
+    describe("with two presses", function()
+      -- The belt of bricks is column 23; the presses are in rows 1 to 6 and the slabs' belt, column 35, comes down into the side of the arc.
+      local entities = rows.build(gadget(2), NAMES)
+
+      it("ends the belt of bricks in the last row of the presses", function()
+        assert.are.equal(south, named_entity_at(entities, NAMES.belt, 23, 6, 1).direction)
+      end)
+
+      it("leaves the row under the end of that belt empty", function()
+        assert.is_nil(named_entity_at(entities, NAMES.belt, 23, 7, 1))
+      end)
+
+      it("runs the arc of the cables one row lower, under the empty row", function()
+        assert.are.equal(east, named_entity_at(entities, NAMES.belt, 23, 8, 1).direction)
+      end)
+
+      it("brings the belt of the slabs down into the side of that arc", function()
+        assert.are.equal(south, named_entity_at(entities, NAMES.belt, 35, 7, 1).direction)
+        assert.are.equal(east, named_entity_at(entities, NAMES.belt, 35, 8, 1).direction)
+      end)
+    end)
+
+    describe("with three presses", function()
+      -- The presses are in rows 1 to 9, and the belt of bricks stops at their last inserter, in row 7.
+      local entities = rows.build(gadget(3), NAMES)
+
+      it("stops the belt of bricks two rows short of the last row of the presses", function()
+        assert.are.equal(south, named_entity_at(entities, NAMES.belt, 23, 7, 1).direction)
+        assert.is_nil(named_entity_at(entities, NAMES.belt, 23, 8, 1))
+      end)
+
+      it("runs the arc of the cables right under the presses", function()
+        assert.is_nil(named_entity_at(entities, NAMES.belt, 23, 9, 1))
+        assert.are.equal(east, named_entity_at(entities, NAMES.belt, 23, 10, 1).direction)
+      end)
+    end)
+  end)
+
+  describe("the first row an arc may take under a column", function()
+    -- A column whose block has four rows, 0 to 3, so that its `bottom` is row 4.
+    local function floor_of(entities)
+      local columns = {{block = {height = 4, entities = entities}, bottom = 4}}
+      arcs.mark_floors(columns, NAMES)
+      return columns[1].arc_floor
+    end
+
+    local function belt(row, direction)
+      return {name = NAMES.belt, position = grid.position(0, row), direction = direction}
+    end
+
+    local function underground(row, kind)
+      return {name = NAMES.underground, type = kind, position = grid.position(0, row), direction = south}
+    end
+
+    it("is the row under the block when no belt of the block ends in its last row", function()
+      assert.are.equal(4, floor_of({belt(1, south), belt(2, south)}))
+    end)
+
+    it("is one row lower when a belt that runs south stands in the last row of the block", function()
+      assert.are.equal(5, floor_of({belt(2, south), belt(3, south)}))
+    end)
+
+    it("is the row under the block for a belt in the last row that runs along it or north, which puts nothing on the row under", function()
+      assert.are.equal(4, floor_of({belt(3, east)}))
+      assert.are.equal(4, floor_of({belt(3, north)}))
+    end)
+
+    it("is one row lower for the exit of an underground belt that runs south in the last row, and not for its entrance", function()
+      assert.are.equal(5, floor_of({underground(3, "output")}))
+      assert.are.equal(4, floor_of({underground(3, "input")}))
+    end)
+
+    it("is given to the columns that have a block only", function()
+      local columns = {{kind = "raw", raw_row = 0}, {block = {height = 2, entities = {}}, bottom = 2}}
+      arcs.mark_floors(columns, NAMES)
+      assert.is_nil(columns[1].arc_floor)
+      assert.are.equal(2, columns[2].arc_floor)
     end)
   end)
 

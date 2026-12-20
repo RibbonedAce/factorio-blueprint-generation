@@ -41,6 +41,7 @@ local north = defines.direction.north
 ---@field raw_row? integer  row of its belt of raw items
 ---@field top? integer  its first row
 ---@field bottom? integer  one past its last row
+---@field arc_floor? integer  the first row an arc that passes under it may take: its `bottom`, one more when a belt of its block ends in its last row (see `arcs.mark_floors`)
 
 -- Whether a stage starts a final column of its own, the columns that make what it eats standing before it: it takes two or more
 -- things from other columns, or one from a block made apart (which is a column of its own, not a step of a chain), or it takes a fluid,

@@ -238,6 +238,7 @@ function mixed_belts.build(root, names)
   column_tree.place_across(columns)
   local runs = raw_runs_of(columns)
   set_rows(columns, runs, names)
+  arcs.mark_floors(columns, names)
   arcs.assign_arcs(top, columns)
   local entities = {}
   column_tree.place_blocks(entities, columns, names)

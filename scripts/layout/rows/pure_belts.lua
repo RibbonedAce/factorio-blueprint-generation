@@ -258,6 +258,7 @@ function pure_belts.build_pure(root, names, options)
   local band, supplies, ends = inputs.lay(plan, names, options.underground_reach)
   set_pure_rows(plan, columns, ends, names)
   if top.kind == "final" then
+    arcs.mark_floors(columns, names)
     arcs.assign_arcs(top, columns)
   end
   local entities = {}

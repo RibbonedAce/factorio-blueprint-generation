@@ -72,6 +72,9 @@ describe("rows", function()
       ["second-box-assembler"] = {size = 3, eats = {"box"}, makes = "second-box"},
       ["hazard-assembler"] = {size = 3, eats = {"concrete"}, makes = "hazard"},
       ["refined-hazard-assembler"] = {size = 3, eats = {"refined-gadget"}, makes = "refined-hazard"},
+      ["press-assembler"] = {size = 3, eats = {"stone-brick"}, makes = "press"}, -- the tall middle step of a chain of three
+      ["slab-assembler"] = {size = 3, eats = {"press"}, makes = "slab"},
+      ["slab-gadget"] = {size = 3, eats = {"iron-plate", "copper-cable", "slab"}, makes = "slab-gadget"},
     }
     local raw = {["iron-furnace"] = true, ["copper-furnace"] = true, ["brick-furnace"] = true}
 
@@ -243,6 +246,23 @@ describe("rows", function()
             end, "heavy-armor", nil, nil, true)
           end
         end
+      end
+    end
+
+    -- A gadget of iron plates, cables and slabs, the slabs from a chain of bricks, presses and slabs whose middle step is the tallest. The arc of the
+    -- cables passes under that chain, and the belt of bricks that the presses take from stops in the last row of the chain when the presses are an
+    -- even number, where an arc right under it would be fed by it (see spec/layout/rows/arcs_spec.lua): the tracer finds every item alone on its lane.
+    for _, press_count in ipairs({2, 3, 4, 5, 8}) do
+      for _, slab_count in ipairs({1, 3}) do
+        local label = string.format("%d press and %d slab assemblers, the chain of the slabs under the arc of the cables", press_count, slab_count)
+
+        it_builds_soundly(label, function()
+          local iron = furnaces("iron-furnace", 1)
+          local cables = on_belt(assemblers("cable-assembler", 1, 1, 2, {furnaces("copper-furnace", 1)}), "b")
+          local pressed = assemblers("press-assembler", press_count, 1, 1, {furnaces("brick-furnace", 1)})
+          local slabs = on_belt(assemblers("slab-assembler", slab_count, 1, 1, {pressed}), "b")
+          return woven_assembler(1, {a = 1, b = 2}, {iron, cables, slabs}, "slab-gadget")
+        end, "slab-gadget")
       end
     end
 

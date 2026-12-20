@@ -80,6 +80,49 @@ local function lowest_arc_row(child, final, columns)
   return lowest
 end
 
+-- Whether something of a block puts its items on the row right under the block: a belt that runs south, or the exit of an underground belt, in the
+-- last row of the block. The belt between two steps of a chain stops at its last input inserter, which is in the last row of the block when the
+-- column of that step is the tallest and its last machine is the second of a pair (its inserter is in its bottom row).
+---@param column bpgen.Column  with a block
+---@param names bpgen.SharedNames
+---@return boolean
+local function feeds_row_under(column, names)
+  local last = column.block.height - 1
+  for _, entity in ipairs(column.block.entities) do
+    local puts_out = entity.name == names.belt or (entity.name == names.underground and entity.type == "output")
+    if puts_out and entity.direction == south and grid.top_left_tile(entity.position).y == last then
+      return true
+    end
+  end
+  return false
+end
+
+-- Gives every column that has a block the first row an arc that passes under it may take: right under the block, or one row lower when a belt
+-- of the block ends in its last row, which would feed the side of an arc right under it and put what it carries on a lane that carries
+-- something else. Run once the columns have their rows, before the arcs are given theirs.
+---@param columns bpgen.Column[]
+---@param names bpgen.SharedNames
+function arcs.mark_floors(columns, names)
+  for _, column in ipairs(columns) do
+    if column.block then
+      column.arc_floor = column.bottom + (feeds_row_under(column, names) and 1 or 0)
+    end
+  end
+end
+
+-- The first row the arc of `child` can take under the columns it passes, from their floors (see `arcs.mark_floors`).
+---@param child bpgen.Column
+---@param final bpgen.Column
+---@param columns bpgen.Column[]
+---@return integer
+local function clear_of_belt_ends(child, final, columns)
+  local lowest = 0
+  for index = child.index + 1, final.index - 1 do
+    lowest = math.max(lowest, columns[index].arc_floor or 0)
+  end
+  return lowest
+end
+
 -- Whether the product of `children[index]` goes down onto the arc of the head of its belt instead of running an arc of its
 -- own: it is the second product of a belt (the head stands right before it in the list, west of it, so no other arc lies
 -- between their rows) and has machines to come down from. Its items are side-loaded onto the lane of the arc that the head's
@@ -108,7 +151,8 @@ local function place_arc(final, columns, depths, index, deepest)
   local child, second = children[index], children[index + 1]
   local arc = child.arc
   local joined = second and joins_head(children, index + 1)
-  arc.row = math.max(deepest, lowest_arc_row(child, final, columns), joined and lowest_arc_row(second, final, columns) + 1 or 0)
+  arc.row = math.max(deepest, lowest_arc_row(child, final, columns), clear_of_belt_ends(child, final, columns),
+    joined and lowest_arc_row(second, final, columns) + 1 or 0)
   if joined then
     second.arc.row, second.arc.rows, second.arc.joins = arc.row, 0, true
   end
