@@ -1,11 +1,13 @@
 -- verify/harness.lua
 -- Generates a blueprint with the repo's own modules from the game's recipes (verify/recipes.lua) and checks it with the validator and
--- the belt tracer of spec/support/. Eight environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
+-- the belt tracer of spec/support/. Eleven environments: `a` has the basic belts, the stone furnace and the assembling machine 1;
 -- `b` has the fast belts, the steel furnace, the assembling machine 2 and the bulk inserter too; `c` is `b` with the first tier of
 -- the modules; `d` is `b` with the electric furnace too, `e` is `d` with the first tier of the modules, and `f` is `e` without the
 -- productivity module (the furnaces then take speed modules). `g` is `b` and `h` is `c` with the Kovarex process (the game has the recipe,
--- which no other environment has, so that the blueprints of the others do not change). Two designs: `new` is a force that has researched
--- everything (the design with one belt of each material), `old` is no force at all (the original design).
+-- which no other environment has, so that the blueprints of the others do not change). `i` is `b`, `j` is `c` and `k` is `e` with the
+-- assembling machine 3 too (every environment has the machine in its game, and a force that has not researched it, as in the other eight,
+-- builds as before). Two designs: `new` is a force that has researched everything the environment has (the design with one belt of each
+-- material), `old` is no force at all (the original design).
 
 -- The game's constants, which the modules read when they load (spec/helper.lua does the same for busted).
 rawset(_G, "defines", {
@@ -30,6 +32,9 @@ local ENVIRONMENTS = {
   f = {fast = true, steel = true, electric = true, assembler2 = true, bulk = true, module_tiers = 1, no_productivity = true},
   g = {fast = true, steel = true, assembler2 = true, bulk = true, kovarex = true},
   h = {fast = true, steel = true, assembler2 = true, bulk = true, module_tiers = 1, kovarex = true},
+  i = {fast = true, steel = true, assembler2 = true, assembler3 = true, bulk = true},
+  j = {fast = true, steel = true, assembler2 = true, assembler3 = true, bulk = true, module_tiers = 1},
+  k = {fast = true, steel = true, electric = true, assembler2 = true, assembler3 = true, bulk = true, module_tiers = 1},
 }
 
 -- The recipes that only the environments that have researched them know.
@@ -89,6 +94,7 @@ local function fake_game(environment)
     machines = {
       ["assembling-machine-1"] = {crafting_speed = 0.5, width = 3, height = 3},
       ["assembling-machine-2"] = {crafting_speed = 0.75, width = 3, height = 3, fluid_input = true, module_slots = 2},
+      ["assembling-machine-3"] = {crafting_speed = 1.25, width = 3, height = 3, fluid_input = true, module_slots = 4},
       ["centrifuge"] = {crafting_speed = 1, width = 3, height = 3, module_slots = 2},
       ["steel-furnace"] = environment.steel and {type = "furnace", crafting_speed = 2, width = 2, height = 2, burns = {"chemical"}, energy_usage = 1500} or nil,
       ["electric-furnace"] = environment.electric and {type = "furnace", crafting_speed = 2, width = 3, height = 3, module_slots = 2, energy_usage = 3000} or nil,
@@ -174,6 +180,25 @@ local function raw_supplies(grid, entities, raw_stages, belt)
   return supplies
 end
 
+-- The recipes that the force of an environment has not researched: the game of every environment has the assembling machines 2 and 3, and an
+-- environment without the research of one builds as it did before the machine was there (and one that leaves out the productivity module
+-- locks that).
+---@param environment table
+---@return string[]
+function harness.locked_recipes(environment)
+  local locked = {}
+  if not environment.assembler2 then
+    locked[#locked + 1] = "assembling-machine-2"
+  end
+  if not environment.assembler3 then
+    locked[#locked + 1] = "assembling-machine-3"
+  end
+  if environment.no_productivity then
+    locked[#locked + 1] = "productivity-module"
+  end
+  return locked
+end
+
 -- A fresh set of the repo's modules, watched so that every blueprint says what its machines eat and make.
 ---@param environment table
 ---@param design "new"|"old"
@@ -205,11 +230,7 @@ local function instance(environment, design)
     note_column(inst, build)
     return build_block(build)
   end
-  local locked = environment.assembler2 and {} or {"assembling-machine-2"}
-  if environment.no_productivity then
-    locked[#locked + 1] = "productivity-module"
-  end
-  local force = builders.fake_force{locked = locked, bulk_inserter_capacity_bonus = BULK_BONUS}
+  local force = builders.fake_force{locked = harness.locked_recipes(environment), bulk_inserter_capacity_bonus = BULK_BONUS}
   function inst.generate(recipe, rate)
     inst.info, inst.inputs, inst.pair = {}, {}, nil
     local result = generator.generate(recipe, rate, design == "new" and force or nil)
@@ -262,7 +283,7 @@ function harness.problems(result, environment, design)
 end
 
 -- The generators of an environment, one for each design: sets the fake game too.
----@param letter "a"|"b"|"c"|"d"|"e"|"f"
+---@param letter "a"|"b"|"c"|"d"|"e"|"f"|"g"|"h"|"i"|"j"|"k"
 ---@return table  {new = inst, old = inst}
 function harness.environment(letter)
   local environment = assert(ENVIRONMENTS[letter], "verify: no environment " .. tostring(letter))

@@ -394,9 +394,11 @@ local config = {
     -- The steel furnace burns the same fuel, at twice the speed, in the same 2 x 2 tiles. The electric furnace is 3 x 3, burns none and holds
     -- two modules, so its plates and bricks can take them.
     smelting = {tiers = {"stone-furnace", "steel-furnace", "electric-furnace"}, fuels = {["stone-furnace"] = "coal", ["steel-furnace"] = "coal"}},
-    crafting = {tiers = {"assembling-machine-1", "assembling-machine-2"}}, -- electric: no fuel
-    ["advanced-crafting"] = {tiers = {"assembling-machine-1", "assembling-machine-2"}}, -- engine units: the assembling machines make this category too
-    ["crafting-with-fluid"] = {tiers = {"assembling-machine-2"}}, -- concrete: the first assembling machine with a fluid input, which has a 3 x 3 body
+    -- The assembling machine 3 has the 3 x 3 body and the fluid boxes of the second, with a crafting speed of 1.25 and four module slots
+    -- (the game says all of it), so a step needs fewer machines and its modules fill four slots.
+    crafting = {tiers = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}}, -- electric: no fuel
+    ["advanced-crafting"] = {tiers = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}}, -- engine units: the assembling machines make this category too
+    ["crafting-with-fluid"] = {tiers = {"assembling-machine-2", "assembling-machine-3"}}, -- concrete: the first assembling machine with a fluid input, which has a 3 x 3 body
     ["oil-processing"] = {tiers = {"oil-refinery"}}, -- basic oil processing: a machine of 5 x 5 that takes and gives fluids only
     chemistry = {tiers = {"chemical-plant"}}, -- solid fuel: a machine of 3 x 3 with two connections to take a fluid and two to give one
     centrifuging = {tiers = {"centrifuge"}}, -- uranium processing: a machine of 3 x 3 with two module slots, no fluids

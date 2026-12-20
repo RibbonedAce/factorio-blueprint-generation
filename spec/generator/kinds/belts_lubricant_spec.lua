@@ -87,6 +87,39 @@ describe("a recipe on belts that takes lubricant from the lubricant blueprint be
   end
 end)
 
+-- The same with the assembling machine 3 in the game: once the force has unlocked it, it makes the steps on belts in place of the second, and the
+-- blueprint with its pipes, inserters and power is as sound as before.
+describe("a recipe on belts that takes lubricant, in a game with the assembling machine 3", function()
+  local function built_with_third(recipe, rate, force)
+    _G.prototypes = oil_game.the_cracking_game{machines = oil_game.machines_with_assembler_3()}
+    local result = generator.generate(recipe, rate, force or fake_force{})
+    assert.is_not_nil(result)
+    return result
+  end
+
+  for _, rate in ipairs({1, 20, 90}) do
+    it("builds an electric engine unit blueprint with the assembling machine 3 that passes the validator, with the rate " .. rate, function()
+      local result = built_with_third("electric-engine-unit", rate)
+
+      assert.are.same({true, 0}, {count_named(result.entities, "assembling-machine-3") > 0, count_named(result.entities, "assembling-machine-2")})
+      assert.are.same({}, validator.validate(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
+    end)
+  end
+
+  it("builds a flying robot frame blueprint with the assembling machine 3 that passes the validator", function()
+    local result = built_with_third("flying-robot-frame", 20)
+
+    assert.is_true(count_named(result.entities, "assembling-machine-3") > 0)
+    assert.are.same({}, validator.validate(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
+  end)
+
+  it("builds with the assembling machine 2 when the force has not unlocked the third", function()
+    local result = built_with_third("electric-engine-unit", 20, fake_force{locked = {"assembling-machine-3"}})
+
+    assert.are.same({0, true}, {count_named(result.entities, "assembling-machine-3"), count_named(result.entities, "assembling-machine-2") > 0})
+  end)
+end)
+
 -- What is made of those: the robots take frames (with the advanced circuits of the logistic one, whose plastic has petroleum gas of its own), the
 -- equipment takes electric engine units and processing units, whose acid chain has its own too. Every part with petroleum gas is a system of its
 -- own (`oil_game.named_by_system`).

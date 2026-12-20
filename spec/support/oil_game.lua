@@ -149,6 +149,18 @@ local function machines(refinery_boxes)
   }
 end
 
+-- The assembling machine 3 of the base game: the second's body and fluid boxes, a crafting speed of 1.25 and four module slots. The machines of
+-- the game leave it out (a game without it); `oil_game.machines_with_assembler_3` has it.
+oil_game.ASSEMBLER_3 = a_machine{crafting_speed = 1.25, size = 3, fluid_input = true, module_slots = 4}
+
+-- The machines of the game, with the assembling machine 3 too: `the_game{machines = oil_game.machines_with_assembler_3()}`.
+---@return table
+function oil_game.machines_with_assembler_3()
+  local list = machines(oil_game.REFINERY_BOXES)
+  list["assembling-machine-3"] = oil_game.ASSEMBLER_3
+  return list
+end
+
 -- The fake game: what `builders.fake_prototypes` takes, with `changes` merged in.
 ---@param changes? table
 ---@return table
@@ -369,7 +381,9 @@ function oil_game.catalog()
     return entry
   end
   entries["assembling-machine-1"] = plant
-  entries["assembling-machine-2"] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_input = {["water-barrel"] = true}}
+  for _, name in ipairs({"assembling-machine-2", "assembling-machine-3"}) do -- the machine that fills a barrel with water takes it in the middle of its input side
+    entries[name] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_input = {["water-barrel"] = true}}
+  end
   entries["gas-barrel-filler"] = plant_with({gas = {{x = 1, y = -1}}})
   entries["acid-barrel-filler"] = plant_with({acid = {{x = 1, y = -1}}})
   entries["oil-refinery"] = {

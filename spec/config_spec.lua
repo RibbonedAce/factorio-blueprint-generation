@@ -21,16 +21,22 @@ describe("config", function()
       assert.are.same({"coal", "coal", nil}, {choice.fuels["stone-furnace"], choice.fuels["steel-furnace"], choice.fuels["electric-furnace"]})
     end)
 
-    it("crafts in a basic assembling machine, which burns nothing, and in assembling machine 2 once it is unlocked", function()
+    it("crafts in a basic assembling machine, which burns nothing, and in assembling machines 2 and 3 once they are unlocked", function()
       local choice = config.machines.crafting
 
-      assert.are.same({tiers = {"assembling-machine-1", "assembling-machine-2"}}, choice)
+      assert.are.same({tiers = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}}, choice)
     end)
 
     it("crafts the advanced category in the same machines", function()
       local choice = config.machines["advanced-crafting"]
 
-      assert.are.same({tiers = {"assembling-machine-1", "assembling-machine-2"}}, choice)
+      assert.are.same({tiers = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}}, choice)
+    end)
+
+    it("crafts with a fluid in the assembling machines that take one, the second and the third", function()
+      local choice = config.machines["crafting-with-fluid"]
+
+      assert.are.same({tiers = {"assembling-machine-2", "assembling-machine-3"}}, choice)
     end)
   end)
 

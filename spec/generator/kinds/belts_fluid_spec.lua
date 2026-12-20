@@ -44,15 +44,19 @@ describe("generator", function()
     local base_recipes = {["iron-plate"] = plate, ["stone-brick"] = brick, ["iron-stick"] = stick, ["concrete"] = concrete}
 
     -- The game with an assembling machine 1 and an assembling machine 2, which has a fluid input unless `options.fluid_input` is false
-    -- (or the fluid boxes of `options.fluid_boxes`).
+    -- (or the fluid boxes of `options.fluid_boxes`), and an assembling machine 3 (speed 1.25, a fluid input too) when `options.third` is true.
     local function concrete_game(options)
       options = options or {}
+      local machines = {
+        ["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3},
+        ["assembling-machine-2"] = a_machine{crafting_speed = 0.75, size = 3, fluid_input = options.fluid_input ~= false, fluid_boxes = options.fluid_boxes},
+      }
+      if options.third then
+        machines["assembling-machine-3"] = a_machine{crafting_speed = 1.25, size = 3, fluid_input = true}
+      end
       return fake_prototypes{
         furnace_speed = 1,
-        machines = {
-          ["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3},
-          ["assembling-machine-2"] = a_machine{crafting_speed = 0.75, size = 3, fluid_input = options.fluid_input ~= false, fluid_boxes = options.fluid_boxes},
-        },
+        machines = machines,
         recipes = options.recipes or base_recipes,
         missing_entities = options.missing_entities,
       }
@@ -62,6 +66,7 @@ describe("generator", function()
       local entries = builders.a_catalog{machine_size = 2, machine_needs_power = false}
       entries["assembling-machine-1"] = {kind = "machine", width = 3, height = 3, needs_power = true}
       entries["assembling-machine-2"] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_input = {concrete = true, ["refined-concrete"] = true}} -- it takes no fluid for the sticks
+      entries["assembling-machine-3"] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_input = {concrete = true, ["refined-concrete"] = true}}
       return entries
     end
 
@@ -132,6 +137,55 @@ describe("generator", function()
       local result = generator.generate("concrete", 90)
 
       assert.are.same({}, validator.validate(result.entities, catalog()))
+    end)
+
+    -- The names of the machines that take the water, in the order of the blueprint.
+    local function names_taking_fluid(result)
+      local names = {}
+      for _, machine in ipairs(machines_taking_fluid(result.entities)) do
+        names[#names + 1] = machine.name
+      end
+      return names
+    end
+
+    it("builds the machines that take the fluid with the assembling machine 3 once the force has unlocked it, and the machine of the sticks with it too", function()
+      _G.prototypes = concrete_game{third = true}
+
+      local result = generator.generate("concrete", 90, fake_force{})
+
+      -- 90 concrete a minute are two machines at 75 a minute (an assembling machine 2 makes 45); the 9 sticks a minute are one machine more
+      assert.are.same({"assembling-machine-3", "assembling-machine-3"}, names_taking_fluid(result))
+      assert.are.same({3, 0, 0}, {
+        count_named(result.entities, "assembling-machine-3"), count_named(result.entities, "assembling-machine-2"), count_named(result.entities, "assembling-machine-1"),
+      })
+    end)
+
+    it("builds the machines that take the fluid with the assembling machine 2 when the force has not unlocked the third", function()
+      _G.prototypes = concrete_game{third = true}
+
+      local result = generator.generate("concrete", 90, fake_force{locked = {"assembling-machine-3"}})
+
+      assert.are.same({{"assembling-machine-2", "assembling-machine-2"}, 0}, {names_taking_fluid(result), count_named(result.entities, "assembling-machine-3")})
+    end)
+
+    it("builds the machines that take the fluid with the assembling machine 2 when the game has no third, and when no force is given", function()
+      _G.prototypes = concrete_game()
+      local without_third = names_taking_fluid(generator.generate("concrete", 90, fake_force{}))
+      _G.prototypes = concrete_game{third = true}
+
+      local without_force = names_taking_fluid(generator.generate("concrete", 90))
+
+      assert.are.same({{"assembling-machine-2", "assembling-machine-2"}, {"assembling-machine-2", "assembling-machine-2"}}, {without_third, without_force})
+    end)
+
+    it("builds a blueprint with the assembling machine 3 that passes the validator, with the pipes joined to the machines", function()
+      _G.prototypes = concrete_game{third = true}
+      local entries = catalog()
+      entries[builders.POLES.medium.name] = {kind = "pole", width = 1, height = 1, supply_radius = builders.POLES.medium.supply_distance, wire_reach = builders.POLES.medium.wire_distance}
+
+      local result = generator.generate("concrete", 90, fake_force{})
+
+      assert.are.same({}, validator.validate(result.entities, entries))
     end)
 
     for _, rate in ipairs({1, 10, 45, 46, 100, 225, 300}) do

@@ -6,7 +6,6 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
-local config = require("scripts.config")
 local validator = require("spec.support.blueprint_validator")
 local grid = require("scripts.grid")
 local helpers = require("spec.support.generator_helpers")
@@ -196,7 +195,7 @@ describe("generator", function()
     local plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
     local slow_pipe = a_recipe{energy = 3, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "pipe")}}
 
-    -- The game has the assembling machines 1, 2 and a 3, which the config gets as a third tier for the test.
+    -- The game has the assembling machines 1, 2 and 3, the three tiers of the config; the third may be of another size than the first two.
     local function three_assemblers(size_of_3)
       local machines = {
         ["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3},
@@ -211,14 +210,6 @@ describe("generator", function()
       return {count_named(result.entities, "assembling-machine-1") > 0, count_named(result.entities, "assembling-machine-2") > 0,
         count_named(result.entities, "assembling-machine-3") > 0}
     end
-
-    before_each(function()
-      table.insert(config.machines.crafting.tiers, "assembling-machine-3")
-    end)
-
-    after_each(function()
-      table.remove(config.machines.crafting.tiers)
-    end)
 
     it("builds with the third tier when the force has unlocked all of them", function()
       _G.prototypes = three_assemblers()

@@ -492,6 +492,16 @@ describe("generator", function()
       assert.are.same({}, validator.validate(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
     end)
 
+    it("builds the assemblers with the assembling machine 3 once the force has unlocked it, with a blueprint that passes the validator", function()
+      game{machines = oil_game.machines_with_assembler_3()}
+
+      local result = generator.generate("rocket-fuel", 20, fake_force{})
+
+      assert.is_not_nil(result)
+      assert.are.same({true, 0}, {count_named(result.entities, "assembling-machine-3") > 0, count_named(result.entities, "assembling-machine-2")})
+      assert.are.same({}, validator.validate(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
+    end)
+
     it("names the most it makes, which is what one lane of the belt of solid fuel carries", function()
       game()
 

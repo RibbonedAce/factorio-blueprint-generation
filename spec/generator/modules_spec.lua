@@ -185,6 +185,78 @@ describe("generator", function()
 
       assert.are.same({}, validator.validate(result.entities, catalog))
     end)
+
+    -- The assembling machine 3 too, which has a crafting speed of 1.25 and four slots: it makes 150 pipes a minute without modules, 180, 210, 240
+    -- and 270 with one to four speed modules.
+    local function with_assembler_3()
+      return {
+        ["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3},
+        ["assembling-machine-2"] = a_machine{crafting_speed = 0.75, size = 3, module_slots = 2},
+        ["assembling-machine-3"] = a_machine{crafting_speed = 1.25, size = 3, module_slots = 4},
+      }
+    end
+
+    -- the machines of the last step for `rate` pipes a minute, with what they ask for, in a game with the assembling machine 3
+    local function pipes_in_3(rate, force)
+      game{machines = with_assembler_3()}
+      local result = generate("pipe", rate, force or fake_force{})
+      return {count_named(result.entities, "assembling-machine-3"), requests_of(result, "assembling-machine-3")}
+    end
+
+    it("fills the four slots of an assembling machine 3 with productivity modules", function()
+      game{machines = with_assembler_3()}
+
+      local result = generate("iron-gear-wheel", 30, fake_force{})
+
+      assert.are.same({{productive, productive, productive, productive}}, requests_of(result, "assembling-machine-3"))
+    end)
+
+    it("asks for the four modules each in a slot of its own, from the first", function()
+      game{machines = with_assembler_3()}
+
+      local result = generate("iron-gear-wheel", 30, fake_force{})
+      local machine = entities_named(result.entities, "assembling-machine-3")[1]
+
+      local function slot(stack)
+        return {inventory = defines.inventory.crafter_modules, stack = stack}
+      end
+      assert.are.same({{id = {name = productive}, items = {in_inventory = {slot(0), slot(1), slot(2), slot(3)}}}}, machine.items)
+    end)
+
+    it("fills the two slots of an assembling machine 2 when the force has not unlocked the third", function()
+      game{machines = with_assembler_3()}
+
+      local result = generate("iron-gear-wheel", 30, fake_force{locked = {"assembling-machine-3"}})
+
+      assert.are.same({{productive, productive}}, requests_of(result, "assembling-machine-2"))
+    end)
+
+    it("fills every slot of several assembling machines 3 with speed modules, which take fewer machines", function()
+      assert.are.same({2, {{speed, speed, speed, speed}}}, pipes_in_3(400))
+      assert.are.same({3, {{}}}, pipes_in_3(400, fake_force{locked = {speed, efficiency, productive}}))
+    end)
+
+    it("gives a lone assembling machine 3 as few speed modules as meet the rate, and efficiency modules in the slots left", function()
+      assert.are.same({1, {{speed, speed, efficiency, efficiency}}}, pipes_in_3(200)) -- 210 a minute with two speed modules, 180 with one
+    end)
+
+    it("gives a lone assembling machine 3 efficiency modules in every slot when it needs no speed", function()
+      assert.are.same({1, {{efficiency, efficiency, efficiency, efficiency}}}, pipes_in_3(100))
+    end)
+
+    it("gives a lone assembling machine 3 speed modules in every slot when it needs them all", function()
+      assert.are.same({1, {{speed, speed, speed, speed}}}, pipes_in_3(260)) -- 270 a minute with four, 240 with three
+    end)
+
+    it("builds a blueprint with four modules in each machine that passes the validator", function()
+      game{machines = with_assembler_3()}
+      local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+      catalog["assembling-machine-3"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+      local result = generate("iron-gear-wheel", 300, fake_force{})
+
+      assert.are.same({}, validator.validate(result.entities, catalog))
+    end)
   end)
 
   describe("modules, in the rows and plants of the recipes with fluids", function()
