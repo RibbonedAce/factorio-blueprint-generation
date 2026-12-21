@@ -158,11 +158,22 @@ local function one_lane_worth(stage)
   return stage.lane_items_per_minute / stage.per_machine.output
 end
 
+-- Whether the stage has an output belt: its machines hand their product out by inserters. The machines of a stage that keeps what it makes (the
+-- rocket silo) have none, so no lane limits how many of them work.
+---@param stage bpgen.StageContext
+---@return boolean
+local function has_output_belt(stage)
+  return inserter_flow.has_output_side(stage.request.inserters)
+end
+
 -- How many machines' worth of product the output belt can take (see `throughput.belt_machines_worth`): only the last stage's belt winds, and a
--- stage built wide has the paired winding belt.
+-- stage built wide has the paired winding belt. As many as there are when it has no output belt.
 ---@param stage bpgen.StageContext
 ---@return number
 local function output_machines_worth(stage)
+  if not has_output_belt(stage) then
+    return math.huge
+  end
   return throughput.belt_machines_worth(one_lane_worth(stage), output_winding(stage))
 end
 
@@ -213,7 +224,10 @@ end
 ---@param load number
 ---@return integer
 function belt_lanes.machines_for(stage, load)
-  local machines = throughput.machines_for(load, one_lane_worth(stage), output_winding(stage))
+  local machines = throughput.whole_machines(load)
+  if has_output_belt(stage) then
+    machines = throughput.machines_for(load, one_lane_worth(stage), output_winding(stage))
+  end
   while machines_able(stage, machines) < load - EPSILON do
     machines = machines + 1
   end
@@ -226,7 +240,11 @@ end
 ---@param machines number
 ---@return number
 function belt_lanes.working(stage, machines)
-  local carried = math.min(stage.machines_worth, throughput.belt_carried(machines, one_lane_worth(stage), output_winding(stage)))
+  local taken = machines
+  if has_output_belt(stage) then
+    taken = throughput.belt_carried(machines, one_lane_worth(stage), output_winding(stage))
+  end
+  local carried = math.min(stage.machines_worth, taken)
   return stage.plain_share and math.min(carried, machines_able(stage, machines)) or carried
 end
 

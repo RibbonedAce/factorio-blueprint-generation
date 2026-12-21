@@ -174,43 +174,11 @@ describe("the utility science pack", function()
     })}
   end
 
-  -- The catalog entry of a machine of the sulfuric acid of one system: the chemical plants of the acid and the battery, and the assembling
-  -- machine of the processing units, which takes it in the middle of the side it faces.
-  local function acid_entry(catalog, name, system)
-    local entry = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_connections = {acid = {{x = 1, y = -1}}}}
-    for key, value in pairs(catalog[name] and catalog[name].fluid_connections and catalog[name] or {}) do
-      entry[key] = value
-    end
-    entry.networks = {acid = "acid#" .. system}
-    return entry
-  end
-
-  -- The systems of the sulfuric acid told apart, as `oil_game.named_by_system` tells those of the oils: the processing units have a chain of
-  -- their own and so do the batteries, and a plant of the acid after a machine that takes it starts the next one (the validator would report
-  -- a system named wrong).
-  local function acid_apart(named, catalog)
-    local ordered = {table.unpack(named)}
-    table.sort(ordered, function(first, second) return first.entity_number < second.entity_number end)
-    local system, taken = 1, false
-    for _, entity in ipairs(ordered) do
-      local takes = entity.recipe == "processing-unit" or entity.name == "battery-plant"
-      if entity.name == "acid-plant" and taken then
-        system, taken = system + 1, false
-      end
-      if takes or entity.name == "acid-plant" then
-        local name = entity.name .. "~" .. system
-        catalog[name] = catalog[name] or acid_entry(catalog, entity.name, system)
-        entity.name, taken = name, taken or takes
-      end
-    end
-    return named, catalog
-  end
-
   local function checked(rate)
     _G.prototypes = utility_game()
     local result = generator.generate("utility-science-pack", rate, fake_force{})
     assert.is_not_nil(result)
-    return result, validator.validate(acid_apart(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
+    return result, validator.validate(oil_game.acid_apart(oil_game.named_by_system(result.entities), oil_game.systems_catalog()))
   end
 
   for _, rate in ipairs({1, 20}) do

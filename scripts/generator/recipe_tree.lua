@@ -167,6 +167,7 @@ end
 ---@field recipe bpgen.Recipe
 ---@field machine string  machine prototype name
 ---@field machine_type string  the type of the machine prototype: "furnace" or "assembling-machine", say
+---@field fixed_recipe string|nil  the name of the one recipe the machine makes, which the game sets (the rocket silo makes only the rocket part), so a blueprint does not set it
 ---@field fuel string|nil  item the machine burns, set by the config
 ---@field fuel_use number|nil  how many of `fuel` one machine burns a minute while it crafts; nil when the game does not say
 ---@field machine_speed number  with the modules the machines take: every productivity module, or a speed module in every slot
@@ -184,6 +185,26 @@ end
 ---@field fluid_supplier? {job: bpgen.Job, fluid: string, amount: number, max_output: number|nil}  of a step of a recipe on belts that takes a fluid that machines make (petroleum gas): the part that makes it (a row of refineries, a chain), the fluid, how much one craft of the step takes of it, and the most the part makes a minute
 ---@field plants? {job: bpgen.Job, max_output: number|nil}  a step that is made in plants (plastic bar, explosives, battery) and stands as a block among the columns of machines (see scripts/plants_block.lua): the job of that part, with its own steps below it, and the most it makes a minute; the step has no steps below it in the tree of the recipe
 
+-- The name of the one recipe a machine makes, which the game fixes (the rocket silo's), or nil for a machine that makes any recipe of its category. A
+-- step is given a machine by the category of its recipe, so the fixed recipe of the machine has to be that recipe.
+---@param machine LuaEntityPrototype
+---@param recipe bpgen.Recipe
+---@return string|nil
+local function fixed_recipe_of(machine, recipe)
+  local fixed = machine.fixed_recipe -- a recipe prototype
+  assert(not fixed or fixed.name == recipe.name, "generator: the machine " .. machine.name .. " makes only " .. tostring(fixed and fixed.name) .. ", not " .. recipe.name)
+  return fixed and fixed.name
+end
+
+-- A step that feeds another puts its product on a belt to it, from the output side of its machines, which a machine that keeps what it makes (the
+-- rocket silo) has none of: the config lists such a machine for a step that nothing takes from, so a game with a recipe that takes its product is a
+-- stop with a message and not a blueprint whose next step is never fed.
+---@param fed bpgen.ChainStage  the step that takes the product
+---@param feeder bpgen.StageData  the step that makes it
+local function check_can_feed(fed, feeder)
+  assert(not config.keeps_product[feeder.machine_type], "generator: the machine " .. feeder.machine .. " keeps what it makes, so " .. feeder.item .. " cannot go to the step for " .. fed.item)
+end
+
 ---@param stage bpgen.ChainStage
 ---@param modules bpgen.AvailableModules|nil  what the force has researched, which changes the numbers of the steps that take it
 ---@param beacon? bpgen.BeaconData|nil  the beacon the force can build, which gives the machines of the steps that take it more speed
@@ -200,10 +221,11 @@ local function read_stage(stage, modules, beacon)
     if not suppliers[index] then
       return nil
     end
+    check_can_feed(stage, suppliers[index])
   end
   local energy_source = game_data.read_energy_source(machine)
   local read = {
-    item = stage.item, recipe = stage.recipe, machine = stage.machine, machine_type = machine.type, fuel = stage.fuel,
+    item = stage.item, recipe = stage.recipe, machine = stage.machine, machine_type = machine.type, fixed_recipe = fixed_recipe_of(machine, stage.recipe), fuel = stage.fuel,
     fuel_use = game_data.read_fuel_use(machine, stage.fuel),
     machine_speed = machine_speed, machine_size = game_data.square_size(machine), fluid_input = game_data.takes_fluid(machine),
     energy_source = energy_source, fuels = game_data.burnable_by(energy_source), suppliers = suppliers,

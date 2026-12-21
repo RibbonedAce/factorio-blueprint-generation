@@ -40,7 +40,7 @@ local WEAVE_PAIR_ROWS = 2 * WEAVE_ROWS + 1
 ---@field input_count integer  input inserters per machine that take from the input belt next to them
 ---@field input_tier bpgen.InserterTier  the tier of those
 ---@field long_count integer  long-handed input inserters per machine, in the rows under the plain ones
----@field output_count integer  output inserters per machine
+---@field output_count integer  output inserters per machine; none for machines that keep what they make (the rocket silo), which have no output side and no output belt
 ---@field output_tier bpgen.InserterTier  the tier of those
 ---@field modules? bpgen.InsertPlan[]  what each machine asks for (see `bpgen.Shape.modules`)
 ---@field beacon? bpgen.BeaconShape  a beacon stands between the two machines of each pair (see `bpgen.Shape.beacon` and `bpgen.MachineColumn.pair_gap`); nil for a column of one machine
@@ -250,7 +250,8 @@ function Builder.new(machine_count, names, shape, entities, place)
     machine_count = machine_count,
     poles = {input = {}, output = {}},
     draws_input_belt = place.draws_input_belt,
-    draws_output_belt = place.draws_output_belt or geometry.output_winds, -- a belt that winds is drawn with the column, whoever takes the product on
+    -- a belt that winds is drawn with the column, whoever takes the product on; machines with no output inserters have no belt to draw
+    draws_output_belt = geometry.output_count > 0 and (place.draws_output_belt or geometry.output_winds),
     load = place.load,
     takes_fuel = place.takes_fuel,
     beside_pipe = place.beside_pipe,
@@ -264,11 +265,13 @@ function Builder.new(machine_count, names, shape, entities, place)
 end
 
 -- Works out the pattern of the woven input belts of the column (see scripts/weave.lua) and where the poles beside them stand.
--- The pattern is for 3 x 3 machines and for a column that draws its own input belts (the first of its block), with its
--- poles beside the belts and not beside the output side; machines with a pipe have the pattern of `weave.plan_with_pipes`.
+-- The pattern is for 3 x 3 machines (and, with no pipe, the rocket silo: its inserters in the rows of a pattern, belt a plain in the others) and for
+-- a column that draws its own input belts (the first of its block), with its poles beside the belts and not beside the output side (beside the
+-- machines, for the silo, which has no output side); machines with a pipe have the pattern of `weave.plan_with_pipes`.
 function Builder:plan_weave()
   local geometry = self.geometry
-  assert(geometry.size == weave.MACHINE_SIZE, "layout: woven input belts are drawn for 3 x 3 machines")
+  assert(limits.max_woven_inserters(geometry.size), "layout: woven input belts are drawn for 3 x 3 machines and the rocket silo")
+  assert(not geometry.fluid or geometry.size == weave.MACHINE_SIZE, "layout: woven input belts and a fluid are drawn for 3 x 3 machines")
   assert(self.draws_input_belt, "layout: woven input belts come from outside the column, not from the column before it")
   assert(geometry.long_count == 0, "layout: woven input belts take no long-handed inserters")
   assert(not (geometry.powered_from_output or geometry.second_belt or geometry.fuel_weave), "layout: woven input belts do not go with another weave")
@@ -277,16 +280,17 @@ function Builder:plan_weave()
     assert(counts.a == 1 and counts.b == 1 and counts.c == nil, "layout: machines with a pipe take one inserter from each of two woven belts")
     self.weave = weave.plan_with_pipes(self.machine_count, self:machine_column().pair_gap)
   else
-    self.weave = weave.plan(geometry.belt_counts, self.machine_count, self:machine_column().pair_gap)
+    self.weave = weave.plan(geometry.belt_counts, self.machine_count, self:machine_column().pair_gap, geometry.size)
   end
   self.weave_pole_rows = self:pole_rows_of(self.weave)
 end
 
--- The rows of the poles that power the inserters of `plan` (a weave plan, or the like), each within a wire of the one before.
----@param plan {inserters: {row: integer}[], free_taps: integer[]}
+-- The rows of the poles that power the inserters of `plan` (a weave plan, or the like), each within a wire of the one before. The plan of machines
+-- bigger than the pattern says what else its poles must reach (`powered`: the beacons too) and has poles stand between those that reach, to bridge a wire.
+---@param plan {inserters: {row: integer}[], free_taps: integer[], powered?: {row: integer}[]}
 ---@return integer[]
 function Builder:pole_rows_of(plan)
-  return weave.pole_rows(plan, self.pole_reach, self.names.pole_wire_distance)
+  return weave.pole_rows({inserters = plan.powered or plan.inserters, free_taps = plan.free_taps}, self.pole_reach, self.names.pole_wire_distance, plan.powered ~= nil)
 end
 
 -- What `input_side` is asked for a column whose machines take a fluid (scripts/input_side.lua), the same code that draws the west side

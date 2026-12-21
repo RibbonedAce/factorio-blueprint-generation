@@ -115,7 +115,7 @@
 ---@field max_input integer  how many inserters the input side of a machine gets when it takes from one belt, and from two when the second is reached by long-handed inserters (plain and long-handed together)
 ---@field max_woven_input? integer  how many inserters the input side gets when it takes from woven belts (see scripts/weave.lua), at least one on each; nil when the belts are not woven: a machine then takes from belt a with plain inserters and from belt b, one column further out, with long-handed ones
 ---@field most_belts? integer  how many belts a machine may take from: three by default, two when the belts are woven and the poles of the blueprint reach two rows only (three woven belts need poles that reach three), and two for the long-handed inserters, which reach one belt over belt a
----@field max_output integer  how many inserters the output side of a machine gets
+---@field max_output integer  how many inserters the output side of a machine gets; 0 for a machine that keeps what it makes (the rocket silo, whose rocket parts no inserter can take): it has no output side and no output belt, and runs as fast as its input side feeds it
 ---@field machine_size? integer  the machine's size in tiles, which decides whether its sides are full (a row of poles) and so whether its output belt can wind; nil when not said
 ---@field split_output? boolean  the layout can draw the output of these machines on two belts (scripts/split_belts.lua): machines of 3 x 3, the underground belt, poles that reach three rows, and a product that leaves the blueprint; the planner does it for the root stage, and for the stage that makes what a stage takes on two belts (`bpgen.DoubledLanes.two_belts`)
 
@@ -230,7 +230,7 @@
 ---@field input_inserters integer  inserters per machine that take from the column in front of them: for the input belt next to the machine, or all of them, on every belt, for woven belts (`input_belts`)
 ---@field input_tier? bpgen.InserterTier  the tier of those (plain when nil)
 ---@field long_inserters? integer  long-handed inserters per machine, in the rows under the plain ones, for a second belt one column further out (0 when nil); the two kinds together are at most `machine_size`
----@field input_belts? table<string, integer>  of a 3x3 machine that takes from two or three woven belts, which the column draws itself (see scripts/weave.lua): how many of its inserters take from each belt, by letter "a", "b" and "c"; at most `machine_size` in all. The poles stand beside the belts, so the input side may be full without rows of poles between the machines
+---@field input_belts? table<string, integer>  of a 3x3 machine, or of a rocket silo (9x9, with no pipe), that takes from two or three woven belts, which the column draws itself (see scripts/weave.lua): how many of its inserters take from each belt, by letter "a", "b" and "c"; at most 3 in all (the rows of the pattern). The poles stand beside the belts, so the input side may be full without rows of poles between the machines
 ---@field output_inserters integer  per machine, at most `machine_size`; a 3x3 machine with two (and no pole rows) gets a winding output belt
 ---@field output_tier? bpgen.InserterTier  the tier of those (plain when nil)
 ---@field output_paired? boolean  the machines go in twos and the output belt winds, whatever the size of the machine and the inserter (plain, for a furnace), so that machines side by side fill a lane each and the product rides both lanes, also when the belt feeds another column; needs one output inserter and at least two machines
@@ -432,12 +432,13 @@
 -- What the pattern is for one column.
 ---@class bpgen.WeavePlan
 ---@field kind "abc"|"aba"|"bba"|"pipes"
----@field pole_column integer  the tile column of the free tiles the poles may take, from the inner column: the taps column, or the inner column for `plan_with_pipes`
+---@field pole_column integer  the tile column of the free tiles the poles may take, from the inner column: the taps column, the inner column for `plan_with_pipes`, or the column of the inserters for machines bigger than the pattern
 ---@field rows table<integer, "a"|"b"|"c">  the belt each row of the machines shows, from row 0 (the rows of a beacon between the two machines of a pair included, which show belt a: `gap` of `weave.plan`)
 ---@field row_count integer  how many rows the machines take, with the rows of the beacons
 ---@field tiles bpgen.WeaveTile[]
 ---@field inserters {row: integer, belt: "a"|"b"|"c"}[]  where the inserters are, with the belt each takes from
 ---@field free_taps integer[]  the rows where the column of the poles holds nothing, which poles may take, from the first row up
+---@field powered? {row: integer, belt: string}[]  of a column of machines bigger than the pattern (the rocket silo), whose poles stand beside the machines in the column of the inserters: the rows the poles must reach, the inserters and the middle row of each beacon, from the top; nil when the poles need reach only the inserters (`inserters`)
 ---@field first_row integer  the first row of any tile, which is -1 when belt a or a tap has to start before row 0
 ---@field starts table<"a"|"b"|"c", integer>  the row of the first tile of each belt, where the belt that brings it ends
 

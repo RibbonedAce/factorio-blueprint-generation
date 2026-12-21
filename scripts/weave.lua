@@ -1,7 +1,7 @@
 -- scripts/weave.lua
--- The pattern of the woven input belts of a column of 3 x 3 machines that eat from two or three belts, in place of
--- long-handed inserters (which a blueprint keeps until its force has what the weave is made of: `stage_checks.can_weave` in scripts/generator/):
--- every inserter is a plain (or fast) one that takes from the tile beside it, and the belts take turns in the column of
+-- The pattern of the woven input belts of a column of 3 x 3 machines (or of rocket silos, whose six other rows show belt a) that eat from two or three
+-- belts, in place of long-handed inserters (which a blueprint keeps until its force has what the weave is made of: `stage_checks.can_weave` in
+-- scripts/generator/): every inserter is a plain (or fast) one that takes from the tile beside it, and the belts take turns in the column of
 -- those tiles. Pure, like scripts/layout.lua, which turns the pattern into entities.
 --
 -- The pattern is worked out for belts that run SOUTH, from row 0 (the row of the first inserter, the machine nearest the
@@ -83,6 +83,9 @@ weave.TAPS = -1
 weave.TRUNK_B = -2
 weave.UNDER_C = -3
 weave.TRUNK_C = -4
+
+-- The column of the inserters, beside the inner column.
+weave.INSERTERS = 1
 
 -- The trunk of belt b in the pattern for machines with a pipe, which has no taps column: next to the inner column.
 weave.NEAR_TRUNK_B = -1
@@ -172,27 +175,48 @@ local function add_beacon_rows(rows, row, gap, first)
   return row + gap
 end
 
+-- Draws one machine of `size` rows from row `row`: belt a in every row, then its `pattern` of belts. A machine of more than three rows has the same
+-- pattern whatever its number, from its second row on: the free tiles of the inserters' column around its three inserters are where its poles stand.
+---@param rows table<integer, string>
+---@param row integer
+---@param size integer
+---@param pattern string[]
+---@return integer first  the first row of the pattern
+local function add_machine_rows(rows, row, size, pattern)
+  for plain = row, row + size - 1 do
+    rows[plain] = "a" -- the rows a machine has beyond the pattern, which no inserter stands beside
+  end
+  local first = row + (size > weave.MACHINE_SIZE and 1 or 0)
+  for step, belt in ipairs(pattern) do
+    rows[first + step - 1] = belt
+  end
+  return first
+end
+
 -- The belt each row shows, for `machine_count` machines, the row each machine starts in and how many rows they take. With `gap` rows of a
 -- beacon between the two machines of each pair, the rows between show belt a, which there is no inserter beside.
 ---@param kind "abc"|"aba"|"bba"
 ---@param machine_count integer
 ---@param gap integer|nil
+---@param size integer  the rows of a machine: more than the three of the pattern for the rocket silo, whose other rows show belt a
 ---@return table<integer, string> rows
 ---@return integer[] tops  the first row of each machine, from machine 0
 ---@return integer row_count
-local function rows_of(kind, machine_count, gap)
-  local rows, tops, row = {}, {}, 0
+---@return integer[] patterns  the first row of the pattern of each machine, from machine 0: its first row, or its second for a machine of more than three rows
+---@return integer[] beacons  the middle row of each beacon
+local function rows_of(kind, machine_count, gap, size)
+  local rows, tops, patterns, beacons, row = {}, {}, {}, {}, 0
   for machine = 0, machine_count - 1 do
     tops[machine] = row
-    for step, belt in ipairs(TYPES[kind][type_of(kind, machine, machine_count, gap)]) do
-      rows[row + step - 1] = belt
-    end
-    row = row + weave.MACHINE_SIZE
+    local which = size > weave.MACHINE_SIZE and "top" or type_of(kind, machine, machine_count, gap)
+    patterns[machine] = add_machine_rows(rows, row, size, TYPES[kind][which])
+    row = row + size
     if gap and gap_follows(machine, machine_count) then
+      beacons[#beacons + 1] = row + math.floor(gap / 2)
       row = add_beacon_rows(rows, row, gap)
     end
   end
-  return rows, tops, row
+  return rows, tops, row, patterns, beacons
 end
 
 ---@param tiles bpgen.WeaveTile[]
@@ -375,15 +399,15 @@ end
 
 -- The inserters: on every machine, for every belt, the first rows that show it, as many as it has inserters.
 ---@param rows table<integer, string>
----@param tops integer[]  the first row of each machine, from machine 0
+---@param patterns integer[]  the first row of the pattern of each machine, from machine 0
 ---@param counts table<string, integer>
 ---@return {row: integer, belt: string}[]
-local function inserters_of(rows, tops, counts)
+local function inserters_of(rows, patterns, counts)
   local inserters = {}
-  for machine = 0, #tops do
+  for machine = 0, #patterns do
     local placed = {}
     for step = 0, weave.MACHINE_SIZE - 1 do
-      local row = tops[machine] + step
+      local row = patterns[machine] + step
       local belt = rows[row]
       placed[belt] = (placed[belt] or 0) + 1
       if placed[belt] <= (counts[belt] or 0) then
@@ -392,6 +416,21 @@ local function inserters_of(rows, tops, counts)
     end
   end
   return inserters
+end
+
+-- The rows from `first` to `last` that `taken` does not have.
+---@param taken table<integer, true>
+---@param first integer
+---@param last integer
+---@return integer[]
+local function rows_not_in(taken, first, last)
+  local free = {}
+  for row = first, last do
+    if not taken[row] then
+      free[#free + 1] = row
+    end
+  end
+  return free
 end
 
 -- The rows where the taps column holds nothing, from row -1 to the last row of the machines.
@@ -407,13 +446,26 @@ local function free_taps_of(tiles, row_count)
       taken[entry.row] = true
     end
   end
-  local free = {}
-  for row = -1, row_count - 1 do
-    if not taken[row] then
-      free[#free + 1] = row
+  return rows_not_in(taken, -1, row_count - 1)
+end
+
+-- The tiles of the belts of a plan whose rows are known, and the first row of any tile.
+---@param plan bpgen.WeavePlan  with its `rows`, `row_count` and `kind`
+local function add_tiles_of(plan)
+  local rows, row_count = plan.rows, plan.row_count
+  add_belt_a(plan.tiles, rows, row_count)
+  for _, belt in ipairs({"b", "c"}) do
+    for _, run in ipairs(runs_of(rows, row_count, belt)) do
+      add_run(plan.tiles, run)
     end
   end
-  return free
+  add_taps_of_b(plan, runs_of(rows, row_count, "b"))
+  if plan.kind == "abc" then
+    add_taps_of_c(plan, runs_of(rows, row_count, "c"))
+  end
+  for _, entry in ipairs(plan.tiles) do
+    plan.first_row = math.min(plan.first_row, entry.row)
+  end
 end
 
 -- The pattern for `machine_count` machines that have `counts` inserters on each belt.
@@ -423,28 +475,21 @@ end
 ---@param counts table<string, integer>  by belt, "a", "b" and "c"
 ---@param machine_count integer  at least 1
 ---@param gap? integer  the rows of a beacon between the machines of a pair; none when nil
+---@param size? integer  the rows of a machine, 3 unless it is the rocket silo's 9 (see `bpgen.WeavePlan.powered`)
 ---@return bpgen.WeavePlan
-function weave.plan(counts, machine_count, gap)
+function weave.plan(counts, machine_count, gap, size)
   local kind = kind_of(counts)
-  local rows, tops, row_count = rows_of(kind, machine_count, gap)
+  size = size or weave.MACHINE_SIZE
+  local rows, _, row_count, patterns, beacons = rows_of(kind, machine_count, gap, size)
   ---@type bpgen.WeavePlan
   local plan = {kind = kind, pole_column = weave.TAPS, rows = rows, row_count = row_count, tiles = {}, inserters = {}, free_taps = {}, first_row = 0, starts = {}}
-  add_belt_a(plan.tiles, rows, row_count)
-  for _, belt in ipairs({"b", "c"}) do
-    for _, run in ipairs(runs_of(rows, row_count, belt)) do
-      add_run(plan.tiles, run)
-    end
-  end
-  add_taps_of_b(plan, runs_of(rows, row_count, "b"))
-  if kind == "abc" then
-    add_taps_of_c(plan, runs_of(rows, row_count, "c"))
-  end
-  for _, entry in ipairs(plan.tiles) do
-    plan.first_row = math.min(plan.first_row, entry.row)
-  end
+  add_tiles_of(plan)
   plan.starts.a = rows[0] == "a" and 0 or -1
-  plan.inserters = inserters_of(rows, tops, counts)
+  plan.inserters = inserters_of(rows, patterns, counts)
   plan.free_taps = free_taps_of(plan.tiles, row_count)
+  if size > weave.MACHINE_SIZE then
+    weave_poles.beside_machines(plan, beacons, weave.INSERTERS)
+  end
   return plan
 end
 
@@ -513,13 +558,7 @@ local function free_inner_rows(tiles, first_row, row_count)
       taken[entry.row] = true
     end
   end
-  local free = {}
-  for row = first_row, row_count do
-    if not taken[row] then
-      free[#free + 1] = row
-    end
-  end
-  return free
+  return rows_not_in(taken, first_row, row_count)
 end
 
 ---@param rows table<integer, "a"|"b">

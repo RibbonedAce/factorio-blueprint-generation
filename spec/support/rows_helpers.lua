@@ -94,6 +94,27 @@ local function gadget_assembler(count, suppliers, machine)
   }
 end
 
+-- A column of machines of 9 x 9 that keep what they make (the rocket silo): each has a plain inserter and a long-handed one on its input side, as the
+-- column of a blueprint that cannot weave its belts, and no output inserter, so the column has no output belt. `machine` says which machine it is, for
+-- the tracer.
+local function silo(count, suppliers, machine)
+  return {
+    machine_count = count, machine = machine or "silo",
+    shape = {machine_size = 9, input_inserters = 1, long_inserters = 1, output_inserters = 0},
+    suppliers = suppliers,
+  }
+end
+
+-- The same column of silos for a blueprint that can weave its belts: a plain inserter for each of the two woven belts, in the three rows of the
+-- pattern of the weave (scripts/weave.lua), whatever the other rows of the machines show.
+local function woven_silo(count, suppliers, machine)
+  return {
+    machine_count = count, machine = machine or "silo",
+    shape = {machine_size = 9, input_inserters = 2, input_belts = {a = 1, b = 1}, output_inserters = 0},
+    suppliers = suppliers,
+  }
+end
+
 -- The same column, said to ride `belt`.
 local function on_belt(stage, belt)
   stage.belt = belt
@@ -141,6 +162,8 @@ helpers.assemblers = assemblers
 helpers.woven_assembler = woven_assembler
 helpers.fluid_assembler = fluid_assembler
 helpers.gadget_assembler = gadget_assembler
+helpers.silo = silo
+helpers.woven_silo = woven_silo
 helpers.on_belt = on_belt
 helpers.tile_of = tile_of
 helpers.named_entity_at = named_entity_at

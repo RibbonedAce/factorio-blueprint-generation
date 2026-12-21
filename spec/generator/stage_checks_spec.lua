@@ -18,6 +18,20 @@ local fluid_of = builders.fluid_of
 local count_named = builders.count_named
 
 describe("generator", function()
+  describe("how many output inserters the machines of a step get, at most", function()
+    it("is what the layout leaves room for: one fewer than the machine is tall, and two at the most", function()
+      assert.are.same({1, 2, 2}, {
+        stage_checks.max_output_inserters({machine_type = "assembling-machine"}, 2),
+        stage_checks.max_output_inserters({machine_type = "assembling-machine"}, 3),
+        stage_checks.max_output_inserters({machine_type = "furnace"}, 5),
+      })
+    end)
+
+    it("is none for the rocket silo, which keeps the rocket parts it makes", function()
+      assert.are.equal(0, stage_checks.max_output_inserters({machine_type = "rocket-silo"}, 9))
+    end)
+  end)
+
   describe("whether the product of a step may leave on two belts (see scripts/split_belts.lua)", function()
     local function may_split(job, size)
       return stage_checks.can_split_output(job, size or 3)

@@ -275,6 +275,34 @@ function oil_game.the_cracking_game(changes)
   return oil_game.the_game(builders.merged({recipes = builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES)}, changes))
 end
 
+-- The rocket silo of the base game: 9 x 9 tiles, four module slots, one recipe fixed (the game gives it as a recipe prototype), no fluid boxes. It is
+-- the machine of the recipes of the category "rocket-building" (see `config.machines`), which only the rocket part is.
+oil_game.ROCKET_SILO = a_machine{type = "rocket-silo", crafting_speed = 1, size = 9, module_slots = 4, fixed_recipe = "rocket-part"}
+
+-- The rocket part, which the silo makes of processing units, low density structures (copper plates, steel plates and plastic bar) and rocket fuel, as
+-- the base game has them.
+oil_game.ROCKET_RECIPES = {
+  ["low-density-structure"] = a_recipe{
+    energy = 15, ingredients = {item("copper-plate", 20), item("steel-plate", 2), item("plastic-bar", 5)}, products = {item("low-density-structure", 1)},
+    productivity = true,
+  },
+  ["rocket-part"] = a_recipe{
+    energy = 3, ingredients = {item("processing-unit", 1), item("low-density-structure", 1), item("rocket-fuel", 1)}, products = {item("rocket-part", 1)},
+    category = "rocket-building", productivity = true,
+  },
+}
+
+-- The stand-in game with the cracking recipes, the rocket part and the rocket silo, with `changes` merged in.
+---@param changes? table
+---@return table
+function oil_game.the_rocket_game(changes)
+  local list = machines(oil_game.REFINERY_BOXES)
+  list["rocket-silo"] = oil_game.ROCKET_SILO
+  return oil_game.the_cracking_game(builders.merged({
+    machines = list, recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), oil_game.ROCKET_RECIPES),
+  }, changes))
+end
+
 -- The names the machines of a blueprint are told apart by, for the validator: the chemical plants by the recipe they make, and the assembling machines
 -- that fill a barrel with a fluid that machines of the blueprint make by the fluid (the one that fills a barrel with water takes it from a pump).
 local PLANT_NAMES = {
@@ -397,6 +425,7 @@ function oil_game.catalog()
   entries["explosives-plant"] = plant_with({water = {{x = 0, y = -1}, {x = 2, y = -1}}})
   entries["acid-plant"] = plant_with({water = {{x = 0, y = -1}, {x = 2, y = -1}}, acid = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["battery-plant"] = plant_with({acid = {{x = 0, y = -1}, {x = 2, y = -1}}})
+  entries["rocket-silo"] = {kind = "machine", width = 9, height = 9, needs_power = true}
   return entries
 end
 
@@ -465,6 +494,45 @@ function oil_game.systems_catalog()
     end
   end
   return found
+end
+
+-- The catalog entry of a machine of the sulfuric acid of one system: the chemical plants of the acid and the battery, and the assembling machine of the
+-- processing units, which takes it in the middle of the side it faces.
+---@param catalog table
+---@param name string
+---@param system integer
+---@return table
+local function acid_entry(catalog, name, system)
+  local entry = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_connections = {acid = {{x = 1, y = -1}}}}
+  for key, value in pairs(catalog[name] and catalog[name].fluid_connections and catalog[name] or {}) do
+    entry[key] = value
+  end
+  entry.networks = {acid = "acid#" .. system}
+  return entry
+end
+
+-- The systems of the sulfuric acid told apart, as `oil_game.named_by_system` tells those of the oils: the processing units have a chain of their own and
+-- so do the batteries, and a plant of the acid after a machine that takes it starts the next one (the validator would report a system named wrong).
+---@param named table[]  the entities, with the machines named (see `named_by_system`)
+---@param catalog table  the catalog of the systems (see `systems_catalog`), which gets the entries of the machines of each system of the acid
+---@return table[] named
+---@return table catalog
+function oil_game.acid_apart(named, catalog)
+  local ordered = {table.unpack(named)}
+  table.sort(ordered, function(first, second) return first.entity_number < second.entity_number end)
+  local system, taken = 1, false
+  for _, entity in ipairs(ordered) do
+    local takes = entity.recipe == "processing-unit" or entity.name == "battery-plant"
+    if entity.name == "acid-plant" and taken then
+      system, taken = system + 1, false
+    end
+    if takes or entity.name == "acid-plant" then
+      local name = entity.name .. "~" .. system
+      catalog[name] = catalog[name] or acid_entry(catalog, entity.name, system)
+      entity.name, taken = name, taken or takes
+    end
+  end
+  return named, catalog
 end
 
 -- The catalog with the medium electric pole, which the design with one belt of each material uses.

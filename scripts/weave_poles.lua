@@ -88,4 +88,31 @@ function weave_poles.pole_rows(plan, reach, longest_wire, bridges)
   return rows
 end
 
+-- The poles of a column of machines bigger than the pattern (the rocket silo's 9 rows), which has no output side to power its machines from: they stand
+-- in the column of the inserters (`column`), in the tiles no inserter takes, where they reach the inserters, the machines beside them, the beacons and
+-- the top row of the column, so that the poles of the column before it are within a wire of one. The plan then says what the poles must reach
+-- (`powered`, from the top) and where they may stand (`free_taps`), which `weave_poles.pole_rows` takes, with bridges, for the rows of the poles.
+---@param plan bpgen.WeavePlan  with its `inserters` and `row_count`
+---@param beacons integer[]  the middle row of each beacon
+---@param column integer  the tile column of the inserters, from the inner column
+function weave_poles.beside_machines(plan, beacons, column)
+  local taken, powered = {}, {}
+  for _, inserter in ipairs(plan.inserters) do
+    taken[inserter.row] = true
+    powered[#powered + 1] = inserter
+  end
+  for _, row in ipairs(beacons) do
+    powered[#powered + 1] = {row = row, belt = "a"}
+  end
+  powered[#powered + 1] = {row = plan.row_count - 1, belt = "a"}
+  table.sort(powered, function(first, second) return first.row < second.row end)
+  local free = {}
+  for row = 0, plan.row_count - 1 do
+    if not taken[row] then
+      free[#free + 1] = row
+    end
+  end
+  plan.pole_column, plan.free_taps, plan.powered = column, free, powered
+end
+
 return weave_poles

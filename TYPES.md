@@ -332,6 +332,7 @@ classDiagram
     modules
     machine_size
     fluid_input
+    fixed_recipe
     fuel_use
     plants
     fluid_supplier

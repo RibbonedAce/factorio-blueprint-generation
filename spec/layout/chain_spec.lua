@@ -528,6 +528,33 @@ describe("layout", function()
       end)
     end)
 
+    describe("a last column of machines that keep what they make, 9 x 9 tiles like the rocket silo", function()
+      local silo = {machine_size = 9, input_inserters = 1, long_inserters = 1, output_inserters = 0}
+
+      local function two_silos(options)
+        return layout.chain_block({{machine_count = 2, machine = ASSEMBLER, shape = silo}}, NAMES, options)
+      end
+
+      it("gives no row of output inserters, the rows after the machines as the output rows, whether or not the block draws the product belt", function()
+        for _, product_belt in ipairs({false, true}) do
+          local block = two_silos{product_belt = product_belt}
+
+          assert.are.same({first = 18, last = 17}, block.output_rows) -- two machines of nine rows: the first row after them is row 18
+        end
+      end)
+
+      it("draws nothing east of the machines, whether or not the block draws the product belt", function()
+        for _, product_belt in ipairs({false, true}) do
+          for _, entity in ipairs(two_silos{product_belt = product_belt}.entities) do
+            local size = entity.name == ASSEMBLER and 9 or 1
+            local tile = grid.top_left_tile(entity.position, size, size)
+
+            assert.is_true(tile.x + size - 1 <= 10, entity.name .. " at " .. tile.x .. "," .. tile.y) -- the belt in column 0, the inserters in column 1, the machines in columns 2 to 10
+          end
+        end
+      end)
+    end)
+
     it("gives the rows of the first and the last long-handed inserter of the first column", function()
       local stage = {machine_count = 2, machine = ASSEMBLER, shape = {machine_size = 3, input_inserters = 1, long_inserters = 1, output_inserters = 1}}
 

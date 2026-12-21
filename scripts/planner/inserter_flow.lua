@@ -21,6 +21,15 @@ local function side_fraction(flow, most_movable)
   return most_movable / flow
 end
 
+-- Whether the machines of a stage have an output side: inserters that take the product out. A machine that keeps what it makes has none
+-- (`max_output` of 0: the rocket silo, whose rocket parts go into the rocket and no inserter can take them), and runs as fast as its input
+-- side feeds it, since nothing it makes has to be moved. Without limits a machine has the one plain inserter of `bare_counts`.
+---@param limits bpgen.InserterLimits|nil
+---@return boolean
+function inserter_flow.has_output_side(limits)
+  return limits == nil or limits.max_output > 0
+end
+
 -- The letters of the belts that carry something, belt a first.
 ---@param belts bpgen.Belts
 ---@return string[]
@@ -371,6 +380,9 @@ local function inserters_for(flows, output, fraction, limits)
     scaled[letter] = flow * fraction
   end
   local input, input_tier = needed_inserters(scaled, limits)
+  if not inserter_flow.has_output_side(limits) then
+    return {input = input, input_tier = input_tier, output = 0, output_tier = "plain"}
+  end
   local output_count, output_tier = side_inserters(output * fraction, limits)
   return {input = input, input_tier = input_tier, output = output_count, output_tier = output_tier}
 end
@@ -401,7 +413,7 @@ local function reference_of(partial, belts, flows, output)
 end
 
 -- How much of its full speed a machine runs at for the inserters it may have (`allotted` on its input side, at most
--- `limits.max_output` on its output side), the inserters being counted against `reference`.
+-- `limits.max_output` on its output side, none when it has no output side), the inserters being counted against `reference`.
 ---@param flows table<string, number>  of the machine at full speed
 ---@param output number  what it makes at full speed
 ---@param reference {flows: table<string, number>, output: number, share: number}
@@ -410,8 +422,12 @@ end
 ---@return number
 local function served_fraction(flows, output, reference, allotted, limits)
   local movable = trimmed_counts(allotted, reference.flows, limits, reference.share)
+  local fed = inserter_flow.input_fraction(flows, movable, limits)
+  if not inserter_flow.has_output_side(limits) then
+    return fed
+  end
   local needed, tier = side_inserters(reference.share * reference.output, limits)
-  return math.min(inserter_flow.input_fraction(flows, movable, limits), side_fraction(output, math.min(limits.max_output, needed) * rate_of(tier, limits)))
+  return math.min(fed, side_fraction(output, math.min(limits.max_output, needed) * rate_of(tier, limits)))
 end
 
 -- The sum of the inserters of all the belts.

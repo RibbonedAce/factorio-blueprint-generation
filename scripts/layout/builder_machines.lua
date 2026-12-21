@@ -43,10 +43,10 @@ function Builder:add_inserters(name, column, top, count)
   end
 end
 
--- One pole on one side of the machines, at the given row, added to that side's top-to-bottom list.
+-- One pole on one side of the machines, at the given row, added to that side's top-to-bottom list, with no pole between it and the last.
 ---@param side "input"|"output"
 ---@param row integer
-function Builder:add_pole(side, row)
+function Builder:place_pole(side, row)
   local geometry = self.geometry
   local column = side == "input" and geometry.input_inserter_column or geometry.output_inserter_column
   local pole = self:add({name = self.names.pole, position = grid.position(column, row)})
@@ -64,6 +64,45 @@ end
 ---@return table<integer, integer>  the tile row of the pole of each machine that has one, by machine number from 0
 function Builder:side_pole_plan(count, whole_machine)
   return output_side.pole_plan(self:machine_column(), count, self.pole_reach, whole_machine)
+end
+
+-- Whether a tile of the column of a side's inserters has an entity on it already.
+---@param side "input"|"output"
+---@param row integer
+---@return boolean
+function Builder:is_taken(side, row)
+  local geometry = self.geometry
+  local column = side == "input" and geometry.input_inserter_column or geometry.output_inserter_column
+  local at = grid.position(column, row)
+  for _, entity in ipairs(self.entities) do
+    if entity.position.x == at.x and entity.position.y == at.y then
+      return true
+    end
+  end
+  return false
+end
+
+-- One pole on one side of the machines, at the given row, added to that side's top-to-bottom list. When a wire does not reach from the last pole of the
+-- side to it, poles go between them first. The machines of the rocket silo are 9 rows tall, so the poles of the two machines of a pair stand 13 rows apart (the
+-- inserters of the first are in its top rows, those of the second in its bottom rows), and the pole beside a beacon between them is 8 from each.
+-- They stand in the column of the inserters, in the rows between the two, as few as it takes and evenly spaced, each a wire's reach from the one before it.
+-- Machines of 3 x 3 have poles within a wire of each other, so they get none.
+---@param side "input"|"output"
+---@param row integer
+function Builder:add_pole(side, row)
+  local wire, poles = self.names.pole_wire_distance, self.poles[side]
+  local last = poles[#poles]
+  if wire and last then
+    local from = grid.top_left_tile(last.position).y
+    local gap = row - from
+    local steps = math.ceil(gap / math.floor(wire))
+    for step = 1, steps - 1 do
+      local between = from + math.floor(step * gap / steps)
+      assert(not self:is_taken(side, between), "layout: the poles of two machines are further apart than a wire reaches, with no free tile between them for another")
+      self:place_pole(side, between)
+    end
+  end
+  self:place_pole(side, row)
 end
 
 -- The poles beside the free tiles of one machine's two sides.
@@ -257,8 +296,22 @@ function Builder:plan_side_poles()
   local from_output = geometry.powered_from_output
   self.pole_plan = {
     input = (from_output or geometry.weave or geometry.fluid or self:powered_across()) and {} or self:side_pole_plan(geometry.input_count + geometry.long_count),
-    output = geometry.output_split and split_belts.pole_plan(self:machine_column(), geometry.output_count) or self:side_pole_plan(geometry.output_count, from_output),
+    output = self:output_pole_plan(),
   }
+end
+
+-- Where the poles of the output side go, by machine: none for machines with no output inserters (the rocket silo), whose input side then has poles of
+-- its own that power the machines too.
+---@return table<integer, integer>
+function Builder:output_pole_plan()
+  local geometry = self.geometry
+  if geometry.output_count == 0 then
+    return {}
+  end
+  if geometry.output_split then
+    return split_belts.pole_plan(self:machine_column(), geometry.output_count)
+  end
+  return self:side_pole_plan(geometry.output_count, geometry.powered_from_output)
 end
 
 -- What goes with the machines of a column that takes woven belts or a fluid: the inserters and poles of the weave, the pipes
@@ -319,6 +372,9 @@ function Builder:wire_poles()
     for i = 2, #side do
       self:connect(side[i - 1], side[i])
     end
+  end
+  if self.geometry.output_count == 0 then -- no output side: the poles of the input side are all there are
+    return
   end
   -- `layout.build` needs at least one machine, so there is a first pole on the output side.
   if self.geometry.weave or self.geometry.fluid then

@@ -21,6 +21,7 @@
 ---@field pipe_to_ground_reach integer  the most tiles an underground pipe spans, from one end to the other
 ---@field fluid_pipeline_tiles integer  how many tiles a run of pipes may span along a side, the machines that are fed from it with it
 ---@field machines table<string, bpgen.MachineChoice|nil>  the machine for each recipe category, nil for a category with none
+---@field keeps_product table<string, true>  by type of machine prototype, the machines that keep what they make (the rocket silo): their step has no output side
 ---@field modules {speed: string[], efficiency: string[], productivity: string[]}  the tiers of each kind of module
 ---@field default_recipe string  the recipe the window starts with; must be a key of `recipes`
 ---@field default_products table<string, string>  the recipes of `recipes` that make several things, of which the player picks one in the window, each with the product picked at the start
@@ -332,6 +333,9 @@ local config = {
     ["explosive-uranium-cannon-shell"] = true,
     -- Rails, an electric furnace and a productivity module: everything is made from recipes above.
     ["production-science-pack"] = true,
+    -- The rocket part, the last recipe: processing units, low density structures and rocket fuel, from recipes above, made in the rocket
+    -- silo (see `machines` and `keeps_product`).
+    ["rocket-part"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain
@@ -403,6 +407,15 @@ local config = {
     ["oil-processing"] = {tiers = {"oil-refinery"}}, -- basic oil processing: a machine of 5 x 5 that takes and gives fluids only
     chemistry = {tiers = {"chemical-plant"}}, -- solid fuel: a machine of 3 x 3 with two connections to take a fluid and two to give one
     centrifuging = {tiers = {"centrifuge"}}, -- uranium processing: a machine of 3 x 3 with two module slots, no fluids
+    ["rocket-building"] = {tiers = {"rocket-silo"}}, -- the rocket part: a machine of 9 x 9 with four module slots, no fluids, that keeps what it makes (see `keeps_product`)
+  },
+
+  -- The types of machine that keep what they make, so that no inserter takes it out: the rocket silo puts its rocket parts into the rocket. A
+  -- step made in one has no output inserters and no output belt, and runs as fast as its input side feeds it (see `bpgen.InserterLimits.max_output`).
+  -- Only the step that makes the final product of the blueprint can be made in one: no belt takes what it makes on to another step (a game
+  -- with a recipe that takes what such a machine makes is a stop with a message, see `check_can_feed` in scripts/generator/recipe_tree.lua).
+  keeps_product = {
+    ["rocket-silo"] = true,
   },
 
   -- The modules of each kind, from the first tier to the best: the machines ask for the last one the force has researched,

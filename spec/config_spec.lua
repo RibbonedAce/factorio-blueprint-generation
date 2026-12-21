@@ -70,6 +70,16 @@ describe("config", function()
     end)
   end)
 
+  describe("the machine of the recipes of rocket building", function()
+    it("is the rocket silo, which burns nothing", function()
+      assert.are.same({tiers = {"rocket-silo"}}, config.machines["rocket-building"])
+    end)
+
+    it("is one of the machines that keep what they make, whose rocket parts no inserter takes out", function()
+      assert.are.same({["rocket-silo"] = true}, config.keeps_product)
+    end)
+  end)
+
   describe("the enrichment of the excess of uranium processing", function()
     it("is the Kovarex process for the uranium-235 and nothing for the uranium-238, which the excess is of", function()
       assert.are.same({["uranium-processing"] = {["uranium-235"] = "kovarex-enrichment-process"}}, config.enrichment)
@@ -225,6 +235,10 @@ describe("config", function()
 
     it("has the utility science pack", function()
       assert.is_true(config.recipes["utility-science-pack"])
+    end)
+
+    it("has the rocket part, the last recipe, which the rocket silo makes of processing units, low density structures and rocket fuel", function()
+      assert.is_true(config.recipes["rocket-part"])
     end)
 
     it("has no recipe of the Kovarex process, which takes the items that uranium processing makes", function()

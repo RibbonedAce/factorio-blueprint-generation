@@ -617,6 +617,99 @@ describe("weave", function()
     end)
   end)
 
+  describe("machines of nine rows, like the rocket silo, whose inserters stand in the three rows of the pattern", function()
+    local KINDS = {{"abc", {a = 1, b = 1, c = 1}}, {"aba", {a = 2, b = 1}}, {"bba", {a = 1, b = 2}}, {"two belts, one inserter on each", {a = 1, b = 1}}}
+
+    -- The pattern of each machine is in its second to fourth rows, and the other six show belt a, which no inserter stands beside: the first row, a
+    -- free tile of the column of the inserters above the three inserters, is where the pole that reaches the first of them stands.
+    it("puts the pattern in the second to fourth rows of each machine and belt a in the six others", function()
+      local plan = weave.plan({a = 1, b = 1}, 2, nil, 9)
+
+      assert.are.same({"a", "a", "b", "a", "a", "a", "a", "a", "a", "a", "a", "b", "a", "a", "a", "a", "a", "a"}, {
+        plan.rows[0], plan.rows[1], plan.rows[2], plan.rows[3], plan.rows[4], plan.rows[5], plan.rows[6], plan.rows[7], plan.rows[8],
+        plan.rows[9], plan.rows[10], plan.rows[11], plan.rows[12], plan.rows[13], plan.rows[14], plan.rows[15], plan.rows[16], plan.rows[17],
+      })
+    end)
+
+    it("takes nine rows for each machine, with an inserter on each belt in the first rows of its pattern", function()
+      local plan = weave.plan({a = 1, b = 1}, 2, nil, 9)
+
+      assert.are.same({18, {{row = 1, belt = "a"}, {row = 2, belt = "b"}, {row = 10, belt = "a"}, {row = 11, belt = "b"}}, 0}, {plan.row_count, plan.inserters, plan.starts.a})
+    end)
+
+    for _, case in ipairs(KINDS) do
+      it("takes nine rows for each machine and has every inserter in its pattern, for belts " .. case[1] .. " and 1 to 9 machines", function()
+        local per_machine = (case[2].a or 0) + (case[2].b or 0) + (case[2].c or 0)
+
+        for machines = 1, 9 do
+          local plan = weave.plan(case[2], machines, nil, 9)
+
+          assert.are.same({9 * machines, per_machine * machines, 0}, {plan.row_count, #plan.inserters, plan.starts.a})
+          for _, inserter in ipairs(plan.inserters) do
+            assert.is_true(inserter.row % 9 >= 1 and inserter.row % 9 <= 3, "an inserter in row " .. inserter.row)
+          end
+        end
+      end)
+
+      it("takes the three rows of a beacon between the two machines of each pair, for belts " .. case[1] .. " and 1 to 9 machines", function()
+        for machines = 1, 9 do
+          local plan = weave.plan(case[2], machines, 3, 9)
+
+          assert.are.equal(9 * machines + 3 * math.floor(machines / 2), plan.row_count)
+        end
+      end)
+    end
+
+    it("has the poles stand in the column of the inserters, in the tiles no inserter takes", function()
+      local plan = weave.plan({a = 1, b = 1}, 2, nil, 9)
+
+      assert.are.same({weave.INSERTERS, {0, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17}}, {plan.pole_column, plan.free_taps})
+    end)
+
+    -- What the poles must reach: the inserters, the middle row of each beacon and the last row, so that the poles of the column before are within a wire
+    -- of one. Counted from the source of the belts, four machines have the machine 0 in rows 0 to 8, a beacon in rows 9 to 11, the machine 1 in rows
+    -- 12 to 20, the machine 2 in rows 21 to 29, a beacon in rows 30 to 32 and the machine 3 in rows 33 to 41.
+    it("says the poles must reach the inserters, the middle row of every beacon and the last row", function()
+      local plan = weave.plan({a = 1, b = 1}, 4, 3, 9)
+
+      local rows = {}
+      for _, powered in ipairs(plan.powered) do
+        rows[#rows + 1] = powered.row
+      end
+      assert.are.same({1, 2, 10, 13, 14, 22, 23, 31, 34, 35, 41}, rows)
+    end)
+
+    for _, reach in ipairs({2, 3}) do
+      it("has poles within a wire of each other that reach every inserter, beacon and the last row, with a pole that reaches " .. reach .. " rows", function()
+        for _, case in ipairs(KINDS) do
+          for machines = 1, 9 do
+            for _, gap in ipairs({0, 3}) do
+              local plan = weave.plan(case[2], machines, gap > 0 and gap or nil, 9)
+              local rows = weave.pole_rows({inserters = plan.powered, free_taps = plan.free_taps}, reach, 7.5, true)
+
+              for index = 2, #rows do
+                assert.is_true(rows[index] - rows[index - 1] <= 7, case[1] .. ", " .. machines .. " machines: poles in rows " .. rows[index - 1] .. " and " .. rows[index])
+              end
+              for _, powered in ipairs(plan.powered) do
+                local reached = false
+                for _, row in ipairs(rows) do
+                  reached = reached or math.abs(row - powered.row) <= reach
+                end
+                assert.is_true(reached, case[1] .. ", " .. machines .. " machines: row " .. powered.row .. " is out of reach")
+              end
+            end
+          end
+        end
+      end)
+    end
+
+    it("leaves the plan of machines of three rows as it was: no poles beside the machines", function()
+      local plan = weave.plan({a = 1, b = 1}, 2)
+
+      assert.are.same({weave.TAPS, nil}, {plan.pole_column, plan.powered})
+    end)
+  end)
+
   describe("counts it cannot draw", function()
     local TWO_BELTS = "weave: two belts need an inserter each and at most three in all"
 

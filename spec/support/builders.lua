@@ -585,12 +585,12 @@ end
 -- A box may say `connection_type` too, "normal" unless it says "underground" or "linked", and `no_position = true` for a connection
 -- the game gives no position for. A box with more than one connection (the water of a boiler, which goes in and out at both ends) lists them in
 -- `connections`, each with its `position` and `direction`, in place of the one of the box; a box with a `filter` takes that fluid only.
--- `target_temperature` is a boiler's.
+-- `target_temperature` is a boiler's. `fixed_recipe` is the name of the one recipe a machine makes (the rocket silo's), which the game gives as a recipe prototype.
 --     a_machine{crafting_speed = 1, size = 5, pipe_boxes = {{production_type = "input", position = {x = 1, y = 2}, direction = defines.direction.south}}}
 -- `module_slots` is how many modules the machine holds (the game's `module_inventory_size`, nil for none); it takes the
 -- effects `allowed_effects` lists (speed, consumption, pollution and productivity unless said otherwise) from modules of
 -- the categories `module_categories` lists (any unless said).
----@param options {crafting_speed: number|false, size: integer, height?: integer, burns?: string[], heat?: boolean, energy_usage?: number, type?: string, fluid_input?: boolean, fluid_boxes?: string[], pipe_boxes?: {production_type: string, position?: {x: number, y: number}, direction?: defines.direction, connection_type?: string, no_position?: boolean, connections?: {position: {x: number, y: number}, direction: defines.direction}[], filter?: string}[], module_slots?: integer, allowed_effects?: string[], module_categories?: string[], target_temperature?: number}  `height` defaults to `size`; give it for a machine that is not square; `fluid_input` gives it a fluid box that takes a fluid in; `fluid_boxes` the production types of its fluid boxes, which `fluid_input` leaves to {"input", "output"}; `pipe_boxes` its fluid boxes with their pipe connections
+---@param options {crafting_speed: number|false, size: integer, height?: integer, burns?: string[], heat?: boolean, energy_usage?: number, type?: string, fluid_input?: boolean, fluid_boxes?: string[], pipe_boxes?: {production_type: string, position?: {x: number, y: number}, direction?: defines.direction, connection_type?: string, no_position?: boolean, connections?: {position: {x: number, y: number}, direction: defines.direction}[], filter?: string}[], module_slots?: integer, allowed_effects?: string[], module_categories?: string[], target_temperature?: number, fixed_recipe?: string}  `height` defaults to `size`; give it for a machine that is not square; `fluid_input` gives it a fluid box that takes a fluid in; `fluid_boxes` the production types of its fluid boxes, which `fluid_input` leaves to {"input", "output"}; `pipe_boxes` its fluid boxes with their pipe connections
 ---@return table
 function builders.a_machine(options)
   return {
@@ -608,6 +608,7 @@ function builders.a_machine(options)
     allowed_effects = options.allowed_effects,
     module_categories = options.module_categories,
     target_temperature = options.target_temperature,
+    fixed_recipe = options.fixed_recipe,
   }
 end
 
@@ -772,6 +773,7 @@ function builders.fake_prototypes(options)
       module_inventory_size = fields.module_slots,
       allowed_effects = fields.module_slots and as_set(fields.allowed_effects or {"speed", "consumption", "pollution", "productivity"}) or nil,
       allowed_module_categories = fields.module_categories and as_set(fields.module_categories) or nil,
+      fixed_recipe = fields.fixed_recipe and {name = fields.fixed_recipe} or nil, -- a recipe prototype, as the game gives it
       distribution_effectivity = fields.distribution_effectivity,
       profile = fields.profile,
     }

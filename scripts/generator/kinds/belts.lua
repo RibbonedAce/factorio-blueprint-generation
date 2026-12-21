@@ -122,7 +122,7 @@ local function stage_request(job, stage)
       max_input = max_input,
       max_woven_input = max_woven_input,
       most_belts = belts,
-      max_output = layout.max_output_inserters(machine_size),
+      max_output = stage_checks.max_output_inserters(stage, machine_size),
       machine_size = machine_size,
       split_output = stage_checks.can_split_output(job, machine_size),
     },
@@ -307,11 +307,11 @@ function belts_kind.make_plans(job)
 end
 
 -- The recipe to set on the machines of a step: an assembling machine is blank until it is
--- told, a furnace picks its recipe from what it is given and has no recipe to set.
+-- told, a furnace picks its recipe from what it is given and the rocket silo has its one fixed: neither has a recipe to set.
 ---@param stage bpgen.StageData
 ---@return string|nil
 local function recipe_to_set(stage)
-  if stage.machine_type == "furnace" then
+  if stage.machine_type == "furnace" or stage.fixed_recipe then
     return nil
   end
   return stage.recipe.name

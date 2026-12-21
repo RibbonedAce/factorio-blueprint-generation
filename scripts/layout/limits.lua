@@ -11,8 +11,11 @@ local limits = {}
 -- The output belt winds (see the diagram in scripts/layout.lua) for machines of 3 x 3 with this many output inserters (scripts/output_side.lua).
 local WINDING_OUTPUT_INSERTERS = constants.WINDING_OUTPUT_INSERTERS
 
--- Machines of these sizes (in tiles) can be powered by poles placed as described in scripts/layout.lua.
-local SUPPORTED_MACHINE_SIZES = {[2] = true, [3] = true}
+-- Machines of these sizes (in tiles) can be powered by poles placed as described in scripts/layout.lua. The 9 is the rocket silo, whose
+-- poles stand in the column of its inserters, with poles between them where they are further apart than a wire reaches (see `Builder:add_pole`, and
+-- `weave_poles.beside_machines` for its woven belts).
+local ROCKET_SILO_SIZE = 9
+local SUPPORTED_MACHINE_SIZES = {[2] = true, [3] = true, [ROCKET_SILO_SIZE] = true}
 
 -- How many tiles away from its own, along a row or a column, a pole powers. An entity is powered when the supply area
 -- covers part of it, so the supply distance 2.5 of a small pole reaches the tiles up to 2 away, the 3.5 of a medium
@@ -56,12 +59,12 @@ function limits.supports_machine_size(machine_size)
 end
 
 -- The most inserters the input side of a machine gets when it takes from two or three woven belts (see scripts/weave.lua):
--- every row of a machine, since the poles stand beside the belts and not beside the machines. Nil for a machine the
--- pattern is not drawn for.
+-- every row of a machine of 3 x 3, since the poles stand beside the belts and not beside the machines, and the three rows of the pattern
+-- of the rocket silo, whose other rows have no inserter. Nil for a machine the pattern is not drawn for.
 ---@param machine_size integer
 ---@return integer|nil
 function limits.max_woven_inserters(machine_size)
-  return machine_size == weave.MACHINE_SIZE and machine_size or nil
+  return (machine_size == weave.MACHINE_SIZE or machine_size == ROCKET_SILO_SIZE) and weave.MACHINE_SIZE or nil
 end
 
 -- The most inserters the input side of a machine gets when it takes a fluid through pipes at the rows `connections` of that side (see

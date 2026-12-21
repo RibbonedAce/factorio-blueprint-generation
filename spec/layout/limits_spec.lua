@@ -54,9 +54,14 @@ describe("layout", function()
       assert.is_true(layout.supports_machine_size(3))
     end)
 
+    it("supports the 9 x 9 of the rocket silo, whose poles are bridged by others where a wire would not reach", function()
+      assert.is_true(layout.supports_machine_size(9))
+    end)
+
     it("does not support machine sizes whose poles would not reach", function()
       assert.is_false(layout.supports_machine_size(1))
       assert.is_false(layout.supports_machine_size(4))
+      assert.is_false(layout.supports_machine_size(8))
     end)
   end)
 

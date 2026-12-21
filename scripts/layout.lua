@@ -181,6 +181,16 @@
 -- wide: it needs that rate), up to the first row of the chain, since the first inserters of the next column are above the
 -- first steel furnace (`Builder:continue_belt_north`); a belt that runs south after a column that starts lower is refused.
 --
+-- A machine that keeps what it makes (the rocket silo, 9 x 9, whose parts only a rocket takes: `bpgen.Geometry.output_count` is 0) has no
+-- output side: no output inserters, no poles and no belt east of the machines, and the column ends at them (`chain.lua` gives the rows
+-- after it as an empty range). Its input side takes the three ingredients on two belts: woven (scripts/weave.lua, `weave.plan` with a size of 9: the
+-- pattern of three rows from the second row of each machine on, belt a plain in the other six), a plain inserter for each belt, with its poles in
+-- the column of the inserters and bridge poles where two are further than a wire apart (`weave_poles.beside_machines`); or, for a column that
+-- cannot weave, the original design, a plain and a long-handed inserter for each machine (belts a and b), whose poles beside the inserters power
+-- the machine too. The machines go in twos, so the poles of the two machines of a pair stand 13 rows apart (a beacon between them has a pole of
+-- its own, 8 rows from each), further than a wire reaches (7.5 for a small pole, 9 for a medium one), and `Builder:add_pole` puts poles between
+-- them, evenly spaced in the column of the inserters, as few as it takes; machines of 3 x 3 never need one.
+--
 -- A chain puts one such column after another, left to right, from the raw items to
 -- the final product. The output belt of a column is the input belt of the next, so
 -- the first column's product goes straight into the second column's machines (here

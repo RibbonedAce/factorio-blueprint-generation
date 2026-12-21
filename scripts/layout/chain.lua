@@ -240,6 +240,9 @@ end
 ---@param options bpgen.BlockOptions
 ---@return {first: integer, last: integer}
 local function output_rows_of(last, options)
+  if last.geometry.output_count == 0 then -- the machines keep what they make: nothing drops on a belt
+    return {first = last:end_row(), last = last:end_row() - 1}
+  end
   if last.geometry.output_split and not options.product_belt then
     local after = split_belts.end_row(last:machine_column())
     return {first = after, last = after - 1}

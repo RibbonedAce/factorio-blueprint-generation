@@ -2,6 +2,7 @@
 -- Why a step of a recipe on belts cannot be built, and how many belts and inserters a step can take: its fuel, its items and its fluid against what
 -- the buildings and the force allow. Part of the generator (scripts/generator.lua).
 
+local config = require("scripts.config")
 local constants = require("scripts.constants")
 local chain = require("scripts.chain")
 local layout = require("scripts.layout")
@@ -175,6 +176,18 @@ local function fluid_problem(job, stage)
     return messages.fluid_unsupported(stage.item)
   end
   return fluid_buildings_problem(job, stage)
+end
+
+-- How many output inserters the machines of a step get, at most: the layout's most for their size, and none for machines that keep what they make (the
+-- rocket silo, whose rocket parts go into the rocket: see `config.keeps_product`), which have no output side and no product belt.
+---@param stage bpgen.StageData
+---@param machine_size integer
+---@return integer
+function stage_checks.max_output_inserters(stage, machine_size)
+  if config.keeps_product[stage.machine_type] then
+    return 0
+  end
+  return layout.max_output_inserters(machine_size)
 end
 
 -- The reason the recipe of a step cannot be built with what the blueprint has, as a message for the player, or nil: the fuel it
