@@ -53,6 +53,7 @@ local WEAVE_PAIR_ROWS = 2 * WEAVE_ROWS + 1
 ---@field belt_counts? table<string, integer>  of a column that takes from two or three woven belts of its own (see `Shape.input_belts`), the inserters of a machine on each belt
 ---@field weave boolean  the column draws its two or three input belts woven (see scripts/weave.lua), which come up from the south
 ---@field gap_belt boolean  the column takes a fourth woven belt from the rows between its machines (see scripts/weave_gap.lua), where a beacon would stand; it has no beacons
+---@field fluid_output? bpgen.FluidOutput  the machines give a fluid by pipes at the rows `fluid_output.rows` of their output side, and the item that rides the belt goes into chests (see `Shape.fluid_output`)
 ---@field fluid boolean  the machines take a fluid in through pipes at the rows `fluid_connections` of their input side (see `Shape.fluid_input`)
 ---@field fluid_connections? integer[]  of a column with a fluid: the rows from the top of a machine of the connections of what it takes
 ---@field pipe_tunnel_column integer  of a column with a fluid: the tile column where the underground pipes start, west of the belts; the trunk of pipes is the column beside it
@@ -177,7 +178,7 @@ local function geometry_of(shape, place, machine_count)
     powered_from_output = shape.powered_from_output == true,
     belt_counts = shape.input_belts,
     weave = shape.input_belts ~= nil, gap_belt = has_gap_belt(shape),
-    fluid = shape.fluid_input == true,
+    fluid = shape.fluid_input == true, fluid_output = shape.fluid_output,
     second_belt = shape.second_input_belt == true, from_below = shape.input_from_below == true,
     fuel_weave = shape.fuel_belt == true,
     first_row = place.first_row,
@@ -227,6 +228,14 @@ end
 local Builder = {}
 Builder.__index = Builder
 
+-- Refuses a column that gives a fluid and is not one the pipes are drawn for: 3 x 3 machines with one output inserter, no rows of poles and no split output.
+---@param geometry bpgen.Geometry
+local function assert_fluid_output(geometry)
+  assert(not geometry.fluid_output or geometry.size == weave.MACHINE_SIZE and geometry.output_count == 1
+    and not (geometry.has_pole_rows or geometry.output_split or geometry.powered_from_output),
+    "layout: a fluid is given by 3 x 3 machines with one output inserter, no rows of poles and no split output")
+end
+
 -- Refuses a column whose poles cannot reach what the shape says they power: the input inserters from the output side, or every
 -- row of the pairs beside a split output, which is drawn for 3 x 3 machines without rows of poles.
 ---@param geometry bpgen.Geometry
@@ -236,6 +245,7 @@ local function assert_poles_reach(geometry, pole_reach)
     "layout: the poles beside the output side do not reach the input inserters")
   assert(not geometry.output_split or geometry.output_winds and pole_reach >= split_belts.POLE_REACH and geometry.size == weave.MACHINE_SIZE,
     "layout: a split output is drawn for 3 x 3 machines, without rows of poles, with a pole that reaches three rows")
+  assert_fluid_output(geometry)
 end
 
 -- `entities` is the list the blueprint is collected in, shared by all the columns
@@ -521,6 +531,9 @@ function Builder:extent_end_row()
   end
   if self.geometry.output_split then
     extent = math.max(extent, split_belts.end_row(self:machine_column()))
+  end
+  if self.geometry.fluid_output then
+    extent = math.max(extent, self:fluid_output_end_row())
   end
   if self.feed_row then
     extent = math.max(extent, self.feed_row + 2) -- the inner of the two belts turns one row under the outer

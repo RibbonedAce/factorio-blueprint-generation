@@ -78,18 +78,27 @@ oil_game.RECIPES = {
   ["water-barrel"] = a_recipe{
     energy = 0.2, ingredients = {fluid("water", 50), item("barrel", 1)}, products = {item("water-barrel", 1)}, category = "crafting-with-fluid",
   },
+  ["crude-oil-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {fluid("crude-oil", 50), item("barrel", 1)}, products = {item("crude-oil-barrel", 1)}, category = "crafting-with-fluid",
+  },
+  ["empty-crude-oil-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {item("crude-oil-barrel", 1)}, products = {item("barrel", 1), fluid("crude-oil", 50)}, category = "crafting-with-fluid",
+  },
   -- The recipes that empty a barrel give it back with the fluid, so they make the barrel too: the game finds them when it looks for what makes a barrel.
   ["empty-water-barrel"] = a_recipe{
-    energy = 0.2, ingredients = {item("water-barrel", 1)}, products = {fluid("water", 50), item("barrel", 1)}, category = "crafting-with-fluid",
+    energy = 0.2, ingredients = {item("water-barrel", 1)}, products = {item("barrel", 1), fluid("water", 50)}, category = "crafting-with-fluid",
   },
   ["empty-petroleum-gas-barrel"] = a_recipe{
-    energy = 0.2, ingredients = {item("petroleum-gas-barrel", 1)}, products = {fluid("petroleum-gas", 50), item("barrel", 1)}, category = "crafting-with-fluid",
+    energy = 0.2, ingredients = {item("petroleum-gas-barrel", 1)}, products = {item("barrel", 1), fluid("petroleum-gas", 50)}, category = "crafting-with-fluid",
   },
   ["petroleum-gas-barrel"] = a_recipe{
     energy = 0.2, ingredients = {fluid("petroleum-gas", 50), item("barrel", 1)}, products = {item("petroleum-gas-barrel", 1)}, category = "crafting-with-fluid",
   },
   ["sulfuric-acid-barrel"] = a_recipe{
     energy = 0.2, ingredients = {fluid("sulfuric-acid", 50), item("barrel", 1)}, products = {item("sulfuric-acid-barrel", 1)}, category = "crafting-with-fluid",
+  },
+  ["empty-sulfuric-acid-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {item("sulfuric-acid-barrel", 1)}, products = {item("barrel", 1), fluid("sulfuric-acid", 50)}, category = "crafting-with-fluid",
   },
   -- A flask is filled like a barrel and made of iron plates alone, which the original design of the belts can build: a barrel is made of steel, whose furnace
   -- takes its fuel from a belt that design has no room for.
@@ -124,7 +133,7 @@ end
 
 oil_game.ITEMS = {
   "iron-ore", "iron-plate", "copper-ore", "copper-plate", "steel-plate", "copper-cable", "electronic-circuit", "coal", "plastic-bar", "advanced-circuit", "sulfur",
-  "explosives", "rocket", "battery", "accumulator", "barrel", "water-barrel", "petroleum-gas-barrel", "sulfuric-acid-barrel", "gas-flask", "acid-flask", "gas-crate", "gas-gadget", "twin-flask", "circuit-box", "sulfur-pack",
+  "explosives", "rocket", "battery", "accumulator", "barrel", "water-barrel", "crude-oil-barrel", "petroleum-gas-barrel", "sulfuric-acid-barrel", "gas-flask", "acid-flask", "gas-crate", "gas-gadget", "twin-flask", "circuit-box", "sulfur-pack",
   "iron-gear-wheel", "pipe", "engine-unit", "chemical-science-pack", "crate-stack", "flask-pair",
   "heavy-oil-barrel", "light-oil-barrel", "lubricant-barrel", "solid-fuel", "rocket-fuel", "electric-engine-unit", "flying-robot-frame",
   "processing-unit", "logistic-robot", "construction-robot", "exoskeleton-equipment", "power-armor",
@@ -211,6 +220,15 @@ oil_game.CRACKING_RECIPES = {
   },
   ["lubricant-barrel"] = a_recipe{
     energy = 0.2, ingredients = {fluid("lubricant", 50), item("barrel", 1)}, products = {item("lubricant-barrel", 1)}, category = "crafting-with-fluid",
+  },
+  ["empty-heavy-oil-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {item("heavy-oil-barrel", 1)}, products = {item("barrel", 1), fluid("heavy-oil", 50)}, category = "crafting-with-fluid",
+  },
+  ["empty-light-oil-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {item("light-oil-barrel", 1)}, products = {item("barrel", 1), fluid("light-oil", 50)}, category = "crafting-with-fluid",
+  },
+  ["empty-lubricant-barrel"] = a_recipe{
+    energy = 0.2, ingredients = {item("lubricant-barrel", 1)}, products = {item("barrel", 1), fluid("lubricant", 50)}, category = "crafting-with-fluid",
   },
   -- Rocket fuel, and the other recipes of solid fuel that the base game has besides the one from petroleum gas.
   ["rocket-fuel"] = a_recipe{
@@ -429,7 +447,7 @@ function oil_game.catalog()
   end
   entries["assembling-machine-1"] = plant
   for _, name in ipairs({"assembling-machine-2", "assembling-machine-3"}) do -- the machine that fills a barrel with water takes it in the middle of its input side
-    entries[name] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_input = {["water-barrel"] = true}}
+    entries[name] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_input = {["water-barrel"] = true, ["crude-oil-barrel"] = true}}
   end
   entries["gas-barrel-filler"] = plant_with({gas = {{x = 1, y = -1}}})
   entries["acid-barrel-filler"] = plant_with({acid = {{x = 1, y = -1}}})
@@ -487,6 +505,32 @@ function oil_game.cracking_catalog()
   entries["rocket-assembler"] = machine(3, {light = {{x = 1, y = -1}}})
   entries["engine-assembler"] = machine(3, {lubricant = {{x = 1, y = -1}}})
   entries[builders.NAMES.pipe_to_ground].caps = true
+  return entries
+end
+
+-- `named_by_system` for a blueprint of a recipe that empties a barrel: the assembling machines that empty one are "barrel-emptier", and the one that fills a
+-- barrel with water takes it by a connection like the ones that fill a barrel with the fluids of machines ("water-barrel-filler", network "water").
+---@param entities table[]
+---@return table[]
+function oil_game.named_emptying(entities)
+  local copies = oil_game.named_by_system(entities)
+  for _, entity in ipairs(copies) do
+    if entity.recipe and entity.recipe:match("^empty%-.+%-barrel$") then
+      entity.name = "barrel-emptier"
+    elseif entity.recipe == "water-barrel" or entity.recipe == "crude-oil-barrel" then
+      entity.name = "water-barrel-filler"
+    end
+  end
+  return copies
+end
+
+-- The catalog for `named_emptying`: the machine that empties a barrel gives its fluid in the middle of the side opposite to the one it faces (the south
+-- side, as it faces north), into a network of its own, which is the pipe east of its belt.
+---@return table
+function oil_game.emptying_catalog()
+  local entries = oil_game.systems_catalog()
+  entries["barrel-emptier"] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_connections = {emptied = {{x = 1, y = 3}}}}
+  entries["water-barrel-filler"] = {kind = "machine", width = 3, height = 3, needs_power = true, fluid_connections = {water = {{x = 1, y = -1}}}}
   return entries
 end
 

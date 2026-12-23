@@ -58,6 +58,8 @@ local function every_message()
     liquefaction_belts = messages.liquefaction_belts("petroleum-gas"),
     made_fluid_chest = messages.made_fluid_chest("lubricant-barrel", "lubricant"),
     fluid_needs_weave = messages.fluid_needs_weave("concrete"),
+    fluid_output_unsupported = messages.fluid_output_unsupported("water"),
+    fluid_output_chest = messages.fluid_output_chest("water"),
     fluid_row_recipe = messages.fluid_row_recipe("petroleum-gas"),
     fluid_row_pipes = messages.fluid_row_pipes("petroleum-gas"),
     fluid_row_poles = messages.fluid_row_poles("petroleum-gas"),
@@ -79,6 +81,7 @@ local function every_message()
     ready_enriched = messages.ready_enriched(28.63, "uranium-235", {{name = "uranium-ore", amount = 900}}, 14, 40, 160),
     ready_with_excess_of_parts = messages.with_excess(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), {{name = "uranium-238", amount = 14}}),
     ready_with_pairs_of_parts = messages.with_seed(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), {{pairs = 2, item = "uranium-235", seed = 40, stock = 160}}),
+    ready_with_kept = messages.with_kept(messages.ready(10, "water", {{name = "iron-ore", amount = 10}}), {name = "barrel", amount = 0.2}),
     on_two_belts = messages.on_two_belts(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})),
     ready_with_oil_seed = messages.with_oil_seed(messages.ready(10, "petroleum-gas", {{name = "coal", amount = 10}}), "heavy-oil", 75),
   }

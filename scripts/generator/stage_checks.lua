@@ -178,8 +178,75 @@ local function fluid_problem(job, stage)
   return fluid_buildings_problem(job, stage)
 end
 
--- How many output inserters the machines of a step get, at most: the layout's most for their size, and none for machines that keep what they make (the
--- rocket silo, whose rocket parts go into the rocket: see `config.keeps_product`), which have no output side and no product belt.
+-- The tiles of the connections of what a machine gives, from the top-left tile of the machine as it faces north.
+---@param stage bpgen.StageData
+---@return {x: integer, y: integer}[]
+local function output_tiles(stage)
+  local tiles = {}
+  for _, box in ipairs(game_data.fluid_boxes_of(stage)) do
+    if box.production_type == "output" then
+      for _, tile in ipairs(box.tiles) do
+        tiles[#tiles + 1] = tile
+      end
+    end
+  end
+  return tiles
+end
+
+-- The row from the top of a machine of `size` tiles of a connection tile when the machine faces west, or nil when the tile is not below the machine as it
+-- faces north (which is the east side of it when it faces west).
+---@param tile {x: integer, y: integer}
+---@param size integer
+---@return integer|nil
+local function east_row_of(tile, size)
+  if tile.y ~= size or tile.x < 0 or tile.x >= size then
+    return nil
+  end
+  return size - 1 - tile.x
+end
+
+-- The rows from the top of a machine of the connections of what it gives, as it faces west, when the step has a fluid for a product (see
+-- `bpgen.StageData.output_item`): the connections of its fluid boxes that give, which have to be on the side that is opposite to the one that takes
+-- (the south side as it faces north), once each, from the top. Nil when the machine has none, or has one elsewhere.
+---@param stage bpgen.StageData
+---@return integer[]|nil
+function stage_checks.fluid_output_rows_of(stage)
+  local size, seen, rows = stage.machine_size, {}, {}
+  for _, tile in ipairs(output_tiles(stage)) do
+    local row = east_row_of(tile, size)
+    if not row then
+      return nil
+    end
+    if not seen[row] then
+      seen[row], rows[#rows + 1] = true, row
+    end
+  end
+  table.sort(rows)
+  return #rows > 0 and rows or nil
+end
+
+-- The reason a step that gives a fluid besides an item on its belt (see `bpgen.StageData.output_item`) cannot be built, as a message for the player,
+-- or nil: its machine is a 3 x 3 machine whose connections of what it gives the layout draws pipes for, the game has the pipes, and the force has a
+-- chest for the item.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return LocalisedString|nil
+local function fluid_output_problem(job, stage)
+  if not stage.output_item then
+    return nil
+  end
+  if stage.machine_size ~= constants.WINDING_MACHINE_SIZE or not stage_checks.fluid_output_rows_of(stage) then
+    return messages.fluid_output_unsupported(stage.item)
+  end
+  if not game_data.all_exist({job.names.pipe, job.names.pipe_to_ground}) then
+    return messages.missing_prototype()
+  end
+  return not job.chest and messages.fluid_output_chest(stage.item) or nil
+end
+
+-- How many output inserters the machines of a step get, at most: the layout's most for their size, none for machines that keep what they make (the
+-- rocket silo, whose rocket parts go into the rocket: see `config.keeps_product`), which have no output side and no product belt, and one for machines
+-- that give a fluid besides the item (the middle row of their output side is the pipe's, so the one inserter stands in the top or the bottom row).
 ---@param stage bpgen.StageData
 ---@param machine_size integer
 ---@return integer
@@ -187,7 +254,7 @@ function stage_checks.max_output_inserters(stage, machine_size)
   if config.keeps_product[stage.machine_type] then
     return 0
   end
-  return layout.max_output_inserters(machine_size)
+  return stage.output_item and 1 or layout.max_output_inserters(machine_size)
 end
 
 -- The reason the recipe of a step cannot be built with what the blueprint has, as a message for the player, or nil: the fuel it
@@ -212,7 +279,7 @@ function stage_checks.stage_problem(job, stage)
   if not energy_source then
     return messages.unsupported_energy()
   end
-  local problem = recipe_problem(job, stage)
+  local problem = recipe_problem(job, stage) or fluid_output_problem(job, stage)
   if problem then
     return problem
   end

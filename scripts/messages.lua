@@ -248,6 +248,21 @@ function messages.fluid_unsupported(item_name)
   return text("error-fluid-unsupported", messages.item(item_name))
 end
 
+-- Why a step that gives a fluid besides an item (the recipe that empties a barrel) cannot be made with the machine it has: the machine is not a 3 x 3
+-- machine with the connection of what it gives in one row of the side opposite to the one that takes.
+---@param item_name string  the fluid the step makes
+---@return LocalisedString
+function messages.fluid_output_unsupported(item_name)
+  return text("error-fluid-output-unsupported", messages.item(item_name))
+end
+
+-- Why the same cannot be built: the item it makes besides the fluid goes into chests, and the force has none it can build.
+---@param item_name string  the fluid the step makes
+---@return LocalisedString
+function messages.fluid_output_chest(item_name)
+  return text("error-fluid-output-chest", messages.item(item_name))
+end
+
 -- Why a step that takes a fluid and more than two items cannot be made: its machines take the items from two woven belts,
 -- which need the splitters and underground belts of the blueprint that brings in one belt of each material.
 ---@param item_name string  the item the step makes
@@ -419,6 +434,15 @@ function messages.with_excess(message, excesses)
     return message
   end
   return {"", message, "\n", text("excess-into-chests", amounts_list(excesses))}
+end
+
+-- The message of a blueprint that is ready, with a line for the item its machines make besides their fluid, all of which goes into chests (the empty
+-- barrels of the recipes that empty a barrel).
+---@param message LocalisedString
+---@param kept bpgen.RawAmount  the item and how much a minute
+---@return LocalisedString
+function messages.with_kept(message, kept)
+  return {"", message, "\n", text("kept-into-chests", amounts_list({kept}))}
 end
 
 -- The message after a blueprint is made that makes an item besides its product, from what is left of the fluids (solid fuel besides

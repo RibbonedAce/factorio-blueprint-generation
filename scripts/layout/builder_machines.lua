@@ -187,7 +187,7 @@ function Builder:add_machine_row(index)
   if beacon then
     self:add_beacon(beacon)
   end
-  local direction = geometry.fluid and west or nil -- its fluid connection is on the side it faces
+  local direction = (geometry.fluid or geometry.fluid_output) and west or nil -- its fluid connection is on the side it faces
   self:add({
     name = self.names.machine, position = grid.position(geometry.machine_column, self:machine_top(index), size, size),
     recipe = self.names.recipe, direction = direction, items = geometry.modules,
@@ -325,7 +325,7 @@ function Builder:output_pole_plan()
   if geometry.output_split then
     return split_belts.pole_plan(self:machine_column(), geometry.output_count)
   end
-  return self:side_pole_plan(geometry.output_count, geometry.powered_from_output)
+  return output_side.pole_plan(self:machine_column(), geometry.output_count, self.pole_reach, geometry.powered_from_output, geometry.fluid_output ~= nil)
 end
 
 -- What goes with the machines of a column that takes woven belts or a fluid: the inserters and poles of the weave, the pipes
@@ -354,6 +354,10 @@ function Builder:add_machines()
   self:add_input_extras()
   if self.geometry.has_pole_rows then
     self:add_pole_rows()
+  end
+  if self.geometry.fluid_output then
+    self:add_fluid_output()
+    self:add_belt_unloaders()
   end
 end
 

@@ -313,6 +313,14 @@ local function read_centrifuge_layout(root, force)
   return {kind = "centrifuges", enrichment = enrichment}
 end
 
+-- Whether a step makes a fluid by machines that have nothing else to put on a belt: not the recipe that empties a barrel, whose fluid leaves by a pipe
+-- and whose barrel rides a belt (see `bpgen.StageData.output_item`), which is made on belts.
+---@param root bpgen.StageData
+---@return boolean
+local function makes_fluid_alone(root)
+  return root.recipe.products[1].type == "fluid" and root.output_item == nil
+end
+
 -- How the recipe is laid out: "centrifuges" for one that makes two items from one raw item, "fluid_row" for one that makes a fluid, "item_fluid_chain" for one that makes a fluid from two items and a fluid,
 -- one of the items made in plants and the other on belts, "fluid_plant" for one that makes an item from one fluid or two, or one fluid and
 -- one raw item, and nothing else, with the step that makes the fluid and the name of the fluid it makes, and "belts" for the others. Nil
@@ -325,7 +333,7 @@ local function read_layout(root, force)
   if is_centrifuge_step(root) then
     return read_centrifuge_layout(root, force)
   end
-  local makes_fluid = root.recipe.products[1].type == "fluid"
+  local makes_fluid = makes_fluid_alone(root)
   local parts = #root.recipe.ingredients > 0 and chain_parts_of(root) or nil
   if parts then
     return read_plants_layout(parts.plants, "item_fluid_chain", parts, force)

@@ -87,10 +87,20 @@ describe("config", function()
   end)
 
   describe("the recipes of items that several recipes make", function()
-    it("makes solid fuel from petroleum gas, and both uranium items by uranium processing", function()
-      assert.are.same({
+    it("makes solid fuel from petroleum gas, both uranium items by uranium processing, and each filled barrel by the recipe of its name", function()
+      local expected = {
         ["solid-fuel"] = "solid-fuel-from-petroleum-gas", ["uranium-235"] = "uranium-processing", ["uranium-238"] = "uranium-processing",
-      }, config.item_makers)
+      }
+      for _, fluid in ipairs({"water", "crude-oil", "petroleum-gas", "sulfuric-acid", "heavy-oil", "light-oil", "lubricant"}) do
+        expected[fluid .. "-barrel"] = fluid .. "-barrel"
+      end
+      assert.are.same(expected, config.item_makers)
+    end)
+
+    it("has the recipe that empties each of the barrels, which a player can ask for", function()
+      for _, fluid in ipairs({"water", "crude-oil", "petroleum-gas", "sulfuric-acid", "heavy-oil", "light-oil", "lubricant"}) do
+        assert.is_true(config.recipes["empty-" .. fluid .. "-barrel"], fluid)
+      end
     end)
 
     it("names a recipe that a player can ask for", function()

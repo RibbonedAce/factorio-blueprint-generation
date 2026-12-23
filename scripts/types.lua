@@ -225,6 +225,13 @@
 ---@field modules bpgen.InsertPlan[]  what each asks for: its speed modules
 
 -- What the layout needs to know about the machine.
+-- The fluid a column of machines gives besides the item on its belt, and what takes the item off the belt.
+---@class bpgen.FluidOutput
+---@field rows integer[]  the rows from the top of a machine of the pipe connections of what it gives, as it faces west (the middle row, {1}, of an assembling machine)
+---@field unloaders integer  how many inserters take the item off the end of the belt into chests, at least one
+---@field unloader string  prototype name of those inserters
+---@field chest string  prototype name of the chests
+
 ---@class bpgen.Shape
 ---@field machine_size integer  tiles wide and tall; see `supports_machine_size`
 ---@field input_inserters integer  inserters per machine that take from the column in front of them: for the input belt next to the machine, or all of them, on every belt, for woven belts (`input_belts`)
@@ -241,6 +248,7 @@
 ---@field fuel_belt? boolean  the stage burns fuel and eats what the stage before it makes, which that stage puts on both lanes of the belt between them (it is built wide too): the fuel has a belt of its own, in a column beside the inserters (one column further east than usual) that goes under for two rows while the belt between the two stages detours through that column, so that two plain input inserters on every machine reach both (see `Builder:add_fuel_weave`); needs `output_paired` and `powered_from_output`
 ---@field fluid_input? boolean  the machines take a fluid in, through the side they face: the column faces them west, has a pipe in the row of each connection of its input side (an underground pipe from a trunk of pipes under the belts), and so its inserters stand in the rows that have none (see scripts/layout.lua); for a 3x3 machine, and the first column of a chain; `input_belts` is nil or two belts with one inserter each
 ---@field fluid_connections? integer[]  of a machine that takes a fluid: the rows from the top of a machine of the connections of what it takes, as it faces west (see `input_side.connection_rows`); the middle row, {1}, of an assembling machine when nil. A machine with a connection in its top and its bottom row (the chemical plant) has one row left for its inserter, so one input belt
+---@field fluid_output? bpgen.FluidOutput  the machines give a fluid besides the item on their output belt (the barrel of a recipe that empties one): the column faces them west, has an underground pipe at each connection of its output side and a trunk of pipes east of the belt, and puts the item into chests at the end of the belt (see scripts/layout/builder_fluid_output.lua); for a 3 x 3 machine with one output inserter
 ---@field modules? bpgen.InsertPlan[]  the modules each machine asks for (nil: none)
 ---@field beacon? bpgen.BeaconShape  a beacon between the two machines of each pair of the column (see `bpgen.MachineColumn.pair_gap`); the last machine of an odd number has none
 ---@field second_input_belt? boolean  the column draws its two input belts itself, woven (belt a goes under for two rows in the column beside the inserters while belt b, one column west, comes into it and goes back; `input_inserters` is 2), since they come down from the band: for a stage fed raw items that takes its second belt from there; the first column of a chain only

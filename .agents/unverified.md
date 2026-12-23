@@ -541,6 +541,14 @@ The owner placed a blueprint of coal liquefaction in game and reported on 2026-1
 - That the blueprint is accepted whole: about 300 tiles across and 2,700 entities for one silo on basic belts, 5,100 for two, and up to 10,000 on express belts at the most, with its chains of plastic, sulfuric acid and rocket fuel, and that nothing leaves the silos: no belt, and the parts are only for the rocket (50 of them make one, and a silo with a whole rocket waits for the launch).
 - That the recipes the rocket part takes have categories the config maps: the processing unit and the rocket fuel have others in a Space Age game (as for the utility science pack), where the blueprint is refused with a message, and the rocket part's own category, `rocket-building`, is the same in both.
 
+## Unverified in the recipes that empty a barrel (5dl)
+
+- That an assembling machine 2 or 3 facing west gives its fluid at the middle of its east side: the stand-in's machine has the game's connection (south of the machine as it faces north), which the layout turns, but the fluid box of the real machine was only read from the docs. If the real connection is elsewhere the blueprint is refused with `error-fluid-output-unsupported`, which no game was tried with.
+- That the underground pipe that starts beside the machine under its belt comes out east of the belt and joins the trunk of pipes, and that the fluid leaves at the south end of the trunk (an open end for the player to join), with the pole one row further from the inserter powering it.
+- That the inserters at the end of the belt take the barrels at the rate the planner counts and the chests fill up as the message says (the blueprint stops when they are full). The belt and the chests follow the leftover of the oil blueprints.
+- That the crude oil barrel works as the water one does (the stand-in game has no recipe for it), and that the barrels of fluids that machines make (petroleum gas, sulfuric acid, the oils) are made by the same blueprints as the filled barrels, with the pipe of the emptied fluid apart from the one that fills them.
+- That the name of the fluid in the window's picker for these recipes shows the empty barrel recipes of a Space Age game too (fluoroketone barrels are not in the config).
+
 ## Unverified in the recipes that take an oil of advanced oil processing (5dk)
 
 - That the plants of the crackings east of the leftover work as drawn: the heavy oil or the light oil goes along a row to a pipe beside them as lubricant's does, the water row on the top row reaches them, and the fluid they make goes out below them by the pipe, joined to nothing, for the player to connect. Only the validator (the water network, pipes, power, collisions) has seen them.

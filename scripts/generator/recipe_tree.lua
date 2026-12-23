@@ -92,15 +92,17 @@ local function takes_back(prototype, item_name)
   return false
 end
 
--- The recipes that make `item_name` in a machine the config names, leaving out those that take back what is made from it (see `takes_back`).
+-- The recipes that make `item_name` in a machine the config names, leaving out those that take back what is made from it (see `takes_back`),
+-- unless `keep_loops` says to keep them: a recipe the config names for the item is one of them even when it looks like a loop.
 ---@param item_name string
+---@param keep_loops? boolean
 ---@return bpgen.Candidate[]
-local function candidate_recipes(item_name)
+local function candidate_recipes(item_name, keep_loops)
   local filters = {{filter = "has-product-item", elem_filters = {{filter = "name", name = item_name}}}}
   local found = {}
   for _, prototype in pairs(prototypes.get_recipe_filtered(filters)) do
     local choice = machine_choice(prototype)
-    if choice and not takes_back(prototype, item_name) then
+    if choice and (keep_loops or not takes_back(prototype, item_name)) then
       found[#found + 1] = {prototype = prototype, choice = choice}
     end
   end
@@ -123,8 +125,8 @@ end
 ---@return bpgen.Candidate|nil
 ---@return bpgen.ChainReason|nil reason
 local function maker_of(item_name)
-  local candidates = candidate_recipes(item_name)
   local named = config.item_makers[item_name]
+  local candidates = candidate_recipes(item_name, named ~= nil)
   if named then
     for _, candidate in ipairs(candidates) do
       if candidate.prototype.name == named then
@@ -182,6 +184,7 @@ end
 ---@field suppliers bpgen.StageData[]  the steps that make its made ingredients, in the recipe's order
 ---@field raw_item string|nil  the raw ingredient that goes with the made ones, if any
 ---@field coproducts? string[]  the other ingredients of the step above that this step's recipe makes too (see `bpgen.ChainStage.coproducts`)
+---@field output_item? string  of a step whose product is a fluid that its recipe makes from items (the recipe that empties a barrel): the item it makes besides, which is what its machines put on the output belt, since a fluid does not ride one
 ---@field fluid_supplier? {job: bpgen.Job, fluid: string, amount: number, max_output: number|nil}  of a step of a recipe on belts that takes a fluid that machines make (petroleum gas): the part that makes it (a row of refineries, a chain), the fluid, how much one craft of the step takes of it, and the most the part makes a minute
 ---@field plants? {job: bpgen.Job, max_output: number|nil}  a step that is made in plants (plastic bar, explosives, battery) and stands as a block among the columns of machines (see scripts/plants_block.lua): the job of that part, with its own steps below it, and the most it makes a minute; the step has no steps below it in the tree of the recipe
 
@@ -247,12 +250,17 @@ local function has_chance_product(prototype)
   return false
 end
 
--- The product of a recipe that makes several, which a rate is of when nothing says which: its first, but for a recipe whose products come by
+-- The product of a recipe that makes several, which a rate is of when nothing says which: its first (for the recipe that empties a barrel, its fluid,
+-- which the game may list after the barrel), but for a recipe whose products come by
 -- chance the one it makes least of in a craft (the first of equals), so that the rate is of the scarce one. For uranium processing that is the
 -- uranium-235, and the common uranium-238 is what the machines have in excess. Nil for a recipe that makes nothing.
 ---@param prototype LuaRecipePrototype
 ---@return Product|nil
 local function default_product(prototype)
+  local emptied = recipes.emptied_fluid(prototype)
+  if emptied then
+    return emptied
+  end
   if not has_chance_product(prototype) then
     return prototype.products[1]
   end
@@ -286,6 +294,28 @@ local function product_of(prototype, product_name)
   error("generator: the recipe " .. prototype.name .. " does not make " .. wanted)
 end
 
+-- The item a recipe makes besides its product when the product is a fluid and the recipe takes items and no fluid (the recipe that empties a barrel
+-- makes the barrel back), which rides the output belt of its machines. Nil for any other recipe.
+---@param prototype LuaRecipePrototype
+---@param product Product  the product asked for
+---@return string|nil
+local function output_item_of(prototype, product)
+  if product.type ~= "fluid" or #prototype.ingredients == 0 then
+    return nil
+  end
+  for _, ingredient in ipairs(prototype.ingredients) do
+    if ingredient.type == "fluid" then
+      return nil
+    end
+  end
+  for _, made in ipairs(prototype.products) do
+    if made.type == "item" then
+      return made.name
+    end
+  end
+  return nil
+end
+
 -- The steps for the recipe the player picked with the data of their machines: the step that makes its product, with the steps that
 -- make what it takes. Nil and the message for the player when it cannot be made from steps we can build or the game lacks a
 -- machine.
@@ -316,6 +346,7 @@ function recipe_tree.read_root(prototype, force, product_name, no_productivity)
   if not root then
     return nil, messages.missing_prototype()
   end
+  root.output_item = output_item_of(prototype, product)
   return root, nil
 end
 

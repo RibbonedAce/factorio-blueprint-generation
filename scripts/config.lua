@@ -346,6 +346,15 @@ local config = {
     ["light-oil-cracking"] = true,
     ["solid-fuel-from-light-oil"] = true,
     ["solid-fuel-from-heavy-oil"] = true,
+    -- The recipes that empty a barrel: the filled barrel is made as its own recipe above says (the fluid of the blueprint goes into barrels), and an
+    -- extra column of machines empties them, whose fluid leaves by a pipe and whose empty barrels go into chests (see `item_makers`).
+    ["empty-water-barrel"] = true,
+    ["empty-crude-oil-barrel"] = true,
+    ["empty-petroleum-gas-barrel"] = true,
+    ["empty-sulfuric-acid-barrel"] = true,
+    ["empty-heavy-oil-barrel"] = true,
+    ["empty-light-oil-barrel"] = true,
+    ["empty-lubricant-barrel"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain
@@ -373,6 +382,16 @@ local config = {
     -- The centrifuge makes both uranium items from the ore; the Kovarex process and the reprocessing of spent fuel cells make them too.
     ["uranium-235"] = "uranium-processing",
     ["uranium-238"] = "uranium-processing",
+    -- A filled barrel is made by the recipe of its name. The recipe that empties it takes it and makes the barrel too, which looks like a loop to
+    -- the search for what makes the filled barrel (see `takes_back` in scripts/generator/recipe_tree.lua), so a recipe that empties a barrel
+    -- asks for it by name.
+    ["water-barrel"] = "water-barrel",
+    ["crude-oil-barrel"] = "crude-oil-barrel",
+    ["petroleum-gas-barrel"] = "petroleum-gas-barrel",
+    ["sulfuric-acid-barrel"] = "sulfuric-acid-barrel",
+    ["heavy-oil-barrel"] = "heavy-oil-barrel",
+    ["light-oil-barrel"] = "light-oil-barrel",
+    ["lubricant-barrel"] = "lubricant-barrel",
   },
 
   -- The fluids that a recipe which takes one of them (and nothing else but the water of a cracking) gets from the blueprint of an oil recipe

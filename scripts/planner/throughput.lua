@@ -112,14 +112,36 @@ function throughput.inserter_items_per_minute(rotation_speed, stack_size, belt_s
   return stack_size * throughput.TICKS_PER_SECOND * throughput.SECONDS_PER_MINUTE / (rotation_ticks + waiting_ticks)
 end
 
+-- Whether every product of the recipe but the one named is a fluid.
+---@param recipe bpgen.Recipe
+---@param product_name string
+---@return boolean
+local function only_fluids_besides(recipe, product_name)
+  for _, product in ipairs(recipe.products) do
+    if product.name ~= product_name and product.type ~= "fluid" then
+      return false
+    end
+  end
+  return true
+end
+
 -- Whether this planner can handle the recipe: it must make the product (and
--- only the product, or the machine's output would clog with the rest), and take
--- time to craft.
+-- only the product, or the machine's output would clog with the rest, but for a fluid beside a product that is an item: the fluid leaves by a
+-- pipe, as that of the recipe that empties a barrel does, which makes the barrel on the belt), and take time to craft.
 ---@param recipe bpgen.Recipe
 ---@param product_name string
 ---@return boolean
 function throughput.is_supported(recipe, product_name)
-  return throughput.amount_made(recipe, product_name) > 0 and #recipe.products == 1 and recipe.energy > 0
+  if throughput.amount_made(recipe, product_name) <= 0 or recipe.energy <= 0 then
+    return false
+  end
+  local made, product_type = 0, nil
+  for _, product in ipairs(recipe.products) do
+    if product.name == product_name then
+      made, product_type = made + 1, product.type
+    end
+  end
+  return made == 1 and (#recipe.products == 1 or product_type ~= "fluid" and only_fluids_besides(recipe, product_name))
 end
 
 -- How many inserters it takes to move `items_per_machine` a minute when one moves

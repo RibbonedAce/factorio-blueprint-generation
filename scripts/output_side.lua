@@ -143,20 +143,23 @@ end
 -- The row of the pole of machine number `index` of a column, or nil when the poles above it (which power the rows down to `reached`) reach
 -- its `count` inserters. A machine whose inserters are in its top rows has its pole in the free tile under them, one whose inserters are
 -- in its bottom rows in the free tile above them. With `whole_machine` the poles also have to reach every row of the machine, which is
--- where the inserters of a full side on the other side of it stand.
+-- where the inserters of a full side on the other side of it stand. With `apart`, the pole stands one row further from its inserters, so that the
+-- tile beside them stays free (for the underground pipe of a machine that gives a fluid in its middle row, see scripts/layout/builder_fluid_output.lua).
 ---@param column bpgen.MachineColumn
 ---@param index integer
 ---@param count integer
 ---@param reached number
 ---@param whole_machine? boolean
+---@param apart? boolean
 ---@return integer|nil
-local function pole_row(column, index, count, reached, whole_machine)
+local function pole_row(column, index, count, reached, whole_machine, apart)
   local first = output_side.inserter_top(column, index, count)
   local last = whole_machine and output_side.machine_top(column, index) + column.size - 1 or first + count - 1
   if last <= reached then
     return nil
   end
-  return index % 2 == 1 and first - 1 or first + count
+  local step = apart and 2 or 1
+  return index % 2 == 1 and first - step or first + count - 1 + step
 end
 
 -- Which machines get a pole on one side, and where, for `count` inserters on the side: the machines from the top down, each unless a pole
@@ -166,11 +169,12 @@ end
 ---@param count integer
 ---@param reach integer
 ---@param whole_machine? boolean
+---@param apart? boolean  the poles stand one row further from the inserters (see `pole_row`)
 ---@return table<integer, integer>  the tile row of the pole of each machine that has one, by machine number from 0
-function output_side.pole_plan(column, count, reach, whole_machine)
+function output_side.pole_plan(column, count, reach, whole_machine, apart)
   local plan, reached = {}, -math.huge
   for index = 0, column.count - 1 do
-    local row = pole_row(column, index, count, reached, whole_machine)
+    local row = pole_row(column, index, count, reached, whole_machine, apart)
     if row then
       plan[index], reached = row, row + reach
     end

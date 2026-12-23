@@ -190,6 +190,23 @@ describe("recipes", function()
       }, filters)
     end)
 
+    -- The game lists the barrel before the fluid in the recipes that empty one (the 2.1 data), so a barrel of water is the only recipe on offer
+    -- that makes water, and its fluid has to be asked for besides the barrel that comes first.
+    it("ask for the fluid of a recipe that empties a barrel, whichever product the game lists first", function()
+      local empty = a_recipe{energy = 0.2, ingredients = {amount_of(1, "water-barrel")}, products = {amount_of(1, "barrel"), fluid_of(50, "water")}, category = "crafting-with-fluid"}
+      _G.prototypes = fake_prototypes{recipes = {["empty-water-barrel"] = empty}}
+
+      local filters = recipes.picker_filters(fake_force{})
+
+      assert.are.same({
+        {filter = "has-product-item", elem_filters = {{filter = "name", name = {}}}},
+        {filter = "has-product-fluid", invert = true, mode = "and"},
+        {filter = "hidden", invert = true, mode = "and"},
+        {filter = "has-product-fluid", elem_filters = {{filter = "name", name = {"water"}}}, mode = "or"},
+        {filter = "hidden", invert = true, mode = "and"},
+      }, filters)
+    end)
+
     it("name a product once, though two recipes on offer make it", function()
       config.recipes["iron-plate-from-scrap"] = true
       _G.prototypes = fake_prototypes{recipes = {["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"},

@@ -123,7 +123,38 @@ local function ways_to_lack(enriched)
   return ways
 end
 
--- The items and the fluids that the recipes on offer make (the first product of each), as sets.
+-- Whether a recipe takes something, and every ingredient is an item.
+---@param prototype LuaRecipePrototype
+---@return boolean
+local function takes_items_alone(prototype)
+  for _, ingredient in ipairs(prototype.ingredients) do
+    if ingredient.type == "fluid" then
+      return false
+    end
+  end
+  return #prototype.ingredients > 0
+end
+
+-- The product of a recipe that takes items alone and makes a fluid and an item (the recipe that empties a barrel: the fluid, and the barrel back), which
+-- is the fluid, whichever of the two the game lists first. Nil for any other recipe.
+---@param prototype LuaRecipePrototype
+---@return Product|nil
+function recipes.emptied_fluid(prototype)
+  if not takes_items_alone(prototype) then
+    return nil
+  end
+  local fluid, has_item
+  for _, product in ipairs(prototype.products) do
+    if product.type == "fluid" then
+      fluid = fluid or product
+    else
+      has_item = true
+    end
+  end
+  return has_item and fluid or nil
+end
+
+-- The items and the fluids that the recipes on offer make (the main product of each: the first, or the fluid of a recipe that empties a barrel), as sets.
 ---@param force LuaForce
 ---@return table<string, true> items
 ---@return table<string, true> fluids
@@ -131,7 +162,7 @@ local function made_on_offer(force)
   local items, fluids = {}, {}
   for _, name in ipairs(recipes.unlocked(force)) do
     local prototype = prototypes.recipe[name]
-    local product = prototype and prototype.products[1]
+    local product = prototype and (recipes.emptied_fluid(prototype) or prototype.products[1])
     if product then
       local made = product.type == "fluid" and fluids or items
       made[product.name] = true

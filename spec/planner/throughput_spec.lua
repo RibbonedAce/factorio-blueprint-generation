@@ -7,6 +7,36 @@ local planner = require("scripts.planner")
 local throughput = require("scripts.planner.throughput")
 
 describe("planner", function()
+  describe("a recipe the planner can handle", function()
+    local function recipe(products, energy)
+      return {energy = energy or 1, ingredients = {}, fluids = {}, products = products}
+    end
+    local function item(name) return {type = "item", name = name, amount = 1} end
+    local function fluid(name) return {type = "fluid", name = name, amount = 50} end
+
+    it("makes the product alone", function()
+      assert.is_true(throughput.is_supported(recipe({item("plate")}), "plate"))
+    end)
+
+    it("makes an item and a fluid, whose pipe takes the fluid away: the recipe that empties a barrel", function()
+      assert.is_true(throughput.is_supported(recipe({fluid("water"), item("barrel")}), "barrel"))
+    end)
+
+    it("makes no other item besides the product, which would clog the output of the machine", function()
+      assert.is_false(throughput.is_supported(recipe({item("plate"), item("slag")}), "plate"))
+    end)
+
+    it("makes no other fluid besides a fluid product, nor an item", function()
+      assert.is_false(throughput.is_supported(recipe({fluid("water"), fluid("steam")}), "water"))
+      assert.is_false(throughput.is_supported(recipe({fluid("water"), item("barrel")}), "water"))
+    end)
+
+    it("makes no product that it is not asked for, and takes time", function()
+      assert.is_false(throughput.is_supported(recipe({item("plate")}), "barrel"))
+      assert.is_false(throughput.is_supported(recipe({item("plate")}, 0), "plate"))
+    end)
+  end)
+
   describe("what an output belt takes from the machines beside it", function()
     local lane = 3.75 -- machines' worth of product one lane takes
     local carried, needed = throughput.belt_carried, throughput.machines_for

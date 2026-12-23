@@ -8,6 +8,7 @@ local Builder = require("scripts.layout.builder")
 -- each of these adds its methods to Builder
 require("scripts.layout.builder_belts")
 require("scripts.layout.builder_machines")
+require("scripts.layout.builder_fluid_output")
 
 local chain = {}
 
