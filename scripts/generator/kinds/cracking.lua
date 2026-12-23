@@ -1,7 +1,8 @@
 -- scripts/generator/kinds/cracking.lua
 -- The kind of a recipe whose other products are cracked, and what is left of them turned into an item, for the one asked for
 -- (`config.cracking`: each of the three fluids of advanced oil processing and of coal liquefaction), and of a recipe that takes one of
--- those fluids alone (`config.cracked_fluids`: lubricant), whose plants are the consumer of that blueprint: the oil recipe's column of
+-- those fluids (`config.cracked_fluids`: lubricant, the two crackings and the solid fuel of light and of heavy oil), whose plants are
+-- the consumer of that blueprint, of the kind `cracking_fit.consumer_kind_of` says: the oil recipe's column of
 -- machines (the source), the columns that crack, the consumer's plants and the plants of the leftover, planned by
 -- scripts/planner/cracking.lua and laid out by scripts/cracking.lua, with what comes in by pipe at the top left corner. Coal
 -- liquefaction has the boilers that make the steam its source takes (`config.steam_makers`, read by scripts/generator/steam_data.lua)
@@ -28,186 +29,9 @@ local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 
 local cracking_kind = {}
 
--- The steps after the source that take fluids and give fluids, which the planner counts alike: the crackings in the order the fluids
--- pass them, then the consumer's when there is one.
----@param job bpgen.Job
----@return bpgen.StageData[]
-local function fluid_steps_of(job)
-  local steps = {}
-  for _, stage in ipairs(job.cracking) do
-    steps[#steps + 1] = stage
-  end
-  steps[#steps + 1] = job.consumer
-  return steps
-end
-
--- Every step of the job: the source, those of `fluid_steps_of`, then the leftover's.
----@param job bpgen.Job
----@return bpgen.StageData[]
-local function stages_of(job)
-  local stages = {job.source}
-  for _, stage in ipairs(fluid_steps_of(job)) do
-    stages[#stages + 1] = stage
-  end
-  stages[#stages + 1] = job.leftover
-  return stages
-end
-
--- The box each of the fluids of a list goes in or comes out of, by the fluid: the one the recipe says, else its place in the list.
----@param list bpgen.RecipeItem[]
----@return table<string, integer>
-local function boxes_of(list)
-  local found = {}
-  for place, entry in ipairs(list) do
-    found[entry.name] = entry.fluidbox_index or place
-  end
-  return found
-end
-
--- The names of the fluids of a list by the box they go in or come out of.
----@param list bpgen.RecipeItem[]
----@return table<integer, string>
-local function fluids_by_box(list)
-  local found = {}
-  for name, box in pairs(boxes_of(list)) do
-    found[box] = name
-  end
-  return found
-end
-
--- The box of the source's recipe that the fluid its blueprint makes comes out of, which picks the layout (see `cracking.LAYOUTS`).
----@param job bpgen.Job
----@return integer
-local function product_box(job)
-  local source = job.source --[[@as bpgen.StageData]]
-  return boxes_of(source.recipe.products)[source.item]
-end
-
--- How much of a fluid a list of a recipe has, by its name: 0 for one it does not have.
----@param list bpgen.RecipeItem[]
----@param name string
----@return number
-local function amount_in(list, name)
-  for _, entry in ipairs(list) do
-    if entry.name == name then
-      return entry.amount
-    end
-  end
-  return 0
-end
-
--- Whether the recipe of coal liquefaction is as the layout draws it: one item, which the boilers burn as well, and two fluids, the first
--- of which the recipe makes in its first box too, and more of it than it takes (that is the heavy oil that goes round), and the steam
--- the boilers make in the second.
----@param job bpgen.Job  with boilers
----@return boolean
-local function liquefaction_takes_fit(job)
-  local recipe = job.source.recipe
-  local taken, given = fluids_by_box(recipe.fluids), fluids_by_box(recipe.products)
-  return #recipe.ingredients == 1 and #recipe.fluids == 2 and recipe.ingredients[1].name == job.boilers.fuel
-    and taken[2] == job.boilers.fluid and taken[1] == given[1] and amount_in(recipe.products, given[1]) > amount_in(recipe.fluids, taken[1])
-end
-
--- Whether the source's recipe takes what the layouts draw: two fluids and nothing else (advanced oil processing), or what
--- `liquefaction_takes_fit` says when it has boilers.
----@param job bpgen.Job
----@return boolean
-local function source_takes_fit(job)
-  if job.boilers then
-    return liquefaction_takes_fit(job)
-  end
-  return #job.source.recipe.ingredients == 0 and #job.source.recipe.fluids == 2
-end
-
--- Whether the source's recipe is as the layouts draw it, what `source_takes_fit` says taken and three fluids given, and the steps are
--- those of the layout of the product's box: its crackings, and a leftover when it has one.
----@param job bpgen.Job
----@return boolean
-local function source_fits(job)
-  local shape = cracking.LAYOUTS[product_box(job)]
-  return shape ~= nil and source_takes_fit(job) and #job.source.recipe.products == 3
-    and #job.cracking == #shape.cracks and (job.leftover ~= nil) == (shape.leftover ~= nil)
-end
-
--- Whether a cracking recipe is as the layout draws it: it takes two fluids, `water` in its first box and `cracked` in its second, and
--- gives `made` alone.
----@param recipe bpgen.Recipe
----@param water string
----@param cracked string
----@param made string
----@return boolean
-local function cracking_fits(recipe, water, cracked, made)
-  local boxes = boxes_of(recipe.fluids)
-  return #recipe.fluids == 2 and boxes[water] == 1 and boxes[cracked] == 2 and #recipe.products == 1 and recipe.products[1].name == made
-end
-
--- Whether the leftover's recipe takes the fluid `left` and nothing else, and makes one item.
----@param recipe bpgen.Recipe
----@param left string
----@return boolean
-local function leftover_fits(recipe, left)
-  return #recipe.ingredients == 0 and #recipe.fluids == 1 and recipe.fluids[1].name == left and #recipe.products == 1
-    and recipe.products[1].type == "item"
-end
-
--- Whether the consumer's recipe takes the fluid the source's blueprint makes and nothing else, and makes the fluid asked for, and the
--- layout has a place for its plants.
----@param job bpgen.Job  with a consumer
----@return boolean
-local function consumer_fits(job)
-  local recipe = job.consumer.recipe
-  return cracking.LAYOUTS[product_box(job)].consumer ~= nil and #recipe.ingredients == 0 and #recipe.fluids == 1
-    and recipe.fluids[1].name == job.source.item and #recipe.products == 1 and recipe.products[1].type == "fluid"
-end
-
--- The water the crackings take with the fluid they crack: the first fluid the source takes (advanced oil processing), or the one its
--- boilers take (coal liquefaction, which takes none of its own).
----@param job bpgen.Job
----@return string
-local function water_of(job)
-  if job.boilers then
-    return job.boilers.water
-  end
-  return fluids_by_box(job.source.recipe.fluids)[1]
-end
-
--- Whether the recipes put their fluids where the layout draws them. Each cracking takes the water and one fluid the source gives, of the
--- box the layout says, which it turns into the one of the source's next box; a leftover takes that of the third box.
----@param job bpgen.Job
----@return boolean
-local function recipes_fit(job)
-  if not source_fits(job) then
-    return false
-  end
-  local water, given = water_of(job), fluids_by_box(job.source.recipe.products)
-  local fit = true
-  for position, box in ipairs(cracking.LAYOUTS[product_box(job)].cracks) do
-    fit = fit and cracking_fits(job.cracking[position].recipe, water, given[box], given[box + 1])
-  end
-  return fit and (not job.leftover or leftover_fits(job.leftover.recipe, given[3])) and (not job.consumer or consumer_fits(job))
-end
-
--- Whether the machines are those the layout draws: the source's of the oil refinery's size and connections, the others' of the chemical
--- plant's, and the boilers of coal liquefaction, which the game says fit.
----@param job bpgen.Job
----@return boolean
-local function machines_fit(job)
-  local fit = not job.boilers or job.boilers.fits
-  for position, stage in ipairs(stages_of(job)) do
-    fit = fit and cracking.fits(position == 1 and "source" or "plant", stage.machine_size, game_data.fluid_boxes_of(stage))
-  end
-  return fit
-end
-
--- Whether the pole can power the machines of the layout from beyond their pipes and, with a leftover, its output side.
----@param job bpgen.Job
----@return boolean
-local function poles_fit(job)
-  if layout.pole_reach(job.names.pole_supply_distance) < 2 then
-    return false
-  end
-  return not job.leftover or fluid_plant_kind.poles_fit_plant(job.names, recipe_tree.machine_size_of(job.leftover))
-end
+local cracking_fit = require("scripts.generator.cracking_fit")
+local consumer_kind_of, fluid_consumer_of, stages_of = cracking_fit.consumer_kind_of, cracking_fit.fluid_consumer_of, cracking_fit.stages_of
+local fluids_by_box, product_box, amount_in = cracking_fit.fluids_by_box, cracking_fit.product_box, cracking_fit.amount_in
 
 -- The reason the belts and the boilers of coal liquefaction cannot be built, as a message for the player, or nil: the boiler, the splitter
 -- and the underground belt exist, the force can build the last two, and the underground belt spans as far as the hop of the belt of the
@@ -240,13 +64,13 @@ function cracking_kind.problem(job)
       return problem
     end
   end
-  if not (machines_fit(job) and recipes_fit(job)) then
+  if not cracking_fit.shapes_fit(job) then
     return messages.cracking_shapes(job.item_name)
   end
   if not game_data.all_exist({job.names.pipe_to_ground, job.names.pump}) then
     return messages.missing_prototype()
   end
-  if not poles_fit(job) then
+  if not cracking_fit.poles_fit(job) then
     return messages.fluid_row_poles(job.item_name)
   end
   return liquefaction_problem(job)
@@ -268,18 +92,21 @@ local function column_request(stage, beaconed)
   return request
 end
 
--- What the planner is asked of the plants of the leftover, their output side and what takes their item away.
+-- What the planner is asked of plants that make an item, their output side and what takes their item away: the leftover's, whose belt ends in
+-- chests (`unloads`), or an item consumer's, whose belt leaves the blueprint with nothing on it.
 ---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@param unloads boolean
 ---@return bpgen.LeftoverRequest
-local function leftover_request(job)
-  local stage, plain = job.leftover --[[@as bpgen.StageData]], job.inserter
-  local unloader = game_data.unloader_of(job)
+local function plants_request(job, stage, unloads)
+  local plain = job.inserter
+  local unloader = unloads and game_data.unloader_of(job)
   local request = column_request(stage, true) --[[@as bpgen.LeftoverRequest]]
   request.product, request.output_inserters_max = stage.item, fluid_plant_kind.output_inserters_max(stage)
   request.inserter_items_per_minute = planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed)
   request.faster_inserters = fluid_plant_kind.faster_rates(job)
   request.lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed)
-  request.unload_items_per_minute = unloader and unloader.rate
+  request.unload_items_per_minute = unloader and unloader.rate or nil
   return request
 end
 
@@ -297,18 +124,29 @@ local function add_liquefaction(job, request)
   request.belt_items_per_minute = 2 * planner.lane_items_per_minute(job.belt_speed)
 end
 
+-- What the planner is asked of the consumer: the plants that make a fluid, which it counts as a last cracking, or those that make an item, with an
+-- output side whose belt leaves the blueprint.
+---@param job bpgen.Job
+---@param request bpgen.CrackingRequest
+local function add_consumer(job, request)
+  local fluid, item = fluid_consumer_of(job), cracking_fit.item_consumer_of(job)
+  request.fluid_consumer = fluid and column_request(fluid, true) or nil
+  request.item_consumer = item and plants_request(job, item, false) or nil
+end
+
 -- What the planner is asked for the job.
 ---@param job bpgen.Job
 ---@return bpgen.CrackingRequest
 local function request_of(job)
   local steps = {}
-  for position, stage in ipairs(fluid_steps_of(job)) do
+  for position, stage in ipairs(job.cracking) do
     steps[position] = column_request(stage, true)
   end
   local request = {
-    product = job.item_name, source = column_request(job.source, true), steps = steps, leftover = job.leftover and leftover_request(job) or nil,
+    product = job.item_name, source = column_request(job.source, true), steps = steps, leftover = job.leftover and plants_request(job, job.leftover, true) or nil,
     rate_per_minute = job.rate_per_minute,
   }
+  add_consumer(job, request)
   if job.boilers then
     add_liquefaction(job, request)
   end
@@ -326,19 +164,33 @@ local function machines_of(stage, column)
   }
 end
 
--- What `cracking.build` is asked of the plants of the leftover, their output side and what takes their item away.
+-- What `cracking.build` is asked of plants that make an item, their output side and what takes their item away (see `plants_request`).
 ---@param job bpgen.Job
+---@param stage bpgen.StageData
 ---@param column bpgen.LeftoverPlan
+---@param unloads boolean
 ---@return bpgen.LeftoverBuild
-local function leftover_build(job, column)
-  local unloader = game_data.unloader_of(job)
-  local build = machines_of(job.leftover --[[@as bpgen.StageData]], column) --[[@as bpgen.LeftoverBuild]]
+local function plants_build(job, stage, column, unloads)
+  local unloader = unloads and game_data.unloader_of(job)
+  local build = machines_of(stage, column) --[[@as bpgen.LeftoverBuild]]
   build.belt, build.inserter = job.names.belt, fluid_plant_kind.inserter_name(job.names, column.output_tier)
   build.inserters, build.winds = column.output_inserters, column.output_winds
   build.pole_reach = layout.pole_reach(job.names.pole_supply_distance)
-  build.unloaders, build.chest = column.unloaders, job.chest
-  build.unloader = unloader and fluid_plant_kind.inserter_name(job.names, unloader.tier)
+  build.unloaders, build.chest = column.unloaders, unloads and job.chest or nil
+  build.unloader = unloader and fluid_plant_kind.inserter_name(job.names, unloader.tier) or nil
   return build
+end
+
+-- What `cracking.build` is asked of the consumer: its machines, or for plants that make an item their output side as well. Nil without one.
+---@param job bpgen.Job
+---@param plan bpgen.CrackingPlan
+---@return bpgen.CrackingMachines|bpgen.LeftoverBuild|nil
+local function consumer_build(job, plan)
+  local kind = consumer_kind_of(job)
+  if kind == "item" then
+    return plants_build(job, job.consumer --[[@as bpgen.StageData]], plan.consumer --[[@as bpgen.LeftoverPlan]], false)
+  end
+  return kind and machines_of(job.consumer --[[@as bpgen.StageData]], plan.steps[#job.cracking + 1]) or nil
 end
 
 -- What `cracking.build` is asked of the boilers, the belts and the inserters of coal liquefaction: as many boilers as the plan says, each
@@ -368,8 +220,9 @@ local function build_of(job, plan)
   end
   return {
     product_box = product_box(job), source = machines_of(job.source, plan.source), steps = steps,
-    consumer = job.consumer and machines_of(job.consumer, plan.steps[#steps + 1]) or nil,
-    leftover = job.leftover and leftover_build(job, plan.leftover) or nil, liquefaction = job.boilers and liquefaction_build(job, plan) or nil,
+    consumer = consumer_build(job, plan), consumer_kind = consumer_kind_of(job),
+    leftover = job.leftover and plants_build(job, job.leftover, plan.leftover, true) or nil,
+    liquefaction = job.boilers and liquefaction_build(job, plan) or nil,
     pipe = job.names.pipe, pipe_to_ground = job.names.pipe_to_ground, pole = job.names.pole, pole_wire_distance = job.names.pole_wire_distance,
   }
 end
@@ -434,6 +287,7 @@ local function machine_summaries(job, plan)
     columns[#columns + 1] = column
   end
   columns[#columns + 1] = plan.leftover
+  columns[#columns + 1] = plan.consumer
   local sizes, summaries = {}, {}
   for position, stage in ipairs(stages_of(job)) do
     sizes[stage.machine] = recipe_tree.machine_size_of(stage)

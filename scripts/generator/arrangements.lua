@@ -343,16 +343,33 @@ local function read_layout(root, force)
   return read_plants_layout(root, "fluid_plant", nil, force)
 end
 
--- The oil recipe whose blueprint makes the one fluid a step takes, when the step takes nothing else and makes a fluid and the config
--- names one (`config.cracked_fluids`); else nil.
+-- The fluid a step takes that an oil recipe makes (`config.cracked_fluids`), when it takes nothing else but one more fluid (the water of a
+-- cracking) and makes a fluid, or an item that plants make of it; else nil.
+---@param stage bpgen.StageData
+---@return string|nil
+local function cracked_fluid_of(stage)
+  local recipe = stage.recipe
+  if #recipe.ingredients > 0 or #recipe.fluids < 1 or #recipe.fluids > 2 or #recipe.products < 1 then
+    return nil
+  end
+  local found
+  for _, fluid in ipairs(recipe.fluids) do
+    if config.cracked_fluids[fluid.name] then
+      if found then
+        return nil
+      end
+      found = fluid.name
+    end
+  end
+  return found
+end
+
+-- The oil recipe whose blueprint makes the fluid a step takes (see `cracked_fluid_of`), or nil.
 ---@param stage bpgen.StageData
 ---@return string|nil
 local function oil_recipe_of(stage)
-  local recipe = stage.recipe
-  if #recipe.ingredients > 0 or #recipe.fluids ~= 1 or recipe.products[1].type ~= "fluid" then
-    return nil
-  end
-  return config.cracked_fluids[recipe.fluids[1].name]
+  local fluid = cracked_fluid_of(stage)
+  return fluid and config.cracked_fluids[fluid]
 end
 
 -- The arrangement of a recipe that takes a fluid of an oil recipe: that recipe's blueprint for the fluid, with the plants of the recipe
@@ -362,7 +379,7 @@ end
 ---@return bpgen.Arrangement|nil
 ---@return LocalisedString|nil error_message
 local function read_consumer_layout(root, force)
-  local fluid = root.recipe.fluids[1].name
+  local fluid = cracked_fluid_of(root) --[[@as string]]
   local prototype = prototypes.recipe[oil_recipe_of(root)]
   if not (prototype and makes(prototype, fluid)) then
     return nil, messages.missing_prototype()

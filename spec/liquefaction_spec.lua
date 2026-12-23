@@ -188,7 +188,7 @@ describe("coal liquefaction, the layout of its refineries, boilers and belts", f
 
     it("is sound for the heavy oil layout with the plants of lubricant east of it", function()
       local build = leftover_request(1, "light-oil-cracking", 3, 1, 2, 1)
-      build.consumer = {machine = "chemical-plant", recipe = "lubricant", count = 2}
+      build.consumer, build.consumer_kind = {machine = "chemical-plant", recipe = "lubricant", count = 2}, "plain"
 
       assert.are.same({}, problems_with(build, builders.POLES.medium))
     end)

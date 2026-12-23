@@ -1,7 +1,9 @@
 -- scripts/planner/cracking.lua
 -- The machines that make a fluid from the products of a source (a row of machines whose recipe makes several fluids) and from
 -- cracking its other fluids into it, and the plants of a leftover that turn what is left into an item: the fluids of advanced oil
--- processing. For its petroleum gas the heavy oil is cracked into light oil and all the light oil into petroleum gas; for its light
+-- processing. The plants of an item consumer (solid fuel from light oil or from heavy oil) turn the fluid the layout makes into the item asked
+-- for, with an output side like the leftover's but a belt that leaves the blueprint. For its petroleum gas the heavy oil is cracked into
+-- light oil and all the light oil into petroleum gas; for its light
 -- oil the heavy oil is cracked into it and the petroleum gas turned into solid fuel; for its heavy oil the light oil is cracked into
 -- petroleum gas and all the gas turned into solid fuel. A last step may turn one of those fluids, which the blueprint would make,
 -- into another that it makes instead (lubricant, of the heavy oil): it is counted like a cracking. Each column of machines is as many
@@ -28,7 +30,7 @@ local EPSILON = constants.EPSILON
 ---@class bpgen.CrackingFlows
 ---@field crafts number[]  of the source (1) and then of each cracking
 ---@field taken bpgen.RawAmount[]  what is brought in, in the order the recipes first take it: the items the source takes, then the fluids
----@field output number  of the product
+---@field output number  of the product: the fluid the layout makes, or the items the plants of an item consumer make of it
 ---@field items? number  of the leftover's item; nil without a leftover
 ---@field steam number  that the source takes of the fluid that boilers make; 0 when it takes none
 ---@field belt number  of the items that ride the belt that brings the source's item in: what the source takes and what the boilers burn
@@ -171,6 +173,31 @@ local function steam_and_belt(request)
   return units, belt
 end
 
+-- What the consumer does with the pool, after the leftover has taken the fluid left of the source's (a cracking consumer makes the same fluid of
+-- the leftover's, the petroleum gas, of the light oil): a fluid consumer is one more cracking, whose crafts are added to `crafts`; the plants
+-- of an item consumer turn the fluid the layout makes into the product, and with no consumer the product is the fluid in the pool. Gives the
+-- product made, or nil when the consumer cannot take its feed or there is none of the product.
+---@param request bpgen.CrackingRequest
+---@param pool table<string, number>
+---@param taken bpgen.RawAmount[]
+---@param crafts number[]
+---@return number|nil
+local function consume(request, pool, taken, crafts)
+  if request.fluid_consumer then
+    local made = crack(request.fluid_consumer.recipe, pool, taken)
+    if not made then
+      return nil
+    end
+    crafts[#crafts + 1] = made
+  end
+  if request.item_consumer then
+    return use_up(request.item_consumer, pool)
+  end
+  local output = pool[request.product]
+  pool[request.product] = nil
+  return output
+end
+
 -- The flows of the request, or nil when the crackings and the leftover do not turn every other fluid of the source into the product
 -- or an item.
 ---@param request bpgen.CrackingRequest
@@ -179,9 +206,8 @@ local function flows_of(request)
   local pool, taken = source_pool(request)
   local crafts = crack_all(request.steps, pool, taken)
   local items = request.leftover and use_up(request.leftover, pool)
-  local output = pool[request.product]
-  pool[request.product] = nil
-  if not crafts or (request.leftover and not items) or not output or next(pool) then
+  local output = crafts and consume(request, pool, taken, crafts)
+  if not output or (request.leftover and not items) or next(pool) then
     return nil
   end
   local steam, belt = steam_and_belt(request)
@@ -196,6 +222,7 @@ local function columns_of(request)
   for _, step in ipairs(request.steps) do
     columns[#columns + 1] = step
   end
+  columns[#columns + 1] = request.fluid_consumer
   return columns
 end
 
@@ -282,6 +309,10 @@ local function most_source_crafts(request, flows)
   if leftover then
     most = math.min(most, items_a_minute(leftover, most_leftover_plants(leftover)) / flows.items)
   end
+  local consumer = request.item_consumer
+  if consumer then
+    most = math.min(most, items_a_minute(consumer, most_leftover_plants(consumer)) / flows.output)
+  end
   return most
 end
 
@@ -324,7 +355,7 @@ end
 ---@param request bpgen.CrackingRequest
 ---@param flows bpgen.CrackingFlows
 ---@param wanted number
----@return {source: bpgen.CrackingColumn, steps: bpgen.CrackingColumn[], leftover?: bpgen.LeftoverPlan} columns
+---@return {source: bpgen.CrackingColumn, steps: bpgen.CrackingColumn[], leftover?: bpgen.LeftoverPlan, consumer?: bpgen.LeftoverPlan} columns
 ---@return number through
 local function columns_for(request, flows, wanted)
   local made, through = {}, belt_crafts(request, flows)
@@ -336,6 +367,10 @@ local function columns_for(request, flows, wanted)
   if request.leftover then
     local column, items = leftover_for(request.leftover, wanted * flows.items)
     columns.leftover, through = column, math.min(through, items / flows.items)
+  end
+  if request.item_consumer then
+    local column, items = leftover_for(request.item_consumer, wanted * flows.output)
+    columns.consumer, through = column, math.min(through, items / flows.output)
   end
   return columns, through
 end
@@ -384,14 +419,17 @@ function cracking.plan_cracking(request)
   end
   local flows = flows_of(request) --[[@as bpgen.CrackingFlows]]
   local columns, through = columns_for(request, flows, request.rate_per_minute / flows.output)
-  local leftover = columns.leftover
+  local leftover, consumer = columns.leftover, columns.consumer
   if leftover then
     local unload = request.leftover.unload_items_per_minute
     leftover.per_minute = through * flows.items
     leftover.unloaders = unload and throughput.inserters_needed(leftover.per_minute, unload) or 0
   end
+  if consumer then
+    consumer.per_minute, consumer.unloaders = through * flows.output, 0 -- its belt leaves the blueprint, with nothing to take the item off
+  end
   return {
-    output_per_minute = through * flows.output, source = columns.source, steps = columns.steps, leftover = leftover,
+    output_per_minute = through * flows.output, source = columns.source, steps = columns.steps, leftover = leftover, consumer = consumer,
     taken = taken_at(flows, through), boilers = boilers_for(request, flows, through),
   }
 end

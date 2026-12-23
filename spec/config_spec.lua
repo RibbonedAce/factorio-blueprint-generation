@@ -190,8 +190,14 @@ describe("config", function()
       assert.is_true(config.recipes["rocket-fuel"])
     end)
 
-    it("has no recipe of solid fuel from the other oils, which the mod does not make", function()
-      assert.are.same({nil, nil}, {config.recipes["solid-fuel-from-light-oil"], config.recipes["solid-fuel-from-heavy-oil"]})
+    it("has the recipes that take an oil of advanced oil processing: the two crackings and the solid fuel from the light oil and the heavy oil", function()
+      for _, name in ipairs({"heavy-oil-cracking", "light-oil-cracking", "solid-fuel-from-light-oil", "solid-fuel-from-heavy-oil"}) do
+        assert.is_true(config.recipes[name], name)
+      end
+    end)
+
+    it("makes both oils for those recipes with the blueprint of advanced oil processing", function()
+      assert.are.same({"advanced-oil-processing", "advanced-oil-processing"}, {config.cracked_fluids["heavy-oil"], config.cracked_fluids["light-oil"]})
     end)
 
     it("has advanced oil processing, which makes three fluids", function()

@@ -3,7 +3,10 @@
 -- with the chemical plants that crack heavy oil into light oil or light oil into petroleum gas, and, for heavy and light oil, the
 -- plants of the leftover, which turn the petroleum gas into solid fuel (see scripts/leftovers.lua). A layout for each of the three
 -- fluids (`cracking.LAYOUTS`), after the owner's hand-built blueprints of petroleum gas and heavy oil (for two refineries and four
--- plants of each column), repeated for as many machines as asked for. Pure, like scripts/layout.lua.
+-- plants of each column), repeated for as many machines as asked for. For heavy and light oil the layout also has the plants of a
+-- consumer at its east end (`CONSUMER_KINDS`): plants that take the oil alone and make a fluid (lubricant), plants that crack it with
+-- water into the fluid of the next oil (heavy oil cracking, light oil cracking), and plants that make an item of it whose belt leaves
+-- open (solid fuel from light or heavy oil). Pure, like scripts/layout.lua.
 --
 -- The refineries stand one under the other facing east, every second one mirrored, so that the water of two of them and then their
 -- crude oil come in next to each other. The plants of each cracking stand one under the other facing west, every second one
@@ -92,16 +95,19 @@ end
 ---@field light_to integer  the column of the pipe that the row of the light oil joins
 ---@field gas_to integer  the column of the pipe that the row of the petroleum gas joins
 ---@field leftover? integer  the west column of the plants of the leftover; nil without one
----@field consumer? integer  the column of the pipe beside a consumer's plants, east of the leftover's chests; nil with no place for one
+---@field consumer? integer  the column of the pipe beside a consumer's plants, east of the leftover's chests, which is the pipe the fluid goes out by (`outlet`) when the layout has one; nil with no place for one
 ---@field outlet? integer  the column of the pipe that takes the fluid out east, for a block of another blueprint; nil with no such way out
 ---@field outlet_from? integer  the first column of the row to that pipe, east of where the fluid would go out; nil when the fluid is on that pipe already (the petroleum gas, which the last cracking makes into it)
 
 ---@type table<integer, bpgen.CrackingShape>
 cracking.LAYOUTS = {
   [1] = {cracks = {2}, trunks = {12}, light_to = 12, gas_to = 18, leftover = 19, consumer = 28, outlet = 28, outlet_from = 11},
-  [2] = {cracks = {1}, trunks = {11}, light_to = 17, gas_to = 19, leftover = 20, outlet = 29, outlet_from = 18},
+  [2] = {cracks = {1}, trunks = {11}, light_to = 17, gas_to = 19, leftover = 20, consumer = 29, outlet = 29, outlet_from = 18},
   [3] = {cracks = {1, 2}, trunks = {11, 17}, light_to = 17, gas_to = 23, outlet = 23},
 }
+
+-- The kinds of consumer the layouts draw (see `bpgen.CrackingBuild.consumer_kind`).
+local CONSUMER_KINDS = {plain = true, cracking = true, item = true}
 
 -- The tile rows: the water that crosses to the plants, the first row of the plants and of the refineries.
 local WATER_ROW, PLANT_TOP, SOURCE_TOP = 0, cracking_plants.TOP, cracking_source.TOP
@@ -172,15 +178,26 @@ local function add_machines(draw, machines, place)
   end
 end
 
+-- The column the water of the plants comes along the top row to: the feed of the last plants that take it, those of the last cracking, or of the
+-- consumer when it cracks too.
+---@param draw bpgen.CrackingDraw
+---@return integer
+local function water_end(draw)
+  if draw.build.consumer_kind == "cracking" then
+    return draw.shape.consumer + FEED
+  end
+  return draw.shape.trunks[#draw.shape.trunks] + FEED
+end
+
 -- The water that crosses to the plants along the top row, from the pipe at the column `from`: under everything between it and the
--- refineries' output (an underground pipe), and on east above the plants, to the pipe of the last cracking.
+-- refineries' output (an underground pipe), and on east above the plants, to the pipe of the last plants that take it (see `water_end`).
 ---@param draw bpgen.CrackingDraw
 ---@param from integer
 local function add_water_row(draw, from)
   pipe(draw, from, WATER_ROW)
   underground(draw, from + 1, WATER_ROW, west)
   underground(draw, draw.cols.source_out - 2, WATER_ROW, east)
-  across(draw, WATER_ROW, draw.cols.source_out - 1, draw.shape.trunks[#draw.shape.trunks] + FEED)
+  across(draw, WATER_ROW, draw.cols.source_out - 1, water_end(draw))
 end
 
 -- What comes in: the water along the top, down its own column to the refineries and over to the plants, and the crude oil by the
@@ -294,19 +311,6 @@ local function add_outlet(draw, row, from, trunk)
   down(draw, trunk, PLANT_TOP, row)
 end
 
--- The consumer's plants at the east end, facing west beside the pipe of what the layout makes (see `add_outlet`), and the pipe of what
--- the plants make, which goes out at the bottom.
----@param draw bpgen.CrackingDraw
----@param row integer
-local function add_consumer(draw, row)
-  local trunk = draw.shape.consumer
-  add_outlet(draw, row, draw.cols.heavy_out + 1, trunk)
-  local consumer = draw.build.consumer
-  add_machines(draw, consumer, {x = trunk + 1, y = PLANT_TOP, size = PLANT_SIZE, facing = west, unmirrored = true, gap = cracking_plants.gap(consumer)})
-  cracking_plants.add_beacons(draw, consumer, trunk + 1)
-  down(draw, trunk + 1 + PLANT_SIZE, PLANT_TOP, row)
-end
-
 -- The end of the layout that makes light oil: it goes out below the rows at the bottom, from the foot of the pipe it is cracked into,
 -- under the row of the petroleum gas; and the pipe of petroleum gas beside the plants of the leftover.
 ---@param draw bpgen.CrackingDraw
@@ -318,22 +322,6 @@ local function add_light_out(draw, light_row, gas_row)
   underground(draw, light, gas_row + 1, south)
   pipe(draw, light, gas_row + 2)
   down(draw, draw.shape.gas_to, PLANT_TOP, gas_row)
-end
-
--- What stands at the end of the fluid the blueprint makes: the way out of light oil below the rows, then a consumer's plants, or the
--- pipe east of everything that another blueprint takes the fluid from.
----@param draw bpgen.CrackingDraw
----@param light_row integer
----@param gas_row integer
-local function add_ends(draw, light_row, gas_row)
-  if draw.build.product_box == 2 then
-    add_light_out(draw, light_row, gas_row)
-  end
-  if draw.build.consumer then
-    add_consumer(draw, gas_row + 2)
-  elseif draw.build.outlet and draw.shape.outlet_from then
-    add_outlet(draw, gas_row + 2, draw.shape.outlet_from, draw.shape.outlet)
-  end
 end
 
 -- The pipe a block sends its fluid out by, its easternmost: the one east of a consumer's plants, else the outlet. The rows it spans are
@@ -373,6 +361,40 @@ local function add_step(draw, step, trunk, made_to)
   down(draw, trunk + MADE, PLANT_TOP, made_to)
 end
 
+-- The consumer's plants at the east end, beside the pipe of what the layout makes (see `add_outlet`). Plain ones, that take the fluid alone
+-- and make a fluid (lubricant), face west beside it, none of them mirrored, and the pipe of what they make goes out at the bottom; ones that
+-- crack it are a cracking whose trunk is that pipe, with the water that comes along the top row; ones that make an item are drawn with their
+-- output side by `add_item_consumer`, after the poles.
+---@param draw bpgen.CrackingDraw
+---@param row integer
+local function add_consumer(draw, row)
+  local trunk, consumer, kind = draw.shape.consumer, draw.build.consumer --[[@as bpgen.CrackingMachines]], draw.build.consumer_kind
+  add_outlet(draw, row, draw.shape.outlet_from, trunk)
+  if kind == "cracking" then
+    add_step(draw, consumer, trunk, row)
+  elseif kind == "plain" then
+    add_machines(draw, consumer, {x = trunk + 1, y = PLANT_TOP, size = PLANT_SIZE, facing = west, unmirrored = true, gap = cracking_plants.gap(consumer)})
+    cracking_plants.add_beacons(draw, consumer, trunk + 1)
+    down(draw, trunk + 1 + PLANT_SIZE, PLANT_TOP, row)
+  end
+end
+
+-- What stands at the end of the fluid the blueprint makes: the way out of light oil below the rows, then a consumer's plants, or the
+-- pipe east of everything that another blueprint takes the fluid from.
+---@param draw bpgen.CrackingDraw
+---@param light_row integer
+---@param gas_row integer
+local function add_ends(draw, light_row, gas_row)
+  if draw.build.product_box == 2 then
+    add_light_out(draw, light_row, gas_row)
+  end
+  if draw.build.consumer then
+    add_consumer(draw, gas_row + 2)
+  elseif draw.build.outlet and draw.shape.outlet_from then
+    add_outlet(draw, gas_row + 2, draw.shape.outlet_from, draw.shape.outlet)
+  end
+end
+
 -- A pole at a tile, noted among the poles to wire.
 ---@param draw bpgen.CrackingDraw
 ---@param x integer
@@ -397,7 +419,8 @@ local function add_source_poles(draw)
 end
 
 -- A pole for each pair of machines of a column, beside it: below a pair of refineries, and beside a pair of plants (those of a
--- consumer west of its pipe).
+-- plain consumer west of its pipe, those of a cracking consumer where the other crackings have theirs; the plants of an item consumer have
+-- the poles of their output side).
 ---@param draw bpgen.CrackingDraw
 local function add_poles(draw)
   add_source_poles(draw)
@@ -405,8 +428,11 @@ local function add_poles(draw)
   for position, step in ipairs(draw.build.steps) do
     cracking_plants.add_poles(draw, draw.shape.trunks[position] + BRIDGE, step)
   end
-  if draw.build.consumer then
-    cracking_plants.add_poles(draw, draw.shape.consumer - 1, draw.build.consumer)
+  local kind = draw.build.consumer_kind
+  if kind == "plain" then
+    cracking_plants.add_poles(draw, draw.shape.consumer - 1, draw.build.consumer --[[@as bpgen.CrackingMachines]])
+  elseif kind == "cracking" then
+    cracking_plants.add_poles(draw, draw.shape.consumer + BRIDGE, draw.build.consumer --[[@as bpgen.CrackingMachines]])
   end
 end
 
@@ -485,6 +511,28 @@ local function add_leftover(draw, groups)
   end
 end
 
+-- The plants of an item consumer, beside the pipe of what the layout makes, with their output side and a belt that goes on south and ends open
+-- (the player takes what it carries, or a belt of their own does). Adds their pole groups to `groups`.
+---@param draw bpgen.CrackingDraw
+---@param groups bpgen.Entity[][]
+local function add_item_consumer(draw, groups)
+  local place = {x = draw.shape.consumer + 1, y = PLANT_TOP, pole = draw.build.pole, pole_wire_distance = draw.build.pole_wire_distance}
+  for _, group in ipairs(leftovers.add(draw.entities, draw.build.consumer --[[@as bpgen.LeftoverBuild]], place)) do
+    groups[#groups + 1] = group
+  end
+end
+
+-- Stops when the consumer of a build is not one the layout draws: there is a place for it, it is of one of the kinds, and the belt of an item
+-- consumer has no unloader (its item leaves the blueprint).
+---@param build bpgen.CrackingBuild
+---@param shape bpgen.CrackingShape
+local function assert_consumer(build, shape)
+  assert(not build.consumer or shape.consumer, "cracking: the layout has no place for a consumer")
+  assert((build.consumer ~= nil) == (build.consumer_kind ~= nil) and (build.consumer_kind == nil or CONSUMER_KINDS[build.consumer_kind]),
+    "cracking: a consumer is of one of the kinds the layout draws: plain, cracking or item")
+  assert(build.consumer_kind ~= "item" or build.consumer.unloaders == 0, "cracking: the belt of an item consumer leaves the blueprint, with no unloader on it")
+end
+
 -- The layout that makes the fluid of the box of the source that the build asks for, after checking that the crackings, the leftover, the
 -- consumer and the block are the ones it has a place for.
 ---@param build bpgen.CrackingBuild
@@ -493,7 +541,7 @@ local function shape_of(build)
   local shape = assert(cracking.LAYOUTS[build.product_box], "cracking: no layout makes the fluid of that box of the source")
   assert(#build.steps == #shape.cracks and (build.leftover ~= nil) == (shape.leftover ~= nil) and build.source.count >= 1,
     "cracking: the crackings or the leftover are not those of the layout, or its source has no machine")
-  assert(not build.consumer or shape.consumer, "cracking: the layout has no place for a consumer")
+  assert_consumer(build, shape)
   assert(not build.outlet or shape.outlet, "cracking: the layout cannot be a block that makes a fluid")
   assert(not (build.liquefaction and build.outlet), "cracking: the layout of coal liquefaction cannot be a block that makes a fluid")
   return shape
@@ -529,6 +577,9 @@ function cracking.build(build)
   local groups = groups_of(draw.poles, build.pole_wire_distance)
   if build.leftover then
     add_leftover(draw, groups)
+  end
+  if build.consumer_kind == "item" then
+    add_item_consumer(draw, groups)
   end
   return draw.entities, entries_of(build), groups, build.outlet and product_of(build, draw.shape) or nil
 end

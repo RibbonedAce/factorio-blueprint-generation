@@ -240,11 +240,128 @@ describe("planner of cracking", function()
     it("is counted like a cracking, from what the source and the crackings leave of its fluid", function()
       local leftover = step(fuel, 1, 104, {product = "fuel", output_inserters_max = 2, inserter_items_per_minute = 50.4, lane_items_per_minute = 450})
       local plan = planner.plan_cracking(request(3600, {
-        product = "lube", steps = {step(light_cracking, 1, 104), step(lube, 1, 104)}, leftover = leftover,
+        product = "lube", steps = {step(light_cracking, 1, 104)}, fluid_consumer = step(lube, 1, 104), leftover = leftover,
       }))
 
       -- 3600 lube take 3000 heavy oil: 10 sources, 5 plants of lube at 600 each
       assert.are.same({10, 6, 5}, {plan.source.machines, plan.steps[1].machines, plan.steps[2].machines})
+    end)
+  end)
+
+  describe("a cracking of the fluid the layout makes, after the leftover", function()
+    -- The layout of light oil: the heavy oil cracked into it, the gas of the refineries into solid fuel, and the light oil, which the crackings
+    -- make 765 of for a source's worth, cracked into the same gas by the consumer (510 of it). The gas of the refineries is the leftover's, not
+    -- the consumer's: the leftover takes it before the consumer makes any.
+    local fuel = {energy = 1, ingredients = {}, fluids = {fluid(20, "gas")}, products = {builders.amount_of(1, "fuel")}}
+
+    local function cracked(rate, changes)
+      local leftover = step(fuel, 1, 104, {
+        product = "fuel", output_inserters_max = 2, inserter_items_per_minute = 50.4, lane_items_per_minute = 450,
+      })
+      return request(rate, builders.merged({
+        product = "gas", steps = {step(heavy_cracking, 1, 104)}, leftover = leftover, fluid_consumer = step(light_cracking, 1, 104),
+      }, changes))
+    end
+
+    it("makes the gas of the light oil only, and turns that of the refineries into solid fuel", function()
+      local plan = planner.plan_cracking(cracked(1530))
+
+      assert.are.same({3, 1, 3}, {plan.source.machines, plan.steps[1].machines, plan.steps[2].machines})
+      assert.is_true(math.abs(plan.output_per_minute - 1530) < 1e-6)
+      assert.is_true(math.abs(plan.leftover.per_minute - 99) < 1e-6) -- 660 gas a minute of each source's worth, 33 solid fuel
+    end)
+
+    it("counts the consumer's column last among the steps", function()
+      local plan = planner.plan_cracking(cracked(510))
+
+      assert.are.equal(2, #plan.steps)
+    end)
+
+    it("takes the water of the consumer too", function()
+      local plan = planner.plan_cracking(cracked(510))
+
+      -- 540 light oil and 225 more cracked of the heavy: 765 / 30 crafts of 30 water, besides the 825 water of the source and its crackings
+      assert.is_true(math.abs(plan.taken[1].amount - 1590) < 1e-6)
+    end)
+
+    it("refuses a consumer that takes no fluid of the pool", function()
+      local plan, reason = planner.plan_cracking(cracked(510, {fluid_consumer = step({
+        energy = 2, ingredients = {}, fluids = {fluid(30, "water"), fluid(30, "steam")}, products = {fluid(20, "gas")},
+      }, 1, 104)}))
+
+      assert.are.same({nil, "unsupported-recipe"}, {plan, reason})
+    end)
+  end)
+
+  describe("plants that make an item of the fluid the layout makes", function()
+    -- The layout of heavy oil with plants of solid fuel from the heavy oil at the east end: 300 heavy oil a source's worth make 15 of it, with 51
+    -- solid fuel of the gas for the chests.
+    local fuel = {energy = 1, ingredients = {}, fluids = {fluid(20, "gas")}, products = {builders.amount_of(1, "fuel")}}
+    local from_heavy = {energy = 1, ingredients = {}, fluids = {fluid(20, "heavy")}, products = {builders.amount_of(1, "fuel2")}}
+
+    local function plants(recipe, product, changes)
+      return step(recipe, 1, 104, builders.merged({
+        product = product, output_inserters_max = 2, inserter_items_per_minute = 50.4, lane_items_per_minute = 450,
+      }, changes))
+    end
+
+    local function made(rate, changes)
+      return request(rate, builders.merged({
+        product = "fuel2", steps = {step(light_cracking, 1, 104)}, leftover = plants(fuel, "fuel", {unload_items_per_minute = 144}),
+        item_consumer = plants(from_heavy, "fuel2"),
+      }, changes))
+    end
+
+    it("gives each column the machines its share of the rate takes", function()
+      local plan = planner.plan_cracking(made(150))
+
+      assert.are.same({10, 6, 9, 3}, {plan.source.machines, plan.steps[1].machines, plan.leftover.machines, plan.consumer.machines})
+      assert.is_true(math.abs(plan.output_per_minute - 150) < 1e-6)
+    end)
+
+    it("says what the plants of the consumer and those of the leftover make a minute", function()
+      local plan = planner.plan_cracking(made(150))
+
+      assert.is_true(math.abs(plan.consumer.per_minute - 150) < 1e-6)
+      assert.is_true(math.abs(plan.leftover.per_minute - 510) < 1e-6)
+    end)
+
+    it("puts no unloader on the belt of the consumer, which leaves the blueprint", function()
+      local plan = planner.plan_cracking(made(150))
+
+      assert.are.same({0, 4}, {plan.consumer.unloaders, plan.leftover.unloaders})
+    end)
+
+    it("gives the plants of the consumer as many output inserters as take what each makes, on a winding belt once one lane cannot carry it", function()
+      local wide = {leftover = plants(fuel, "fuel", {lane_items_per_minute = 4500, unload_items_per_minute = 144})}
+
+      local plan = planner.plan_cracking(made(600, wide))
+
+      assert.are.same({2, "plain", true}, {plan.consumer.output_inserters, plan.consumer.output_tier, plan.consumer.output_winds})
+    end)
+
+    it("keeps a belt of one lane that one lane carries", function()
+      local plan = planner.plan_cracking(made(150))
+
+      assert.is_false(plan.consumer.output_winds)
+    end)
+
+    it("makes no more than the belt of the leftover takes the gas of, for the solid fuel of the oil", function()
+      assert.is_true(math.abs(planner.max_cracking_rate(made(1)) - 900 / 51 * 15) < 1e-6)
+    end)
+
+    it("makes no more than the belt of the consumer carries when its own belt holds less", function()
+      local most = planner.max_cracking_rate(made(1, {leftover = plants(fuel, "fuel", {machines_that_fit = 104, lane_items_per_minute = 4500})}))
+
+      assert.is_true(math.abs(most - 900) < 1e-6) -- 15 plants of 60 on a belt of two lanes of 450
+    end)
+
+    it("refuses plants that take a fluid the layout does not make", function()
+      local plan, reason = planner.plan_cracking(made(1, {item_consumer = plants({
+        energy = 1, ingredients = {}, fluids = {fluid(20, "light")}, products = {builders.amount_of(1, "fuel2")},
+      }, "fuel2")}))
+
+      assert.are.same({nil, "unsupported-recipe"}, {plan, reason})
     end)
   end)
 

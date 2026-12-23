@@ -308,8 +308,11 @@ end
 local PLANT_NAMES = {
   ["plastic-bar"] = "plastic-plant", sulfur = "sulfur-plant", explosives = "explosives-plant", ["sulfuric-acid"] = "acid-plant", battery = "battery-plant",
   ["heavy-oil-cracking"] = "heavy-plant", ["light-oil-cracking"] = "light-plant", ["solid-fuel-from-petroleum-gas"] = "fuel-plant",
-  lubricant = "lubricant-plant",
+  lubricant = "lubricant-plant", ["solid-fuel-from-light-oil"] = "light-fuel-plant", ["solid-fuel-from-heavy-oil"] = "heavy-fuel-plant",
 }
+-- The plants of a cracking at the east end of the blueprint, whose product goes out by a pipe of its own: a network apart from the one the
+-- refineries' oil is in, though it is the same fluid.
+local CONSUMER_NAMES = {["heavy-oil-cracking"] = "heavy-consumer", ["light-oil-cracking"] = "light-consumer"}
 local FILLER_NAMES = {
   ["petroleum-gas-barrel"] = "gas-barrel-filler", ["sulfuric-acid-barrel"] = "acid-barrel-filler", ["gas-flask"] = "gas-barrel-filler", ["acid-flask"] = "acid-barrel-filler",
   ["twin-flask"] = "gas-barrel-filler",
@@ -340,6 +343,21 @@ function oil_game.named(entities)
   end
   if first_boiler then
     first_boiler.name = "first-boiler"
+  end
+  return copies
+end
+
+-- `named`, for a blueprint of a recipe that cracks an oil (heavy-oil-cracking or light-oil-cracking as the recipe picked): the plants of that
+-- recipe are the consumer at the east end, named apart ("heavy-consumer", "light-consumer"). Any other recipe is named as `named` does.
+---@param entities table[]
+---@param recipe string  the recipe picked
+---@return table[]
+function oil_game.named_consumer(entities, recipe)
+  local copies = oil_game.named(entities)
+  for _, entity in ipairs(copies) do
+    if entity.recipe == recipe and CONSUMER_NAMES[recipe] then
+      entity.name = CONSUMER_NAMES[recipe]
+    end
   end
   return copies
 end
@@ -446,6 +464,11 @@ function oil_game.cracking_catalog()
   entries["light-plant"] = machine(3, {water = {{x = 0, y = -1}}, light = {{x = 2, y = -1}}, gas = {{x = 0, y = 3}, {x = 2, y = 3}}})
   entries["fuel-plant"] = machine(3, {gas = {{x = 0, y = -1}, {x = 2, y = -1}}})
   entries["lubricant-plant"] = machine(3, {heavy = {{x = 0, y = -1}, {x = 2, y = -1}}, lubricant = {{x = 0, y = 3}, {x = 2, y = 3}}})
+  -- The recipes that take an oil and make solid fuel (items), and the crackings of the consumer, whose product goes out by a pipe of its own.
+  entries["light-fuel-plant"] = machine(3, {light = {{x = 0, y = -1}, {x = 2, y = -1}}})
+  entries["heavy-fuel-plant"] = machine(3, {heavy = {{x = 0, y = -1}, {x = 2, y = -1}}})
+  entries["heavy-consumer"] = machine(3, {water = {{x = 0, y = -1}}, heavy = {{x = 2, y = -1}}, made = {{x = 0, y = 3}, {x = 2, y = 3}}})
+  entries["light-consumer"] = machine(3, {water = {{x = 0, y = -1}}, light = {{x = 2, y = -1}}, made = {{x = 0, y = 3}, {x = 2, y = 3}}})
   -- Coal liquefaction: its refinery takes the heavy oil it makes (its first box and its first output are one network) and steam, and its
   -- boilers, which stand facing east, take the water at one end of the first one and give the steam at the middle of their east side.
   entries["coal-refinery"] = machine(5, {

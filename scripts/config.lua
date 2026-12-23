@@ -340,6 +340,12 @@ local config = {
     -- modules 3, rocket launchers, fission reactors, exoskeletons and radars, all recipes above. Three woven belts carry six, so the seventh and the
     -- eighth ride a fourth belt that the rows between the machines take (see scripts/weave_gap.lua).
     ["spidertron"] = true,
+    -- The recipes that take an oil of advanced oil processing, with the oil made from scratch: the blueprint of that oil (see `cracking`), with the
+    -- plants of the recipe at its east end (see `cracked_fluids`). The crackings make a fluid, and the solid fuel an item that leaves on a belt.
+    ["heavy-oil-cracking"] = true,
+    ["light-oil-cracking"] = true,
+    ["solid-fuel-from-light-oil"] = true,
+    ["solid-fuel-from-heavy-oil"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain
@@ -369,10 +375,13 @@ local config = {
     ["uranium-238"] = "uranium-processing",
   },
 
-  -- The fluids that a recipe which takes one of them and nothing else, and makes a fluid, gets from the blueprint of an oil recipe for
-  -- that fluid (see `cracking`), by the fluid, with the oil recipe: lubricant is made of the heavy oil of advanced oil processing.
+  -- The fluids that a recipe which takes one of them (and nothing else but the water of a cracking) gets from the blueprint of an oil recipe
+  -- for that fluid (see `cracking`), by the fluid, with the oil recipe: lubricant is made of the heavy oil of advanced oil processing, the light
+  -- oil cracks into petroleum gas and solid fuel is made of it, and the heavy oil cracks into light oil and makes solid fuel too. The plants of
+  -- the recipe stand at the east end of that blueprint, as its consumer.
   cracked_fluids = {
     ["heavy-oil"] = "advanced-oil-processing",
+    ["light-oil"] = "advanced-oil-processing",
   },
 
   -- The fluids that a step of a recipe on belts takes (a barrel of one) from an oil blueprint (see `cracking`), by the fluid: the

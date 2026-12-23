@@ -697,8 +697,10 @@
 ---@class bpgen.CrackingRequest
 ---@field product string  the fluid asked for
 ---@field source bpgen.CrackingStep
----@field steps bpgen.CrackingStep[]  the crackings, in the order the fluids pass them: each takes one fluid of the source or of one before it
+---@field steps bpgen.CrackingStep[]  the crackings of the layout, in the order the fluids pass them: each takes one fluid of the source or of one before it
 ---@field leftover? bpgen.LeftoverRequest
+---@field fluid_consumer? bpgen.CrackingStep  a last step that makes another fluid of the one the layout makes (lubricant, or a cracking of it), planned like a cracking, after the leftover has taken what the source made of the fluid it makes: `product` is that fluid
+---@field item_consumer? bpgen.LeftoverRequest  the plants that turn the fluid the layout makes into the item asked for (solid fuel from light oil or heavy oil): then `product` is that item, and nothing is asked of a fluid
 ---@field steam? bpgen.SteamRequest  of a source that takes a fluid that boilers make
 ---@field belt_items_per_minute? number  of a source that takes an item: what the belt that brings it in carries, with the boilers' fuel
 ---@field rate_per_minute number  units of the fluid a minute
@@ -730,8 +732,9 @@
 ---@class bpgen.CrackingPlan
 ---@field output_per_minute number  what the tightest column lets through, at least the rate asked
 ---@field source bpgen.CrackingColumn
----@field steps bpgen.CrackingColumn[]  in the order of the request's
+---@field steps bpgen.CrackingColumn[]  in the order of the request's, the fluid consumer's last
 ---@field leftover? bpgen.LeftoverPlan
+---@field consumer? bpgen.LeftoverPlan  the plants of an item consumer (of `item_consumer`); its belt ends open (no unloaders)
 ---@field boilers? bpgen.BoilersPlan  of a source that takes steam
 ---@field taken bpgen.RawAmount[]  what is brought in a minute at that output: the items and the fluids (the boilers' water and fuel among them)
 
@@ -769,7 +772,8 @@
 ---@field source bpgen.CrackingMachines  5 x 5, as the oil refinery
 ---@field steps bpgen.CrackingMachines[]  columns of 3 x 3, as the chemical plant, one for each cracking of the layout
 ---@field leftover? bpgen.LeftoverBuild  the plants that take the source's third fluid, of the layouts that have them
----@field consumer? bpgen.CrackingMachines  3 x 3, the plants at the east end that take what the layout makes, of a layout with a place for them
+---@field consumer? bpgen.CrackingMachines|bpgen.LeftoverBuild  3 x 3, the plants at the east end that take what the layout makes, of a layout with a place for them: a fluid made of it (lubricant), a cracking of it (with water too), or an item with an output side of its own and a belt that leaves (see `consumer_kind`)
+---@field consumer_kind? "plain"|"cracking"|"item"  of a consumer: the plants take the fluid alone and make a fluid, take it with water and make a fluid, or take it and make an item
 ---@field outlet? boolean  whether it is a block of another blueprint, which takes what it makes from the pipe at its east end
 ---@field beside_rows? integer  how many rows the plants of another part take, which stand beside that pipe from `first_row` of the product down: the pipe spans them
 ---@field pipe string
