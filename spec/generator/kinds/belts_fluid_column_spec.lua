@@ -37,10 +37,6 @@ local RECIPES = {
   ["iron-plate"] = iron, ["steel-plate"] = steel, ["barrel"] = barrel, ["water-barrel"] = filled("water"), ["crude-oil-barrel"] = filled("crude-oil"),
   ["flamethrower-ammo"] = ammo,
 }
-for name in pairs(RECIPES) do
-  config.recipes[name] = true
-end
-
 local function the_game(changes)
   return builders.fake_prototypes(builders.merged({
     furnace_speed = 1,

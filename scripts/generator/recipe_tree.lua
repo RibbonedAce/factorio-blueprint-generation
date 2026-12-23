@@ -350,15 +350,11 @@ function recipe_tree.read_root(prototype, force, product_name, no_productivity)
   return root, nil
 end
 
--- The prototype of the recipe the player picked, or nil and the message for the player when the config does not list it or
--- the game does not have it (another mod could have removed a recipe the config names).
+-- The prototype of the recipe the player picked, or nil and the message for the player when the game does not have it.
 ---@param recipe_name string
 ---@return LuaRecipePrototype|nil
 ---@return LocalisedString|nil error_message
 function recipe_tree.picked_recipe(recipe_name)
-  if not config.recipes[recipe_name] then
-    return nil, messages.unsupported_pick()
-  end
   local prototype = prototypes.recipe[recipe_name]
   if not prototype then
     return nil, messages.chain_problem("no-recipe", recipe_name)

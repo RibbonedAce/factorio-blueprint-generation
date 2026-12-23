@@ -53,11 +53,22 @@ describe("recipes", function()
     end)
 
     it("keeps a recipe that cannot be made for another reason, so choosing it says why", function()
-      _G.prototypes = game()
+      local odd = a_recipe{energy = 1, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "odd-thing")}, category = "no-machine-makes-this"}
+      _G.prototypes = fake_prototypes{recipes = {["iron-plate"] = plate, ["odd-thing"] = odd}}
 
       local offered = recipes.unlocked(fake_force{})
 
-      assert.is_true(contains(offered, "pipe")) -- the game here has no recipe for it
+      assert.is_true(contains(offered, "odd-thing"))
+    end)
+
+    it("lists no recipe the game does not have, and none that is hidden", function()
+      local hidden = a_recipe{energy = 1, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "iron-ore")}}
+      hidden.hidden = true
+      _G.prototypes = fake_prototypes{recipes = {["iron-plate"] = plate, ["iron-ore-recycling"] = hidden}}
+
+      local offered = recipes.unlocked(fake_force{})
+
+      assert.are.same({"iron-plate"}, offered)
     end)
 
     it("lists the names in order", function()
@@ -208,13 +219,11 @@ describe("recipes", function()
     end)
 
     it("name a product once, though two recipes on offer make it", function()
-      config.recipes["iron-plate-from-scrap"] = true
       _G.prototypes = fake_prototypes{recipes = {["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"},
         ["iron-plate-from-scrap"] = a_recipe{energy = 1.6, ingredients = {amount_of(1, "scrap")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}}}
 
       local filters = recipes.picker_filters(fake_force{})
 
-      config.recipes["iron-plate-from-scrap"] = nil
       assert.are.same({"iron-plate"}, filters[1].elem_filters[1].name)
     end)
 

@@ -132,12 +132,6 @@ end
 
 -- Why a blueprint cannot be made --------------------------------------------------
 
--- The recipe the player picked is not one the config lists.
----@return LocalisedString
-function messages.unsupported_pick()
-  return text("error-unsupported-pick")
-end
-
 ---@return LocalisedString
 function messages.unsupported_recipe()
   return text("error-unsupported-recipe")

@@ -1,5 +1,5 @@
 -- scripts/recipes.lua
--- Which recipes the player can pick: the ones of the config that the force has unlocked, and the filters of the window's picker
+-- Which recipes the player can pick: the ones of the game that the force has unlocked, and the filters of the window's picker
 -- of recipes that ask for them. The generator asks it whether a recipe is locked, and the window (scripts/gui.lua) what to offer.
 -- Reads the game's `prototypes` and the force's recipes, like scripts/generator.lua.
 
@@ -17,15 +17,15 @@ function recipes.is_locked(recipe_name, force)
   return recipe ~= nil and not recipe.enabled
 end
 
--- The recipes of the config except those the force has not unlocked: the picker offers them, and the window
--- starts with one. A recipe that cannot be made for another reason stays in the list, so choosing it still
--- shows the message that says why.
+-- The recipes of the game that the force has unlocked, but the hidden ones (the recycling of an item, say): the picker offers
+-- what they make, and the window starts with one. A recipe that cannot be made for another reason stays in the list, so choosing
+-- it still shows the message that says why.
 ---@param force LuaForce
 ---@return string[] names  sorted
 function recipes.unlocked(force)
   local names = {}
-  for name in pairs(config.recipes) do
-    if not recipes.is_locked(name, force) then
+  for name, prototype in pairs(prototypes.recipe) do
+    if not prototype.hidden and not recipes.is_locked(name, force) then
       names[#names + 1] = name
     end
   end
@@ -154,7 +154,22 @@ function recipes.emptied_fluid(prototype)
   return has_item and fluid or nil
 end
 
+-- Whether a recipe is one that makes more of an item from its own excess (`config.enrichment`), which a player does not pick.
+---@param recipe_name string
+---@return boolean
+local function is_enrichment(recipe_name)
+  for _, by_item in pairs(config.enrichment) do
+    for _, enriching in pairs(by_item) do
+      if enriching == recipe_name then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 -- The items and the fluids that the recipes on offer make (the main product of each: the first, or the fluid of a recipe that empties a barrel), as sets.
+-- The recipe that makes more of an item from its own excess is not on offer, so what it makes does not count.
 ---@param force LuaForce
 ---@return table<string, true> items
 ---@return table<string, true> fluids
@@ -162,7 +177,7 @@ local function made_on_offer(force)
   local items, fluids = {}, {}
   for _, name in ipairs(recipes.unlocked(force)) do
     local prototype = prototypes.recipe[name]
-    local product = prototype and (recipes.emptied_fluid(prototype) or prototype.products[1])
+    local product = prototype and not is_enrichment(name) and (recipes.emptied_fluid(prototype) or prototype.products[1])
     if product then
       local made = product.type == "fluid" and fluids or items
       made[product.name] = true

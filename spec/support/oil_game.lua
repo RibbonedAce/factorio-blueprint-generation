@@ -127,10 +127,6 @@ oil_game.RECIPES = {
   -- A pair of flasks, one of each fluid: two steps below the last one take fluids that machines make, each its own.
   ["flask-pair"] = a_recipe{energy = 1, ingredients = {item("gas-flask", 1), item("acid-flask", 1)}, products = {item("flask-pair", 1)}},
 }
-for name in pairs(oil_game.RECIPES) do
-  config.recipes[name] = true
-end
-
 oil_game.ITEMS = {
   "iron-ore", "iron-plate", "copper-ore", "copper-plate", "steel-plate", "copper-cable", "electronic-circuit", "coal", "plastic-bar", "advanced-circuit", "sulfur",
   "explosives", "rocket", "battery", "accumulator", "barrel", "water-barrel", "crude-oil-barrel", "petroleum-gas-barrel", "sulfuric-acid-barrel", "gas-flask", "acid-flask", "gas-crate", "gas-gadget", "twin-flask", "circuit-box", "sulfur-pack",

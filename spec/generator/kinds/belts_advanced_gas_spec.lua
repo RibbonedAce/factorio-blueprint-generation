@@ -161,7 +161,6 @@ describe("a recipe on belts whose petroleum gas advanced oil processing makes", 
       },
       ["wet-gadget"] = a_recipe{energy = 2, ingredients = {amount_of(5, "concrete"), amount_of(2, "plastic-bar")}, products = {amount_of(1, "wet-gadget")}},
     }
-    require("scripts.config").recipes["wet-gadget"] = true
 
     local function built_wet(rate)
       local items = {table.unpack(oil_game.ITEMS)}

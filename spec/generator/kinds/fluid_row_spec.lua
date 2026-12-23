@@ -405,12 +405,12 @@ describe("generator", function()
       assert.are.same({nil, {"blueprint-generation.error-missing-prototype"}}, {result, error_message})
     end)
 
-    it("refuses a fluid that is not on offer", function()
+    it("refuses a fluid that is not a recipe of the game, naming it", function()
       _G.prototypes = oil_game()
 
       local result, error_message = generator.generate("crude-oil", 1000)
 
-      assert.are.same({nil, {"blueprint-generation.error-unsupported-pick"}}, {result, error_message})
+      assert.are.same({nil, {"blueprint-generation.error-no-recipe", {"fluid-name.crude-oil"}}}, {result, error_message})
     end)
   end)
 end)

@@ -43,7 +43,6 @@ local function every_message()
     bad_rate = messages.bad_rate(),
     no_cursor = messages.no_cursor(),
     cursor_full = messages.cursor_full(),
-    unsupported_pick = messages.unsupported_pick(),
     unsupported_recipe = messages.unsupported_recipe(),
     missing_prototype = messages.missing_prototype(),
     unsupported_machine = messages.unsupported_machine(),

@@ -343,13 +343,18 @@ describe("generator", function()
         assert.is_not_nil(result)
       end)
 
-      it("goes on belts, as before, when the item is made and not raw", function()
+      it("is made in plants too when the item it takes is made and not raw: the iron plate comes from furnaces on a belt", function()
         local made = a_recipe{energy = 1, ingredients = {amount_of(1, "iron-plate"), fluid_of(20, "petroleum-gas")}, products = {amount_of(1, "widget")}, category = "chemistry"}
         _G.prototypes = plastic_game{recipes = {["basic-oil-processing"] = gas, ["widget"] = made, ["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}}}
 
         local result = generator.generate("widget", 10)
 
-        assert.is_nil(result)
+        assert.is_not_nil(result)
+        local made_in = {}
+        for _, entity in ipairs(result.entities) do
+          made_in[entity.name] = true
+        end
+        assert.are.same({true, true, true}, {made_in["stone-furnace"], made_in["oil-refinery"], made_in["chemical-plant"]})
       end)
     end)
 

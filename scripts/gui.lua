@@ -116,7 +116,7 @@ local function open_window(player)
   frame.auto_center = true
 
   -- The recipe is picked in the game's own picker of recipes, so the icons are the ones of the player's crafting menu. It offers the
-  -- recipes that make what the config lists and the force has unlocked (the list is read each time the window opens, so new
+  -- recipes that make what the recipes the force has unlocked make (the list is read each time the window opens, so new
   -- research shows up the next time); a filter cannot name a recipe, so the picker also has other recipes of the same products,
   -- which are answered with the message under the rate field, as is a recipe that cannot be made for another reason.
   frame.add{type = "label", caption = messages.recipe_label()}

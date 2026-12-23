@@ -59,15 +59,7 @@ describe("generator", function()
       assert.are.equal("iron-gear-wheel", assembler.recipe)
     end)
 
-    describe("a recipe the config lists whose name is not the name of what it makes", function()
-      before_each(function()
-        config.recipes["pipe-from-plates"] = true
-      end)
-
-      after_each(function()
-        config.recipes["pipe-from-plates"] = nil
-      end)
-
+    describe("a recipe whose name is not the name of what it makes", function()
       it("is set by its own name as the recipe of the machines", function()
         local pipe_recipe = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "pipe")}}
         _G.prototypes = gear_game{recipes = {["iron-plate"] = plate, ["pipe-from-plates"] = pipe_recipe}}
@@ -484,17 +476,9 @@ describe("generator", function()
 
   describe("the recipe the player picks", function()
     -- Two recipes make the same iron plates: from an ore in 3.2 s, and from two scraps in 6.4 s, which makes half as many plates in a
-    -- furnace (18.75 a minute and 9.375). The config lists the second for these tests.
+    -- furnace (18.75 a minute and 9.375).
     local plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
     local from_scrap = a_recipe{energy = 6.4, ingredients = {amount_of(2, "scrap")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
-
-    before_each(function()
-      config.recipes["iron-plate-from-scrap"] = true
-    end)
-
-    after_each(function()
-      config.recipes["iron-plate-from-scrap"] = nil
-    end)
 
     local function plate_game()
       return fake_prototypes{recipes = {["iron-plate"] = plate, ["iron-plate-from-scrap"] = from_scrap}}
@@ -532,15 +516,6 @@ describe("generator", function()
       -- one lane of the input belt carries 450 a minute: 450 ore make 450 plates, and 450 scraps make 225
       assert.are.same({"blueprint-generation.max-rate", "450"}, generator.max_rate_message("iron-plate"))
       assert.are.same({"blueprint-generation.max-rate", "225"}, generator.max_rate_message("iron-plate-from-scrap"))
-    end)
-
-    it("refuses a recipe the config does not list", function()
-      _G.prototypes = plate_game()
-      config.recipes["iron-plate-from-scrap"] = nil
-
-      local result, error_message = generator.generate("iron-plate-from-scrap", 75)
-
-      assert.are.same({nil, {"blueprint-generation.error-unsupported-pick"}}, {result, error_message})
     end)
 
     it("refuses a recipe the game does not have, naming it", function()

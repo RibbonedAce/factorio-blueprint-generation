@@ -51,12 +51,6 @@ describe("config", function()
       assert.are.same({["petroleum-gas"] = {"basic-oil-processing", "advanced-oil-processing"}}, config.fluid_makers)
     end)
 
-    it("names recipes that a player can ask for", function()
-      for _, name in ipairs(config.fluid_makers["petroleum-gas"]) do
-        assert.is_true(config.recipes[name], name)
-      end
-    end)
-
     it("makes petroleum gas by advanced oil processing with the other two oils cracked into it", function()
       local cracking = config.cracking["advanced-oil-processing"]["petroleum-gas"]
 
@@ -97,17 +91,6 @@ describe("config", function()
       assert.are.same(expected, config.item_makers)
     end)
 
-    it("has the recipe that empties each of the barrels, which a player can ask for", function()
-      for _, fluid in ipairs({"water", "crude-oil", "petroleum-gas", "sulfuric-acid", "heavy-oil", "light-oil", "lubricant"}) do
-        assert.is_true(config.recipes["empty-" .. fluid .. "-barrel"], fluid)
-      end
-    end)
-
-    it("names a recipe that a player can ask for", function()
-      for item, recipe in pairs(config.item_makers) do
-        assert.is_true(config.recipes[recipe], item)
-      end
-    end)
   end)
 
   describe("the length of the pipes", function()
@@ -138,127 +121,9 @@ describe("config", function()
     end)
   end)
 
-  describe("the recipes a player can ask for", function()
-    it("has the recipe of an item that is made from raw items", function()
-      assert.is_true(config.recipes["iron-plate"])
-    end)
-
-    it("has the recipe of an item that is made through other recipes", function()
-      assert.is_true(config.recipes["iron-gear-wheel"])
-    end)
-
-    it("has basic oil processing, whose product is a fluid", function()
-      assert.is_true(config.recipes["basic-oil-processing"])
-    end)
-
-    it("has solid fuel from petroleum gas, which takes a fluid and nothing else", function()
-      assert.is_true(config.recipes["solid-fuel-from-petroleum-gas"])
-    end)
-
-    it("has sulfur, which takes petroleum gas and water", function()
-      assert.is_true(config.recipes["sulfur"])
-    end)
-
-    it("has plastic bar, which takes coal and petroleum gas", function()
-      assert.is_true(config.recipes["plastic-bar"])
-    end)
-
-    it("has the chemical science pack, which takes items made on belts and in plants", function()
-      assert.is_true(config.recipes["chemical-science-pack"])
-    end)
-
-    it("has processing units and what is made from them", function()
-      local names = {
-        "processing-unit", "speed-module-2", "efficiency-module-2", "productivity-module-2", "battery-mk2-equipment", "energy-shield-mk2-equipment",
-        "personal-laser-defense-equipment", "discharge-defense-equipment",
-      }
-
-      for _, name in ipairs(names) do
-        assert.is_true(config.recipes[name], name)
-      end
-    end)
-
-    it("has the other recipes made through parts made in plants or steel", function()
-      local names = {
-        "piercing-shotgun-shell", "poison-capsule", "slowdown-capsule", "substation", "tank", "low-density-structure", "passive-provider-chest",
-        "storage-chest", "roboport", "selector-combinator", "electric-furnace", "distractor-capsule", "cannon-shell", "explosive-cannon-shell",
-        "explosive-rocket", "laser-turret", "personal-roboport-equipment",
-      }
-
-      for _, name in ipairs(names) do
-        assert.is_true(config.recipes[name], name)
-      end
-    end)
-
-    it("has the robots and the armor made of electric engine units and flying robot frames", function()
-      for _, name in ipairs({"logistic-robot", "construction-robot", "exoskeleton-equipment", "power-armor"}) do
-        assert.is_true(config.recipes[name], name)
-      end
-    end)
-
-    it("has rocket fuel, which takes solid fuel and light oil", function()
-      assert.is_true(config.recipes["rocket-fuel"])
-    end)
-
-    it("has the recipes that take an oil of advanced oil processing: the two crackings and the solid fuel from the light oil and the heavy oil", function()
-      for _, name in ipairs({"heavy-oil-cracking", "light-oil-cracking", "solid-fuel-from-light-oil", "solid-fuel-from-heavy-oil"}) do
-        assert.is_true(config.recipes[name], name)
-      end
-    end)
-
-    it("makes both oils for those recipes with the blueprint of advanced oil processing", function()
+  describe("the oils that the recipes which take them are made from", function()
+    it("makes both oils with the blueprint of advanced oil processing", function()
       assert.are.same({"advanced-oil-processing", "advanced-oil-processing"}, {config.cracked_fluids["heavy-oil"], config.cracked_fluids["light-oil"]})
-    end)
-
-    it("has advanced oil processing, which makes three fluids", function()
-      assert.is_true(config.recipes["advanced-oil-processing"])
-    end)
-
-    it("has coal liquefaction, which takes coal, steam and the heavy oil it makes, and makes the three oils", function()
-      assert.is_true(config.recipes["coal-liquefaction"])
-    end)
-
-    it("has uranium processing, which makes two items from one raw item", function()
-      assert.is_true(config.recipes["uranium-processing"])
-    end)
-
-    it("has the uranium fuel cell, which takes both items that uranium processing makes", function()
-      assert.is_true(config.recipes["uranium-fuel-cell"])
-    end)
-
-    it("has the atomic bomb, nuclear fuel and the reprocessing of spent fuel cells", function()
-      for _, name in ipairs({"atomic-bomb", "nuclear-fuel", "nuclear-fuel-reprocessing"}) do
-        assert.is_true(config.recipes[name], name)
-      end
-    end)
-
-    it("has the express belts, assembling machine 3, the beacon, the modules of the third tier and the late buildings", function()
-      local names = {
-        "express-transport-belt", "express-underground-belt", "express-splitter", "assembling-machine-3", "beacon", "speed-module-3", "efficiency-module-3",
-        "productivity-module-3", "rocket-silo", "cargo-landing-pad", "satellite",
-      }
-
-      for _, name in ipairs(names) do
-        assert.is_true(config.recipes[name], name)
-      end
-    end)
-
-    for _, recipe in ipairs({"nuclear-reactor", "heat-pipe", "heat-exchanger", "steam-turbine", "centrifuge"}) do
-      it("has the " .. recipe .. ", of nuclear power", function()
-        assert.is_true(config.recipes[recipe])
-      end)
-    end
-
-    it("has the utility science pack", function()
-      assert.is_true(config.recipes["utility-science-pack"])
-    end)
-
-    it("has the rocket part, the last recipe, which the rocket silo makes of processing units, low density structures and rocket fuel", function()
-      assert.is_true(config.recipes["rocket-part"])
-    end)
-
-    it("has no recipe of the Kovarex process, which takes the items that uranium processing makes", function()
-      assert.is_nil(config.recipes["kovarex-enrichment-process"])
     end)
   end)
 
@@ -268,12 +133,6 @@ describe("config", function()
         ["advanced-oil-processing"] = "petroleum-gas", ["coal-liquefaction"] = "petroleum-gas", ["uranium-processing"] = "uranium-235",
       }, config.default_products)
     end)
-
-    it("belongs to a recipe that a player can ask for", function()
-      for name in pairs(config.default_products) do
-        assert.is_true(config.recipes[name], name)
-      end
-    end)
   end)
 
   describe("the default recipe", function()
@@ -281,12 +140,6 @@ describe("config", function()
       local default = config.default_recipe
 
       assert.are.equal("iron-plate", default)
-    end)
-
-    it("chooses a default that can be generated when the window opens", function()
-      local recipe = config.recipes[config.default_recipe]
-
-      assert.is_not_nil(recipe)
     end)
   end)
 end)

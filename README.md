@@ -7,189 +7,14 @@ Status: early development.
 ## How to use it
 
 1. Click the "Generate blueprint" button in the shortcut bar.
-2. Choose a recipe in the game's own picker, which offers the recipes you have unlocked that the mod builds, and enter a rate: items per minute, or units of the fluid per minute. For a recipe that makes several things (advanced oil processing), a second picker under it chooses which one you want, and the rate is of that one.
+2. Choose a recipe in the game's own picker, which offers the recipes you have unlocked, and enter a rate: items per minute, or units of the fluid per minute. For a recipe that makes several things (advanced oil processing), a second picker under it chooses which one you want, and the rate is of that one.
 3. Click Generate. The blueprint appears on your cursor. It is temporary, like a blueprint taken from the library: it takes no inventory space, and it disappears if you put it away without placing it. Place it, put the raw items on the input belts (and connect the pipes for any fluid), and connect its poles to your power network.
 
 The message tells you what the blueprint makes a minute and how much of each raw item it uses. With the splitter and the underground belt researched, it also names the belts to bring in, from the top of the blueprint down.
 
 ## Recipes
 
-- Accumulator
-- Active provider chest
-- Advanced circuit
-- Advanced oil processing
-- Arithmetic combinator
-- Artillery shell
-- Artillery turret
-- Artillery wagon
-- Assembling machine 1
-- Assembling machine 2
-- Automation science pack
-- Barrel
-- Basic oil processing
-- Battery
-- Belt immunity equipment
-- Big electric pole
-- Boiler
-- Buffer chest
-- Bulk inserter
-- Burner inserter
-- Burner mining drill
-- Cannon shell
-- Car
-- Cargo wagon
-- Centrifuge
-- Chemical plant
-- Chemical science pack
-- Cliff explosives
-- Cluster grenade
-- Coal liquefaction
-- Combat shotgun
-- Concrete
-- Construction robot
-- Constant combinator
-- Copper cable
-- Copper plate
-- Crude oil barrel
-- Decider combinator
-- Defender capsule
-- Destroyer capsule
-- Discharge defense
-- Display panel
-- Distractor capsule
-- Efficiency module
-- Efficiency module 2
-- Electric engine unit
-- Electric furnace
-- Electric mining drill
-- Electronic circuit
-- Energy shield
-- Energy shield MK2
-- Engine unit
-- Exoskeleton
-- Explosive cannon shell
-- Explosive rocket
-- Explosive uranium cannon shell
-- Explosives
-- Fast inserter
-- Fast splitter
-- Fast transport belt
-- Fast underground belt
-- Firearm magazine
-- Flamethrower
-- Flamethrower ammo
-- Flamethrower turret
-- Fluid wagon
-- Flying robot frame
-- Gate
-- Grenade
-- Gun turret
-- Hazard concrete
-- Heat exchanger
-- Heat pipe
-- Heavy armor
-- Heavy oil barrel
-- Inserter
-- Iron chest
-- Iron gear wheel
-- Iron plate
-- Iron stick
-- Lab
-- Land mine
-- Landfill
-- Laser turret
-- Light armor
-- Light oil barrel
-- Locomotive
-- Logistic robot
-- Logistic science pack
-- Long handed inserter
-- Low density structure
-- Lubricant
-- Lubricant barrel
-- Medium electric pole
-- Military science pack
-- Modular armor
-- Nightvision
-- Nuclear reactor
-- Offshore pump
-- Oil refinery
-- Passive provider chest
-- Personal battery
-- Personal battery MK2
-- Personal laser defense
-- Personal roboport
-- Personal roboport MK2
-- Petroleum gas barrel
-- Piercing rounds magazine
-- Piercing shotgun shell
-- Pipe
-- Pipe to ground
-- Plastic bar
-- Poison capsule
-- Portable fission reactor
-- Portable solar panel
-- Power armor
-- Power armor MK2
-- Power switch
-- Processing unit
-- Production science pack
-- Productivity module
-- Productivity module 2
-- Programmable speaker
-- Pump
-- Pumpjack
-- Radar
-- Rail
-- Rail chain signal
-- Rail signal
-- Refined concrete
-- Refined hazard concrete
-- Repair pack
-- Requester chest
-- Roboport
-- Rocket
-- Rocket fuel
-- Rocket launcher
-- Rocket part
-- Selector combinator
-- Shotgun
-- Shotgun shell
-- Slowdown capsule
-- Small electric pole
-- Small lamp
-- Solar panel
-- Solid fuel from petroleum gas
-- Speed module
-- Speed module 2
-- Spidertron
-- Splitter
-- Steam engine
-- Steam turbine
-- Steel chest
-- Steel furnace
-- Steel plate
-- Stone brick
-- Stone furnace
-- Stone wall
-- Storage chest
-- Storage tank
-- Submachine gun
-- Substation
-- Sulfur
-- Sulfuric acid
-- Sulfuric acid barrel
-- Tank
-- Train stop
-- Transport belt
-- Underground belt
-- Uranium cannon shell
-- Uranium fuel cell
-- Uranium processing
-- Uranium rounds magazine
-- Utility science pack
-- Water barrel
-- Wooden chest
+Every recipe of the base game that you have unlocked, which the picker offers (the recycling recipes and the Kovarex process are not offered: the process only adds pairs of centrifuges to the blueprints of uranium). Space Age recipes are not supported.
 
 ## Current limitations
 
@@ -200,7 +25,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - The furnaces are the best you have unlocked: the stone furnace, the steel furnace (twice as fast) or the electric furnace (as fast as the steel one, 3 x 3, with two slots for modules). The electric furnace burns no coal, so the blueprint asks for none for plates, bricks and steel, and steel needs no splitter or underground belt. Plates and steel reach as much as with steel furnaces, and bricks, walls and what takes steel with other items more. At high rates, bricks take two belts of stone.
 - The assembling machines are the best you have unlocked too: the assembling machine 1, the assembling machine 2 (a third fewer machines for a step) or the assembling machine 3 (crafting speed 1.25 and four slots for modules, which the blueprint fills as it fills the others': a step that the speed of its machines limits needs 60 % as many machines as with the assembling machine 2).
 - Beacons: once you have unlocked the beacon and a speed module, a column of more than three machines (counted without beacons) is built with a beacon in the three rows between the two machines of each pair, each with the best speed module you have in both slots, and with the fewer machines the faster ones need (two speed modules 3 add 150 % to each machine a beacon reaches, less what the productivity modules of the machine take). The last machine of an odd number has no beacon. The pairs of the Kovarex process have one between a pair and the next and none at the ends, and a pair runs at the speed of its slower machine, so the first and the last pair run as before and beacons are built only from three pairs, when they take fewer pairs. The blueprint lists the beacons, and the modules go in with them like those of the machines. The most a blueprint makes does not change. The refineries and chemical plants of the oil blueprints (basic and advanced oil, cracking, solid fuel, lubricant, plastic, sulfur, sulfuric acid, explosives, the battery and coal liquefaction) and the columns of machines that take a fluid (concrete) get them by the same rule. So do the columns that take woven belts, a second input belt or two belts from the column before, and the columns that put their product on two belts, which have a beacon between one pair of machines and the next (the first machine, and the last of an even number, have none). The boilers of coal liquefaction hold no modules.
-- Only the recipes in the list above, and only those you have unlocked.
+- Only the recipes you have unlocked.
 - Advanced oil processing makes one of its three fluids at a time. For petroleum gas the other two are cracked into it. For light and heavy oil the petroleum gas that is left becomes solid fuel (for light oil the heavy oil is cracked into it first, for heavy oil the light oil is cracked into the gas), which goes into chests of the best kind researched (active provider, which robots empty, else storage, steel, iron or wooden): when they fill up, the blueprint stops until something takes the fuel. The uranium that a blueprint makes in excess goes into the same chests. Lubricant is made of the heavy oil of that blueprint, with the same solid fuel.
 - Coal liquefaction makes the same three fluids, picked and cracked the same way, from coal that comes in on a belt, steam from boilers that the blueprint has (they burn coal from the same belt, which a splitter divides between them and the refineries) and heavy oil, which goes round: the refineries make more of it than they take and take it from the pipe they give it to. You bring a little heavy oil to start them (the message says how much, to the top pipe at the left, once). It needs the splitter and the underground belt, and an inserter at each refinery puts the coal in (the best one you have: with plain inserters the blueprint has more refineries). At most it makes what two lanes of coal feed: 4,843 petroleum gas a minute on basic belts. With heavy oil as the product, a consumer that takes all of it stops the refineries, since they need heavy oil to make any. Other recipes take their petroleum gas from oil, not from coal.
 - The petroleum gas of plastic bar, sulfur, solid fuel and of what is made of them (the sulfuric acid, explosives and battery, and the recipes that take those), and of the barrels of the gas, is made by advanced oil processing once you have unlocked it and the recipes that crack its oils: water and crude oil then come in by a pipe each. Until then it is made by basic oil processing, from crude oil alone, as before.
@@ -223,7 +48,7 @@ What has to hold true in the game for the mod to work properly. Only the base ga
 ### Recipes
 
 - A recipe is unlocked when the force's recipe of that name is enabled. The building or item of a recipe is named like it (the recipe `beacon` unlocks the entity `beacon`), which is how the mod knows a belt, an inserter, a pole, a chest, a module or a machine tier has been researched.
-- The recipes in the list above exist with the base game's ingredients, amounts and times, and the mod reads those from the game. The ingredients are items or fluids, and the products may come by chance (uranium processing) or give a fluid with an item (the oils, the barrels).
+- The recipes exist with the base game's ingredients, amounts and times, and the mod reads those from the game. The ingredients are items or fluids, and the products may come by chance (uranium processing) or give a fluid with an item (the oils, the barrels).
 - The recipe that makes an item is the only one the mod can build, except for the items the config names a recipe for (`item_makers`: solid fuel, the uranium items, the filled barrels). An item that no recipe the mod can build makes is a raw item, which you bring in on a belt.
 - Recipe categories are mapped to machines in the config: smelting, crafting, advanced crafting, crafting with fluid, oil processing, chemistry, centrifuging and rocket building. A recipe of another category is refused.
 - A recipe's productivity limit (`maximum_productivity`) and whether it allows a module effect are read; a recipe that takes no productivity modules is built without them.

@@ -52,7 +52,7 @@ describe("generator", function()
     it("gives the message of the refusal when the item cannot be made", function()
       _G.prototypes = fake_prototypes{recipes = {}}
 
-      assert.are.same({"blueprint-generation.error-unsupported-pick"}, generator.max_rate_message("recipe-not-listed"))
+      assert.are.same({"blueprint-generation.error-no-recipe", "recipe-not-listed"}, generator.max_rate_message("recipe-not-listed"))
       assert.are.same({"blueprint-generation.error-no-recipe", "iron-plate"}, generator.max_rate_message("iron-plate"))
     end)
 

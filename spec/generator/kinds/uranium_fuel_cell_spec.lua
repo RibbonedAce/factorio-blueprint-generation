@@ -27,7 +27,6 @@ describe("generator", function()
     local ROUND = "uranium-rounds-magazine"
 
     before_each(function()
-      require("scripts.config").recipes[ROUND] = true
       local recipes = uranium_game.recipes()
       recipes[ROUND] = builders.a_recipe{energy = 10, ingredients = {builders.amount_of(1, "iron-plate"), builders.amount_of(1, "uranium-238")},
         products = {builders.amount_of(1, ROUND)}}

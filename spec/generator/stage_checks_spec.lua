@@ -60,13 +60,13 @@ describe("generator", function()
   end)
 
   describe("refusals", function()
-    it("refuses the request when the item is not supported", function()
+    it("refuses the request when the game has no such recipe", function()
       _G.prototypes = fake_prototypes{}
 
       local result, error_message = generator.generate("recipe-not-listed", 10)
 
       assert.is_nil(result)
-      assert.are.same({"blueprint-generation.error-unsupported-pick"}, error_message)
+      assert.are.same({"blueprint-generation.error-no-recipe", "recipe-not-listed"}, error_message)
     end)
 
     it("refuses the request when a building prototype is missing", function()
