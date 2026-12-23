@@ -336,6 +336,10 @@ local config = {
     -- The rocket part, the last recipe: processing units, low density structures and rocket fuel, from recipes above, made in the rocket
     -- silo (see `machines` and `keeps_product`).
     ["rocket-part"] = true,
+    -- The spidertron takes eight ingredients: the raw fish (a belt of its own, from outside), processing units, low density structures, efficiency
+    -- modules 3, rocket launchers, fission reactors, exoskeletons and radars, all recipes above. Three woven belts carry six, so the seventh and the
+    -- eighth ride a fourth belt that the rows between the machines take (see scripts/weave_gap.lua).
+    ["spidertron"] = true,
   },
 
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain

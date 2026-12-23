@@ -54,7 +54,7 @@ local WINDING_OUTPUT_INSERTERS = constants.WINDING_OUTPUT_INSERTERS
 ---@param index integer
 ---@return integer
 function output_side.machine_top(column, index)
-  local gaps_above = math.floor((index + (column.between_pairs and 0 or 1)) / 2)
+  local gaps_above = math.floor((index + (column.between_pairs and 0 or 1) + (column.lone_gap and 1 or 0)) / 2)
   return column.first_row + index * column.spacing + gaps_above * (column.pair_gap or 0)
 end
 
@@ -74,6 +74,9 @@ function output_side.beacon_count(column)
   if not column.pair_gap then
     return 0
   end
+  if column.lone_gap then
+    return math.ceil(column.count / 2)
+  end
   return column.between_pairs and math.ceil(column.count / 2) - 1 or math.floor(column.count / 2)
 end
 
@@ -84,6 +87,9 @@ end
 ---@param number integer
 ---@return integer
 function output_side.beacon_top(column, number)
+  if column.lone_gap then
+    return output_side.machine_top(column, 2 * number) - column.pair_gap -- right above the first machine, the third, ...
+  end
   if column.between_pairs then
     return output_side.machine_top(column, 2 * number + 2) - column.pair_gap
   end

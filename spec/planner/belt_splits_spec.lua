@@ -66,6 +66,50 @@ describe("belt_splits", function()
       assert.are.same({{"plate", "glue"}, {"rare", "common"}}, {belts.a, belts.b})
     end)
 
+    describe("with a fourth belt, for more items than three belts carry", function()
+      local SEVEN = {"one", "two", "three", "four", "five", "six", "seven"}
+
+      -- The belts for the items with `most` belts allowed.
+      local function with_belts(names, most, raw)
+        local stage = stage_taking(names)
+        stage.inserters = {items_per_minute = 1000, max_input = 3, max_woven_input = 3, most_belts = most, max_output = 3}
+        local unmade = {}
+        for _, name in ipairs(raw or {}) do
+          unmade[name] = true
+        end
+        return belt_splits.choose_belts(stage, names, unmade, {})
+      end
+
+      it("gives nothing for seven items when only three belts are allowed", function()
+        assert.is_nil(with_belts(SEVEN, 3))
+      end)
+
+      it("puts seven items on four belts, two on each belt but the last", function()
+        local belts = with_belts(SEVEN, 4)
+
+        assert.is_not_nil(belts)
+        local counts = {}
+        for _, letter in ipairs({"a", "b", "c", "d"}) do
+          counts[#counts + 1] = #belts[letter]
+        end
+        table.sort(counts)
+        assert.are.same({1, 2, 2, 2}, counts)
+      end)
+
+      it("puts eight items two to a belt on all four belts", function()
+        local belts = with_belts({"one", "two", "three", "four", "five", "six", "seven", "eight"}, 4)
+
+        assert.are.same({2, 2, 2, 2}, {#belts.a, #belts.b, #belts.c, #belts.d})
+      end)
+
+      it("keeps a raw item on belt a, where it is side-loaded", function()
+        local belts = with_belts({"fish", "one", "two", "three", "four", "five", "six", "seven"}, 4, {"fish"})
+
+        assert.is_not_nil(belts)
+        assert.is_true(belts.a[1] == "fish" or belts.a[2] == "fish")
+      end)
+    end)
+
     it("gives nothing when a group has more items than a belt has lanes", function()
       assert.is_nil(belts_for({"one", "two", "three", "four"}, {{"one", "two", "three"}}))
     end)

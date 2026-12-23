@@ -179,6 +179,8 @@ describe("generator", function()
       local pipe = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "pipe")}}
       local rod = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(2, "iron-stick")}}
       local wire = a_recipe{energy = 0.5, ingredients = {amount_of(1, "copper-plate")}, products = {amount_of(1, "wire")}}
+      local nail = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(2, "nail")}}
+      local bolt = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(2, "bolt")}}
 
       -- A stand-in "gear" that eats `ingredients`, each made by a recipe above.
       local function game_with(ingredients)
@@ -188,23 +190,36 @@ describe("generator", function()
           machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3}},
           recipes = {
             ["iron-plate"] = plate, ["copper-plate"] = copper, ["stone-brick"] = brick, ["copper-cable"] = cable, ["pipe"] = pipe,
-            ["iron-stick"] = rod, ["wire"] = wire, ["iron-gear-wheel"] = gear,
+            ["iron-stick"] = rod, ["wire"] = wire, ["nail"] = nail, ["bolt"] = bolt, ["iron-gear-wheel"] = gear,
           },
         }
       end
 
       local five = {amount_of(2, "iron-plate"), amount_of(1, "copper-plate"), amount_of(1, "stone-brick"), amount_of(1, "copper-cable"), amount_of(1, "pipe")}
+      local seven = {
+        amount_of(2, "iron-plate"), amount_of(1, "copper-plate"), amount_of(1, "stone-brick"), amount_of(1, "copper-cable"),
+        amount_of(1, "pipe"), amount_of(1, "iron-stick"), amount_of(1, "wire"),
+      }
 
-      it("refuses the request when a step needs seven made ingredients, naming the item", function()
-        _G.prototypes = game_with({
-          amount_of(2, "iron-plate"), amount_of(1, "copper-plate"), amount_of(1, "stone-brick"), amount_of(1, "copper-cable"),
-          amount_of(1, "pipe"), amount_of(1, "iron-stick"), amount_of(1, "wire"),
-        })
+      it("refuses the request when a step needs nine made ingredients, naming the item", function()
+        local nine = {table.unpack(seven)}
+        nine[#nine + 1], nine[#nine + 2] = amount_of(1, "nail"), amount_of(1, "bolt")
+        _G.prototypes = game_with(nine)
 
         local result, error_message = generator.generate("iron-gear-wheel", 10, fake_force{})
 
         assert.is_nil(result)
         assert.are.same({"blueprint-generation.error-chain-too-complex", {"item-name.iron-gear-wheel"}}, error_message)
+      end)
+
+      it("builds a step that needs seven made ingredients, on four belts, the fourth taken between its machines, with the medium pole", function()
+        _G.prototypes = game_with(seven)
+        local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+        catalog["assembling-machine-1"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+        local result = generator.generate("iron-gear-wheel", 10, fake_force{})
+
+        assert.are.same({}, validator.validate(result.entities, catalog))
       end)
 
       it("builds a step that needs five made ingredients, on three woven belts, with the medium pole", function()
@@ -223,6 +238,14 @@ describe("generator", function()
 
       it("refuses it when the force has only the small pole, whose poles do not reach the inserters beside three belts", function()
         _G.prototypes = game_with(five)
+
+        local result, error_message = generator.generate("iron-gear-wheel", 10, fake_force{locked = {"medium-electric-pole"}})
+
+        assert.are.same({nil, refusal}, {result, error_message})
+      end)
+
+      it("refuses seven made ingredients when the force has only the small pole: the fourth belt needs the pole of the third", function()
+        _G.prototypes = game_with(seven)
 
         local result, error_message = generator.generate("iron-gear-wheel", 10, fake_force{locked = {"medium-electric-pole"}})
 

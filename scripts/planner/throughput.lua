@@ -20,8 +20,8 @@ local EPSILON = constants.EPSILON
 -- layout.lua); the product then travels on both lanes.
 local WINDING_OUTPUT_INSERTERS = constants.WINDING_OUTPUT_INSERTERS
 
--- The names of the input belts of a stage, in order.
-throughput.BELT_LETTERS = {"a", "b", "c"}
+-- The names of the input belts of a stage, in order: a, b and c are woven, and d is the belt the rows between the machines take (see scripts/weave_gap.lua).
+throughput.BELT_LETTERS = {"a", "b", "c", "d"}
 
 -- Add up how many of `item_name` one craft of the recipe makes.
 ---@param recipe bpgen.Recipe

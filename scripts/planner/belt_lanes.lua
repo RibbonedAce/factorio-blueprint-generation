@@ -19,7 +19,8 @@ local FUELLESS_TWO_BELT_SIZE = 3 -- of a machine that burns no fuel and takes fr
 -- The input belt of a stage has two lanes, so a stage fed raw items takes at most this
 -- many items from it: its ingredients and its fuel. A stage fed by other stages has up to
 -- three belts, woven (see `bpgen.Belts` and scripts/weave.lua), so it takes at most three
--- times as many ingredients, one on each lane.
+-- times as many ingredients, one on each lane; with a fourth belt, taken from the rows between the machines (scripts/weave_gap.lua),
+-- four times.
 local LANES_PER_BELT = constants.LANES_PER_BELT
 
 -- The input belt of a stage that carries `item`, by letter (see `bpgen.Belts`): the belt that the product of the step that
@@ -314,7 +315,7 @@ end
 -- (see `assign_lanes`). Every other stage eats the products of the stages that feed it,
 -- each on the one lane its product travels on, and at most one raw item, which has no
 -- stage (nothing could put a fuel on those belts), so it has at most as many ingredients as its belts
--- have lanes: six for three belts.
+-- have lanes: six for three belts, eight for four.
 -- The stages that feed it make ingredients of its recipe, in any order. The one exception
 -- is a stage that burns fuel and eats one made ingredient (see `fuel_lanes`). A block made apart that makes two of its
 -- ingredients puts them on the two lanes of one belt: they are a group that rides one belt (`together`).

@@ -284,6 +284,14 @@ describe("layout", function()
       it("allows one belt, which is no weave, when the poles reach one row", function()
         assert.are.equal(1, layout.most_woven_belts(1))
       end)
+
+      it("allows a fourth belt, taken between the machines, when the poles reach three rows", function()
+        assert.are.equal(4, layout.most_input_belts(3))
+      end)
+
+      it("allows no fourth belt when the poles reach two rows or less, which have no woven three", function()
+        assert.are.same({2, 1}, {layout.most_input_belts(2), layout.most_input_belts(1)})
+      end)
     end)
 
     describe("refused with a weave of another kind", function()

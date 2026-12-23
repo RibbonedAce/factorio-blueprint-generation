@@ -93,16 +93,17 @@ end
 -- the top row of the column, so that the poles of the column before it are within a wire of one. The plan then says what the poles must reach
 -- (`powered`, from the top) and where they may stand (`free_taps`), which `weave_poles.pole_rows` takes, with bridges, for the rows of the poles.
 ---@param plan bpgen.WeavePlan  with its `inserters` and `row_count`
----@param beacons integer[]  the middle row of each beacon
+---@param gaps integer[]  the first row of each gap, where a beacon stands
+---@param gap integer  the rows of a gap
 ---@param column integer  the tile column of the inserters, from the inner column
-function weave_poles.beside_machines(plan, beacons, column)
+function weave_poles.beside_machines(plan, gaps, gap, column)
   local taken, powered = {}, {}
   for _, inserter in ipairs(plan.inserters) do
     taken[inserter.row] = true
     powered[#powered + 1] = inserter
   end
-  for _, row in ipairs(beacons) do
-    powered[#powered + 1] = {row = row, belt = "a"}
+  for _, first in ipairs(gaps) do
+    powered[#powered + 1] = {row = first + math.floor(gap / 2), belt = "a"}
   end
   powered[#powered + 1] = {row = plan.row_count - 1, belt = "a"}
   table.sort(powered, function(first, second) return first.row < second.row end)

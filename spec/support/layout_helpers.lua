@@ -17,7 +17,7 @@ local helpers = {}
 ---@return table options
 local function with_supplies(block, columns, eats)
   local entities, supplies = block.entities, {}
-  for _, belt in ipairs({"a", "b", "c"}) do
+  for _, belt in ipairs({"a", "b", "c", "d"}) do
     local column, row = columns[belt], block.trunk_rows[belt]
     if column and row then
       entities[#entities + 1] = {name = NAMES.belt, position = grid.position(column, row + 1), direction = defines.direction.north, entity_number = #entities + 1}

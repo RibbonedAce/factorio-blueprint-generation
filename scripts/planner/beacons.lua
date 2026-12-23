@@ -116,11 +116,13 @@ function beacons.most_in(length, size)
   return 2 * whole + (length - whole * pair >= size and 1 or 0)
 end
 
--- Whether the layout draws the column of the stage with beacons: not with two belts of output and woven input belts too.
+-- Whether the layout draws the column of the stage with beacons: not with two belts of output and woven input belts too, and not with a fourth
+-- input belt, whose rows between the machines are those where a beacon would stand.
 ---@param stage bpgen.StageContext
 ---@return boolean
 local function fits_beacons(stage)
-  return not (stage.split and stage.per_machine.belt_inserters)
+  local belts = stage.per_machine.belt_inserters
+  return not (stage.split and belts) and not (belts and belts.d)
 end
 
 -- The stage worked out for machines a beacon reaches: its context at the boosted speed, with how much of its work a machine no beacon reaches does.

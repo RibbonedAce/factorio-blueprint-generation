@@ -10,7 +10,7 @@ local arcs = {}
 local north, east, south = defines.direction.north, defines.direction.east, defines.direction.south
 
 -- The input belts a final column can have, in the order their entities are drawn, which numbers them.
-local BELTS = {"a", "b", "c"}
+local BELTS = {"a", "b", "c", "d"}
 
 -- How a product reaches the belt of the column that eats it.
 ---@class bpgen.Arc
@@ -227,15 +227,15 @@ local function add_arc(entities, names, child, target)
   end
 end
 
--- The tile column of each input belt of a final column: belt a is the inner column, belt b and belt c are further west.
+-- The tile column of each input belt of a final column: belt a is the inner column, belts b, c and d are further west, in that order.
 ---@param final bpgen.Column
----@param belt "a"|"b"|"c"
+---@param belt "a"|"b"|"c"|"d"
 ---@return integer
 local function column_of_belt(final, belt)
   if belt == "a" then
     return final.x0
   end
-  return assert(belt == "b" and final.x_b or final.x_c, "rows: the column has no belt " .. belt)
+  return assert(({b = final.x_b, c = final.x_c, d = final.x_d})[belt], "rows: the column has no belt " .. belt)
 end
 
 -- The belts that carry the products north to the machines, from the arc of their head up to where the final column's own

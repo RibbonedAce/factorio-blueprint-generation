@@ -302,6 +302,11 @@ describe("rows", function()
         counts = {a = 1, b = 1, c = 1}, belts = {iron = "a", cables = "a", bricks = "b", gears = "c"},
         eats = {"iron-plate", "copper-cable", "stone-brick", "iron-gear-wheel"}, medium = true,
       },
+      {
+        label = "four ingredients on four belts, the fourth taken between the machines",
+        counts = {a = 1, b = 1, c = 1, d = 1}, belts = {iron = "a", cables = "b", bricks = "c", gears = "d"},
+        eats = {"iron-plate", "copper-cable", "stone-brick", "iron-gear-wheel"}, medium = true,
+      },
     }
 
     -- The columns that make the ingredients of the gadgets, each on the belt `shape` says, listed in the recipe's order or backwards.

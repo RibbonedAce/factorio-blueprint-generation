@@ -35,7 +35,7 @@ end
 ---@return string[]
 local function belts_in_use(belts)
   local used = {"a"}
-  for _, letter in ipairs({"b", "c"}) do
+  for _, letter in ipairs({"b", "c", "d"}) do
     if belts[letter] and #belts[letter] > 0 then
       used[#used + 1] = letter
     end
@@ -49,6 +49,7 @@ end
 ---@field a integer
 ---@field b? integer
 ---@field c? integer
+---@field d? integer  the one inserter of the fourth belt, which stands in the rows between the machines (scripts/weave_gap.lua)
 ---@field tier? bpgen.InserterTier  of the inserters that are not long-handed; nil while the split is only being compared with others
 
 -- What one machine eats of each ingredient and makes a minute at full speed.
@@ -315,21 +316,38 @@ local function slots_for(belts, limits)
   return belts == 2 and limits.max_input or 0
 end
 
+-- What the woven belts bring, which the slots of a machine are shared between: the flows without the fourth belt's.
+---@param flows table<string, number>  by belt letter
+---@return table<string, number>
+local function woven_flows(flows)
+  local woven = {}
+  for letter, flow in pairs(flows) do
+    if letter ~= "d" then
+      woven[letter] = flow
+    end
+  end
+  return woven
+end
+
 -- How the input slots of a machine are shared between the belts: all to belt a when it is the only one, otherwise the
--- best split (see `best_allotment`). Nil when the machine has too few slots for the belts.
+-- best split (see `best_allotment`). The fourth belt, belt d, has one inserter of its own, in the rows between the machines
+-- (scripts/weave_gap.lua), and takes no slot of the woven belts. Nil when the machine has too few slots for the belts.
 ---@param flows table<string, number>  by belt letter, the belts in use
 ---@param limits bpgen.InserterLimits
 ---@return bpgen.InputInserters|nil
 function inserter_flow.allotted_counts(flows, limits)
-  local letters = letters_in(flows)
-  if #letters == 1 then
+  if #letters_in(flows) == 1 then
     return {a = limits.max_input}
   end
+  local woven = woven_flows(flows)
+  local letters = letters_in(woven)
   local slots = slots_for(#letters, limits)
   if slots < #letters then
     return nil
   end
-  return best_allotment(letters, flows, slots, limits)
+  local counts = best_allotment(letters, woven, slots, limits)
+  counts.d = flows.d and 1 or nil
+  return counts
 end
 
 -- The counts cut down to what a machine that is used for `share` of its time needs:

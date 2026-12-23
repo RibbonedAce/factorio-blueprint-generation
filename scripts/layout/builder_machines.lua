@@ -18,6 +18,10 @@ function Builder:add_weave_inserters()
   for _, inserter in ipairs(self.weave.inserters) do
     self:add({name = name, position = grid.position(geometry.input_inserter_column, self:weave_row(inserter.row)), direction = west})
   end
+  for _, inserter in ipairs(self.weave.gap_inserters or {}) do -- the fourth belt, in the rows between the machines
+    local position = grid.position(geometry.input_belt_column + inserter.column, self:weave_row(inserter.row))
+    self:add({name = name, position = position, direction = defines.direction[inserter.pick]})
+  end
 end
 
 -- The poles of a column that takes from woven belts: in the free tiles of the column beside the inner one (the inner one
@@ -137,8 +141,15 @@ end
 ---@param index integer
 ---@return integer|nil
 function Builder:beacon_above(index)
-  local first = self.geometry.output_split and 2 or 1
-  if not self.geometry.beacon or index < first or (index - first) % 2 ~= 0 then
+  local column = self:machine_column()
+  if not column.pair_gap then
+    return nil
+  end
+  local first = 0
+  if not column.lone_gap then
+    first = column.between_pairs and 2 or 1
+  end
+  if index < first or (index - first) % 2 ~= 0 then
     return nil
   end
   return (index - first) / 2
@@ -146,12 +157,15 @@ end
 
 -- Beacon number `number` of the column (see `output_side.beacon_top`): it stands between two machines. The poles of the machines are further from it
 -- than they reach, and from each other than a wire does, so each side that has poles of its own gets one beside the beacon, in its middle row. (A
--- column with rows of poles has poles in the rows at both ends of the beacon: see `Builder:add_pole_rows`.)
+-- column with rows of poles has poles in the rows at both ends of the beacon: see `Builder:add_pole_rows`.) The rows of a column with a fourth belt
+-- (`geometry.gap_belt`) hold no beacon, only that pole, which also powers the inserters of the belt in the columns of the beacon.
 ---@param number integer  from 0, top to bottom
 function Builder:add_beacon(number)
   local geometry = self.geometry
   local top, size = output_side.beacon_top(self:machine_column(), number), constants.BEACON_SIZE
-  self:add({name = geometry.beacon.name, position = grid.position(geometry.machine_column, top, size, size), items = geometry.beacon.modules})
+  if geometry.beacon then
+    self:add({name = geometry.beacon.name, position = grid.position(geometry.machine_column, top, size, size), items = geometry.beacon.modules})
+  end
   if geometry.has_pole_rows then
     return
   end

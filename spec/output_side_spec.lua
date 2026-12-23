@@ -65,6 +65,20 @@ describe("output_side", function()
     end)
   end)
 
+  describe("with a lone gap, for the rows of a fourth belt between the machines", function()
+    local lone = {first_row = 0, spacing = 3, size = 3, count = 5, pair_gap = 3, lone_gap = true}
+
+    it("puts the rows of a gap before the first machine of an odd number, which then has a gap of its own, and between the machines of each pair after it", function()
+      -- The first machine is at 3 (the gap above it at 0), the second right under it, and the third after the gap of its pair (9 to 11).
+      assert.are.same({3, 6, 12}, {output_side.machine_top(lone, 0), output_side.machine_top(lone, 1), output_side.machine_top(lone, 2)})
+    end)
+
+    it("takes three gaps for five machines: one before the first machine and one between the machines of each of the two pairs after it", function()
+      assert.are.equal(3, output_side.beacon_count(lone))
+      assert.are.equal(24, output_side.end_row(lone))
+    end)
+  end)
+
   describe("beacon_top", function()
     it("is right under the first machine of the pair, where its two machines have the rows of the beacon between them", function()
       local with_beacons = {first_row = 2, spacing = 4, size = 3, count = 4, pair_gap = 3}

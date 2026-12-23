@@ -72,12 +72,41 @@ local function three_belt_splits(count)
   return splits
 end
 
+-- The ways to put `count` ingredients on four belts, all of them used and no more than a belt has lanes on any (so only for more than six ingredients,
+-- which three belts cannot carry). A split with belt c before belt b is another with the two letters swapped, as for three belts, and is left out.
+---@param count integer
+---@return string[][]
+local function four_belt_splits(count)
+  local splits, letters, used, first = {}, {}, {a = 0, b = 0, c = 0, d = 0}, {}
+  local function place(index)
+    if index > count then
+      if first.d and first.b < first.c then -- belts a, b and c have a first place when d has, since all four get some
+        splits[#splits + 1] = {table.unpack(letters)}
+      end
+      return
+    end
+    for _, letter in ipairs(throughput.BELT_LETTERS) do
+      if used[letter] < LANES_PER_BELT then
+        local was_first = first[letter]
+        used[letter], letters[index], first[letter] = used[letter] + 1, letter, was_first or index
+        place(index + 1)
+        used[letter], first[letter] = used[letter] - 1, was_first
+      end
+    end
+  end
+  place(1)
+  return splits
+end
+
 -- The ways to put `count` ingredients on belts, as the letter of the belt of each ingredient, for up to `belts` belts: first
--- those that use two belts, then those that use three.
+-- those that use two belts, then those that use three, then, for more ingredients than three belts carry, those that use four.
 ---@param count integer
 ---@param belts integer  the most belts
 ---@return string[][]
 local function splits_of(count, belts)
+  if count > 3 * LANES_PER_BELT then -- more than three belts carry: only four belts will do
+    return belts >= 4 and four_belt_splits(count) or {}
+  end
   local splits = two_belt_splits(count)
   if belts >= 3 then
     for _, letters in ipairs(three_belt_splits(count)) do
@@ -128,12 +157,12 @@ end
 ---@param raw table<string, true>
 ---@param together string[][]
 ---@return bpgen.Belts|nil
----@return {b: integer, c: integer}|nil later
+---@return {b: integer, c: integer, d: integer}|nil later
 local function split_ingredients(lanes, letters, raw, together)
   if not keeps_together(lanes, letters, together) then
     return nil
   end
-  local belts, later = {a = {}, b = {}}, {b = 0, c = 0}
+  local belts, later = {a = {}, b = {}}, {b = 0, c = 0, d = 0}
   for index, name in ipairs(lanes) do
     local letter = letters[index]
     if letter ~= "a" and raw[name] then
@@ -168,16 +197,16 @@ end
 -- ingredients are on belt c (none when there are two belts, so fewer belts win) and on belt b, and how early in the recipe
 -- the ingredients of belt c and then of belt b are (so the ingredients go on the belts in the recipe's order where nothing
 -- else decides).
----@param split {belts: bpgen.Belts, later: {b: integer, c: integer}}
+---@param split {belts: bpgen.Belts, later: {b: integer, c: integer, d: integer}}
 ---@return integer[]
 local function tie_breaks(split)
-  return {#(split.belts.c or {}), #split.belts.b, -split.later.c, -split.later.b}
+  return {#(split.belts.c or {}), #split.belts.b, -split.later.c, -split.later.b, -split.later.d}
 end
 
 -- Whether a split beats the best so far: it runs the machine faster, or equally fast with a smaller number in the first
 -- place that `tie_breaks` differs.
----@param candidate {fraction: number, belts: bpgen.Belts, later: {b: integer, c: integer}}
----@param best {fraction: number, belts: bpgen.Belts, later: {b: integer, c: integer}}|nil
+---@param candidate {fraction: number, belts: bpgen.Belts, later: {b: integer, c: integer, d: integer}}
+---@param best {fraction: number, belts: bpgen.Belts, later: {b: integer, c: integer, d: integer}}|nil
 ---@return boolean
 local function is_better(candidate, best)
   if not best then

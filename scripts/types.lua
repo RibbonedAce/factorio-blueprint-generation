@@ -439,8 +439,9 @@
 ---@field inserters {row: integer, belt: "a"|"b"|"c"}[]  where the inserters are, with the belt each takes from
 ---@field free_taps integer[]  the rows where the column of the poles holds nothing, which poles may take, from the first row up
 ---@field powered? {row: integer, belt: string}[]  of a column of machines bigger than the pattern (the rocket silo), whose poles stand beside the machines in the column of the inserters: the rows the poles must reach, the inserters and the middle row of each beacon, from the top; nil when the poles need reach only the inserters (`inserters`)
+---@field gap_inserters? {row: integer, column: integer, pick: "north"|"south"}[]  of a plan with a fourth belt (belt d, see scripts/weave_gap.lua): the inserters in the rows between the machines, by tile column from the inner column, with the side of the inserter the belt is on, as the layout draws it (the belts run north)
 ---@field first_row integer  the first row of any tile, which is -1 when belt a or a tap has to start before row 0
----@field starts table<"a"|"b"|"c", integer>  the row of the first tile of each belt, where the belt that brings it ends
+---@field starts table<"a"|"b"|"c"|"d", integer>  the row of the first tile of each belt, where the belt that brings it ends
 
 -- The output side of a column of machines (scripts/output_side.lua) -------------------
 
@@ -452,6 +453,7 @@
 ---@field count integer  how many machines
 ---@field pair_gap? integer  the rows added between the two machines of each pair (the first and the second, the third and the fourth, ...) for a beacon, `constants.BEACON_SIZE`; none when nil, and none after the last machine of an odd number, which has no partner
 ---@field between_pairs? boolean  with `pair_gap`: the rows are added between one pair and the next instead (above the third machine, the fifth, ...), where the two machines of a pair stand side by side (the column of a split output, scripts/split_belts.lua)
+---@field lone_gap? boolean  with `pair_gap`, for a column of an odd number of machines whose rows hold the fourth belt (scripts/weave_gap.lua): the first machine has no partner and the rows are above it, then between the second and the third machine, and so on, in place of after the last machine of the pair before
 
 -- A tile of the winding belt, or of the two belts of a split output.
 ---@class bpgen.BeltTile

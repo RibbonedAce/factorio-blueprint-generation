@@ -364,9 +364,9 @@ describe("chain", function()
       assert.are.equal("copper-plate", item)
     end)
 
-    it("reports the item when seven of its ingredients are made from others, more than the lanes of three belts hold", function()
+    it("reports the item when nine of its ingredients are made from others, more than the lanes of four belts hold", function()
       local lookup = lookup_in{
-        ["thing"] = production{"iron-plate", "copper-plate", "stone-brick", "steel", "glass", "wire", "rod"},
+        ["thing"] = production{"iron-plate", "copper-plate", "stone-brick", "steel", "glass", "wire", "rod", "nail", "bolt"},
         ["iron-plate"] = production{"iron-ore"},
         ["copper-plate"] = production{"copper-ore"},
         ["stone-brick"] = production{"stone"},
@@ -374,6 +374,8 @@ describe("chain", function()
         ["glass"] = production{"sand"},
         ["wire"] = production{"copper-plate"},
         ["rod"] = production{"iron-plate"},
+        ["nail"] = production{"iron-plate"},
+        ["bolt"] = production{"iron-plate"},
       }
 
       local stage, reason, item = chain.resolve("thing", lookup)
@@ -381,6 +383,24 @@ describe("chain", function()
       assert.is_nil(stage)
       assert.are.equal("several-crafted", reason)
       assert.are.equal("thing", item)
+    end)
+
+    it("takes an item that has seven or eight ingredients made from others: they fill the lanes of four belts", function()
+      local lookup = lookup_in{
+        ["thing"] = production{"iron-plate", "copper-plate", "stone-brick", "steel", "glass", "wire", "rod", "nail"},
+        ["iron-plate"] = production{"iron-ore"},
+        ["copper-plate"] = production{"copper-ore"},
+        ["stone-brick"] = production{"stone"},
+        ["steel"] = production{"iron-plate"},
+        ["glass"] = production{"sand"},
+        ["wire"] = production{"copper-plate"},
+        ["rod"] = production{"iron-plate"},
+        ["nail"] = production{"iron-plate"},
+      }
+
+      local stage = chain.resolve("thing", lookup)
+
+      assert.are.equal(8, #stage.suppliers)
     end)
 
     it("takes an item that has six ingredients made from others: they fill the lanes of three belts", function()
@@ -399,15 +419,34 @@ describe("chain", function()
       assert.are.equal(6, #stage.suppliers)
     end)
 
-    it("reports the item when it has six made ingredients and a raw one, seven in all, more than the lanes of three belts hold", function()
+    it("takes an item that has seven made ingredients and a raw one, eight in all: they fill the lanes of four belts (the spidertron)", function()
       local lookup = lookup_in{
-        ["thing"] = production{"iron-plate", "copper-plate", "stone-brick", "steel", "glass", "wire", "wood"},
+        ["thing"] = production{"iron-plate", "copper-plate", "stone-brick", "steel", "glass", "wire", "rod", "wood"},
         ["iron-plate"] = production{"iron-ore"},
         ["copper-plate"] = production{"copper-ore"},
         ["stone-brick"] = production{"stone"},
         ["steel"] = production{"iron-plate"},
         ["glass"] = production{"sand"},
         ["wire"] = production{"copper-plate"},
+        ["rod"] = production{"iron-plate"},
+      }
+
+      local stage = chain.resolve("thing", lookup)
+
+      assert.are.same({7, "wood"}, {#stage.suppliers, stage.raw_item})
+    end)
+
+    it("reports the item when it has eight made ingredients and a raw one, nine in all, more than the lanes of four belts hold", function()
+      local lookup = lookup_in{
+        ["thing"] = production{"iron-plate", "copper-plate", "stone-brick", "steel", "glass", "wire", "rod", "nail", "wood"},
+        ["iron-plate"] = production{"iron-ore"},
+        ["copper-plate"] = production{"copper-ore"},
+        ["stone-brick"] = production{"stone"},
+        ["steel"] = production{"iron-plate"},
+        ["glass"] = production{"sand"},
+        ["wire"] = production{"copper-plate"},
+        ["rod"] = production{"iron-plate"},
+        ["nail"] = production{"iron-plate"},
       }
 
       local stage, reason, item = chain.resolve("thing", lookup)

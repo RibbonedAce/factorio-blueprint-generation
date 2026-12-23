@@ -15,6 +15,9 @@
 --  -3  c underground belt c goes under, and the entrance of the tap that crosses belt b
 --  -4  trunk of c    belt c comes down it to a splitter that peels the tap off
 --
+-- A fourth belt, d, for seven or eight ingredients, has its trunk in column -6 and is taken from the three rows between the machines of each pair
+-- (scripts/weave_gap.lua draws it), where a beacon stands in a column without it.
+--
 -- Every row of a machine shows one belt in the inner column. The machines take turns, a pair for every six rows, so that
 -- the second machine of a pair and the first of the next show the same belt where they meet:
 --
@@ -73,6 +76,8 @@
 -- a starts) whether a gap follows it or not. The rest of belt c goes under the gap in hops of at most five. (A column that takes a second input
 -- belt, or two belts from the column before it, has a pattern of four rows instead, which goes by the pair of machines: scripts/layout/builder.lua.)
 
+local weave_belt_a = require("scripts.weave_belt_a")
+local weave_gap = require("scripts.weave_gap")
 local weave_poles = require("scripts.weave_poles")
 
 local weave = {}
@@ -83,6 +88,7 @@ weave.TAPS = -1
 weave.TRUNK_B = -2
 weave.UNDER_C = -3
 weave.TRUNK_C = -4
+weave.TRUNK_D = weave_gap.TRUNK -- of belt d, the fourth belt, which the rows between the machines of a pair take (scripts/weave_gap.lua)
 
 -- The column of the inserters, beside the inner column.
 weave.INSERTERS = 1
@@ -91,8 +97,9 @@ weave.INSERTERS = 1
 weave.NEAR_TRUNK_B = -1
 
 -- How many tile columns west of the inner column the weave takes, by the number of belts woven: belt b's trunk and the taps
--- column for two, and the two columns of belt c besides for three. The pattern for machines with a pipe takes belt b's trunk alone.
-weave.WIDTH = {[2] = -weave.TRUNK_B, [3] = -weave.TRUNK_C}
+-- column for two, the two columns of belt c besides for three, and the two of belt d for four. The pattern for machines with a pipe takes belt b's
+-- trunk alone.
+weave.WIDTH = {[2] = -weave.TRUNK_B, [3] = -weave.TRUNK_C, [4] = -weave.TRUNK_D}
 weave.PIPED_WIDTH = -weave.NEAR_TRUNK_B
 
 -- The most tiles from an entrance of belt a to its exit: what a basic underground belt spans.
@@ -139,11 +146,17 @@ end
 
 -- Whether the rows of a beacon follow machine number `index` (from 0, counted from the source of the belts) of `machine_count`. The
 -- beacons stand between the two machines of each pair, counted from the far end of the column (scripts/output_side.lua), which is the
--- last machine of the pattern: the machine nearest the source, which has no partner when the number is odd, is the one with no beacon.
+-- last machine of the pattern: the machine nearest the source, which has no partner when the number is odd, is the one with no beacon. The rows of
+-- belt d (`lateral`, see scripts/weave_gap.lua) follow every machine from the first, counting from the source, so that the machine with no partner,
+-- the last of an odd number, has rows of its own after it, where its inserter takes from belt d.
 ---@param index integer
 ---@param machine_count integer
+---@param lateral? boolean
 ---@return boolean
-local function gap_follows(index, machine_count)
+local function gap_follows(index, machine_count, lateral)
+  if lateral then
+    return index % 2 == 0
+  end
   return index < machine_count - 1 and index % 2 == (machine_count % 2 == 0 and 0 or 1)
 end
 
@@ -154,12 +167,13 @@ end
 ---@param index integer
 ---@param machine_count integer
 ---@param gap integer|nil  the rows of a beacon, nil for a column without
+---@param lateral? boolean  the rows between the machines are those of belt d
 ---@return "top"|"bottom"
-local function type_of(kind, index, machine_count, gap)
+local function type_of(kind, index, machine_count, gap, lateral)
   if not gap then
     return index % 2 == 0 and FIRST_TYPE[kind] or OTHER_TYPE[FIRST_TYPE[kind]]
   end
-  return (index > 0 and gap_follows(index, machine_count)) and "bottom" or "top"
+  return (index > 0 and gap_follows(index, machine_count, lateral)) and "bottom" or "top"
 end
 
 -- The rows of a beacon, which there is no inserter beside, from row `row`: belt a runs through them, but for the first when `first` names another.
@@ -199,24 +213,25 @@ end
 ---@param machine_count integer
 ---@param gap integer|nil
 ---@param size integer  the rows of a machine: more than the three of the pattern for the rocket silo, whose other rows show belt a
+---@param lateral? boolean  the rows between the machines are those of belt d (see scripts/weave_gap.lua)
 ---@return table<integer, string> rows
 ---@return integer[] tops  the first row of each machine, from machine 0
 ---@return integer row_count
 ---@return integer[] patterns  the first row of the pattern of each machine, from machine 0: its first row, or its second for a machine of more than three rows
----@return integer[] beacons  the middle row of each beacon
-local function rows_of(kind, machine_count, gap, size)
-  local rows, tops, patterns, beacons, row = {}, {}, {}, {}, 0
+---@return integer[] gaps  the first row of each gap
+local function rows_of(kind, machine_count, gap, size, lateral)
+  local rows, tops, patterns, gaps, row = {}, {}, {}, {}, 0
   for machine = 0, machine_count - 1 do
     tops[machine] = row
-    local which = size > weave.MACHINE_SIZE and "top" or type_of(kind, machine, machine_count, gap)
+    local which = size > weave.MACHINE_SIZE and "top" or type_of(kind, machine, machine_count, gap, lateral)
     patterns[machine] = add_machine_rows(rows, row, size, TYPES[kind][which])
     row = row + size
-    if gap and gap_follows(machine, machine_count) then
-      beacons[#beacons + 1] = row + math.floor(gap / 2)
+    if gap and gap_follows(machine, machine_count, lateral) then
+      gaps[#gaps + 1] = row
       row = add_beacon_rows(rows, row, gap)
     end
   end
-  return rows, tops, row, patterns, beacons
+  return rows, tops, row, patterns, gaps
 end
 
 ---@param tiles bpgen.WeaveTile[]
@@ -248,86 +263,6 @@ local function runs_of(rows, row_count, belt)
     row = row + 1
   end
   return runs
-end
-
--- The hops of belt a under the rows of the others: from the entrance to the exit, with a leading one from row -1 when the
--- first row is not a row of belt a (the belt that brings it ends in an entrance there).
----@param rows table<integer, string>
----@param row_count integer
----@return {from: integer, to: integer}[] hops
----@return integer[] shown  the rows that show belt a
-local function hops_of(rows, row_count)
-  local shown = {}
-  for row = 0, row_count - 1 do
-    if rows[row] == "a" then
-      shown[#shown + 1] = row
-    end
-  end
-  assert(#shown > 0, "weave: no row shows belt a")
-  local hops = {}
-  if shown[1] > 0 then
-    hops[1] = {from = -1, to = shown[1]}
-  end
-  for index = 1, #shown - 1 do
-    if shown[index + 1] > shown[index] + 1 then
-      hops[#hops + 1] = {from = shown[index], to = shown[index + 1]}
-    end
-  end
-  for _, hop in ipairs(hops) do
-    assert(hop.to - hop.from <= weave.REACH, "weave: a hop of belt a is longer than an underground belt spans")
-  end
-  return hops, shown
-end
-
--- What belt a has in a row that shows it: the exit of a hop, the entrance of one, or plain belt.
----@param entrances table<integer, true>  the rows where a hop starts
----@param exits table<integer, true>  the rows where a hop ends
----@param row integer
----@return "exit"|"entrance"|"belt"
-local function kind_of_tile(entrances, exits, row)
-  assert(not (entrances[row] and exits[row]), "weave: a row of belt a would be the exit of one hop and the entrance of the next")
-  if exits[row] then
-    return "exit"
-  end
-  return entrances[row] and "entrance" or "belt"
-end
-
--- The tile of belt a in `row` of the inner column, which must not feed a tile of another belt below it.
----@param tiles bpgen.WeaveTile[]
----@param rows table<integer, string>
----@param row_count integer
----@param row integer
----@param kind "exit"|"entrance"|"belt"
----@param is_last boolean  the last row that shows belt a, where it turns east
-local function add_tile_of_belt_a(tiles, rows, row_count, row, kind, is_last)
-  if kind == "exit" then
-    assert(row == row_count - 1 or rows[row + 1] == "a", "weave: an exit of belt a would feed a tile of another belt")
-    tile(tiles, weave.INNER, row, "exit", "flow")
-  elseif kind == "entrance" then
-    tile(tiles, weave.INNER, row, "entrance", "flow")
-  else
-    assert(is_last or rows[row + 1] == "a", "weave: a plain tile of belt a would feed a tile of another belt")
-    tile(tiles, weave.INNER, row, "belt", is_last and "east" or "flow")
-  end
-end
-
--- The tiles of belt a in the inner column: the entrances and exits of its hops, and plain belt for rows that are neither,
--- the last of which turns east so that it feeds no tile of another belt below it.
----@param tiles bpgen.WeaveTile[]
----@param rows table<integer, string>
----@param row_count integer
-local function add_belt_a(tiles, rows, row_count)
-  local hops, shown = hops_of(rows, row_count)
-  local entrances, exits = {}, {}
-  for _, hop in ipairs(hops) do
-    entrances[hop.from], exits[hop.to] = true, true
-  end
-  if hops[1] and hops[1].from < 0 then
-    tile(tiles, weave.INNER, -1, "entrance", "flow")
-  end
-  for index, row in ipairs(shown) do
-    add_tile_of_belt_a(tiles, rows, row_count, row, kind_of_tile(entrances, exits, row), index == #shown)
-  end
 end
 
 -- The tiles of a run of rows of belt b or c in the inner column: tiles that run on, and the last turns east (the only one for
@@ -453,7 +388,7 @@ end
 ---@param plan bpgen.WeavePlan  with its `rows`, `row_count` and `kind`
 local function add_tiles_of(plan)
   local rows, row_count = plan.rows, plan.row_count
-  add_belt_a(plan.tiles, rows, row_count)
+  weave_belt_a.add(plan.tiles, rows, row_count, weave.INNER, weave.REACH)
   for _, belt in ipairs({"b", "c"}) do
     for _, run in ipairs(runs_of(rows, row_count, belt)) do
       add_run(plan.tiles, run)
@@ -472,15 +407,29 @@ end
 -- Two belts with one inserter on each, or two on belt a, are the pattern `aba`; one on belt a and two on belt b `bba`;
 -- three belts with one on each `abc`. With `gap`, the rows of a beacon stand between the two machines of each pair (the first and
 -- the second from the far end, see `rows_of`), and belt a runs through them.
----@param counts table<string, integer>  by belt, "a", "b" and "c"
+-- Whether the plan has a fourth belt, `counts.d`: the rows between the machines are its rows, three of them (`gap`) between machines of 3 x 3.
+---@param counts table<string, integer>
+---@param gap integer|nil
+---@param size integer
+---@return boolean
+local function takes_belt_d(counts, gap, size)
+  local lateral = (counts.d or 0) > 0
+  assert(not lateral or (gap == weave_gap.ROWS and size == weave.MACHINE_SIZE), "weave: the fourth belt goes in three rows between machines of 3 x 3")
+  return lateral
+end
+
+-- A fourth belt, `counts.d`, is taken from the rows between the machines (see scripts/weave_gap.lua), which `gap` then gives: the machines go in twos from
+-- the source of the belts, and the last of an odd number has the rows of its own after it. Then the plan has the inserters of those rows too.
+---@param counts table<string, integer>  by belt, "a", "b", "c" and "d"
 ---@param machine_count integer  at least 1
----@param gap? integer  the rows of a beacon between the machines of a pair; none when nil
+---@param gap? integer  the rows of a beacon, or of the fourth belt, between the machines of a pair; none when nil
 ---@param size? integer  the rows of a machine, 3 unless it is the rocket silo's 9 (see `bpgen.WeavePlan.powered`)
 ---@return bpgen.WeavePlan
 function weave.plan(counts, machine_count, gap, size)
   local kind = kind_of(counts)
   size = size or weave.MACHINE_SIZE
-  local rows, _, row_count, patterns, beacons = rows_of(kind, machine_count, gap, size)
+  local lateral = takes_belt_d(counts, gap, size)
+  local rows, _, row_count, patterns, gaps = rows_of(kind, machine_count, gap, size, lateral)
   ---@type bpgen.WeavePlan
   local plan = {kind = kind, pole_column = weave.TAPS, rows = rows, row_count = row_count, tiles = {}, inserters = {}, free_taps = {}, first_row = 0, starts = {}}
   add_tiles_of(plan)
@@ -488,7 +437,9 @@ function weave.plan(counts, machine_count, gap, size)
   plan.inserters = inserters_of(rows, patterns, counts)
   plan.free_taps = free_taps_of(plan.tiles, row_count)
   if size > weave.MACHINE_SIZE then
-    weave_poles.beside_machines(plan, beacons, weave.INSERTERS)
+    weave_poles.beside_machines(plan, gaps, gap, weave.INSERTERS)
+  elseif lateral then
+    weave_gap.add(plan, gaps, weave.INSERTERS, weave.REACH)
   end
   return plan
 end
@@ -586,7 +537,7 @@ function weave.plan_with_pipes(machine_count, gap)
   local rows, tops, row_count = rows_with_pipes(machine_count, gap)
   ---@type bpgen.WeavePlan
   local plan = {kind = "pipes", pole_column = weave.INNER, rows = rows, row_count = row_count, tiles = {}, inserters = {}, free_taps = {}, first_row = 0, starts = {}}
-  add_belt_a(plan.tiles, rows, row_count)
+  weave_belt_a.add(plan.tiles, rows, row_count, weave.INNER, weave.REACH)
   add_detours_of_b(plan, rows, runs_of(rows, row_count, "b"))
   plan.starts.a = 0
   plan.inserters = inserters_with_pipes(rows, tops)

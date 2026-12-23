@@ -91,6 +91,16 @@ function limits.most_woven_belts(pole_reach)
   return pole_reach >= 2 and 2 or 1
 end
 
+-- The most belts a column of machines of 3 x 3 can take from, when it takes a fourth belt from the rows between its machines (belt d: see
+-- scripts/weave_gap.lua) besides the woven ones: four where the three woven belts are drawn, since the inserters of the fourth belt stand in the
+-- rows of a pair of machines and need the poles of the beacon's rows, and the same as `limits.most_woven_belts` for a pole that reaches less.
+---@param pole_reach integer  how many rows each way the pole powers (see `layout.pole_reach`)
+---@return integer
+function limits.most_input_belts(pole_reach)
+  local woven = limits.most_woven_belts(pole_reach)
+  return woven == 3 and 4 or woven
+end
+
 -- The most tiles belt a goes under in the woven input belts: an underground belt has to span so many.
 limits.WEAVE_REACH = weave.REACH
 

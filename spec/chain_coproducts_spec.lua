@@ -120,9 +120,9 @@ describe("chain", function()
       assert.are.same({"rare", "common"}, supplier_items(chain.resolve("cell", unnamed)))
     end)
 
-    it("still refuses a step that has more than six made ingredients, however many of them one recipe makes", function()
+    it("still refuses a step that has more than eight made ingredients, however many of them one recipe makes", function()
       local names, table_of_items = {"rare", "common"}, {rare = split, common = split}
-      for index = 1, 5 do
+      for index = 1, 7 do
         names[#names + 1] = "part" .. index
         table_of_items["part" .. index] = production("part-recipe-" .. index, {"iron-ore"}, {{"part" .. index, 1}})
       end

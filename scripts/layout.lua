@@ -243,6 +243,7 @@ layout.supports_machine_size = limits.supports_machine_size
 layout.max_woven_inserters = limits.max_woven_inserters
 layout.max_fluid_inserters = limits.max_fluid_inserters
 layout.most_woven_belts = limits.most_woven_belts
+layout.most_input_belts = limits.most_input_belts
 layout.WEAVE_REACH = limits.WEAVE_REACH
 layout.LONG_HANDED_BELTS = limits.LONG_HANDED_BELTS
 layout.PIPE_COLUMNS = limits.PIPE_COLUMNS

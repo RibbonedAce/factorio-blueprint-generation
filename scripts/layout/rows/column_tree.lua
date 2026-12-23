@@ -18,7 +18,7 @@ local north = defines.direction.north
 ---@field sizes? table<string, integer>  of a block made apart: the tiles on a side of its machines
 ---@field plants_leaves? bpgen.FeedLeaf[]  of a block made apart: what its belts of raw items take from the belts that come in (`rows.build_pure` only)
 ---@field supplier_column? bpgen.Column  of a final column that takes a fluid that a block makes: the column of that block, right west of the pipes of the final column, with no arc (what it makes comes by a pipe)
----@field belt "a"|"b"|"c"  the input belt of the parent that its product rides
+---@field belt "a"|"b"|"c"|"d"  the input belt of the parent that its product rides
 ---@field fed bpgen.StageLayout|bpgen.RawSupplier  the stage a belt of raw items feeds (a chain: its first); the stage of a final column
 ---@field stages? bpgen.StageLayout[]  the stages whose machines the column holds, nil for a raw item; a final column has the stage that takes what other columns make and the steps with one ingredient after it
 ---@field feed? bpgen.Feed  of a chain or a raw column, what it takes from the belts that come in (`rows.build_pure` only)
@@ -29,13 +29,14 @@ local north = defines.direction.north
 ---@field arc? bpgen.Arc  not for the root
 ---@field woven? boolean  of a final column: whether it takes from two or three woven belts (see scripts/weave.lua), which stand west of its inner column, belt b two columns and belt c four columns west of belt a (one column, beside a pipe: `fluid`)
 ---@field fluid? boolean  of a final column: whether its machines take a fluid through a pipe in the middle row of their input side (see `bpgen.Shape.fluid_input`), with two columns for the pipes west of the belts, one when the pipe of its `supplier_column` stands beside them (`bpgen.Block.pipe_taps`)
----@field belts_used? integer  of a final column: how many input belts have ingredients on them (1 for a column with a belt a only; 2 for one whose second belt is reached by long-handed inserters or woven; 3 when woven)
+---@field belts_used? integer  of a final column: how many input belts have ingredients on them (1 for a column with a belt a only; 2 for one whose second belt is reached by long-handed inserters or woven; 3 or 4 when woven, the fourth being the belt between the machines: scripts/weave_gap.lua)
 ---@field has_belt_b? boolean  of a final column that is not woven: whether a second input belt stands west of belt a, for its long-handed inserters
 ---@field wide_input? boolean  of a chain: whether its first stage is built wide, with a second input belt that comes down from the band west of belt a (see `bpgen.StageRequest.wide`; `rows.build_pure` only)
 ---@field second_leaf? bpgen.FeedLeaf  of a chain built wide: what its second input belt takes from the belts that come in
 ---@field index integer  place in the row of columns, from the west
 ---@field x_b? integer  tile column of belt b: west of belt a for the long-handed inserters, two columns west of it when woven (one, when it takes a fluid)
 ---@field x_c? integer  tile column of belt c, of a column that takes from three woven belts
+---@field x_d? integer  tile column of belt d, of a column that takes from four woven belts: the trunk of the belt that the rows between the machines take
 ---@field x0? integer  tile column of the input belt (belt a for a final column); nil for a raw item
 ---@field x_source integer  tile column of the product belt (for a raw item: of its belt)
 ---@field raw_row? integer  row of its belt of raw items
@@ -74,13 +75,13 @@ local function chain_of(stage)
   return chain
 end
 
--- The columns of a final column's suppliers: those of belt a first, then those of belt b and then those of belt c, each in
+-- The columns of a final column's suppliers: those of belt a first, then those of belt b, of belt c and of belt d, each in
 -- the recipe's order.
 ---@param children bpgen.Column[]
 ---@return bpgen.Column[]
 local function belt_a_first(children)
   local ordered = {}
-  for _, belt in ipairs({"a", "b", "c"}) do
+  for _, belt in ipairs({"a", "b", "c", "d"}) do
     for _, child in ipairs(children) do
       if child.belt == belt then
         ordered[#ordered + 1] = child
@@ -94,6 +95,9 @@ end
 ---@param counts table<string, integer>  by belt letter
 ---@return integer
 local function belts_used_of(counts)
+  if counts.d > 0 then
+    return 4
+  end
   if counts.c > 0 then
     return 3
   end
@@ -104,11 +108,20 @@ end
 ---@param children bpgen.Column[]
 ---@return table<string, integer> counts  by belt letter
 local function children_per_belt(children)
-  local counts = {a = 0, b = 0, c = 0}
+  local counts = {a = 0, b = 0, c = 0, d = 0}
   for _, child in ipairs(children) do
     counts[child.belt] = counts[child.belt] + 1
   end
   return counts
+end
+
+-- Stops when a final column takes from belts that the way it is drawn has no room for: woven belts are for more than one belt, and only woven ones
+-- go beyond two (a column that takes a fluid takes two at most).
+---@param final bpgen.Column  with its `belts_used`
+local function assert_belts_fit(final)
+  assert(not final.woven or final.belts_used >= 2, "rows: a column takes from woven belts only when it takes from more than one belt")
+  assert(final.belts_used < 3 or final.woven, "rows: a column takes from three belts only when they are woven")
+  assert(not final.fluid or final.belts_used <= 2, "rows: a column that takes a fluid takes from two belts at most")
 end
 
 -- Says how each child of a final column reaches it: the first product of a belt is its head, and
@@ -125,8 +138,7 @@ local function mark_arcs(final)
   end
   final.belts_used = belts_used_of(counts)
   final.has_belt_b = counts.b > 0 and not final.woven
-  assert(not final.woven or final.belts_used >= 2, "rows: a column takes from woven belts only when it takes from more than one belt")
-  assert(final.belts_used < 3 or final.woven, "rows: a column takes from three belts only when they are woven")
+  assert_belts_fit(final)
 end
 
 -- The column of a block made apart: it has the entities, the poles and the product belt of the blocks of the other columns, so that the rest of
@@ -238,7 +250,7 @@ end
 ---@param is_root boolean  whether this makes the final product of the blueprint, which draws its product belt
 ---@return bpgen.Column
 function column_of(stage, names, is_root)
-  local belt = (stage.belt == "b" or stage.belt == "c") and stage.belt or "a"
+  local belt = (stage.belt == "b" or stage.belt == "c" or stage.belt == "d") and stage.belt or "a"
   if stage.plants then
     assert(not stage.plants.product.fluid, "rows: a block that makes a fluid cannot be the column that makes an item")
     return plants_column(stage, belt)
@@ -275,18 +287,21 @@ function column_tree.flatten(column, columns)
 end
 
 -- Where the trunks of the woven belts of a column stand, when its first tile column is `cursor`: how many columns they take,
--- and the columns of belt b and of belt c (nil for two belts).
+-- and the columns of belt b, of belt c (nil for two belts) and of belt d (nil for fewer than four). Belt d is the westernmost, then c, then b,
+-- each two columns further east.
 ---@param column bpgen.Column  a final column that takes from woven belts
 ---@param cursor integer
 ---@return integer width
 ---@return integer x_b
 ---@return integer|nil x_c
+---@return integer|nil x_d
 local function woven_columns(column, cursor)
   if column.fluid then
-    return weave.PIPED_WIDTH, cursor, nil
+    return weave.PIPED_WIDTH, cursor, nil, nil
   end
-  local width = weave.WIDTH[column.belts_used]
-  return width, cursor + width - 2, column.belts_used == 3 and cursor or nil
+  local belts = column.belts_used
+  local width = weave.WIDTH[belts]
+  return width, cursor + width - 2, belts >= 3 and cursor + width - 4 or nil, belts == 4 and cursor or nil
 end
 
 -- Gives a final column or a chain the tile columns west of its inner column, from `cursor`: the columns of its pipes, the
@@ -301,7 +316,7 @@ local function place_beside_belt_a(column, cursor)
   end
   if column.woven then
     local width
-    width, column.x_b, column.x_c = woven_columns(column, cursor)
+    width, column.x_b, column.x_c, column.x_d = woven_columns(column, cursor)
     return cursor + width
   end
   if column.has_belt_b or column.wide_input then

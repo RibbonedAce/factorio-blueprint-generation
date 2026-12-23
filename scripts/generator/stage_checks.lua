@@ -80,19 +80,19 @@ function stage_checks.can_split_output(job, machine_size)
 end
 
 -- How many input belts a step of the blueprint takes from, at most: woven belts where the blueprint can weave them, as many
--- as its pole serves (see `layout.most_woven_belts`: three need the medium pole), else two, the second reached by long-handed
--- inserters over the first.
+-- as its pole serves (see `layout.most_input_belts`: three need the medium pole, and with it a fourth belt between the machines, which only a
+-- step of more than six ingredients takes), else two, the second reached by long-handed inserters over the first.
 ---@param job bpgen.Job
 ---@return integer
 function stage_checks.most_input_belts(job)
   if stage_checks.can_weave(job) then
-    return layout.most_woven_belts(layout.pole_reach(job.names.pole_supply_distance))
+    return layout.most_input_belts(layout.pole_reach(job.names.pole_supply_distance))
   end
   return layout.LONG_HANDED_BELTS
 end
 
 -- The reason a step with more ingredients than `belts` belts carry (two each, one on each lane) cannot be built, as a message
--- for the player, or nil: it needs three woven belts, which the blueprint has to be able to weave.
+-- for the player, or nil: it needs woven belts, which the blueprint has to be able to weave.
 ---@param stage bpgen.StageData
 ---@param belts integer  the most belts the blueprint takes from (see `most_input_belts`)
 ---@return LocalisedString|nil

@@ -346,8 +346,9 @@ end
 
 -- The oils of a blueprint that each part with machines that make or take them has pipes of its own for: the petroleum gas, the heavy oil and the
 -- light oil. A blueprint has as many such systems as it has parts with refineries (each plastic, sulfur or solid fuel part makes its own
--- petroleum gas, as the oil blueprint of the lubricant makes its own heavy oil), at most:
-local SYSTEMS = 8
+-- petroleum gas, as the oil blueprint of the lubricant makes its own heavy oil), at most (the spidertron, whose ingredients take processing units, the
+-- electric engine units of the exoskeletons and the plastic of the low density structures, has the most):
+local SYSTEMS = 40
 local OIL_NETWORKS = {gas = true, heavy = true, light = true}
 local REFINERY_RECIPES = {["basic-oil-processing"] = true, ["advanced-oil-processing"] = true}
 

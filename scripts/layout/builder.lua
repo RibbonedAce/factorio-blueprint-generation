@@ -52,6 +52,7 @@ local WEAVE_PAIR_ROWS = 2 * WEAVE_ROWS + 1
 ---@field powered_from_output boolean  the poles beside the output side power the inserters of the input side too (see `bpgen.Shape.powered_from_output`)
 ---@field belt_counts? table<string, integer>  of a column that takes from two or three woven belts of its own (see `Shape.input_belts`), the inserters of a machine on each belt
 ---@field weave boolean  the column draws its two or three input belts woven (see scripts/weave.lua), which come up from the south
+---@field gap_belt boolean  the column takes a fourth woven belt from the rows between its machines (see scripts/weave_gap.lua), where a beacon would stand; it has no beacons
 ---@field fluid boolean  the machines take a fluid in through pipes at the rows `fluid_connections` of their input side (see `Shape.fluid_input`)
 ---@field fluid_connections? integer[]  of a column with a fluid: the rows from the top of a machine of the connections of what it takes
 ---@field pipe_tunnel_column integer  of a column with a fluid: the tile column where the underground pipes start, west of the belts; the trunk of pipes is the column beside it
@@ -150,6 +151,13 @@ local function beacon_of(shape, machine_count)
   return machine_count >= (shape.output_split and 3 or 2) and shape.beacon or nil
 end
 
+-- Whether the column takes a fourth belt from the rows between its machines (see scripts/weave_gap.lua): its woven belts say how many inserters take from belt d.
+---@param shape bpgen.Shape
+---@return boolean
+local function has_gap_belt(shape)
+  return shape.input_belts ~= nil and shape.input_belts.d ~= nil
+end
+
 ---@param shape bpgen.Shape
 ---@param place bpgen.Place
 ---@param machine_count integer
@@ -168,7 +176,7 @@ local function geometry_of(shape, place, machine_count)
     has_pole_rows = has_pole_rows, beacon = beacon_of(shape, machine_count),
     powered_from_output = shape.powered_from_output == true,
     belt_counts = shape.input_belts,
-    weave = shape.input_belts ~= nil,
+    weave = shape.input_belts ~= nil, gap_belt = has_gap_belt(shape),
     fluid = shape.fluid_input == true,
     second_belt = shape.second_input_belt == true, from_below = shape.input_from_below == true,
     fuel_weave = shape.fuel_belt == true,
@@ -264,17 +272,32 @@ function Builder.new(machine_count, names, shape, entities, place)
   return builder
 end
 
+-- Stops when the weave is not drawn for the machines: for the 3 x 3 ones and the rocket silo, and only with a pipe for those of 3 x 3.
+---@param geometry bpgen.Geometry
+local function assert_weave_fits(geometry)
+  assert(limits.max_woven_inserters(geometry.size), "layout: woven input belts are drawn for 3 x 3 machines and the rocket silo")
+  assert(not geometry.fluid or geometry.size == weave.MACHINE_SIZE, "layout: woven input belts and a fluid are drawn for 3 x 3 machines")
+  assert(geometry.long_count == 0, "layout: woven input belts take no long-handed inserters")
+end
+
+-- Stops when the woven belts go with something the weave leaves no room for: another weave, or, for the fourth belt (which takes the rows of the
+-- beacons), a beacon, a fluid or a product on two belts.
+---@param geometry bpgen.Geometry
+local function assert_weave_alone(geometry)
+  assert(not (geometry.powered_from_output or geometry.second_belt or geometry.fuel_weave), "layout: woven input belts do not go with another weave")
+  assert(not (geometry.gap_belt and (geometry.fluid or geometry.beacon or geometry.output_split)),
+    "layout: a fourth belt goes between machines that have no beacons, no fluid and one product belt")
+end
+
 -- Works out the pattern of the woven input belts of the column (see scripts/weave.lua) and where the poles beside them stand.
 -- The pattern is for 3 x 3 machines (and, with no pipe, the rocket silo: its inserters in the rows of a pattern, belt a plain in the others) and for
 -- a column that draws its own input belts (the first of its block), with its poles beside the belts and not beside the output side (beside the
 -- machines, for the silo, which has no output side); machines with a pipe have the pattern of `weave.plan_with_pipes`.
 function Builder:plan_weave()
   local geometry = self.geometry
-  assert(limits.max_woven_inserters(geometry.size), "layout: woven input belts are drawn for 3 x 3 machines and the rocket silo")
-  assert(not geometry.fluid or geometry.size == weave.MACHINE_SIZE, "layout: woven input belts and a fluid are drawn for 3 x 3 machines")
+  assert_weave_fits(geometry)
+  assert_weave_alone(geometry)
   assert(self.draws_input_belt, "layout: woven input belts come from outside the column, not from the column before it")
-  assert(geometry.long_count == 0, "layout: woven input belts take no long-handed inserters")
-  assert(not (geometry.powered_from_output or geometry.second_belt or geometry.fuel_weave), "layout: woven input belts do not go with another weave")
   if geometry.fluid then
     local counts = geometry.belt_counts
     assert(counts.a == 1 and counts.b == 1 and counts.c == nil, "layout: machines with a pipe take one inserter from each of two woven belts")
@@ -364,7 +387,9 @@ function Builder:machine_column()
   local geometry = self.geometry
   return {
     first_row = geometry.first_machine_row, spacing = geometry.spacing, size = geometry.size, count = self.machine_count,
-    pair_gap = geometry.beacon and constants.BEACON_SIZE or nil, between_pairs = geometry.beacon and geometry.output_split or nil,
+    pair_gap = (geometry.beacon or geometry.gap_belt) and constants.BEACON_SIZE or nil,
+    between_pairs = geometry.beacon and geometry.output_split or nil,
+    lone_gap = geometry.gap_belt and self.machine_count % 2 == 1 or nil,
   }
 end
 
