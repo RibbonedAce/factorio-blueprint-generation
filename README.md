@@ -216,6 +216,77 @@ The message tells you what the blueprint makes a minute and how much of each raw
 - Machines are chosen for each recipe category, not for each item.
 - Most layouts are checked by the tests, not yet in the game.
 
+## Assumptions
+
+What has to hold true in the game for the mod to work properly. Only the base game is supported, not Space Age (so no quality, no other surfaces or planets, and none of the Space Age recipe categories). Numbers marked "read" come from the game's prototypes when a blueprint is made, so a mod that changes them changes the blueprint; the others are fixed in the layouts and the config (`scripts/config.lua`), and a game that differs from them gets a refusal with a message or, for a few, a wrong blueprint. Without a force (nothing is known to be researched) every building is its first tier.
+
+### Recipes
+
+- A recipe is unlocked when the force's recipe of that name is enabled. The building or item of a recipe is named like it (the recipe `beacon` unlocks the entity `beacon`), which is how the mod knows a belt, an inserter, a pole, a chest, a module or a machine tier has been researched.
+- The recipes in the list above exist with the base game's ingredients, amounts and times, and the mod reads those from the game. The ingredients are items or fluids, and the products may come by chance (uranium processing) or give a fluid with an item (the oils, the barrels).
+- The recipe that makes an item is the only one the mod can build, except for the items the config names a recipe for (`item_makers`: solid fuel, the uranium items, the filled barrels). An item that no recipe the mod can build makes is a raw item, which you bring in on a belt.
+- Recipe categories are mapped to machines in the config: smelting, crafting, advanced crafting, crafting with fluid, oil processing, chemistry, centrifuging and rocket building. A recipe of another category is refused.
+- A recipe's productivity limit (`maximum_productivity`) and whether it allows a module effect are read; a recipe that takes no productivity modules is built without them.
+- The shapes of the oil recipes are the base game's: advanced oil processing takes water and crude oil and makes heavy oil, light oil and petroleum gas; the cracking recipes take water and one oil; coal liquefaction takes coal, steam and heavy oil; solid fuel, lubricant, sulfur, sulfuric acid, plastic, explosives and the battery take the fluids they do in the base game. The Kovarex process takes 40 uranium-235 and 5 uranium-238 and gives 41 and 2.
+- A filled barrel is made by the recipe of its name from 50 units of its fluid and an empty barrel, and the recipe that empties it gives back the fluid and the barrel. The rocket part is made in the rocket silo, and nothing takes it out.
+- A step takes at most eight ingredients, each on a lane of its own; a step with a fluid takes at most four items and one fluid.
+
+### Machines
+
+- A machine is square (2 x 2, 3 x 3, the 5 x 5 refinery, the 9 x 9 silo) or the 3 x 2 boiler, which the layouts of coal liquefaction know. A machine of another size is refused.
+- A machine runs on electricity or burns fuel (read). A machine on heat or a fluid is refused. The fuel the mod puts on the belt (coal, for the stone and steel furnaces and the boilers) has to be one the machine burns, and an electric machine has none set.
+- The crafting speed, the module slots, the fuel use and the energy use are read. The machines of a category are listed from the first tier to the best in the config, and the best one the force has unlocked is used; a better tier is not held to the size or the fuel of the first, and the assembling machine 3 has the body and the fluid boxes of the second.
+- The assembling machines that take a fluid have the connection in the middle of the side they face and the one that gives a fluid in the middle of the opposite side, which the layouts turn west; the chemical plant has its connections in a row along one side and the other row along the opposite side; the refinery and the boiler have the base game's. The positions are read, and a machine whose connections are elsewhere is refused with a message.
+- The rocket silo is the one machine that keeps what it makes. Only the last step of a blueprint can be made in it.
+
+### Belts
+
+- A belt has two lanes, and one item rides each lane. A lane holds four items to a tile and carries `belt_speed` (read) times 4 items a tick: 450 a minute on the basic belt, 900 on the fast belt, 1,350 on the express belt. A blueprint is capped by the lane of the item that limits it.
+- A belt tier is a belt, a splitter and an underground belt, unlocked together. The splitter and the underground belt are needed for the designs that bring in one belt of each material, the woven belts and the steel, and are researched when the force has them; the minimum reach of an underground belt is assumed to be 5, as the game counts it (read from the game): 4 empty tiles between the entrance and the exit.
+- An inserter drops on the far lane of a belt that runs across its line, which is why the output belt winds for two inserters, and on the lane to its right when the belt runs in line with it.
+- The belts are brought in by you from the left edge, one row each at the top, in the order the message names.
+
+### Inserters
+
+- The plain inserter, the long-handed inserter (reach of two tiles), the fast inserter and the bulk inserter have the base game's pickup and drop positions, and an inserter stands facing the machine or the belt it serves. A game without a long-handed inserter gets the plain one for it; the fast and the bulk one are used when the force has them.
+- The rotation speed, the stack size bonus built into an inserter and the force's capacity bonus (the bulk inserter has its own) are read. An inserter moves a hand of items each swing; the model has no per-tick movement, no sparse lanes and no clogging, and counts one swing as one full turn there and back, plus a wait for each further item of a hand.
+- An inserter takes from both lanes of a belt, and a belt in front of it that holds the item it needs is enough: the mod does not count how the items on a lane are spaced.
+- An inserter can be set to take a single item (a filter, read as `filter_count`), which the centrifuges that put two items on one belt rely on; a game whose inserters have no filter is refused with a message.
+
+### Poles
+
+- A pole's supply area and wire distance are read (a small pole 2.5 and 7.5, a medium pole 3.5 and 9). The poles stand in the free tile beside a machine, and every inserter, machine, beacon and lamp has to be inside a pole's supply area; the blueprint checks that its poles are wired to each other within the wire distance.
+- The weaves (three or four belts) need the medium pole, and a column of machines that take a fluid, or the centrifuges, need a pole that powers two tiles and a wire as long as a machine is wide; a game whose poles fall short is refused with a message.
+- The poles are connected to each other, not to your network. You supply the power.
+
+### Modules
+
+- Speed, efficiency and productivity modules come in the three tiers of the config, and the best tier the force has researched goes in every slot of a machine; the effects (speed, productivity) and the module category are read. A machine takes the effects it allows and a recipe takes the productivity it allows (a recipe that allows none is built without).
+- Productivity modules go in the machines of a step whose recipe allows them; a machine that only makes a byproduct (the runoff of an oil blueprint) gets speed and efficiency instead.
+- The beacon is 3 x 3 with a supply area that reaches three tiles, a distribution effectivity and a number of slots that are read, and the first number of its profile is 1 (one beacon gives a machine its whole effect). It holds the best speed module in every slot. The beacon is placed between two machines of a pair, which it reaches and no others. A game whose beacon differs is stopped with a message.
+
+### Storage
+
+- A chest is the best of the wooden, iron, steel, storage and active provider chests the force has unlocked, and nothing is put in a chest until a force has one. An active provider chest is emptied by your logistic robots, the others fill and then the blueprint stops until something takes the items.
+- An inserter that takes items off the end of a belt into a chest is the best inserter the force has.
+- What a blueprint leaves over goes into chests (the solid fuel of an oil blueprint, the excess uranium, the empty barrels of the recipes that empty a barrel). The exception is the solid fuel of the oil crackings, whose belt ends open.
+- The Kovarex pairs are started by hand and keep their uranium-235 in the machines; the blueprint holds no chest for that.
+
+### Items
+
+- An item is raw when no recipe the mod can build makes it, and then it is brought in on a belt: ores, stone, coal, wood, the raw fish and the spent fuel cells of the reprocessing.
+- A lane carries one item and a belt of raw items fills both lanes, so a step with several raw items takes one belt for each.
+- The fuel of a furnace or a boiler is an item of a fuel category the machine burns (read), and it rides the free lane of the belt that carries the raw items.
+- The picker shows an item's recipe only when the force has unlocked it, and hidden recipes and the recipe that makes more of an item from its own excess (the Kovarex process) are left out.
+
+### Fluids
+
+- Water and crude oil are raw: they come in by a pipe at the top left of the blueprint, through one pump each (1,200 units a second, 72,000 a minute, read), and no blueprint takes more of a fluid than a pump moves. A fluid that machines of the blueprint make goes through no pump.
+- Pipes carry a fluid instantly, with no limit on its flow, as long as the run is under 320 x 320 tiles; the blueprint has no pump along a run. The minimum reach of an underground pipe is assumed to be 5, counted the same way.
+- Barrels hold 50 units of a fluid. The seven fluids that have barrel recipes in the config are water, crude oil, petroleum gas, sulfuric acid, heavy oil, light oil and lubricant.
+- The fluids the config has a recipe for are petroleum gas (basic and advanced oil processing), sulfuric acid, and the oils and lubricant (the oil blueprints); steam comes from the boilers of coal liquefaction. A boiler heats water to its target temperature, and the steam the refineries take is counted from the energy it makes.
+- A fluid has no temperature that matters but the steam's, a fluid box takes one fluid at a time, and a pipe connection is on the side of a machine the game says, in a row.
+
 ## More
 
 How the blueprints are laid out and what limits each recipe: [DEVELOPMENT.md](DEVELOPMENT.md). What has been built and what is still open: [.agents/project-status.md](.agents/project-status.md) and [.agents/feature-log.md](.agents/feature-log.md).
