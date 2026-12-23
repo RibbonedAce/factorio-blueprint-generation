@@ -115,3 +115,33 @@ What has to hold true in the game for the mod to work properly. Only the base ga
 ## More
 
 How the blueprints are laid out and what limits each recipe: [DEVELOPMENT.md](DEVELOPMENT.md). What has been built and what is still open: [.agents/project-status.md](.agents/project-status.md) and [.agents/feature-log.md](.agents/feature-log.md).
+
+## Road to 1.0
+
+### 0.1: Core
+- [X] All base game recipes have generated blueprints
+- [X] Basic shortcut button and GUI with barebones features
+
+### 0.2: Hardening
+- [ ] Reduce number of assumptions; move special cases to core code
+- [ ] Address performance issues with larger blueprints
+- [ ] Prepare code for conditional switches based on user preference in 0.3
+- [ ] Make tests work with [Factorio Test](https://github.com/GlassBricks/FactorioTest/blob/main/docs/README.md)
+
+### 0.3: GUI and Options
+- [ ] Add specific options tied to belt, inserter, machine, modules, etc. used in blueprint
+- [ ] Liven up shortcut button and GUI layout
+- [ ] Add visual preview of blueprint in GUI
+
+### 0.4: Space Age
+- [ ] Add check for Space Age vs. base game
+- [ ] Implement Space Age mechanics
+- [ ] Add Space Age recipes
+
+### 1.0: Release
+- [ ] Fix known remaining issues
+- [ ] Productionize (TBD what that exactly means)
+
+### 1.x: Extra Support
+- (Ongoing) Address post-release issues
+- (Ongoing) Support more mods
