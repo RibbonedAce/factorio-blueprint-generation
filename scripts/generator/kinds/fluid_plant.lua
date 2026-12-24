@@ -369,7 +369,7 @@ local function generate_fluid_plant(job)
   end
   local entities, entries = fluid_plant.build(fluid_plant_kind.fluid_plant_build(job, plan))
   local supplied, item = plan.supplied[1], plan.items[1]
-  finishing.add_inlet_labels(job, entities, entries.inlets, {
+  local supplies = finishing.add_inlet_labels(job, entities, entries.inlets, {
     input = {name = fluid_plant_kind.maker_input(job), type = "fluid"}, supplied = supplied and {name = supplied.name, type = "fluid"},
     items = item and {name = item.name, type = "item"},
   }, fluid_row_kind.row_sizes(job))
@@ -380,6 +380,7 @@ local function generate_fluid_plant(job)
     entities = entities,
     description = messages.description(job.item_name, plan.output_per_minute, summaries),
     message = messages.ready(plan.output_per_minute, job.root.item, taken, item and {item.name} or nil),
+    inputs = supplies,
   }
 end
 

@@ -509,6 +509,29 @@ local function add_entries(entities, columns, names, starts, inlet_pole)
   return supplies, corner_entries.poles_of(entries)
 end
 
+-- The fluid the columns of the water inlet take, nil when they do not say (a layout built from plain tables; the generator always does).
+---@param columns bpgen.Column[]  with their places
+---@return string|nil
+local function inlet_fluid_of(columns)
+  local fluid
+  for _, column in ipairs(columns) do
+    local named = pipes_and_poles.pumped_trunk(column) and column.fed and column.fed.inlet_fluid
+    assert(not (fluid and named) or fluid == named, "rows: the columns of one water inlet take different fluids")
+    fluid = fluid or named
+  end
+  return fluid
+end
+
+-- Where the player brings the water of the water inlet in: the tile of its pump, whose west side is free (the pump is the row below its pole).
+---@param columns bpgen.Column[]  with their places
+---@param inlet_pole bpgen.Entity  the pole of the pump of the water inlet
+---@return bpgen.Supply|nil
+local function water_supply_of(columns, inlet_pole)
+  local fluid = inlet_fluid_of(columns)
+  local pole_tile = grid.top_left_tile(inlet_pole.position)
+  return fluid and {x = pole_tile.x, y = pole_tile.y + 1, item = fluid, type = "fluid", unlabelled = true} or nil
+end
+
 -- Brings in the fluids: the water inlet of the columns that take a fluid, and the entries of the pipes of the blocks made apart. When a block brings
 -- a fluid that a column takes too (the water of concrete and of advanced oil processing), the columns have no inlet of their own: their trunks join
 -- the entries, so that the player brings each fluid once.
@@ -518,20 +541,22 @@ end
 ---@return bpgen.Supply[] entries  the pipes that come in, from the top (none for the water inlet)
 ---@return bpgen.Entity[] poles  of the pumps, the water inlet's last
 ---@return bpgen.Entity|nil inlet_pole
+---@return bpgen.Supply|nil water  where the player brings the water of the water inlet in: the tile of the pump, whose west side is free
 function pipes_and_poles.add_fluid_inlets(entities, columns, names)
   local starts = block_starts_of(columns)
   local trunks = #starts > 0 and trunk_starts_of(columns, names) or {}
-  local inlet_pole
+  local inlet_pole, water
   if share_a_fluid(trunks, starts) then
     for _, trunk in ipairs(trunks) do
       starts[#starts + 1] = trunk
     end
   elseif #pipes_and_poles.pipe_trunks_of(columns) > 0 then
     inlet_pole = pipes_and_poles.add_water_inlet(entities, columns, names)
+    water = water_supply_of(columns, inlet_pole)
   end
   local supplies, poles_of_pumps = add_entries(entities, columns, names, starts, inlet_pole)
   poles_of_pumps[#poles_of_pumps + 1] = inlet_pole
-  return supplies, poles_of_pumps, inlet_pole
+  return supplies, poles_of_pumps, inlet_pole, water
 end
 
 return pipes_and_poles

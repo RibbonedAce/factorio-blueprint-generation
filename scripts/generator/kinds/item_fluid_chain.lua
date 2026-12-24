@@ -477,12 +477,13 @@ local function generate_item_fluid_chain(job)
   local sizes = item_fluid_chain_kind.chain_sizes(job, belts_root)
   local built = item_fluid_chain.build(item_fluid_chain_kind.chain_request(job, plans, block, sizes))
   local things = item_fluid_chain_kind.entry_things(job, built.inlets, item_fluid_chain_kind.chain_things(job, plans))
-  finishing.add_inlet_labels(job, built.entities, built.inlets, things, sizes)
+  local supplies = finishing.add_inlet_labels(job, built.entities, built.inlets, things, sizes)
   finishing.add_row_lights(job, built.entities, built.inlets, sizes)
   return {
     entities = built.entities,
     description = messages.description(job.item_name, plans.final.output_per_minute, item_fluid_chain_kind.chain_summaries(job, plans)),
     message = messages.ready(plans.final.output_per_minute, job.root.item, item_fluid_chain_kind.chain_raws(job, plans, belts_raws), chain_belts(job, plans, built.inlets, things)),
+    inputs = supplies,
   }
 end
 

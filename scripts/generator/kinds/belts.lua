@@ -467,6 +467,7 @@ local function assemble(job, planned)
     entities = entities,
     description = messages.description(job.item_name, planned.plan.output_per_minute, accounting.stage_summaries(planned)),
     message = messages.with_excess(messages.with_seed(ready, accounting.pairs_to_seed(planned)), accounting.excesses(planned)),
+    inputs = job.input_options and supplies or nil,
   }
 end
 

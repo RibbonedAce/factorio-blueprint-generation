@@ -230,10 +230,11 @@ end
 ---@param supplies bpgen.Supply[]
 local function add_pipes_and_poles(entities, columns, names, supplies)
   pipes_and_poles.add_supplier_links(entities, columns, names)
-  local entries, entry_poles = pipes_and_poles.add_fluid_inlets(entities, columns, names)
+  local entries, entry_poles, _, water = pipes_and_poles.add_fluid_inlets(entities, columns, names)
   for _, entry in ipairs(entries) do
     supplies[#supplies + 1] = entry
   end
+  supplies[#supplies + 1] = water
   pipes_and_poles.join_poles(columns, pipes_and_poles.pole_bridge(entities, columns, names), entry_poles)
 end
 

@@ -891,13 +891,22 @@ The tests run outside the game with [busted](https://lunarmodules.github.io/bust
 
 The settings are in `.busted`: specs are the `spec/*_spec.lua` files, and `spec/helper.lua` provides stand-ins for the game's `defines` table before they run. Specs for modules that read the game's `prototypes` table assign a fake one first.
 
-A second check, `lua52 verify/run.lua` from the repository root (about a minute and a half), generates 2,137 blueprints from the game's real recipes (copied into `verify/recipes.lua`) and runs the validator and the belt tracer on them; see `.agents/verification.md`.
+A second check runs in the game itself (see "Tests in the game" below): 159 cases, found by a cover of the blueprints over the states of research a force can be in, are generated from the game's real recipes, placed, powered and asked what is wrong with them; see `.agents/verification.md`.
 
 ### Tests in the game (Factorio Test)
 
-[Factorio Test](https://github.com/GlassBricks/FactorioTest/blob/main/docs/README.md) runs tests inside a real Factorio, with the game's own prototypes, forces and recipes and no stand-ins, which the busted specs cannot do. The mod is set up for it, with one smoke test (`tests/smoke_test.lua`: the mod generates a blueprint from the game's own prototypes):
+[Factorio Test](https://github.com/GlassBricks/FactorioTest/blob/main/docs/README.md) runs tests inside a real Factorio, with the game's own prototypes, forces and recipes and no stand-ins, which the busted specs cannot do. The mod is set up for it, with these tests (`.agents/verification.md` says what each shows and how the cases were chosen):
 
-- `control.lua` ends with a block that loads the test files named in its list only when the `factorio-test` mod is active, so a normal game never loads them. A test file is a Lua file in `tests/` (`describe`, `test`, `before_each` and the rest are globals of Factorio Test), and its module name, such as `tests.generator_test`, goes in that list.
+- `tests/smoke_test.lua`: the mod generates a blueprint from the game's own prototypes.
+- `tests/generation_test.lua`: the cover of 159 cases (`tests/cases.lua`): each is an unlock state, a recipe and a rate that is built or refused; a built blueprint is placed, powered and checked by `tests/support/oracle.lua`.
+- `tests/oracle_test.lua`: that the oracle can fail.
+- `tests/hash_test.lua`: a hash of each case's blueprint, to compare two trees.
+- `tests/flow_test.lua`: 13 blueprints (`tests/flow_cases.lua`) placed and run with ticks, belts and pipes fed, until the first product is made (the spidertron takes about two minutes of real time, the rest seconds).
+- `tests/cover_sweep_test.lua` is not run with the others: it makes `tests/cases.lua` again.
+
+Their helpers are in `tests/support/`: `unlock.lua` (the research states), `catalog.lua` (the validator's catalog from the game's prototypes), `world.lua` (placing a blueprint, power, feeding its inputs), `flow.lua` (running it) and `oracle.lua`.
+
+- `control.lua` ends with a block that loads the test files named in its list only when the `factorio-test` mod is active, so a normal game never loads them. A test file is a Lua file in `tests/` (`describe`, `test`, `before_each` and the rest are globals of Factorio Test), and its module name, such as `tests.smoke_test`, goes in that list.
 - `factorio-test.json` points the command at this mod and keeps its Factorio data folder in `factorio-test-data-dir/` (ignored by git), with a 300-second limit for a test that prints nothing.
 - It needs Node, the command-line tool (`npm install -g factorio-test-cli`; run it as `npx --no-install factorio-test`), a Factorio install of 2.1.24 or newer, and the `factorio-test` mod 3.2.0 as a zip in `factorio-test-data-dir/mods/` (or a Factorio login for the tool to download it).
 

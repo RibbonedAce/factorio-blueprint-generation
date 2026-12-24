@@ -78,6 +78,12 @@ local function pickup_offsets()
   }
 end
 
+-- The four sides, as direction numbers (the game's `defines.direction` also has the in-between directions of a rail, which no entity here faces).
+local function sides()
+  local directions = defines.direction
+  return {directions.north, directions.east, directions.south, directions.west}
+end
+
 -- A tile is named by its top-left corner, written as text so it can be a table key.
 local function tile_key(x, y)
   return string.format("%g,%g", x, y)
@@ -512,7 +518,7 @@ end
 -- The pipe-like entities next to `entity` that join it, and the other end of the underground pipe it is an end of.
 local function joined_to(index, entity, problems)
   local joined = {}
-  for _, direction in pairs(defines.direction) do
+  for _, direction in ipairs(sides()) do
     local other = index.by_tile[tile_beyond(index, entity, direction, 1)]
     if other and is_pipe(index, other) and joins_on_side(index, entity, other, direction) then
       joined[#joined + 1] = other
@@ -563,7 +569,7 @@ end
 -- Whether some pipe-like entity has a side that opens onto an empty tile, where the fluid can be brought in.
 local function has_open_end(index, pipes)
   for _, entity in ipairs(pipes) do
-    for _, direction in pairs(defines.direction) do
+    for _, direction in ipairs(sides()) do
       if opens_to(index, entity, direction) and not index.by_tile[tile_beyond(index, entity, direction, 1)] then
         return true
       end

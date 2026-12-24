@@ -251,13 +251,14 @@ local function generate_nested_chain(job)
   local sizes = nested_sizes(job, parts)
   local built = item_fluid_chain.build_nested(nested_request(job, plans, parts, sizes))
   local things = item_fluid_chain_kind.entry_things(job, built.inlets, nested_things(parts))
-  finishing.add_inlet_labels(job, built.entities, built.inlets, things, sizes)
+  local supplies = finishing.add_inlet_labels(job, built.entities, built.inlets, things, sizes)
   finishing.add_row_lights(job, built.entities, built.inlets, sizes)
   local made, raws = plans.final.output_per_minute, accounting.merged_raws({parts.first.raws, parts.second.raws, parts.chain.raws})
   local summaries = nested_summaries(job, plans, parts)
   return {
     entities = built.entities, description = messages.description(job.item_name, made, summaries),
     message = messages.ready(made, job.root.item, raws, item_fluid_chain_kind.belts_from_the_top(job, built.inlets, things)),
+    inputs = supplies,
   }
 end
 

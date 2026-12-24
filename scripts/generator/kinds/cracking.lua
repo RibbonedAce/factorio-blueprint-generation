@@ -388,12 +388,13 @@ local function assemble(job, plan)
   local entities, starts, groups = cracking.build(build_of(job, plan))
   local sizes, summaries = machine_summaries(job, plan)
   local entries = add_entries(job, entities, starts, groups, sizes)
-  finishing.add_inlet_labels(job, entities, entries, things_of(job), sizes)
+  local supplies = finishing.add_inlet_labels(job, entities, entries, things_of(job), sizes)
   finishing.add_row_lights(job, entities, entries, sizes)
   return {
     entities = entities,
     description = messages.description(job.item_name, plan.output_per_minute, summaries),
     message = ready_message(job, plan),
+    inputs = supplies,
   }
 end
 

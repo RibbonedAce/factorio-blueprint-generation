@@ -355,6 +355,7 @@
 ---@field y integer  tile row
 ---@field item string  the item, or the fluid when `type` says so
 ---@field type? "item"|"fluid"  what `item` names, an item by default
+---@field unlabelled? boolean  of the water inlet: it is listed so that a test can feed it, and has no display panel or lamp tile of a supply
 
 -- What `scripts/poles.lua` needs to put poles between two that are further apart than a wire reaches: the blueprint's
 -- entities to add them to, which tiles are taken, and the pole's name and wire.
@@ -941,3 +942,4 @@
 ---@field entities bpgen.Entity[]
 ---@field description string  text for the blueprint's description field
 ---@field message LocalisedString  shown to the player
+---@field inputs? bpgen.Supply[]  the belts the player brings in (each with its item on both lanes) and the pipes of the blocks made apart, where the design says them: the design that takes one belt of each material does, the others do not yet. The tests in the game feed a blueprint through them.

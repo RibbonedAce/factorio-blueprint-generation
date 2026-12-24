@@ -197,7 +197,7 @@ local function generate_fluid_row(job)
   fluid_row.turn(entities, entries, stage.machine, recipe_tree.machine_size_of(stage), plan.beaconed and stage.beacon.name or nil)
   local inlets = corner_entries.add(entities, {{key = "input", x = entries.input.x, y = entries.input.y, name = job.names.pipe}}, {pump = job.names.pump, pole = job.names.pole})
   join_row_poles(entities, inlets, job.names, fluid_row_kind.row_sizes(job))
-  finishing.add_inlet_labels(job, entities, inlets, {input = {name = stage.recipe.fluids[1].name, type = "fluid"}}, fluid_row_kind.row_sizes(job))
+  local supplies = finishing.add_inlet_labels(job, entities, inlets, {input = {name = stage.recipe.fluids[1].name, type = "fluid"}}, fluid_row_kind.row_sizes(job))
   finishing.add_row_lights(job, entities, inlets, fluid_row_kind.row_sizes(job))
   local crafts = plan.output_per_minute / planner.amount_made(stage.recipe, stage.item)
   local taken = {name = stage.recipe.fluids[1].name, amount = crafts * stage.recipe.fluids[1].amount}
@@ -205,6 +205,7 @@ local function generate_fluid_row(job)
     entities = entities,
     description = messages.description(job.item_name, plan.output_per_minute, fluid_row_kind.summaries_of(stage, plan)),
     message = messages.ready(plan.output_per_minute, stage.item, {taken}, nil),
+    inputs = supplies,
   }
 end
 

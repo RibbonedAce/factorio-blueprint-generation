@@ -49,7 +49,7 @@ end
 function finishing.add_labels(job, entities, root, supplies)
   local wanted = {}
   for _, supply in ipairs(supplies) do
-    if supply.type == "fluid" and job.row_labels or supply.type ~= "fluid" and job.labels then
+    if not supply.unlabelled and (supply.type == "fluid" and job.row_labels or supply.type ~= "fluid" and job.labels) then
       wanted[#wanted + 1] = supply
     end
   end
@@ -76,7 +76,7 @@ function finishing.add_lights(job, entities, root, supplies)
   end
   local sizes, free = finishing.machine_sizes_of(root, {}), {}
   for _, supply in ipairs(supplies) do
-    if supply.type == "fluid" then
+    if supply.type == "fluid" and not supply.unlabelled then
       free[#free + 1] = {x = supply.x - 1, y = supply.y}
     end
   end
@@ -116,10 +116,8 @@ end
 ---@param inlets {key: string, x: integer, y: integer}[]  the entries; the one with the key "items" is a belt, the others are pipes
 ---@param things table<string, {name: string, type: "item"|"fluid"}>  what each entry brings, by its key
 ---@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@return bpgen.Supply[] supplies  what comes in at each entry that `things` has something for, labelled or not (a blueprint says it in `bpgen.Generated.inputs`)
 function finishing.add_inlet_labels(job, entities, inlets, things, sizes)
-  if not job.row_labels then
-    return
-  end
   local supplies = {}
   for _, inlet in ipairs(inlets) do
     local thing = things[inlet.key]
@@ -127,10 +125,13 @@ function finishing.add_inlet_labels(job, entities, inlets, things, sizes)
       supplies[#supplies + 1] = {x = inlet.x, y = inlet.y, item = thing.name, type = thing.type}
     end
   end
-  labels.add(entities, supplies, {
-    panel = job.names.panel, belts = {job.names.belt, job.names.underground},
-    size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
-  })
+  if job.row_labels then
+    labels.add(entities, supplies, {
+      panel = job.names.panel, belts = {job.names.belt, job.names.underground},
+      size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
+    })
+  end
+  return supplies
 end
 
 return finishing

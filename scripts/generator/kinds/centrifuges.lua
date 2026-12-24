@@ -267,12 +267,13 @@ local function generate_centrifuges(job)
   local build = build_of(job, plan, plan.pairs ~= nil)
   local entities, entries = centrifuges.build(build)
   local raws, sizes = raws_of(job, plan), sizes_of(build)
-  finishing.add_inlet_labels(job, entities, entries, {ore = {name = raws[1].name, type = "item"}}, sizes)
+  local supplies = finishing.add_inlet_labels(job, entities, entries, {ore = {name = raws[1].name, type = "item"}}, sizes)
   finishing.add_row_lights(job, entities, entries, sizes)
   return {
     entities = entities,
     description = messages.description(job.item_name, plan.output_per_minute, summaries_of(plan, build)),
     message = message_of(job, plan, build.other, raws),
+    inputs = supplies,
   }
 end
 

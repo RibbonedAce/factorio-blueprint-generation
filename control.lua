@@ -24,7 +24,7 @@ script.on_event(defines.events.on_gui_closed, gui.on_closed)
 
 -- The tests that run in the game itself (see factorio-test.json and "Tests in the game" in DEVELOPMENT.md): they load only when the Factorio Test mod is
 -- active and this mod is the one selected for testing, never in a normal game. The list holds the module names of the test files (a file in tests/ is
--- named "tests.the_file"); there is a smoke test only.
+-- named "tests.the_file"). `tests.cover_sweep_test` is not in the list: it makes the cases of tests/cases.lua again (see .agents/verification.md).
 if script.active_mods["factorio-test"] then
-  require("__factorio-test__/init")({"tests.smoke_test"})
+  require("__factorio-test__/init")({"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.hash_test", "tests.flow_test"})
 end
