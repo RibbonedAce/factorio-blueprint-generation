@@ -1,0 +1,5 @@
+{
+  "modPath": ".",
+  "dataDirectory": "./factorio-test-data-dir",
+  "outputTimeout": 300
+}

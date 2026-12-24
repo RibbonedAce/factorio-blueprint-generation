@@ -893,6 +893,16 @@ The settings are in `.busted`: specs are the `spec/*_spec.lua` files, and `spec/
 
 A second check, `lua52 verify/run.lua` from the repository root (about a minute and a half), generates 2,137 blueprints from the game's real recipes (copied into `verify/recipes.lua`) and runs the validator and the belt tracer on them; see `.agents/verification.md`.
 
+### Tests in the game (Factorio Test)
+
+[Factorio Test](https://github.com/GlassBricks/FactorioTest/blob/main/docs/README.md) runs tests inside a real Factorio, with the game's own prototypes, forces and recipes and no stand-ins, which the busted specs cannot do. The mod is set up for it, with one smoke test (`tests/smoke_test.lua`: the mod generates a blueprint from the game's own prototypes):
+
+- `control.lua` ends with a block that loads the test files named in its list only when the `factorio-test` mod is active, so a normal game never loads them. A test file is a Lua file in `tests/` (`describe`, `test`, `before_each` and the rest are globals of Factorio Test), and its module name, such as `tests.generator_test`, goes in that list.
+- `factorio-test.json` points the command at this mod and keeps its Factorio data folder in `factorio-test-data-dir/` (ignored by git), with a 300-second limit for a test that prints nothing.
+- It needs Node, the command-line tool (`npm install -g factorio-test-cli`; run it as `npx --no-install factorio-test`), a Factorio install of 2.1.24 or newer, and the `factorio-test` mod 3.2.0 as a zip in `factorio-test-data-dir/mods/` (or a Factorio login for the tool to download it).
+
+Run `npx --no-install factorio-test run -p . -v` from the repository root; `-q` prints only the result. The exit code is 0 only when every test passes.
+
 ## Editor setup (VS Code)
 
 The code carries type annotations (`---@param`, `---@class`, ...) so the editor can flag a wrong argument or a misspelled field as you type. They are plain comments: Factorio ignores them and nothing is checked while the game runs.

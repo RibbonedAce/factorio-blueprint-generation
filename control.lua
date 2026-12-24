@@ -21,3 +21,10 @@ script.on_event(defines.events.on_gui_elem_changed, gui.on_elem_changed)
 
 -- The player pressed Esc or E while our window was open.
 script.on_event(defines.events.on_gui_closed, gui.on_closed)
+
+-- The tests that run in the game itself (see factorio-test.json and "Tests in the game" in DEVELOPMENT.md): they load only when the Factorio Test mod is
+-- active and this mod is the one selected for testing, never in a normal game. The list holds the module names of the test files (a file in tests/ is
+-- named "tests.the_file"); there is a smoke test only.
+if script.active_mods["factorio-test"] then
+  require("__factorio-test__/init")({"tests.smoke_test"})
+end

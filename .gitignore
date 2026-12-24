@@ -2,5 +2,6 @@
 *.iml
 /.luarc.json
 /.agents/prototypes/
+/factorio-test-data-dir/
 /.claude/*
 !/.claude/prompt.md
