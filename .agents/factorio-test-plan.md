@@ -51,6 +51,13 @@ How each part is found, by what the prototype says (to be checked against the ga
 - **Chests**: containers by inventory size, and the logistic container whose mode is active provider.
 - **Modules**: items of type module, by category and effect.
 
+Decisions (owner, 2026-12-25), for this work:
+
+- **Ties** in a ranking are broken by the name of the prototype, a placeholder to be improved when a real case needs it.
+- **Fuel of a burner machine** is a raw item (one that no recipe the generator can build makes, as it already counts a raw item for the belts), never one that is made (solid fuel, rocket fuel): the fuel rides on the belt of the raw items. Of the raw items of the machine's fuel categories the one with the most fuel value is taken (coal in the base game). A made fuel may come later (a 0.2.x feature).
+- **A tier of belts** is a belt, a splitter and an underground belt that are researched together, as in the base game; a game that unlocks them apart is not supported (a slower underground belt or splitter in the line of a faster belt would carry less than the planner counts on). A tier lacking one of the three is left out whole.
+- **Machine sizes**: a machine of any fixed size should not be refused in the end. Whether that is its own set of changes is the open question below.
+
 A part the layouts cannot handle (a size they do not know, a pickup position they do not draw) is skipped for a lower tier, and refused with a message when nothing is left; it is never used wrongly. The check that the discovery is right is a test in the game: on the base game the parts found are exactly the parts the config names today, so the change cannot alter a blueprint (the hash comparison of the busted cases and of `verify/` stays), and on a game with the fixtures the new parts are found.
 
 ## Order of work
@@ -67,11 +74,13 @@ Decision (owner, 2026-12-23): every test of the suite that runs a blueprint with
 
 ## Later: the rate of a blueprint
 
-Deferred by the owner (2026-12-23): checking that a blueprint makes the rate it says, stage by stage. A first flow test (the spidertron at its most, belts and pipes fed, run until 10 are made) found the first spidertron after 71 game minutes and a rate of 0.143 a minute from the first to the tenth, against the 0.23 the blueprint says; the last gaps were about 9 minutes (0.11 a minute) after a backlog of the warm-up had been used up, so the steady rate may be lower still. Which stage falls short is not known. The way to find it is each recipe's crafts a minute over a late window against what the stated rate needs of it, which needs the generator to report the planned rate of each stage. What the first test also showed: the seed of the Kovarex pairs matters (a pair seeded with 40 U-235 in each machine stopped after two crafts; 80 each ran), and the test must pass `mirror` to `create_entity` (the argument is `mirror`, not `mirroring`, and a wrong name is ignored without a message).
+Deferred by the owner (2026-12-23): checking that a blueprint makes the rate it says, stage by stage. A first flow test (the spidertron at its most, run until 10 are made) measured 0.143 a minute against the 0.23 the blueprint says, but it was made before the test applied the filters and the circuit settings of the blueprint (see `tests/support/world.lua`), so the inserters and the pairs of the Kovarex process did not work as the blueprint says, and those figures, and the finding about the seed of the pairs, are void. The measurement has to be made again on the corrected test; the first spidertron then comes out after 58.3 game minutes. The way to find a stage that falls short is each recipe's crafts a minute over a late window against what the stated rate needs of it, which needs the generator to report the planned rate of each stage. What stays true: the test must pass `mirror` to `create_entity` (the argument is `mirror`, not `mirroring`, and a wrong name is ignored without a message).
 
 ## Open
 
-- The tie-breaks of the ranking (equal speed, a burner machine and an electric one, a larger and a smaller machine) and which fuel a burner machine gets when its categories hold several items.
+- A better tie-break than the name of the prototype (equal speed, a burner machine and an electric one, a larger and a smaller machine).
+- Machines of any fixed size (see "No part chosen by name"): its own feature after the discovery of parts, or part of it.
+- How the force "can build" a part when the entity, the item that places it and the recipe that makes the item are not named alike (the entity's name is what the code uses today).
 - Whether the special recipes of the config (the oils, uranium, barrels, the Kovarex process) stay named, which is outside the decision above, or are found by the shape of their ingredients and products.
 - Where the run script lives and how CI gets Factorio and the `factorio-test` mod (the portal login, or the zip kept by the owner).
 - Whether the lock file of the CLI (`factorio-test.lock.json`, written when fixtures are enabled) is tracked.

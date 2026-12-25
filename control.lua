@@ -26,5 +26,5 @@ script.on_event(defines.events.on_gui_closed, gui.on_closed)
 -- active and this mod is the one selected for testing, never in a normal game. The list holds the module names of the test files (a file in tests/ is
 -- named "tests.the_file"). `tests.cover_sweep_test` and `tests.recipe_sweep_test` are not in the list: they make the cases of tests/cases.lua and tests/recipe_cases.lua again (see .agents/verification.md).
 if script.active_mods["factorio-test"] then
-  require("__factorio-test__/init")({"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.hash_test", "tests.flow_test", "tests.picker_test"})
+  require("__factorio-test__/init")({"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.hash_test", "tests.flow_test", "tests.picker_test", "tests.parts_test"})
 end
