@@ -3,6 +3,7 @@
 -- splits into, the machines that make its fluids and what the force has unlocked. Part of the generator (scripts/generator.lua).
 
 local messages = require("scripts.messages")
+local planner = require("scripts.planner")
 local game_data = require("scripts.generator.game_data")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local accounting = require("scripts.generator.accounting")
@@ -25,6 +26,7 @@ local in_order = accounting.in_order
 ---@field consumer? bpgen.StageData  of cracking: the step of the recipe picked, when it makes something of the oil recipe's product (see `config.cracked_fluids`)
 ---@field enrichment? bpgen.StageData  of centrifuges: the step whose machines make more of the item of the rate from the excess (the Kovarex process), when the force has unlocked it; nil: the column as it was before it
 ---@field other_taken_per_product? number  of centrifuges that are a part of a recipe on belts (the fuel cell): how many of the other item the step above takes for each one of the item, which it takes before the pairs of machines of `enrichment` do; nil when it takes none of it
+---@field product_per_final? number  of a part of a recipe on belts: how much of the item of the part one unit of what the whole blueprint makes takes (0.8 uranium-235 for a spidertron), found down the tree of the recipe; nil for the job of the recipe the player picked
 ---@field maker? bpgen.StageData  of a fluid plant: the step that makes the fluid the recipe takes
 ---@field maker_part? bpgen.Job|false  of a fluid plant whose fluid an oil recipe makes with the other fluids it makes cracked into it (advanced oil processing): the part that makes it, of kind "cracking", with `maker` as its source; false when a row of the machines of `maker` makes it
 ---@field made_fluid? string  of a fluid plant: the fluid of its recipe that the step makes (the other one, if it takes two, comes in by a pipe)
@@ -172,20 +174,23 @@ end
 
 -- The leaf of the tree of a recipe for a step that is made in plants: the step with nothing below it, and the job of that part, with the steps
 -- below the step. The part is told how much of the other item it makes with its own the step above takes, which it takes before the pairs of
--- machines that make more of its own from that item do. Nil when the step is not made in plants (nil too for the message), or nil and the
--- message for the player when the part cannot be read (the fluid its plants take has no recipe to make it).
+-- machines that make more of its own from that item do, and how much of its item one unit of the whole blueprint takes (`per_final`). Nil when
+-- the step is not made in plants (nil too for the message), or nil and the message for the player when the part cannot be read (the fluid its
+-- plants take has no recipe to make it).
 ---@param job bpgen.Job  of the recipe picked, from which the part reads the buildings
 ---@param stage bpgen.StageData
 ---@param force LuaForce|nil
 ---@param parent bpgen.StageData  the step above
+---@param per_final number  how much of the item of the step one unit of what the whole blueprint makes takes
 ---@return bpgen.StageData|nil leaf
 ---@return LocalisedString|nil error_message
-local function plants_leaf_of(job, stage, force, parent)
+local function plants_leaf_of(job, stage, force, parent, per_final)
   local part, problem = read_part(job, stage, PLANTS_KINDS, force)
   if not part then
     return nil, problem
   end
   part.other_taken_per_product = taken_with_product(parent, stage)
+  part.product_per_final = per_final
   local leaf = {}
   for key, value in pairs(stage) do
     leaf[key] = value
@@ -199,12 +204,14 @@ end
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData
 ---@param force LuaForce|nil
+---@param per_final number  how much of the item of `stage` one unit of what the whole blueprint makes takes (one for the step of the recipe picked)
 ---@return LocalisedString|nil error_message
-local function split_plants(job, stage, force)
+local function split_plants(job, stage, force, per_final)
   for index, supplier in ipairs(stage.suppliers) do
-    local leaf, problem = plants_leaf_of(job, supplier, force, stage)
+    local supplier_per_final = per_final * planner.taken_per_product(stage.recipe, stage.item, supplier.item)
+    local leaf, problem = plants_leaf_of(job, supplier, force, stage, supplier_per_final)
     if not leaf and not problem then
-      problem = split_plants(job, supplier, force)
+      problem = split_plants(job, supplier, force, supplier_per_final)
     end
     if problem then
       return problem
@@ -291,7 +298,7 @@ local function arranged_job(job, prototype, rate_per_minute, force, product_name
   if arranged_one.kind ~= "belts" then
     return arranged_one, nil
   end
-  problem = split_plants(arranged_one, arranged_one.root, force) or split_fluid(arranged_one, force)
+  problem = split_plants(arranged_one, arranged_one.root, force, 1) or split_fluid(arranged_one, force)
   return not problem and arranged_one or nil, problem
 end
 

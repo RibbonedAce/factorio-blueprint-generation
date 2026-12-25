@@ -52,7 +52,9 @@ describe("generator", function()
 
       local result = generator.generate("uranium-fuel-cell", 1, fake_force{})
 
-      assert.are.equal("uranium-fuel-cell: 1.05 per minute from 1 x stone-furnace, 3 x centrifuge, 1 x assembling-machine-2", result.description)
+      -- A fuel cell takes one uranium-235, which comes in 7 crafts of a thousand: the centrifuges are those that make it with a chance of 95 %
+      -- (427 crafts, not the 143 the average says), so 9 and not the 3 the average needs (see scripts/planner/chance.lua).
+      assert.are.equal("uranium-fuel-cell: 1.05 per minute from 1 x stone-furnace, 9 x centrifuge, 1 x assembling-machine-2", result.description)
     end)
 
     it("stops when the game's average amount of a product leaves its chance out, which would plan 140 times too few machines", function()

@@ -96,6 +96,7 @@
 ---@field amount number
 ---@field type? "item"|"fluid"  of a product, as the game gives it (the ingredients are in two lists by type)
 ---@field fluidbox_index? integer  of a fluid ingredient or product, the fluid box it goes in or comes out of when the recipe says (1-based among the input boxes, or the output boxes)
+---@field chance? number  of a product that a craft makes only some of the time (the uranium-235 of uranium processing: 0.007): that chance, below one; its `amount` is the average, so the amount of a craft that makes it is `amount / chance`. Nil for a product made every craft
 ---@field batch? number  of a product that productivity adds to: what a craft makes of it before productivity, which the inserters of a plant take away at once (nil: its `amount`)
 
 ---@class bpgen.Recipe  the numbers the planner needs, copied from a recipe prototype
@@ -640,6 +641,7 @@
 ---@field rate_per_minute number  of the product
 ---@field other_rate_per_minute? number  of the other item, when the blueprint is asked for some of it too (the machines are then as many as the larger rate needs)
 ---@field other_taken_per_product? number  how many of the other item the step that takes the product takes for each one of it (the 19 uranium-238 of a fuel cell for its uranium-235), which it takes before the pairs of machines do; nil: no such step
+---@field product_per_final? number  how much of the product one unit of what the whole blueprint makes takes (0.8 uranium-235 for a spidertron), when the machines are a part of a larger blueprint: the plan is then of as many crafts as make that with a chance of 95 %, for a product that comes by chance (see scripts/planner/chance.lua); nil: the machines are the blueprint, planned for the average
 ---@field lane_items_per_minute number  what one lane of a belt carries
 ---@field inserters bpgen.InserterRates  every tier the force has, which the inserter that takes the item in chooses from
 ---@field filtering bpgen.InserterRates  those of them that can be set to an item (every inserter of the game's data can), which the inserters that take the items out choose from

@@ -11,21 +11,40 @@ local recipes = require("scripts.recipes")
 
 local recipe_tree = {}
 
--- The average amount of a product in a craft, as the game gives it. It has to count the chance of a product that is not always made (the
--- uranium-235 of uranium processing comes in 7 crafts of a thousand): a game whose average leaves the chance out would be planned 140 times
--- too small, so that is a stop with a message and not a number taken as it comes. A product with an extra count is left to the game.
+-- The average amount of a product in a craft, as the game gives it, and the chance of a product that a craft makes only some of the time (nil
+-- for one it makes every craft, and for one with an extra count, which is left to the game). The average has to count that chance (the
+-- uranium-235 of uranium processing comes in 7 crafts of a thousand): a game whose average leaves it out would be planned 140 times too small,
+-- so that is a stop with a message and not a number taken as it comes. The game's own products give no `probability` (the real game leaves the
+-- field out, and gives `extra_count_fraction` as 0), only the amount a craft makes and the average, so the chance is the one over the other; a
+-- game that does give the `probability` is held to it.
 ---@param prototype LuaRecipePrototype
----@param index integer
----@return number
-local function average_amount(prototype, index)
-  local average, product = prototype.get_product_amount(index), prototype.products[index]
+---@param product ItemProduct|FluidProduct
+---@param average number  as the game gives it
+---@param made number  what a craft that makes the product makes of it
+---@return number|nil chance
+local function chance_of(prototype, product, average, made)
   local chance = product.probability
-  if chance and chance < 1 and not product.extra_count_fraction then
-    local made = product.amount or (product.amount_min + product.amount_max) / 2
+  if chance and chance < 1 then
     assert(math.abs(average - made * chance) <= 1e-9 * math.max(1, made),
       "generator: the average amount of " .. product.name .. " in " .. prototype.name .. " does not count its chance of " .. chance)
+    return chance
   end
-  return average
+  local found = average / made
+  return found < 1 - 1e-9 and found or nil
+end
+
+---@param prototype LuaRecipePrototype
+---@param index integer
+---@return number average
+---@return number|nil chance
+local function average_amount(prototype, index)
+  local average, product = prototype.get_product_amount(index), prototype.products[index]
+  local extra = product.extra_count_fraction
+  local made = product.amount or (product.amount_min + product.amount_max) / 2
+  if (extra and extra > 0) or made <= 0 then
+    return average, nil
+  end
+  return average, chance_of(prototype, product, average, made)
 end
 
 -- Copy a recipe prototype into a plain table for the planner: the items it takes in `ingredients`, the fluids in `fluids` (the
@@ -43,8 +62,9 @@ local function read_recipe(prototype)
     list[#list + 1] = {name = ingredient.name, amount = ingredient.amount, fluidbox_index = ingredient.fluidbox_index}
   end
   for index, product in ipairs(prototype.products) do
+    local average, chance = average_amount(prototype, index)
     recipe.products[#recipe.products + 1] = {
-      name = product.name, amount = average_amount(prototype, index), type = product.type, fluidbox_index = product.fluidbox_index,
+      name = product.name, amount = average, type = product.type, fluidbox_index = product.fluidbox_index, chance = chance,
     }
   end
   return recipe

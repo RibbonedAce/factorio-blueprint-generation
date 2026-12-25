@@ -14,6 +14,7 @@ local constants = require("scripts.constants")
 local throughput = require("scripts.planner.throughput")
 local beacons = require("scripts.planner.beacons")
 local kovarex = require("scripts.planner.kovarex")
+local chance = require("scripts.planner.chance")
 
 local centrifuges = {}
 
@@ -98,9 +99,24 @@ end
 ---@field input_tier bpgen.InserterTier  of the inserter that takes the ore in
 ---@field filter_tier bpgen.InserterTier  of the inserters that are set to an item: the two that take the items out and the one that takes the excess out
 
+-- How many times fewer of the product the plan counts on than the machines make on average, when the step above needs a product that comes by chance
+-- (`bpgen.RecipeItem.chance`): the product of one unit of what the blueprint makes is a few crafts' worth, and the crafts that make it come by chance, so
+-- the machines are as many as make what is needed with a chance of 95 %, and not only on average (see scripts/planner/chance.lua). One for a
+-- request with no step above (`product_per_final` is nil), and for a product that is made every craft.
+---@param request bpgen.CentrifugeRequest
+---@param product bpgen.RecipeItem
+---@return number
+local function derating(request, product)
+  if not (request.product_per_final and product.chance) then
+    return 1
+  end
+  return chance.derating(request.product_per_final, product.amount / product.chance, product.chance)
+end
+
 -- What one machine does a minute: at full speed the crafts of its speed, held down by the input inserter if that moves less of the ore than
 -- the machine takes. The inserters that are set to an item are of the slowest tier that can be set to one and moves what one machine makes
--- of the item it makes the most of.
+-- of the item it makes the most of. The product is what the plan counts on (see `derating`), which is less than the machine makes on average
+-- where the step above needs it by chance; the lanes and the inserters are of what it makes on average.
 ---@param request bpgen.CentrifugeRequest
 ---@return bpgen.CentrifugeRates
 local function machine_rates(request)
@@ -112,7 +128,7 @@ local function machine_rates(request)
   local share = math.min(1, input_rate / full_ore)
   local filter_tier = tier_of(request.filtering, crafts * share * math.max(product.amount, other.amount))
   return {
-    ore = full_ore * share, product = crafts * share * product.amount, other = crafts * share * other.amount,
+    ore = full_ore * share, product = crafts * share * product.amount / derating(request, product), other = crafts * share * other.amount,
     input_tier = input_tier, filter_tier = filter_tier,
   }
 end
