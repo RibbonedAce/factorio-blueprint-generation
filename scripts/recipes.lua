@@ -17,15 +17,15 @@ function recipes.is_locked(recipe_name, force)
   return recipe ~= nil and not recipe.enabled
 end
 
--- The recipes of the game that the force has unlocked, but the hidden ones (the recycling of an item, say): the picker offers
--- what they make, and the window starts with one. A recipe that cannot be made for another reason stays in the list, so choosing
--- it still shows the message that says why.
+-- The recipes of the game that the force has unlocked, but the hidden ones (the recycling of an item, say) and the ones that make nothing (the
+-- placeholders of blueprint parameters): the picker offers what they make, and the window starts with one. A recipe that cannot be made for
+-- another reason stays in the list, so choosing it still shows the message that says why.
 ---@param force LuaForce
 ---@return string[] names  sorted
 function recipes.unlocked(force)
   local names = {}
   for name, prototype in pairs(prototypes.recipe) do
-    if not prototype.hidden and not recipes.is_locked(name, force) then
+    if not prototype.hidden and #prototype.products > 0 and not recipes.is_locked(name, force) then
       names[#names + 1] = name
     end
   end

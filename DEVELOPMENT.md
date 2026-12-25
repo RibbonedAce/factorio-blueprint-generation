@@ -902,6 +902,7 @@ A second check runs in the game itself (see "Tests in the game" below): 159 case
 - `tests/oracle_test.lua`: that the oracle can fail.
 - `tests/hash_test.lua`: a hash of each case's blueprint, to compare two trees.
 - `tests/flow_test.lua`: 13 blueprints (`tests/flow_cases.lua`) placed and run with ticks, belts and pipes fed, until the first product is made (the spidertron takes about two minutes of real time, the rest seconds).
+- `tests/picker_test.lua`: the recipes on offer and the filters of the window's picker, with the game itself working out what the filters show (`prototypes.get_recipe_filtered`).
 - `tests/cover_sweep_test.lua` is not run with the others: it makes `tests/cases.lua` again.
 
 Their helpers are in `tests/support/`: `unlock.lua` (the research states), `catalog.lua` (the validator's catalog from the game's prototypes), `world.lua` (placing a blueprint, power, feeding its inputs), `flow.lua` (running it) and `oracle.lua`.

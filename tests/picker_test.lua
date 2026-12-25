@@ -1,0 +1,154 @@
+-- tests/picker_test.lua
+-- Which recipes the window offers, in the real game (scripts/recipes.lua): the recipes the force has unlocked and that are not hidden, and the
+-- recipes the picker shows for the filters it is given, which the game itself works out (`prototypes.get_recipe_filtered` takes the filters of a
+-- `choose-elem-button` of recipes).
+---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
+
+local recipes = require("scripts.recipes")
+
+---@param list string[]
+---@return table<string, true>
+local function set_of(list)
+  local set = {}
+  for _, name in ipairs(list) do
+    set[name] = true
+  end
+  return set
+end
+
+-- The names of the recipes the picker shows for a force, as a set.
+---@param force LuaForce
+---@return table<string, true>
+local function shown_to(force)
+  local shown = {}
+  for name in pairs(prototypes.get_recipe_filtered(recipes.picker_filters(force))) do
+    shown[name] = true
+  end
+  return shown
+end
+
+describe("the recipes on offer", function()
+  local force
+
+  before_each(function()
+    force = game.forces.player
+  end)
+
+  test("a force that has researched nothing is offered the recipes it starts with, and no recipe that is locked or hidden", function()
+    force.reset()
+
+    local offered = recipes.unlocked(force)
+
+    local names = set_of(offered)
+    assert(names["iron-plate"] and names["iron-gear-wheel"], "a recipe the game starts with is not on offer")
+    assert(not names["uranium-processing"] and not names["advanced-oil-processing"], "a recipe of later research is on offer")
+    for _, name in ipairs(offered) do
+      assert(force.recipes[name].enabled, name .. " is on offer but locked")
+      assert(not prototypes.recipe[name].hidden, name .. " is on offer but hidden")
+    end
+  end)
+
+  test("the names are in order", function()
+    force.research_all_technologies()
+
+    local offered = recipes.unlocked(force)
+
+    local sorted = {table.unpack(offered)}
+    table.sort(sorted)
+    assert(table.concat(sorted, ",") == table.concat(offered, ","), "the names are not sorted")
+  end)
+
+  test("once everything is researched, every recipe that is not hidden and makes something is on offer", function()
+    force.reset()
+    force.research_all_technologies()
+
+    local names = set_of(recipes.unlocked(force))
+
+    for name, prototype in pairs(prototypes.recipe) do
+      local pickable = not prototype.hidden and #prototype.products > 0
+      assert(names[name] == (pickable or nil), name .. (pickable and " is not on offer" or " is hidden or makes nothing, and is on offer"))
+    end
+    assert(not names["parameter-0"], "the placeholder of a blueprint parameter is on offer")
+  end)
+
+  test("a recipe that is locked is left out, and not the recipes of what is made from it", function()
+    force.research_all_technologies()
+    force.recipes["iron-gear-wheel"].enabled = false
+
+    local names = set_of(recipes.unlocked(force))
+    force.recipes["iron-gear-wheel"].enabled = true
+
+    assert(not names["iron-gear-wheel"], "a locked recipe is on offer")
+    assert(names["inserter"] and names["iron-plate"], "the recipes of what is made from the gear are not on offer")
+  end)
+end)
+
+describe("the filters of the picker of recipes", function()
+  local force
+
+  before_each(function()
+    force = game.forces.player
+    force.reset()
+    force.research_all_technologies()
+  end)
+
+  test("show every recipe a player can pick, the recipes that make a fluid and the recipes that empty a barrel included", function()
+    local shown = shown_to(force)
+
+    for _, name in ipairs(recipes.unlocked(force)) do
+      if name ~= "kovarex-enrichment-process" then -- the next test is about the Kovarex process
+        assert(shown[name], name .. " is on offer, and the picker does not show it")
+      end
+    end
+    assert(shown["empty-water-barrel"] and shown["empty-crude-oil-barrel"], "the recipes that empty a barrel of water or of crude oil are not shown")
+    assert(shown["advanced-oil-processing"] and shown["uranium-processing"], "a recipe of oil or of uranium is not shown")
+  end)
+
+  test("leave out the Kovarex process, which makes more of an item it takes, and keep the recipes that make the item or take it", function()
+    local shown = shown_to(force)
+
+    assert(not shown["kovarex-enrichment-process"], "the Kovarex process is in the picker")
+    assert(shown["uranium-processing"] and shown["uranium-fuel-cell"], "a recipe that makes or takes uranium-235 is not shown")
+  end)
+
+  test("show no hidden recipe", function()
+    for name in pairs(shown_to(force)) do
+      assert(not prototypes.recipe[name].hidden, name .. " is hidden and shown")
+    end
+  end)
+
+  test("show the recipes a force has unlocked, and leave out what it has not researched", function()
+    force.reset()
+
+    local shown = shown_to(force)
+
+    assert(shown["iron-plate"] and shown["iron-gear-wheel"], "a recipe the game starts with is not shown")
+    assert(not shown["uranium-processing"] and not shown["advanced-oil-processing"], "a recipe of later research is shown")
+  end)
+end)
+
+describe("the products a player picks one of", function()
+  test("the oils of advanced oil processing, with the petroleum gas to start with", function()
+    local choice = assert(recipes.product_choice("advanced-oil-processing"))
+
+    local names = {table.unpack(choice.names)}
+    table.sort(names)
+    assert(choice.type == "fluid" and choice.default == "petroleum-gas", "not a choice of fluids with the gas to start with")
+    assert(table.concat(names, ",") == "heavy-oil,light-oil,petroleum-gas", "the oils are " .. table.concat(names, ","))
+  end)
+
+  test("the two items of uranium processing, with the uranium-235 to start with", function()
+    local choice = assert(recipes.product_choice("uranium-processing"))
+
+    local names = {table.unpack(choice.names)}
+    table.sort(names)
+    assert(choice.type == "item" and choice.default == "uranium-235", "not a choice of items with the uranium-235 to start with")
+    assert(table.concat(names, ",") == "uranium-235,uranium-238", "the items are " .. table.concat(names, ","))
+  end)
+
+  test("none for a recipe that makes one thing, or one the config names no product to start with, or one the game does not have", function()
+    assert(recipes.product_choice("iron-plate") == nil, "a recipe of one product has a choice")
+    assert(recipes.product_choice("basic-oil-processing") == nil, "a recipe the config names no product for has a choice")
+    assert(recipes.product_choice("not-a-recipe") == nil, "a recipe the game does not have has a choice")
+  end)
+end)

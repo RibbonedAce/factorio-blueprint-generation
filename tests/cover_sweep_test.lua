@@ -135,10 +135,6 @@ describe("the cover of the generator's blueprints", function()
       local levels = unlock.describe(state)
       local built, refused = 0, 0
       for _, recipe in ipairs(recipes.unlocked(force)) do
-        -- The recipes of the group "unsorted" are the placeholders of blueprint parameters (`parameter-0` ...), which no picker offers.
-        if prototypes.recipe[recipe].group.name == "unsorted" then
-          goto next_recipe
-        end
         local message = generator.max_rate_message(recipe, force)
         local most = type(message) == "table" and message[1] == "blueprint-generation.max-rate" and tonumber(message[2])
         local rates = {}
@@ -196,7 +192,6 @@ describe("the cover of the generator's blueprints", function()
             known.state, known.recipe, known.rate, known.cost = state_name, recipe, entry.rate, cost
           end
         end
-        ::next_recipe::
       end
       log(string.format("state %s: %d built, %d refused; %d different candidates so far, %d features", state_name, built, refused, #candidates, #names))
     end
