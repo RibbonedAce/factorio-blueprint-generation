@@ -891,19 +891,19 @@ The tests run outside the game with [busted](https://lunarmodules.github.io/bust
 
 The settings are in `.busted`: specs are the `spec/*_spec.lua` files, and `spec/helper.lua` provides stand-ins for the game's `defines` table before they run. Specs for modules that read the game's `prototypes` table assign a fake one first.
 
-A second check runs in the game itself (see "Tests in the game" below): 159 cases, found by a cover of the blueprints over the states of research a force can be in, are generated from the game's real recipes, placed, powered and asked what is wrong with them; see `.agents/verification.md`.
+A second check runs in the game itself (see "Tests in the game" below): 776 cases, found by a cover of the blueprints over the states of research a force can be in and of every recipe at three rates, are generated from the game's real recipes, placed, powered and asked what is wrong with them; see `.agents/verification.md`.
 
 ### Tests in the game (Factorio Test)
 
 [Factorio Test](https://github.com/GlassBricks/FactorioTest/blob/main/docs/README.md) runs tests inside a real Factorio, with the game's own prototypes, forces and recipes and no stand-ins, which the busted specs cannot do. The mod is set up for it, with these tests (`.agents/verification.md` says what each shows and how the cases were chosen):
 
 - `tests/smoke_test.lua`: the mod generates a blueprint from the game's own prototypes.
-- `tests/generation_test.lua`: the cover of 159 cases (`tests/cases.lua`): each is an unlock state, a recipe and a rate that is built or refused; a built blueprint is placed, powered and checked by `tests/support/oracle.lua`.
+- `tests/generation_test.lua`: the cover of 776 cases (`tests/cases.lua` and `tests/recipe_cases.lua`): each is an unlock state, a recipe and a rate that is built or refused; a built blueprint is placed, powered and checked by `tests/support/oracle.lua`.
 - `tests/oracle_test.lua`: that the oracle can fail.
-- `tests/hash_test.lua`: a hash of each case's blueprint, to compare two trees.
+- `tests/hash_test.lua`: the golden check: a hash of each case's blueprint and of its text, compared with `tests/golden.lua` (made again from the file the test writes, when a change is meant to alter blueprints).
 - `tests/flow_test.lua`: 13 blueprints (`tests/flow_cases.lua`) placed and run with ticks, belts and pipes fed, until the first product is made (the spidertron takes about two minutes of real time, the rest seconds).
 - `tests/picker_test.lua`: the recipes on offer and the filters of the window's picker, with the game itself working out what the filters show (`prototypes.get_recipe_filtered`).
-- `tests/cover_sweep_test.lua` is not run with the others: it makes `tests/cases.lua` again.
+- `tests/cover_sweep_test.lua` and `tests/recipe_sweep_test.lua` are not run with the others: they make `tests/cases.lua` and `tests/recipe_cases.lua` (every recipe at three rates) again.
 
 Their helpers are in `tests/support/`: `unlock.lua` (the research states), `catalog.lua` (the validator's catalog from the game's prototypes), `world.lua` (placing a blueprint, power, feeding its inputs), `flow.lua` (running it) and `oracle.lua`.
 

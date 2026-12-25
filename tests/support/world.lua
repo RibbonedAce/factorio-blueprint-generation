@@ -75,6 +75,13 @@ local function place(entities, surface, force)
       pole = created
     end
   end
+  -- The wires of the blueprint, as pasting it makes them (the game connects a pole it is given only to the poles near it that it picks itself, and so
+  -- leaves a group of poles apart that the blueprint wires to the rest). A wire longer than the pole reaches is not made, as in a paste.
+  for _, entity in ipairs(entities) do
+    for _, wire in ipairs(entity.wires or {}) do
+      placed[wire[1]].get_wire_connector(wire[2], true).connect_to(placed[wire[3]].get_wire_connector(wire[4], true), false, defines.wire_origin.player)
+    end
+  end
   return placed, machines, pole
 end
 

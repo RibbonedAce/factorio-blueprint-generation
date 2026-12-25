@@ -112,6 +112,9 @@ function flow.until_product(built, product, is_fluid, minutes)
   on_tick(function()
     world.keep_flowing(built, product)
     local elapsed = game.tick - started
+    if elapsed > 0 and elapsed % (10 * TICKS_A_MINUTE) == 0 then -- Factorio Test stops a run that prints nothing for 300 seconds
+      log(string.format("%s: %d minutes of game time, no %s yet", product, elapsed / TICKS_A_MINUTE, product))
+    end
     if statistics.get_input_count(product) >= 1 then
       log(string.format("the first %s came out after %.1f minutes of game time", product, elapsed / TICKS_A_MINUTE))
       world.clear(built)

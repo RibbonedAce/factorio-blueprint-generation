@@ -47,6 +47,22 @@ return {
   {state = "everything", recipe = "belt-immunity-equipment", rate = 3.89, built = true},
   {state = "everything", recipe = "burner-mining-drill", rate = 67.5, built = true},
   {state = "everything", recipe = "coal-liquefaction", rate = 4170, built = true},
+  -- Added by hand: what the specs of the barrels that are emptied and filled, of the recipes that take lubricant and of the utility science pack
+  -- checked and the sweep did not pick (the other six barrels that are emptied, the two raw fluids that are filled, the recipes of lubricant), at about
+  -- 15 % of the most of each, and two at the most.
+  {state = "everything", recipe = "empty-water-barrel", rate = 10125, built = true},
+  {state = "everything", recipe = "empty-crude-oil-barrel", rate = 10125, built = true},
+  {state = "everything", recipe = "empty-petroleum-gas-barrel", rate = 9200, built = true},
+  {state = "everything", recipe = "empty-sulfuric-acid-barrel", rate = 2600, built = true},
+  {state = "everything", recipe = "empty-heavy-oil-barrel", rate = 2000, built = true},
+  {state = "everything", recipe = "empty-light-oil-barrel", rate = 5500, built = true},
+  {state = "everything", recipe = "water-barrel", rate = 200, built = true},
+  {state = "everything", recipe = "crude-oil-barrel", rate = 200, built = true},
+  {state = "everything", recipe = "utility-science-pack", rate = 30, built = true},
+  {state = "everything", recipe = "utility-science-pack", rate = 198.45, built = true},
+  {state = "everything", recipe = "electric-engine-unit", rate = 140, built = true},
+  {state = "everything", recipe = "electric-engine-unit", rate = 945, built = true},
+  {state = "everything", recipe = "flying-robot-frame", rate = 95, built = true},
   {state = "everything", recipe = "concrete", rate = 81, built = true},
   {state = "everything", recipe = "concrete", rate = 405, built = true},
   {state = "everything", recipe = "copper-cable", rate = 2160, built = true},

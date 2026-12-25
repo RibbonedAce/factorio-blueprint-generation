@@ -1,15 +1,24 @@
 -- tests/hash_test.lua
--- Writes a hash of the blueprint of each case of tests/cases.lua to script-output/cover-hashes.txt in the Factorio Test data folder, one line a case:
--- the case and a hash of the blueprint as a set of entities (no entity numbers, the wires by the entities they join), or "refused". Run the suite in
--- two trees (the working tree and a checkout of the commit before, `git worktree add <dir> HEAD`, with the `factorio-test` mod in its
--- `factorio-test-data-dir/mods`) and compare the two files with diff: no difference is the proof that a change left the blueprints of the cases as
--- they were (see .agents/verification.md).
+-- The golden check of the cover: each case of tests/cases.lua is generated, and what comes out is hashed in two parts, the blueprint as a set of
+-- entities (no entity numbers, the wires by the entities they join) and its text (the description, the message to the player and what comes in; for a
+-- refusal, the message that says why). The hashes are compared with tests/golden.lua, so a change to a blueprint, to a number in its description or to
+-- any word the player reads fails here and names the cases.
+-- When a change is meant, make the golden file again: the test also writes `cover-golden.lua` into the `script-output` folder of the Factorio Test
+-- data folder (factorio-test-data-dir/script-output/); copy it over tests/golden.lua, and read the difference in git: that is the list of blueprints
+-- the change made different (see .agents/verification.md).
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
 local unlock = require("tests.support.unlock")
 
-local cases = require("tests.cases")
+local golden = require("tests.golden")
+
+local all_cases = {}
+for _, list in ipairs({require("tests.cases"), require("tests.recipe_cases")}) do
+  for _, case in ipairs(list) do
+    all_cases[#all_cases + 1] = case
+  end
+end
 
 -- A value as text, keys in order, so that two equal values are the same text.
 local function serialize(value)
@@ -65,19 +74,48 @@ local function hash(text)
   return string.format("%08x%08x", first, second)
 end
 
+-- What a case gives, as two hashes ("entities text"), or "error <text>" when the generator stops, or "refused <text>" for a refusal.
+---@param case table
+---@param force LuaForce
+---@return string
+local function hashes_of(case, force)
+  local ok, result, problem = pcall(generator.generate, case.recipe, case.rate, force)
+  if not ok then
+    return "error " .. hash(tostring(result))
+  elseif not result then
+    return "refused " .. hash(serialize(problem))
+  end
+  return hash(canonical(result.entities)) .. " " .. hash(serialize({result.description, result.message, result.inputs}))
+end
+
 describe("the hashes of the cover", function()
-  test("are written for every case", function()
+  test("are those of the golden file for every case", function()
     local force = game.forces.player
-    local lines, current_state = {}, nil
-    for _, case in ipairs(cases) do
+    local now, current_state = {}, nil
+    local seen = {}
+    for _, case in ipairs(all_cases) do
+      local key = string.format("%s %s %s", case.state, case.recipe, tostring(case.rate))
       if current_state ~= case.state then
         unlock.apply(force, unlock.STATES[case.state])
         current_state = case.state
       end
-      local ok, result = pcall(generator.generate, case.recipe, case.rate, force)
-      local what = ok and (result and hash(canonical(result.entities)) or "refused") or "error"
-      lines[#lines + 1] = string.format("%s %s %s %s\n", case.state, case.recipe, tostring(case.rate), what)
+      if not seen[key] then -- a case of a recipe may be in the cover too
+        seen[key] = true
+        now[#now + 1] = {key = key, value = hashes_of(case, force)}
+        if #now % 50 == 0 then -- the test is long, and Factorio Test stops a run that prints nothing for 300 seconds
+          log(string.format("hashed %d of %d cases", #now, #all_cases))
+        end
+      end
     end
-    helpers.write_file("cover-hashes.txt", table.concat(lines))
+    local lines, different = {"return {\n"}, {}
+    for _, entry in ipairs(now) do
+      lines[#lines + 1] = string.format("  [%q] = %q,\n", entry.key, entry.value)
+      if golden[entry.key] ~= entry.value then
+        different[#different + 1] = entry.key
+      end
+    end
+    lines[#lines + 1] = "}\n"
+    helpers.write_file("cover-golden.lua", table.concat(lines))
+    assert(#different == 0, string.format("%d cases are not as the golden file has them, the first: %s", #different, table.concat(different, "; ", 1, math.min(#different, 8))))
   end)
 end)
