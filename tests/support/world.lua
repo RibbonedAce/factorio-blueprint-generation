@@ -44,6 +44,35 @@ local function clear_ground(surface, entities, inputs)
   return area
 end
 
+-- What a blueprint entity can say that placing it handles: a field not in this set is not applied, so it is an error, and not a setting that is silently
+-- missing from the placed blueprint (a paste applies all of them).
+local HANDLED_FIELDS = {
+  entity_number = true, name = true, position = true, direction = true, type = true, recipe = true, mirror = true, items = true,
+  filters = true, use_filters = true, control_behavior = true, wires = true, override_stack_size = true,
+  icon = true, always_show = true, -- the picture of a display panel: a label, which changes nothing of what the blueprint does
+}
+
+-- The circuit settings of a blueprint entity, as the game names them on the placed entity: the blueprint's `circuit_enabled` and `read_contents` are
+-- `circuit_enable_disable` and `circuit_read_contents` there. Any other setting is an error.
+---@param created LuaEntity
+---@param settings table
+local function apply_control_behavior(created, settings)
+  local behavior = created.get_or_create_control_behavior()
+  for key, value in pairs(settings) do
+    if key == "circuit_enabled" then
+      behavior.circuit_enable_disable = value
+    elseif key == "circuit_condition" then
+      behavior.circuit_condition = value
+    elseif key == "read_contents" then
+      behavior.circuit_read_contents = value
+    elseif key == "include_in_crafting" then
+      behavior.include_in_crafting = value
+    else
+      error("the test does not apply the circuit setting " .. key .. " of " .. created.name)
+    end
+  end
+end
+
 -- Places the entities of the blueprint. Returns every entity placed (by the blueprint's number for it), the machines and one pole.
 ---@return table<integer, LuaEntity> placed
 ---@return LuaEntity[] machines
@@ -52,6 +81,9 @@ local function place(entities, surface, force)
   local origin = world.ORIGIN
   local placed, machines, pole = {}, {}, nil
   for _, entity in ipairs(entities) do
+    for key in pairs(entity) do
+      assert(HANDLED_FIELDS[key], "the test does not apply the field " .. key .. " of " .. entity.name .. " (see HANDLED_FIELDS in tests/support/world.lua)")
+    end
     local created = surface.create_entity{
       name = entity.name, position = {x = entity.position.x + origin, y = entity.position.y + origin}, direction = entity.direction,
       force = force, type = entity.type, recipe = entity.recipe, mirror = entity.mirror, raise_built = false,
@@ -65,6 +97,15 @@ local function place(entities, surface, force)
     end
     for _, filter in ipairs(entity.filters or {}) do
       created.set_filter(filter.index, filter.name)
+    end
+    if entity.use_filters then
+      created.use_filters = true -- the filters only count when the inserter is set to use them (the checkbox of its window)
+    end
+    if entity.control_behavior then
+      apply_control_behavior(created, entity.control_behavior)
+    end
+    if entity.override_stack_size then
+      created.inserter_stack_size_override = entity.override_stack_size -- the export inserters of a pair of the Kovarex process take one item a swing
     end
     if entity.recipe == "kovarex-enrichment-process" then
       assert(created.insert{name = "uranium-235", count = world.KOVAREX_SEED} == world.KOVAREX_SEED, "the seed did not fit the machine")

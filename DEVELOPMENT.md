@@ -909,11 +909,22 @@ A second check runs in the game itself (see "Tests in the game" below): 776 case
 
 Their helpers are in `tests/support/`: `unlock.lua` (the research states), `catalog.lua` (the validator's catalog from the game's prototypes), `world.lua` (placing a blueprint, power, feeding its inputs), `flow.lua` (running it) and `oracle.lua`.
 
+`world.lua` places a blueprint's entities one at a time and has to apply everything a paste applies: the recipe, the modules, the mirroring, the filters of the inserters (and that they are set to use them), the circuit settings (the machines' read of their contents and the conditions of the inserters, which the pairs of the Kovarex process cannot run without), the stack size of an inserter and the wires. It stops with an error on a field of a blueprint entity that it does not know (`HANDLED_FIELDS`), so a new field the generator writes has to be applied there, or named as one that changes nothing, before a test passes.
+
 - `control.lua` ends with a block that loads the test files named in its list only when the `factorio-test` mod is active, so a normal game never loads them. A test file is a Lua file in `tests/` (`describe`, `test`, `before_each` and the rest are globals of Factorio Test), and its module name, such as `tests.smoke_test`, goes in that list.
 - `factorio-test.json` points the command at this mod and keeps its Factorio data folder in `factorio-test-data-dir/` (ignored by git), with a 300-second limit for a test that prints nothing.
 - It needs Node, the command-line tool (`npm install -g factorio-test-cli`; run it as `npx --no-install factorio-test`), a Factorio install of 2.1.24 or newer, and the `factorio-test` mod 3.2.0 as a zip in `factorio-test-data-dir/mods/` (or a Factorio login for the tool to download it).
 
-Run `npx --no-install factorio-test run -p . -v` from the repository root; `-q` prints only the result. The exit code is 0 only when every test passes.
+Run `npx --no-install factorio-test run -p . -v` from the repository root; `-q` prints only the result. The exit code is 0 only when every test passes. Filter arguments after the options run only the tests whose full path matches (a Lua pattern, so `-` is written `%-`): `npx --no-install factorio-test run -p . -q oracle_test "uranium%-fuel%-cell"`.
+
+#### Watching a test in a window
+
+`npx --no-install factorio-test run -p . -g --output-timeout 0` opens Factorio with graphics, with the repository's own data folder (`factorio-test-data-dir/`), and not your normal profile. Notes from using it:
+
+- **Close your own Factorio first.** A second instance does not start while one is running. The command prints "Factorio exited with code 0" and exits when the game has started, because the launcher hands the game over: the game is running if a `factorio.exe` process is. `--output-timeout 0` is for the 300-second limit on silence, which a paused window would reach.
+- **The step, speed and test options go in the options of `control.lua`**, the second argument of `require("__factorio-test__/init")`: `{step = true, game_speed = 16, test_pattern = "flow_test > .*spidertron"}`. `step` pauses before each test and is ignored in headless runs; `game_speed` is how many times faster than real time the game runs (the default is 1000: a speed of 16 shows the machines working); `test_pattern` is a Lua pattern on the full path of a test, which leaves the other 800 tests out of the window. The command-line `--step` did not take effect in a test of this mod, and the options in the file are not meant to be committed: put them in for a run and take them out again.
+- **The blueprint is 400 tiles from the middle of the map** (`world.ORIGIN`, tile 400,400), so the window opens far from it: the player has to move there. A flow case that fails leaves its blueprint standing, so it can be looked at.
+- The log of the game is `factorio-test-data-dir/factorio-current.log`, which each launch overwrites.
 
 ## Editor setup (VS Code)
 

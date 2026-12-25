@@ -121,8 +121,8 @@ function flow.until_product(built, product, is_fluid, minutes)
       done()
     elseif elapsed >= TICKS_A_MINUTE * minutes then
       local report = table.concat(flow.report(built), "\n")
-      world.clear(built)
-      error(string.format("no %s came out in %d minutes of game time:\n%s", product, minutes, report))
+      -- The blueprint is left standing, so that a run in a window (`factorio-test run -g`) can look at it: the next blueprint clears the ground it needs.
+      error(string.format("no %s came out in %d minutes of game time (the blueprint stands from tile %d,%d):\n%s", product, minutes, world.ORIGIN, world.ORIGIN, report))
     end
   end)
 end
