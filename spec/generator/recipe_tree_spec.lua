@@ -544,7 +544,7 @@ describe("generator", function()
       assert.are.same({nil, {"blueprint-generation.error-unsupported-recipe"}}, {result, error_message})
     end)
 
-    it("refuses the recipe picked when its ingredient is made by two recipes, which the player did not pick", function()
+    it("takes the first by name of the recipes that make an ingredient from the map when neither needs less of a raw, the player not having picked one", function()
       local gear = a_recipe{energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
       _G.prototypes = fake_prototypes{
         machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3}},
@@ -553,7 +553,8 @@ describe("generator", function()
 
       local result, error_message = generator.generate("iron-gear-wheel", 10)
 
-      assert.are.same({nil, {"blueprint-generation.error-ambiguous-recipe", {"item-name.iron-plate"}}}, {result, error_message})
+      assert.is_nil(error_message)
+      assert.are.equal("iron-gear-wheel: 18.75 per minute from 2 x stone-furnace, 1 x assembling-machine-1", result.description)
     end)
 
     it("checks that the force has unlocked the recipe picked, not the recipes of the other products", function()

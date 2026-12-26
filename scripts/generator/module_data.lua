@@ -3,7 +3,6 @@
 -- changes in the numbers of the step, the request a blueprint makes for the modules of a machine, and the beacon that adds its speed to
 -- the machines it reaches. Part of the generator (scripts/generator.lua).
 
-local config = require("scripts.config")
 local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local game_data = require("scripts.generator.game_data")

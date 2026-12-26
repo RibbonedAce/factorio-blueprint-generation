@@ -21,9 +21,9 @@ local in_order = accounting.in_order
 ---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"|"centrifuges"  how it is laid out (centrifuges are the column of machines of scripts/centrifuges.lua, which make two items from one raw item by chance; a nested chain is the blueprint of `item_fluid_chain.build_nested`: an item made from two items on belts and a fluid that a chain of its own makes; an item fluid chain is the blueprint of scripts/item_fluid_chain.lua, a fluid made from two items and a fluid, one item made in plants and the other on belts; cracking is the blueprint of scripts/cracking.lua, a recipe whose other products are cracked into the one asked for); the others: columns of machines with belts, a row of machines that make a fluid from a fluid (see scripts/fluid_row.lua), or plants that make an item from a fluid with the machines that make the fluid (see scripts/fluid_plant.lua)
 ---@field source? bpgen.StageData  of cracking: the step of the oil recipe, for the product its blueprint makes
 ---@field boilers? bpgen.BoilerData  of cracking: the boilers that make the steam the oil recipe takes (coal liquefaction, see scripts/generator/steam_data.lua); nil for a recipe that takes none
----@field cracking? bpgen.StageData[]  of cracking: the steps that crack, in the order the fluids pass them (see `config.cracking`)
----@field leftover? bpgen.StageData  of cracking: the step that turns the fluid left after them into an item, when the config names one
----@field consumer? bpgen.StageData  of cracking: the step of the recipe picked, when it makes something of the oil recipe's product (see `config.cracked_fluids`)
+---@field cracking? bpgen.StageData[]  of cracking: the steps that crack, in the order the fluids pass them (see `recipe_choices.cracking`)
+---@field leftover? bpgen.StageData  of cracking: the step that turns the fluid left after them into an item, when the recipes of the game give one
+---@field consumer? bpgen.StageData  of cracking: the step of the recipe picked, when it makes something of the oil recipe's product (see `recipe_choices.cracked_supply`)
 ---@field enrichment? bpgen.StageData  of centrifuges: the step whose machines make more of the item of the rate from the excess (the Kovarex process), when the force has unlocked it; nil: the column as it was before it
 ---@field other_taken_per_product? number  of centrifuges that are a part of a recipe on belts (the fuel cell): how many of the other item the step above takes for each one of the item, which it takes before the pairs of machines of `enrichment` do; nil when it takes none of it
 ---@field product_per_final? number  of a part of a recipe on belts: how much of the item of the part one unit of what the whole blueprint makes takes (0.8 uranium-235 for a spidertron), found down the tree of the recipe; nil for the job of the recipe the player picked
@@ -224,7 +224,7 @@ end
 -- The arrangements that make a fluid, which a step of a recipe that takes it can take it from, as a block (see scripts/layout/rows.lua).
 local SUPPLIER_KINDS = {fluid_row = true, item_fluid_chain = true, cracking = true}
 
--- The first fluid a step takes that machines make (the config names a recipe for it), as the recipe has it, or nil.
+-- The first fluid a step takes that machines make (some recipe makes it from the map), as the recipe has it, or nil.
 ---@param stage bpgen.StageData
 ---@return {name: string, amount: number}|nil
 local function made_fluid_taken_by(stage)
@@ -236,7 +236,7 @@ local function made_fluid_taken_by(stage)
   return nil
 end
 
--- The part that makes the fluid a step takes: the recipe the config names for the fluid (a row of machines, a chain, an oil blueprint),
+-- The part that makes the fluid a step takes: the recipe that `recipe_choices.fluid_supply` gives for the fluid (a row of machines, a chain, an oil blueprint),
 -- read like the recipe of any part. Nil and the message for the player when it cannot be read as one that makes a fluid.
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData  the step that takes the fluid

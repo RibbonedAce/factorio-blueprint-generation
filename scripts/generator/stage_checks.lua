@@ -9,6 +9,7 @@ local split_belts = require("scripts.split_belts")
 local input_side = require("scripts.input_side")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
+local recipe_choices = require("scripts.generator.recipe_choices")
 
 local stage_checks = {}
 
@@ -167,6 +168,10 @@ end
 local function fluid_problem(job, stage)
   if #stage.recipe.fluids == 0 then
     return nil
+  end
+  local unmade = recipe_choices.unobtainable_fluid(stage.recipe.fluids)
+  if unmade then
+    return messages.chain_problem("no-recipe", unmade)
   end
   if chain.input_count(stage) < 1 then
     return messages.fluid_single_input(stage.item)

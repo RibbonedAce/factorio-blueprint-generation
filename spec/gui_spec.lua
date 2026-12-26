@@ -23,7 +23,8 @@ describe("the window", function()
   local player, frame
 
   before_each(function()
-    _G.prototypes = oil_game.the_game{recipes = builders.merged(oil_game.RECIPES, {[ADVANCED] = advanced})}
+    -- With the crackings: they make the gas the product to start with.
+    _G.prototypes = oil_game.the_game{recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), {[ADVANCED] = advanced})}
     player = fake_gui.player(builders.fake_force{})
     _G.game = {get_player = function() return player end}
     gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
@@ -63,7 +64,7 @@ describe("the window", function()
     assert.are.same({false, nil}, {product_row().visible, product_picker()})
   end)
 
-  it("offers the products of a recipe that makes several, with the one the config names picked", function()
+  it("offers the products of a recipe that makes several, with the one the crackings turn the others into picked", function()
     picks_recipe(ADVANCED)
 
     local picker = product_picker()
@@ -95,8 +96,8 @@ describe("the window", function()
 
     clicks_generate()
 
-    local _, refusal = generator.generate(ADVANCED, 60, player.force, "heavy-oil")
-    assert.are.same({refusal}, player.printed)
+    local message = player.printed[1]
+    assert.are.same({"blueprint-generation.generated-with-leftover", {"fluid-name.heavy-oil"}}, {message[1], message[3]})
   end)
 
   it("empties the row again when a recipe that makes one thing is picked", function()

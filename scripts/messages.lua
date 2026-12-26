@@ -43,7 +43,7 @@ local function most_text(value)
 end
 
 -- The localised name of an item, or of a fluid (water is a raw "item" of a recipe that takes it). One the game does not have
--- (another mod could have removed one the config names) is shown by its plain name.
+-- (another mod could have removed one the generator looks for) is shown by its plain name.
 ---@param item_name string
 ---@return LocalisedString
 function messages.item(item_name)
@@ -199,7 +199,7 @@ function messages.fluid_single_input(item_name)
   return text("error-fluid-single-input", messages.item(item_name))
 end
 
--- Why a step that takes a fluid that machines make cannot be made: the recipe that the config names for the fluid is not laid out as machines the
+-- Why a step that takes a fluid that machines make cannot be made: the recipe chosen for the fluid is not laid out as machines the
 -- blueprint can join to the pipes of the step.
 ---@param item_name string  the item the step makes
 ---@param fluid_name string  the fluid that machines make

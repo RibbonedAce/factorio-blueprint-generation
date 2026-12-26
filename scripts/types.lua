@@ -10,7 +10,7 @@
 ---@class bpgen.SharedNames  prototype names every column of the layout builds with, the numbers of its pole and the length a pipeline may have
 ---@field belt string
 ---@field inserter string
----@field pole string  the pole of the blueprint: the best tier of the config's poles that the force has unlocked (the medium electric pole, else the small one)
+---@field pole string  the pole of the blueprint: the best pole found in the game that the force has unlocked (the medium electric pole, else the small one)
 ---@field pole_supply_distance number  how far from its centre that pole powers, in tiles, as the game says (2.5 for a small pole, 3.5 for a medium one)
 ---@field pole_wire_distance number  the longest wire that pole holds, in tiles, as the game says (7.5 for a small pole, 9 for a medium one)
 ---@field long_inserter? string  the long-handed inserter, for a machine that takes from a second input belt that is not woven with the first
@@ -52,7 +52,7 @@
 ---@field names string[]  the products, in the recipe's order
 ---@field default string  the one picked at the start
 
----@class bpgen.Production  one way to make an item: its recipe and the machine the config picks for it
+---@class bpgen.Production  one way to make an item: its recipe and the machine found in the game for it
 ---@field recipe bpgen.Recipe
 ---@field machine string  machine prototype name
 ---@field fuel? string  item the machine burns
@@ -61,7 +61,7 @@
 --   "no-recipe"          the item itself is not made by anything we can build
 --   "ambiguous"          more than one recipe makes an item on the way
 --   "unsupported"        the recipe of an item on the way cannot be built
---   "no-maker"           the recipe the config names for an item (`config.item_makers`) cannot be built
+--   "no-maker"           the recipe derived for an item (`recipe_choices.item_maker`) cannot be built
 --   "several-crafted"    a step has more than two ingredients that are made from others
 --   "extra-ingredient"   a step with made ingredients has more than two ingredients in all
 --   "fork-in-chain"      a step with one made ingredient and a raw one is fed by a step with two inputs (two made ingredients, or one made and one raw)
@@ -73,7 +73,7 @@
 --   nil, "no-recipe"      when nothing makes it (it is mined, or too basic to craft),
 --   nil, "ambiguous"      when several recipes make it, and we cannot choose,
 --   nil, "unsupported"    when its recipe cannot be built (a fluid, say),
---   nil, "no-maker"       when the recipe the config names for it cannot be built.
+--   nil, "no-maker"       when the recipe derived for it cannot be built.
 -- An ingredient with no recipe is a raw item; the item asked for with no recipe is a failure.
 ---@alias bpgen.RecipeLookup fun(item: string): bpgen.Production|nil, bpgen.ChainReason|nil
 

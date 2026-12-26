@@ -2,7 +2,6 @@
 -- The recipes of the game as a tree of steps: the recipe and the machine (the best the force can build, found in the game) for the item a player picks
 -- and for each item its recipe takes, down to the raw items, with what the game says of each machine. Part of the generator (scripts/generator.lua).
 
-local config = require("scripts.config")
 local chain = require("scripts.chain")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
@@ -11,6 +10,7 @@ local module_data = require("scripts.generator.module_data")
 local parts = require("scripts.generator.parts")
 local part_fuels = require("scripts.generator.part_fuels")
 local part_machines = require("scripts.generator.part_machines")
+local recipe_choices = require("scripts.generator.recipe_choices")
 local recipes = require("scripts.recipes")
 
 local recipe_tree = {}
@@ -135,7 +135,7 @@ local function takes_back(prototype, item_name)
 end
 
 -- The recipes that make `item_name` in a machine the game has, leaving out those that take back what is made from it (see `takes_back`),
--- unless `keep_loops` says to keep them: a recipe the config names for the item is one of them even when it looks like a loop.
+-- unless `keep_loops` says to keep them: the recipe derived for the item (`recipe_choices.item_maker`) is one of them even when it looks like a loop.
 ---@param item_name string
 ---@param keep_loops? boolean
 ---@return bpgen.Candidate[]
@@ -173,27 +173,41 @@ local function production_of(candidate, force)
   return {recipe = read_recipe(candidate.prototype), machine = name, fuel = fuel_of(machine --[[@as bpgen.MachineDescriptor]])}
 end
 
--- The recipe that makes an item: the one the config names for it (`config.item_makers`, for an item that several recipes make), else
--- the only one there is. Nil and the reason when the named one cannot be built (the item is then refused, not taken as a raw one), or
--- when none or several make an item that is not named.
+-- The recipe that makes an item: the only one there is, else the one derived for it (`recipe_choices.item_maker`, the best of the recipes that make
+-- it from the map) when several do, or when the only ones look like loops (the barrels). Nil and the reason when the derived one cannot be built
+-- though others can (the item is then refused, not taken as a raw one), when none can be built (the item is a raw one that the player supplies), or
+-- when several can and none is derived.
+---@param item_name string
+---@param named string  the derived recipe
+---@return bpgen.Candidate|nil
+---@return integer count  how many recipes make the item in a machine the game has, the loops kept
+local function derived_candidate(item_name, named)
+  local candidates = candidate_recipes(item_name, true)
+  for _, candidate in ipairs(candidates) do
+    if candidate.prototype.name == named then
+      return candidate, #candidates
+    end
+  end
+  return nil, #candidates
+end
+
 ---@param item_name string
 ---@return bpgen.Candidate|nil
 ---@return bpgen.ChainReason|nil reason
 local function maker_of(item_name)
-  local named = config.item_makers[item_name]
-  local candidates = candidate_recipes(item_name, named ~= nil)
-  if named then
-    for _, candidate in ipairs(candidates) do
-      if candidate.prototype.name == named then
-        return candidate
-      end
-    end
-    return nil, "no-maker"
-  end
+  local candidates = candidate_recipes(item_name, false)
   if #candidates == 1 then
     return candidates[1]
   end
-  return nil, #candidates == 0 and "no-recipe" or "ambiguous"
+  local named = recipe_choices.item_maker(item_name)
+  if not named then
+    return nil, #candidates == 0 and "no-recipe" or "ambiguous"
+  end
+  local found, count = derived_candidate(item_name, named)
+  if found then
+    return found
+  end
+  return nil, count == 0 and "no-recipe" or "no-maker"
 end
 
 -- How the game makes an item for a force, in the shape `chain.resolve` asks for (see `bpgen.RecipeLookup`). The recipe the player
@@ -225,7 +239,7 @@ end
 ---@field machine string  machine prototype name
 ---@field machine_type string  the type of the machine prototype: "furnace" or "assembling-machine", say
 ---@field fixed_recipe string|nil  the name of the one recipe the machine makes, which the game sets (the rocket silo makes only the rocket part), so a blueprint does not set it
----@field fuel string|nil  item the machine burns, set by the config
+---@field fuel string|nil  item the machine burns, the best raw fuel of its categories (scripts/generator/part_fuels.lua)
 ---@field fuel_use number|nil  how many of `fuel` one machine burns a minute while it crafts; nil when the game does not say
 ---@field machine_speed number  with the modules the machines take: every productivity module, or a speed module in every slot
 ---@field slower_speeds? number[]  of machines that take speed modules: their speeds with fewer of them than they have slots, from none up
@@ -430,15 +444,15 @@ local function is_unlocked(force, recipe_name)
   return recipe ~= nil and recipe.enabled and prototypes.recipe[recipe_name] ~= nil
 end
 
--- The step of the recipe that makes more of the item a step's rate is of from what its machines have in excess (`config.enrichment`: the Kovarex
--- process), with its machines and the modules they take, when the force has unlocked it. Nil and no message when the config names none for the
+-- The step of the recipe that makes more of the item a step's rate is of from what its machines have in excess (`recipe_choices.enrichment`: the Kovarex
+-- process), with its machines and the modules they take, when the force has unlocked it. Nil and no message when there is none for the
 -- step or the force has not unlocked it; nil and the message for the player when the game has no machine for it.
 ---@param stage bpgen.StageData  the step of the recipe picked, which the rate is of
 ---@param force LuaForce|nil
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
 function recipe_tree.read_enrichment(stage, force)
-  local name = (config.enrichment[stage.recipe.name] or {})[stage.item]
+  local name = recipe_choices.enrichment(stage.recipe.name, stage.item)
   if not (name and is_unlocked(force, name)) then
     return nil, nil
   end
@@ -457,12 +471,12 @@ function recipe_tree.read_enrichment(stage, force)
   return read, nil
 end
 
--- The recipes a recipe that makes a fluid needs: its own and those that turn what else it makes into that fluid (`config.cracking`).
+-- The recipes a recipe that makes a fluid needs: its own and those that turn what else it makes into that fluid (`recipe_choices.cracking`).
 ---@param recipe_name string
 ---@param fluid_name string
 ---@return string[]
 local function recipes_with_crackings(recipe_name, fluid_name)
-  local names, cracking = {recipe_name}, (config.cracking[recipe_name] or {})[fluid_name] or {}
+  local names, cracking = {recipe_name}, recipe_choices.cracking(recipe_name, fluid_name) or {}
   for _, name in ipairs(cracking.crack or {}) do
     names[#names + 1] = name
   end
@@ -489,13 +503,15 @@ local function unlocked_for(force, recipe_name, fluid_name)
   return true
 end
 
--- The recipe that makes a fluid for a force: the last of `config.fluid_makers` for it that the force has unlocked (with the recipes that crack
--- what else it makes), the first when it has none or there is no force. Nil for a fluid the config names no recipe for.
+-- The recipe that makes a fluid for a force: the last of the recipes that make it from a row of machines (`recipe_choices.fluid_supply`) that the
+-- force has unlocked (with the recipes that crack what else it makes), the first when it has none or there is no force. Nil for a fluid that no
+-- row of machines makes.
 ---@param fluid_name string
 ---@param force LuaForce|nil
 ---@return string|nil
 function recipe_tree.fluid_maker(fluid_name, force)
-  local tiers = config.fluid_makers[fluid_name]
+  local supply = recipe_choices.supply_of_kind(fluid_name, "row")
+  local tiers = supply and supply.tiers
   if not tiers then
     return nil
   end
@@ -523,7 +539,7 @@ local function read_maker_of(recipe_name, fluid_name, force)
 end
 
 -- The step that makes a fluid that a recipe takes: the recipe `fluid_maker` gives for it with its machines. Nil and the message for the player
--- when the config names none, or the game does not have it.
+-- when no row of machines makes the fluid, or the game does not have the recipe.
 ---@param fluid_name string
 ---@param force LuaForce|nil
 ---@return bpgen.StageData|nil
@@ -532,12 +548,12 @@ function recipe_tree.read_maker(fluid_name, force)
   return read_maker_of(recipe_tree.fluid_maker(fluid_name, force), fluid_name, force)
 end
 
--- Whether the config names a recipe to make, beside the column of a step of a recipe on belts, a fluid the step takes: a chain, a row of
--- machines or an oil blueprint.
+-- Whether some recipe makes, beside the column of a step of a recipe on belts, a fluid the step takes: a chain, a row of machines or an oil
+-- blueprint (`recipe_choices.fluid_supply`).
 ---@param fluid_name string
 ---@return boolean
 function recipe_tree.has_supplier(fluid_name)
-  return config.fluid_chains[fluid_name] ~= nil or config.fluid_makers[fluid_name] ~= nil or config.oil_fluids[fluid_name] ~= nil
+  return recipe_choices.fluid_supply(fluid_name) ~= nil
 end
 
 -- The step of the recipe that makes the fluid a step takes (see `has_supplier`), with its machines. Nil and the message for the player when the
@@ -547,7 +563,8 @@ end
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
 function recipe_tree.read_supplier(fluid_name, force)
-  local recipe_name = config.fluid_chains[fluid_name] or recipe_tree.fluid_maker(fluid_name, force) or config.oil_fluids[fluid_name]
+  local supply = recipe_choices.fluid_supply(fluid_name)
+  local recipe_name = supply and (supply.kind == "row" and recipe_tree.fluid_maker(fluid_name, force) or supply.recipe)
   return read_maker_of(recipe_name, fluid_name, force)
 end
 

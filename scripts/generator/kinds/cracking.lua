@@ -1,7 +1,7 @@
 -- scripts/generator/kinds/cracking.lua
 -- The kind of a recipe whose other products are cracked, and what is left of them turned into an item, for the one asked for
--- (`config.cracking`: each of the three fluids of advanced oil processing and of coal liquefaction), and of a recipe that takes one of
--- those fluids (`config.cracked_fluids`: lubricant, the two crackings and the solid fuel of light and of heavy oil), whose plants are
+-- (`recipe_choices.cracking`: each of the three fluids of advanced oil processing and of coal liquefaction), and of a recipe that takes one of
+-- those fluids (`recipe_choices.cracked_supply`: lubricant, the two crackings and the solid fuel of light and of heavy oil), whose plants are
 -- the consumer of that blueprint, of the kind `cracking_fit.consumer_kind_of` says: the oil recipe's column of
 -- machines (the source), the columns that crack, the consumer's plants and the plants of the leftover, planned by
 -- scripts/planner/cracking.lua and laid out by scripts/cracking.lua, with what comes in by pipe at the top left corner. Coal

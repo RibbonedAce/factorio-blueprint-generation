@@ -969,12 +969,36 @@ function builders.fake_prototypes(options)
     return found
   end
 
-  -- The entities of a type or of several, the only filter the discovery of parts uses: {{filter = "type", type = "pipe"}}.
+  -- The resources of the map: one for every item and fluid that no recipe makes, except the buildings, the modules and the fluids with a heat (steam, which
+  -- a boiler makes). The base game has the ores, the oil, trees and fish for the same things. A recipe that empties a barrel (its name starts with "empty-")
+  -- gives back what filled it, so it does not make the fluid.
+  local function resources()
+    local made = {}
+    for recipe_name, recipe in pairs(recipes) do
+      for _, product in ipairs(recipe_name:find("^empty%-") and {} or recipe.products) do
+        made[(product.type or "item") .. " " .. product.name] = true
+      end
+    end
+    local found = {}
+    for name, prototype in pairs(items) do
+      if not made["item " .. name] and prototype.type ~= "module" and not entities[name] then
+        found["resource-" .. name] = {type = "resource", mineable_properties = {minable = true, products = {{type = "item", name = name}}}}
+      end
+    end
+    for name in pairs(fluids) do
+      if not made["fluid " .. name] and not (options.fluid_data or {})[name] then
+        found["resource-" .. name] = {type = "resource", mineable_properties = {minable = true, products = {{type = "fluid", name = name}}}}
+      end
+    end
+    return found
+  end
+
+  -- The entities of a type or of several, the only filter the discovery of parts uses: {{filter = "type", type = "pipe"}}. The resources are those of `resources`.
   local function get_entity_filtered(filters)
     assert(#filters == 1 and filters[1].filter == "type" and filters[1].mode == nil,
       "the fake entity filter only knows {{filter = \"type\", type = name or names}}")
     local wanted = as_set(type(filters[1].type) == "table" and filters[1].type or {filters[1].type})
-    local found = {}
+    local found = wanted["resource"] and resources() or {}
     for name, prototype in pairs(entities) do
       if wanted[prototype.type] then
         found[name] = prototype
@@ -984,7 +1008,7 @@ function builders.fake_prototypes(options)
   end
 
   return {
-    entity = entities, item = items, fluid = fluids, recipe = recipes,
+    entity = entities, item = items, fluid = fluids, recipe = recipes, tile = {water = {fluid = {name = "water"}}},
     get_item_filtered = get_item_filtered, get_recipe_filtered = get_recipe_filtered, get_entity_filtered = get_entity_filtered,
   }
 end

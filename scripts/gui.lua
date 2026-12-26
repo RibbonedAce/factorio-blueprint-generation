@@ -60,7 +60,7 @@ local function lacks_product(frame, recipe_name)
   return recipes.product_choice(recipe_name) ~= nil and picked_product(frame) == nil
 end
 
--- Put in the row under the recipe the picker of the product, with the product the config names picked, for a recipe picked that
+-- Put in the row under the recipe the picker of the product, with the product to start with picked, for a recipe picked that
 -- makes several (see `recipes.product_choice`); leave the row empty and out of sight for any other.
 ---@param frame LuaGuiElement  our window
 local function show_product_picker(frame)

@@ -4,23 +4,23 @@
 -- scripts/generator/recipe_tree.lua and gives `bpgen.Arrangement`s, which scripts/generator/job_reader.lua puts in a job. Part of the generator
 -- (scripts/generator.lua).
 
-local config = require("scripts.config")
 local planner = require("scripts.planner")
 local messages = require("scripts.messages")
+local recipe_choices = require("scripts.generator.recipe_choices")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local part_boilers = require("scripts.generator.part_boilers")
 local steam_data = require("scripts.generator.steam_data")
 
 local arrangements = {}
 
--- The fluid of a plant's recipe that a row of machines makes: the one the config names a recipe for (the first one, which then has no
--- recipe to make it, when it names none). Nil when it names a recipe for more than one.
+-- The fluid of a plant's recipe that a row of machines makes (`recipe_choices.fluid_supply`): the first one, which then has no recipe to make it,
+-- when none is. Nil when a row makes more than one.
 ---@param recipe bpgen.Recipe
 ---@return string|nil
 local function made_fluid_of(recipe)
   local made = {}
   for _, fluid in ipairs(recipe.fluids) do
-    if config.fluid_makers[fluid.name] then
+    if recipe_choices.supply_of_kind(fluid.name, "row") then
       made[#made + 1] = fluid.name
     end
   end
@@ -30,8 +30,8 @@ local function made_fluid_of(recipe)
   return made[1] or recipe.fluids[1].name
 end
 
--- Whether the recipe of a step is one for plants: one fluid or two and nothing else, or one raw item and one fluid that the config has
--- a recipe for (a recipe that takes a fluid that is raw and an item goes on belts, to a machine with a fluid input).
+-- Whether the recipe of a step is one for plants: one fluid or two and nothing else, or one raw item and one fluid that a row of machines makes
+-- (a recipe that takes a fluid that is raw and an item goes on belts, to a machine with a fluid input).
 ---@param stage bpgen.StageData
 ---@return boolean
 local function takes_fluids_for_plants(stage)
@@ -39,7 +39,7 @@ local function takes_fluids_for_plants(stage)
   if items == 0 then
     return fluids == 1 or fluids == 2
   end
-  return items == 1 and fluids == 1 and #stage.suppliers == 0 and config.fluid_makers[stage.recipe.fluids[1].name] ~= nil
+  return items == 1 and fluids == 1 and #stage.suppliers == 0 and recipe_choices.supply_of_kind(stage.recipe.fluids[1].name, "row") ~= nil
 end
 
 -- Whether a step is made in plants from fluids alone (sulfur: petroleum gas and water), which a blueprint of an item fluid chain builds with the
@@ -120,19 +120,18 @@ local function nested_parts_of(root)
   if #root.recipe.ingredients ~= 2 or #root.recipe.fluids ~= 1 or #root.suppliers ~= 2 or root.recipe.products[1].type == "fluid" then
     return nil
   end
-  local chain_recipe = config.fluid_chains[root.recipe.fluids[1].name]
-  if chain_recipe and takes_no_fluid(root.suppliers[1]) and takes_no_fluid(root.suppliers[2]) then
-    return {first = root.suppliers[1], second = root.suppliers[2], chain_recipe = chain_recipe}
+  local chain = recipe_choices.supply_of_kind(root.recipe.fluids[1].name, "chain")
+  if chain and takes_no_fluid(root.suppliers[1]) and takes_no_fluid(root.suppliers[2]) then
+    return {first = root.suppliers[1], second = root.suppliers[2], chain_recipe = chain.recipe}
   end
   return nil
 end
 
--- How the other products of a step's recipe are dealt with for the product it is asked for (see `config.cracking`), or nil.
+-- How the other products of a step's recipe are dealt with for the product it is asked for (see `recipe_choices.cracking`), or nil.
 ---@param stage bpgen.StageData
 ---@return bpgen.CrackingRecipes|nil
 local function cracking_of(stage)
-  local by_product = config.cracking[stage.recipe.name]
-  return by_product and by_product[stage.item]
+  return recipe_choices.cracking(stage.recipe.name, stage.item)
 end
 
 -- Whether the game's recipe makes the fluid.
@@ -230,7 +229,7 @@ end
 ---@field fluid string
 ---@field cracking? bpgen.StageData[]
 
--- What makes the fluid a step that is made in plants takes. Nil and the message for the player when the config names no recipe for it, or more
+-- What makes the fluid a step that is made in plants takes. Nil and the message for the player when no recipe makes it from the map, or more
 -- than one of its fluids has one, or the recipes cannot be read.
 ---@param stage bpgen.StageData  made in plants
 ---@param force LuaForce|nil
@@ -264,7 +263,7 @@ end
 ---@field cracking? bpgen.StageData[]
 ---@field leftover? bpgen.StageData
 ---@field consumer? bpgen.StageData
----@field enrichment? bpgen.StageData  of centrifuges: the step that makes more of the item the rate is of from the excess, when the force has unlocked it (see `config.enrichment`)
+---@field enrichment? bpgen.StageData  of centrifuges: the step that makes more of the item the rate is of from the excess, when the force has unlocked it (see `recipe_choices.enrichment`)
 ---@field maker? bpgen.StageData  the step that makes the fluid the plants take
 ---@field maker_cracking? bpgen.StageData[]  the steps that crack what else that step makes into the fluid, when it makes several (advanced oil processing)
 ---@field nested? bpgen.NestedParts
@@ -301,7 +300,7 @@ local function read_plants_layout(plants, kind, parts, force)
 end
 
 -- The layout of a step that machines make two items of from one raw item: the column of centrifuges, with the step that enriches the excess
--- when the config names one for the item of the rate and the force has unlocked it. Nil and the message for the player when that step cannot
+-- when a recipe makes more of the item of the rate from the excess of the other and the force has unlocked it. Nil and the message for the player when that step cannot
 -- be read.
 ---@param root bpgen.StageData
 ---@param force LuaForce|nil
@@ -353,8 +352,9 @@ local function read_layout(root, force)
   return read_plants_layout(root, "fluid_plant", nil, force)
 end
 
--- The fluid a step takes that an oil recipe makes (`config.cracked_fluids`), when it takes nothing else but one more fluid (the water of a
--- cracking) and makes a fluid, or an item that plants make of it; else nil.
+-- The fluid a step takes that an oil recipe makes (a fluid supplied as an oil blueprint that the oil recipe itself makes, see
+-- `recipe_choices.fluid_supply`), when it takes nothing else but one more fluid (the water of a cracking) and makes a fluid, or an item that plants
+-- make of it; else nil.
 ---@param stage bpgen.StageData
 ---@return string|nil
 local function cracked_fluid_of(stage)
@@ -364,7 +364,7 @@ local function cracked_fluid_of(stage)
   end
   local found
   for _, fluid in ipairs(recipe.fluids) do
-    if config.cracked_fluids[fluid.name] then
+    if recipe_choices.cracked_supply(fluid.name) then
       if found then
         return nil
       end
@@ -379,7 +379,7 @@ end
 ---@return string|nil
 local function oil_recipe_of(stage)
   local fluid = cracked_fluid_of(stage)
-  return fluid and config.cracked_fluids[fluid]
+  return fluid and recipe_choices.fluid_supply(fluid).recipe
 end
 
 -- The arrangement of a recipe that takes a fluid of an oil recipe: that recipe's blueprint for the fluid, with the plants of the recipe

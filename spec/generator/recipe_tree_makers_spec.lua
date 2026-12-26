@@ -1,5 +1,5 @@
 -- spec/generator/recipe_tree_makers_spec.lua
--- The recipe that makes a fluid for a force (scripts/generator/recipe_tree.lua, `config.fluid_makers`): the best of the config's recipes that the
+-- The recipe that makes a fluid for a force (scripts/generator/recipe_tree.lua, `recipe_choices.fluid_supply`): the best of the recipes derived for it that the
 -- force has unlocked, with the recipes that crack what else it makes. The stand-ins of the game are those of spec/support/oil_game.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil

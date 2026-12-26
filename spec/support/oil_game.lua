@@ -198,7 +198,7 @@ function oil_game.the_game_without_recipe(name)
 end
 
 -- Advanced oil processing, the crackings that turn its heavy and light oil into petroleum gas and the recipe that turns that into solid
--- fuel (see `config.cracking`), the lubricant made of its heavy oil, the barrels of the three, rocket fuel with the other recipes of
+-- fuel (see `recipe_choices.cracking`), the lubricant made of its heavy oil, the barrels of the three, rocket fuel with the other recipes of
 -- solid fuel, electric engine units, flying robot frames, processing units and what is made of them, as the base game has them: what `oil_game.the_cracking_game` adds to
 -- the recipes. The crackings are not recipes a player picks.
 oil_game.CRACKING_RECIPES = {

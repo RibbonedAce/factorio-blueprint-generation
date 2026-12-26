@@ -545,6 +545,14 @@ The owner placed a blueprint of coal liquefaction in game and reported on 2026-1
 - That a mod's furnace or assembling machine of 4 x 4 or larger, in a real modded game, is drawn as the fixtures show: the fixtures copy the electric furnace and the assembling machine 3 with another collision box, with no graphics of the new size, and the tests place the blueprints and run them, but no blueprint of them has been seen in play (the pole bridges, the beacon between two large machines, the plain output belt with two inserters).
 - Whether the output belt of a large machine carries what the planner counts for it: the belt winds for 3 x 3 machines only, so the output inserters of a larger machine drop on a plain belt, on its far lane; the flow test ran to the first product only, and the rate was not checked.
 
+## Unverified in the special recipes derived from the game (5ea)
+
+- That a real overhaul mod, with its own oil or uranium recipes, is dealt with as the rules say: only the base game's recipes and the seven fixtures (games without the oil, the barrels, the uranium, and with other sizes and belts) were run, and the fixtures are small changes of the base game.
+- That the sink rule's choice, solid fuel from petroleum gas for the oils, is the one a player wants in a game where another recipe ties on the stacks of its item: the tie goes to the recipe that takes no raw item from outside, then to the first name.
+- That a recipe whose products are an item and a fluid and that is not an inverse pair (emptying a barrel in a game where nothing fills it) is wanted as a recipe that makes its first product: it has no picker, and the side product has no handling.
+- The cost of the derivation on a large mod: the graph and the rankings are read once per game and kept (`parts.memo`), but the dependencies of every recipe are walked once, and no game with thousands of recipes has been tried.
+- That the non-obtainable test is enough in a game with a deeper chain of things the map does not give: it looks at the direct ingredients of a recipe, not deeper.
+
 ## Unverified in the picker without a list of recipes (5dm)
 
 - That the picker of the window, whose filters now ask for what every unlocked recipe of the game makes (about as many names as the game has items, which no list kept short before), opens at the usual speed and offers what it should: the items and fluids that the recipes of the base game make, none of the recycling recipes, and not the Kovarex process (whose uranium-235 and uranium-238 are made by uranium processing anyway).

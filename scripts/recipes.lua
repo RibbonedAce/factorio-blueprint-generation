@@ -3,7 +3,7 @@
 -- of recipes that ask for them. The generator asks it whether a recipe is locked, and the window (scripts/gui.lua) what to offer.
 -- Reads the game's `prototypes` and the force's recipes, like scripts/generator.lua.
 
-local config = require("scripts.config")
+local recipe_choices = require("scripts.generator.recipe_choices")
 
 local recipes = {}
 
@@ -33,13 +33,13 @@ function recipes.unlocked(force)
   return names
 end
 
--- The products the player picks one of, for a recipe the config names a product to start with (`config.default_products`: advanced
--- oil processing) that makes more than one; nil for any other recipe, which makes its first product, and for one that the game does
+-- The products the player picks one of, for a recipe that makes several things, with the one to start with (`recipe_choices.default_product`:
+-- petroleum gas for advanced oil processing); nil for any other recipe, which makes its first product, and for one that the game does
 -- not have. One picker shows them, so they have to be all items or all fluids, and the product to start with has to be one of them.
 ---@param recipe_name string
 ---@return bpgen.ProductChoice|nil
 function recipes.product_choice(recipe_name)
-  local default = config.default_products[recipe_name]
+  local default = recipe_choices.default_product(recipe_name)
   local prototype = default and prototypes.recipe[recipe_name]
   if not prototype or #prototype.products < 2 then
     return nil
@@ -49,7 +49,7 @@ function recipes.product_choice(recipe_name)
     assert(product.type == kind, "recipes: one picker cannot show both the items and the fluids that this recipe makes: " .. recipe_name)
     names[#names + 1], made[product.name] = product.name, true
   end
-  assert(made[default], "recipes: the recipe " .. recipe_name .. " does not make the product the config starts with, " .. default)
+  assert(made[default], "recipes: the recipe " .. recipe_name .. " does not make the product it starts with, " .. default)
   return {type = kind, names = names, default = default}
 end
 
@@ -65,13 +65,13 @@ local function sorted_names(set)
   return names
 end
 
--- The items that another recipe makes more of (`config.enrichment`: the uranium-235 of the Kovarex process) among the items that the
+-- The items that another recipe makes more of (`recipe_choices.enrichments`: the uranium-235 of the Kovarex process) among the items that the
 -- recipes on offer make, sorted.
 ---@param items table<string, true>  the items the recipes on offer make
 ---@return string[]
 local function enriched_among(items)
   local found = {}
-  for _, by_item in pairs(config.enrichment) do
+  for _, by_item in pairs(recipe_choices.enrichments()) do
     for item in pairs(by_item) do
       if items[item] then
         found[item] = true
@@ -154,18 +154,11 @@ function recipes.emptied_fluid(prototype)
   return has_item and fluid or nil
 end
 
--- Whether a recipe is one that makes more of an item from its own excess (`config.enrichment`), which a player does not pick.
+-- Whether a recipe is one that makes more of an item from its own excess (`recipe_choices.is_enrichment`), which a player does not pick.
 ---@param recipe_name string
 ---@return boolean
 local function is_enrichment(recipe_name)
-  for _, by_item in pairs(config.enrichment) do
-    for _, enriching in pairs(by_item) do
-      if enriching == recipe_name then
-        return true
-      end
-    end
-  end
-  return false
+  return recipe_choices.is_enrichment(recipe_name)
 end
 
 -- The items and the fluids that the recipes on offer make (the main product of each: the first, or the fluid of a recipe that empties a barrel), as sets.

@@ -2,7 +2,6 @@
 -- The kind of a recipe that takes items and a fluid, one item made in plants and the other on belts (scripts/item_fluid_chain.lua), also as a part of
 -- another blueprint. Part of the generator (scripts/generator.lua).
 
-local config = require("scripts.config")
 local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local layout = require("scripts.layout")
@@ -17,6 +16,7 @@ local belts_blocks = require("scripts.generator.belts_blocks")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
+local recipe_choices = require("scripts.generator.recipe_choices")
 local job_reader = require("scripts.generator.job_reader")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local stage_checks = require("scripts.generator.stage_checks")
@@ -49,7 +49,7 @@ end
 ---@param stage bpgen.StageData
 ---@return LocalisedString|nil
 function item_fluid_chain_kind.item_fluid_plants_problem(job, stage)
-  if not planner.is_item_fluid_recipe(stage.recipe, stage.item) or config.fluid_makers[stage.recipe.fluids[1].name] then
+  if not planner.is_item_fluid_recipe(stage.recipe, stage.item) or recipe_choices.supply_of_kind(stage.recipe.fluids[1].name, "row") then
     return messages.fluid_row_recipe(stage.item)
   end
   local problem = fluid_row_kind.fluid_row_machine_problem(job, stage)
