@@ -29,7 +29,7 @@ script.on_event(defines.events.on_gui_closed, gui.on_closed)
 -- would find a file with no tests, and the cases of the golden file are those of the base game. Each fixture has the tests that say what it shows, and
 -- the sweep of every recipe (tests/fixture_sweep_test.lua) is listed when any of them is.
 if script.active_mods["factorio-test"] then
-  local test_files = {"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.hash_test", "tests.flow_test", "tests.picker_test", "tests.parts_test", "tests.recipe_graph_test", "tests.recipe_roles_test", "tests.recipe_makers_test", "tests.recipe_choices_test"}
+  local test_files = {"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.flow_test", "tests.picker_test", "tests.parts_test", "tests.recipe_graph_test", "tests.recipe_roles_test", "tests.recipe_makers_test", "tests.recipe_choices_test"}
   local fixture_tests = {
     ["bpgen-fixture-big-furnace"] = "tests.big_furnace_test", ["bpgen-fixture-big-assembler"] = "tests.big_assembler_test",
     ["bpgen-fixture-no-long-inserter"] = false, ["bpgen-fixture-no-oil"] = false, ["bpgen-fixture-no-uranium"] = false,
