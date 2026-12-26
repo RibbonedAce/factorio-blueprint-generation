@@ -57,6 +57,18 @@ local function poles_fit(job)
   return not job.enrichment or names.pole_wire_distance >= kovarex.PAIR_HEIGHT
 end
 
+-- The item of the recipe that the rate is not of: the excess.
+---@param stage bpgen.StageData
+---@return string
+local function other_item(stage)
+  for _, product in ipairs(stage.recipe.products) do
+    if product.name ~= stage.item then
+      return product.name
+    end
+  end
+  error("generator: the recipe " .. stage.recipe.name .. " makes one item only")
+end
+
 -- The reason the buildings the column is made of cannot be had, as a message for the player, or nil: an inserter that can be set to an item, a
 -- chest, and a pole that reaches two tiles (to power the inserters of both sides of a machine) with a wire for the poles of the column.
 ---@param job bpgen.Job
@@ -66,7 +78,7 @@ local function buildings_problem(job)
   if not has_filtering_inserter(job) then
     return messages.centrifuge_inserters(item)
   end
-  if not job.chest then
+  if not game_data.chest_for(job, other_item(job.root)) then
     return messages.centrifuge_chest(item)
   end
   if not poles_fit(job) then
@@ -110,25 +122,13 @@ function centrifuges_kind.problem(job)
   return buildings_problem(job) or pairs_problem(job)
 end
 
--- The item of the recipe that the rate is not of: the excess.
----@param stage bpgen.StageData
----@return string
-local function other_item(stage)
-  for _, product in ipairs(stage.recipe.products) do
-    if product.name ~= stage.item then
-      return product.name
-    end
-  end
-  error("generator: the recipe " .. stage.recipe.name .. " makes one item only")
-end
-
 -- What the planner is asked for the column of machines of the job: what each tier of inserter moves, which of them can be set to an item, and
 -- what the inserter that puts the excess into chests moves.
 ---@param job bpgen.Job
 ---@return bpgen.CentrifugeRequest
 function centrifuges_kind.request(job)
   local stage, step = job.root, job.enrichment
-  local unloader = assert(game_data.unloader_of(job), "generator: the excess of the machines has no inserter to put it into a chest")
+  local unloader = assert(game_data.unloader_of(job, other_item(stage)), "generator: the excess of the machines has no inserter to put it into a chest")
   return {
     recipe = stage.recipe, product = stage.item, machine_speed = stage.machine_speed, boosted_speed = stage.boosted_speed, rate_per_minute = job.rate_per_minute,
     other_taken_per_product = job.other_taken_per_product, product_per_final = job.product_per_final,
@@ -174,12 +174,12 @@ end
 ---@return bpgen.CentrifugesBuild
 local function build_of(job, plan, product_only)
   local stage, names = job.root, job.names
-  local unloader = assert(game_data.unloader_of(job))
+  local unloader = assert(game_data.unloader_of(job, other_item(stage)))
   local build = {
     machine = stage.machine, recipe = stage.recipe.name, count = plan.machines, product = stage.item, other = other_item(stage),
     modules = module_data.requests(stage, plan.machines, nil), product_only = product_only, beacon = module_data.beacon_shape(stage, plan.beaconed),
     input_inserter = fluid_plant_kind.inserter_name(names, plan.input_tier), filter_inserter = fluid_plant_kind.inserter_name(names, plan.filter_tier),
-    unloader = fluid_plant_kind.inserter_name(names, unloader.tier), unloaders = plan.unloaders, chest = job.chest --[[@as string]],
+    unloader = fluid_plant_kind.inserter_name(names, unloader.tier), unloaders = plan.unloaders, chest = game_data.chest_for(job, other_item(stage)) --[[@as string]],
     belt = names.belt, underground = names.underground --[[@as string]], pole = names.pole,
     pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
   }

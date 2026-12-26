@@ -8,6 +8,7 @@ local rows = require("scripts.layout.rows")
 local accounting = require("scripts.generator.accounting")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
+local game_data = require("scripts.generator.game_data")
 local job_reader = require("scripts.generator.job_reader")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local dispatch = require("scripts.generator.dispatch")
@@ -31,7 +32,7 @@ local function supplier_problem(stage)
   if not supplier then
     return nil
   end
-  if supplier.job.leftover and not supplier.job.chest then
+  if supplier.job.leftover and not game_data.chest_for(supplier.job, supplier.job.leftover.item) then
     return messages.made_fluid_chest(stage.item, supplier.fluid)
   end
   return dispatch.problem(supplier.job)

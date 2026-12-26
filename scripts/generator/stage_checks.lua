@@ -245,7 +245,7 @@ local function fluid_output_problem(job, stage)
   if not game_data.all_exist({job.names.pipe, job.names.pipe_to_ground}) then
     return messages.missing_prototype()
   end
-  return not job.chest and messages.fluid_output_chest(stage.item) or nil
+  return not game_data.chest_for(job, stage.output_item) and messages.fluid_output_chest(stage.item) or nil
 end
 
 -- How many output inserters the machines of a step get, at most: the layout's most for their size, none for machines that keep what they make (the

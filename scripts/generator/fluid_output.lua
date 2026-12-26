@@ -32,12 +32,12 @@ function fluid_output.of(job, planned)
   if not stage.output_item then
     return nil
   end
-  local unloader = assert(game_data.unloader_of(job), "generator: a step that gives a fluid besides an item needs a chest for the item")
+  local unloader = assert(game_data.unloader_of(job, stage.output_item), "generator: a step that gives a fluid besides an item needs a chest for the item")
   local kept = planned.plan.output_per_minute * fluid_output.per_product(stage)
   return {
     rows = assert(stage_checks.fluid_output_rows_of(stage), "generator: the machines of a step that gives a fluid have no connection for it"),
     unloaders = math.max(1, math.ceil(kept / unloader.rate - 1e-9)),
-    unloader = fluid_plant_kind.inserter_name(job.names, unloader.tier), chest = assert(job.chest),
+    unloader = fluid_plant_kind.inserter_name(job.names, unloader.tier), chest = assert(game_data.chest_for(job, stage.output_item)),
   }
 end
 

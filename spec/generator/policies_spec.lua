@@ -8,6 +8,7 @@
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
 local policies = require("scripts.generator.policies")
+local uranium_game = require("spec.support.uranium_game")
 
 local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force
 local count_named, entities_named = builders.count_named, builders.entities_named
@@ -168,16 +169,39 @@ describe("policies", function()
       assert.are.same({"iron-gear-wheel by iron-gear-wheel in crafting", "iron-plate by iron-plate in smelting"}, told)
     end)
 
-    it("gives the policy of the chests the product and the rate of the blueprint", function()
-      game()
+    it("gives the policy of the chests the item that goes into the chest, and the product and the rate of the blueprint", function()
+      _G.prototypes = uranium_game.prototypes({recipes = uranium_game.recipes(), kovarex = true})
       local told
 
-      generator.generate("iron-gear-wheel", 30, fake_force{}, nil, {policies = {chest = {id = "asks", choose = function(candidates, context)
+      generator.generate("uranium-processing", 0.07, fake_force{locked = {"kovarex-enrichment-process"}}, nil, {policies = {chest = {id = "asks", choose = function(candidates, context)
         told = context
         return candidates[#candidates]
       end}}})
 
-      assert.are.same({item_name = "iron-gear-wheel", rate_per_minute = 30}, told)
+      assert.are.same({item_name = "uranium-238", product_name = "uranium-235", rate_per_minute = 0.07}, told)
+    end)
+
+    it("asks the policy of the chests nothing for a blueprint that puts nothing into chests", function()
+      game()
+      local asked = false
+
+      generator.generate("iron-gear-wheel", 30, fake_force{}, nil, {policies = {chest = {id = "asks", choose = function(candidates)
+        asked = true
+        return candidates[#candidates]
+      end}}})
+
+      assert.is_false(asked)
+    end)
+
+    it("refuses with a message, and does not stop, when the policy of the chests gives none for the item that has to go into one", function()
+      _G.prototypes = uranium_game.prototypes({recipes = uranium_game.recipes(), kovarex = true})
+
+      local result, message = generator.generate("uranium-processing", 0.07, fake_force{locked = {"kovarex-enrichment-process"}}, nil, {policies = {
+        chest = {id = "none", choose = function() return nil end},
+      }})
+
+      assert.is_nil(result)
+      assert.is_not_nil(message)
     end)
   end)
 

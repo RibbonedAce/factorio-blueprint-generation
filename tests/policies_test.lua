@@ -208,6 +208,52 @@ describe("the policies of the generator", function()
     assert(names_in(after)["inserter"], "the other rows lost the plain inserter")
   end)
 
+  -- The names of the chests a blueprint is made of, sorted.
+  ---@param result bpgen.Generated
+  ---@return string
+  local function chests_in(result)
+    local found = {}
+    for name in pairs(names_in(result)) do
+      if name:find("chest", 1, true) then
+        found[#found + 1] = name
+      end
+    end
+    table.sort(found)
+    return table.concat(found, " ")
+  end
+
+  -- A policy of the chests that takes the weakest for an item and the best for every other.
+  ---@param item string
+  ---@return table
+  local function weakest_chest_for(item)
+    return {id = "weakest-for-" .. item, choose = function(candidates, context)
+      return context.item_name == item and candidates[1] or candidates[#candidates]
+    end}
+  end
+
+  test("the chest an item goes into is the one the policy of the chests chooses for that item, and the other items keep theirs", function()
+    local force = everything()
+
+    local default = assert(generator.generate("empty-water-barrel", 30, force))
+    local for_barrels = assert(generator.generate("empty-water-barrel", 30, force, nil, {policies = {chest = weakest_chest_for("barrel")}}))
+    local for_fuel = assert(generator.generate("empty-water-barrel", 30, force, nil, {policies = {chest = weakest_chest_for("solid-fuel")}}))
+
+    assert(chests_in(for_barrels) == "wooden-chest", "the barrels' chest is " .. chests_in(for_barrels))
+    assert(chests_in(default) ~= "wooden-chest" and chests_in(default) ~= "", "the default chest is " .. chests_in(default))
+    assert(chests_in(for_fuel) == chests_in(default), "a policy for another item changed the barrels' chest to " .. chests_in(for_fuel))
+  end)
+
+  test("a recipe whose item has no chest is refused with a message when the policy of the chests gives none for it", function()
+    local force = everything()
+    local none_for_barrels = {id = "no-barrel-chest", choose = function(candidates, context)
+      return context.item_name ~= "barrel" and candidates[#candidates] or nil
+    end}
+
+    local result, message = generator.generate("empty-water-barrel", 30, force, nil, {policies = {chest = none_for_barrels}})
+
+    assert(result == nil and message ~= nil, "the recipe was not refused")
+  end)
+
   test("nothing of a policy is left behind: the next call with none builds the blueprint it built before", function()
     local force = everything()
     local before = assert(generator.generate("iron-plate", 30, force))

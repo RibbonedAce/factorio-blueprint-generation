@@ -100,7 +100,7 @@ end
 ---@return bpgen.LeftoverRequest
 local function plants_request(job, stage, unloads)
   local plain = job.inserter
-  local unloader = unloads and game_data.unloader_of(job)
+  local unloader = unloads and game_data.unloader_of(job, stage.item)
   local request = column_request(stage, true) --[[@as bpgen.LeftoverRequest]]
   request.product, request.output_inserters_max = stage.item, fluid_plant_kind.output_inserters_max(stage)
   request.inserter_items_per_minute = planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed)
@@ -171,12 +171,12 @@ end
 ---@param unloads boolean
 ---@return bpgen.LeftoverBuild
 local function plants_build(job, stage, column, unloads)
-  local unloader = unloads and game_data.unloader_of(job)
+  local unloader = unloads and game_data.unloader_of(job, stage.item)
   local build = machines_of(stage, column) --[[@as bpgen.LeftoverBuild]]
   build.belt, build.inserter = job.names.belt, fluid_plant_kind.inserter_name(job.names, column.output_tier)
   build.inserters, build.winds = column.output_inserters, column.output_winds
   build.pole_reach = layout.pole_reach(job.names.pole_supply_distance)
-  build.unloaders, build.chest = column.unloaders, unloads and job.chest or nil
+  build.unloaders, build.chest = column.unloaders, unloads and game_data.chest_for(job, stage.item) or nil
   build.unloader = unloader and fluid_plant_kind.inserter_name(job.names, unloader.tier) or nil
   return build
 end
