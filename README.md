@@ -125,7 +125,7 @@ How the blueprints are laid out and what limits each recipe: [DEVELOPMENT.md](DE
 - [X] Basic shortcut button and GUI with barebones features
 
 ### 0.2: Hardening
-- [ ] Reduce number of assumptions; move special cases to core code
+- [X] Reduce number of assumptions; move special cases to core code
 - [ ] Address performance issues with larger blueprints
 - [ ] Prepare code for conditional switches based on user preference in 0.3
 - [X] Make tests work with [Factorio Test](https://github.com/GlassBricks/FactorioTest/blob/main/docs/README.md)
