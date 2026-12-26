@@ -20,6 +20,7 @@ Every recipe of the base game that you have unlocked, which the picker offers (t
 
 - A belt lane carries 450 items a minute, so the rate of a blueprint is capped. Ask for more and the message tells you the most it makes.
 - The rate is rounded up to whole machines, so a blueprint can make a little more than you asked for.
+- The game freezes briefly while a large blueprint is worked out, once when you pick the recipe (the line that tells you the most it makes) and once when you click Generate: a mod cannot run in the background in Factorio. The biggest, the spidertron at its most (about 63,000 entities), takes about a second to pick and two to generate on the machine it was measured on; most recipes take a fraction of that.
 - You supply the inputs (raw items on belts, crude oil and water by pipe) and the power: the blueprint contains no mining and no power plant, and its poles are not connected to your network.
 - Machines are square, 2 x 2 or larger (the base game has 2 x 2, 3 x 3 and the 9 x 9 rocket silo; a mod's furnace or assembling machine of 4 x 4, 5 x 5 or more is drawn too), and run on electricity or burn fuel. A machine that runs on heat or a fluid is refused. The woven belts and the winding output belt are drawn for 3 x 3 machines only, so a larger machine takes up to two input belts.
 - The furnaces are the best you have unlocked: the stone furnace, the steel furnace (twice as fast) or the electric furnace (as fast as the steel one, 3 x 3, with two slots for modules). The electric furnace burns no coal, so the blueprint asks for none for plates, bricks and steel, and steel needs no splitter or underground belt. Plates and steel reach as much as with steel furnaces, and bricks, walls and what takes steel with other items more. At high rates, bricks take two belts of stone.
@@ -126,7 +127,7 @@ How the blueprints are laid out and what limits each recipe: [DEVELOPMENT.md](DE
 
 ### 0.2: Hardening
 - [X] Reduce number of assumptions; move special cases to core code
-- [ ] Address performance issues with larger blueprints
+- [X] Address performance issues with larger blueprints
 - [ ] Prepare code for conditional switches based on user preference in 0.3
 - [X] Make tests work with [Factorio Test](https://github.com/GlassBricks/FactorioTest/blob/main/docs/README.md)
 
