@@ -7,12 +7,10 @@ local config = require("scripts.config")
 local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local game_data = require("scripts.generator.game_data")
+local parts = require("scripts.generator.parts")
+local part_modules = require("scripts.generator.part_modules")
 
 local module_data = {}
-
--- The effect each kind of module is for, which the machine and the recipe have to allow (a speed module also lowers
--- quality, which a machine that does not take quality still allows).
-local MAIN_EFFECT = {speed = "speed", efficiency = "consumption", productivity = "productivity"}
 
 -- The game lets no module effect take a machine below a fifth of its speed.
 local LOWEST_SPEED = 0.2
@@ -63,15 +61,14 @@ local function read_module(kind, name)
   return module
 end
 
--- The last of the tiers the force has researched and the game has, or nil.
+-- The best of the modules of a kind that the force has researched (see `part_modules.kinds`), or nil.
 ---@param force LuaForce
----@param tiers string[]  module names, from the first tier to the best
+---@param modules bpgen.ModulePart[]  from the weakest to the best
 ---@return string|nil
-local function best_researched(force, tiers)
-  for index = #tiers, 1, -1 do
-    local recipe = force.recipes[tiers[index]]
-    if recipe and recipe.enabled and prototypes.item[tiers[index]] then
-      return tiers[index]
+local function best_researched(force, modules)
+  for index = #modules, 1, -1 do
+    if parts.item_unlocked(force, modules[index].name) then
+      return modules[index].name
     end
   end
   return nil
@@ -87,8 +84,8 @@ function module_data.available(force, no_productivity)
     return nil
   end
   local available = {}
-  for kind, tiers in pairs(config.modules) do
-    local name = best_researched(force, tiers)
+  for kind, modules in pairs(part_modules.kinds()) do
+    local name = best_researched(force, modules)
     available[kind] = name and read_module(kind, name) or nil
   end
   if no_productivity then
@@ -97,15 +94,13 @@ function module_data.available(force, no_productivity)
   return next(available) and available or nil
 end
 
--- Whether a machine or a recipe lets a module in: it lists the effects it allows (none without a list), and the categories
--- of module it allows (all without a list).
+-- Whether a machine or a recipe lets a module in: it allows the module's category (all without a list), and every effect of it that helps (see
+-- `part_modules.takes`; a speed module also lowers quality, which a machine that does not take quality still allows).
 ---@param holder LuaEntityPrototype|LuaRecipePrototype
----@param kind "speed"|"efficiency"|"productivity"
 ---@param module bpgen.Module
 ---@return boolean
-local function allows(holder, kind, module)
-  local effects, categories = holder.allowed_effects, holder.allowed_module_categories
-  return effects ~= nil and effects[MAIN_EFFECT[kind]] == true and (categories == nil or categories[module.category] == true)
+local function allows(holder, module)
+  return part_modules.takes(holder, prototypes.item[module.name])
 end
 
 -- The beacon the force can build, with the best speed module it has researched in every slot, or nil: without a force, without the beacon,
@@ -116,12 +111,13 @@ end
 ---@param available bpgen.AvailableModules|nil
 ---@return bpgen.BeaconData|nil
 function module_data.beacon(force, available)
-  local name, speed = config.entities.beacon, available and available.speed
-  if not (speed and game_data.can_build(force, name)) then
+  local speed = available and available.speed
+  local name = speed and parts.best_unlocked(force, parts.beacons())
+  if not name then
     return nil
   end
   local prototype = prototypes.entity[name]
-  if not allows(prototype, "speed", speed) then
+  if not allows(prototype, speed) then
     return nil
   end
   local size, reach = constants.BEACON_SIZE, constants.BEACON_REACH
@@ -223,7 +219,7 @@ end
 local function let_in(available, machine, recipe)
   local taken = {}
   for kind, module in pairs(available) do
-    taken[kind] = allows(machine, kind, module) and allows(recipe, kind, module) and module or nil
+    taken[kind] = allows(machine, module) and allows(recipe, module) and module or nil
   end
   return taken
 end

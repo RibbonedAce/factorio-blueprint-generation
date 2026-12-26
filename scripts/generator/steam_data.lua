@@ -1,12 +1,14 @@
 -- scripts/generator/steam_data.lua
--- What the game says of the boiler that makes the steam a recipe takes (coal liquefaction, see `config.steam_makers`): which boiler the force
--- builds, what it burns, how much steam it makes a minute and how much fuel that takes, the fluid it takes in, and whether its size and
--- pipe connections are those scripts/liquefaction.lua draws. Part of the generator (scripts/generator.lua).
+-- What the game says of the boiler that makes the steam a recipe takes (coal liquefaction): which boiler the force builds (found in the game, see
+-- scripts/generator/part_boilers.lua), what it burns, how much steam it makes a minute and how much fuel that takes, the fluid it takes in, and
+-- whether its size and pipe connections are those scripts/liquefaction.lua draws. Part of the generator (scripts/generator.lua).
 
-local config = require("scripts.config")
 local liquefaction = require("scripts.liquefaction")
 local fluid_boxes = require("scripts.generator.fluid_boxes")
 local game_data = require("scripts.generator.game_data")
+local parts = require("scripts.generator.parts")
+local part_boilers = require("scripts.generator.part_boilers")
+local part_fuels = require("scripts.generator.part_fuels")
 local messages = require("scripts.messages")
 
 local steam_data = {}
@@ -18,7 +20,7 @@ local TICKS_PER_MINUTE = 60 * 60
 ---@field machine string  prototype name of the boiler
 ---@field fluid string  what it makes (steam)
 ---@field water string  what it takes: the fluid its first fluid box is for
----@field fuel string  the item it burns, as the config says
+---@field fuel string  the item it burns: the best raw fuel of its fuel categories
 ---@field per_minute number  how much steam one boiler makes a minute at full load
 ---@field fuel_per_unit number  how many of `fuel` a boiler burns for each unit of steam it makes
 ---@field fits boolean  whether its size and pipe connections are those the layout draws
@@ -59,21 +61,29 @@ local function fits(boiler, fluid_name)
   return makes_steam and liquefaction.fits(boiler.tile_width, boiler.tile_height, fluid_boxes.read(boiler, boiler.tile_width, boiler.tile_height))
 end
 
--- The boiler that makes `fluid_name`, the one the force builds of those the config names (the best it has unlocked). Nil and the message for
--- the player when the game lacks the boiler or the fluid, or the config's fuel is not one the boiler burns.
----@param fluid_name string  a fluid of a recipe that the config names boilers for
+-- What a recipe allows of the temperature of a fluid it takes, as `part_boilers.making` asks for it.
+---@param fluid bpgen.RecipeItem  an ingredient of a recipe that is a fluid
+---@return bpgen.TemperatureLimits
+function steam_data.limits_of(fluid)
+  return {minimum = fluid.minimum_temperature, maximum = fluid.maximum_temperature}
+end
+
+-- The boiler that makes `fluid_name`, the best one the force has unlocked of those that make it at a temperature the recipe allows (else the
+-- weakest). Nil and the message for the player when the game lacks the boiler or the fluid, or the boiler burns no raw item.
+---@param fluid_name string  a fluid of a recipe that boilers make
 ---@param force LuaForce|nil
+---@param limits bpgen.TemperatureLimits  what the recipe allows of the fluid's temperature
 ---@return bpgen.BoilerData|nil
 ---@return LocalisedString|nil error_message
-function steam_data.read(fluid_name, force)
-  local choice = config.steam_makers[fluid_name]
-  local machine = game_data.best_tier(force, choice.tiers)
+function steam_data.read(fluid_name, force, limits)
+  local machine = assert(parts.best_or_weakest(force, part_boilers.making(fluid_name, limits)), "generator: no boiler makes " .. fluid_name)
   local boiler, steam = prototypes.entity[machine], prototypes.fluid[fluid_name]
   if not (boiler and steam) then
     return nil, messages.missing_prototype()
   end
-  local fuel = choice.fuels and choice.fuels[machine]
-  if not (fuel and game_data.burnable_by(game_data.read_energy_source(boiler))[fuel]) then
+  local source = game_data.read_energy_source(boiler)
+  local fuel = source and part_fuels.best_raw(source.fuel_categories)
+  if not fuel then
     return nil, messages.fuel_mismatch(boiler.localised_name)
   end
   local water = water_of(boiler)

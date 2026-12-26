@@ -33,13 +33,30 @@ end
 ---@param fuel_categories string[]  as `bpgen.EnergySource` gives them
 ---@return bpgen.FuelData[]
 function part_fuels.of(fuel_categories)
-  local fuels = {}
-  for name, item in pairs(burning_in(fuel_categories)) do
-    if item.fuel_value > 0 then
-      fuels[#fuels + 1] = {name = name, health = 0, raw = not parts.is_made(name), stack_energy = item.stack_size * item.fuel_value, fuel_value = item.fuel_value}
-    end
+  local categories = {}
+  for index, category in ipairs(fuel_categories) do
+    categories[index] = category
   end
-  return parts.ranked(fuels, function(fuel) return {fuel.raw and 1 or 0, fuel.stack_energy, fuel.fuel_value} end)
+  table.sort(categories)
+  return parts.memo("fuels " .. table.concat(categories, ","), function()
+    local fuels = {}
+    for name, item in pairs(burning_in(categories)) do
+      if item.fuel_value > 0 then
+        fuels[#fuels + 1] = {name = name, health = 0, raw = not parts.is_made(name), stack_energy = item.stack_size * item.fuel_value, fuel_value = item.fuel_value}
+      end
+    end
+    return parts.ranked(fuels, function(fuel) return {fuel.raw and 1 or 0, fuel.stack_energy, fuel.fuel_value} end)
+  end)
+end
+
+-- The fuel a blueprint feeds a burner machine: the best fuel of its categories, which has to be a raw one (it rides on the belt of the raw items).
+-- Nil when the machine burns no raw item.
+---@param fuel_categories string[]
+---@return string|nil
+function part_fuels.best_raw(fuel_categories)
+  local fuels = part_fuels.of(fuel_categories)
+  local best = fuels[#fuels]
+  return best and best.raw and best.name or nil
 end
 
 return part_fuels

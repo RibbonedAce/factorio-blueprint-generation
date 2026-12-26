@@ -62,13 +62,15 @@ end
 -- The inserters of each role. The fast one is nil when the short inserters that move one item are all one speed.
 ---@return bpgen.InserterParts
 function part_inserters.read()
-  local short, long, bulk = {}, {}, {}
-  for _, inserter in ipairs(electric_inserters()) do
-    local list = inserter.bulk and bulk or (inserter.reach >= LONG_REACH and long or short)
-    list[#list + 1] = inserter
-  end
-  local top = fastest(short)
-  return {plain = short[1], fast = top ~= short[1] and top or nil, long = fastest(long), bulk = fastest(bulk)}
+  return parts.memo("inserters", function()
+    local short, long, bulk = {}, {}, {}
+    for _, inserter in ipairs(electric_inserters()) do
+      local list = inserter.bulk and bulk or (inserter.reach >= LONG_REACH and long or short)
+      list[#list + 1] = inserter
+    end
+    local top = fastest(short)
+    return {plain = short[1], fast = top ~= short[1] and top or nil, long = fastest(long), bulk = fastest(bulk)}
+  end)
 end
 
 return part_inserters

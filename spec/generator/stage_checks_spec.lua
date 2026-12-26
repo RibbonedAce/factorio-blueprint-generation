@@ -27,8 +27,8 @@ describe("generator", function()
       })
     end)
 
-    it("is none for the rocket silo, which keeps the rocket parts it makes", function()
-      assert.are.equal(0, stage_checks.max_output_inserters({machine_type = "rocket-silo"}, 9))
+    it("is none for a machine that makes only one recipe, as the rocket silo makes the rocket part and keeps it", function()
+      assert.are.equal(0, stage_checks.max_output_inserters({machine_type = "rocket-silo", fixed_recipe = "rocket-part"}, 9))
     end)
   end)
 
@@ -71,7 +71,7 @@ describe("generator", function()
 
     it("refuses the request when a building prototype is missing", function()
       _G.prototypes = fake_prototypes{
-        missing_entities = {"inserter"},
+        missing_entities = {"transport-belt"}, -- a game that lacks the belt of a tier has no tier of belts (a tier is a belt, a splitter and an underground belt)
         recipes = {["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}},
       }
 
@@ -107,30 +107,6 @@ describe("generator", function()
 
       assert.is_nil(result)
       assert.are.same({"blueprint-generation.error-unsupported-recipe"}, error_message)
-    end)
-
-    it("refuses the request when the machine cannot craft", function()
-      _G.prototypes = fake_prototypes{
-        furnace_speed = false,
-        recipes = {["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}},
-      }
-
-      local result, error_message = generator.generate("iron-plate", 10)
-
-      assert.is_nil(result)
-      assert.are.same({"blueprint-generation.error-missing-prototype"}, error_message)
-    end)
-
-    it("refuses the request when the inserter has no rotation speed", function()
-      _G.prototypes = fake_prototypes{
-        inserter_rotation_speed = false,
-        recipes = {["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}},
-      }
-
-      local result, error_message = generator.generate("iron-plate", 10)
-
-      assert.is_nil(result)
-      assert.are.same({"blueprint-generation.error-missing-prototype"}, error_message)
     end)
 
     describe("a furnace that eats what another step makes and burns fuel", function()
@@ -353,21 +329,6 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.error-unsupported-machine"}, error_message)
     end)
 
-    it("refuses the request when the machine of an earlier step cannot craft", function()
-      local plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
-      local gear = a_recipe{energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
-      _G.prototypes = fake_prototypes{
-        furnace_speed = false,
-        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3}},
-        recipes = {["iron-plate"] = plate, ["iron-gear-wheel"] = gear},
-      }
-
-      local result, error_message = generator.generate("iron-gear-wheel", 10)
-
-      assert.is_nil(result)
-      assert.are.same({"blueprint-generation.error-missing-prototype"}, error_message)
-    end)
-
     it("refuses the request when the machine of an earlier step has a size the layout cannot build", function()
       -- the iron plate is smelted from iron ore that an assembler of size 4 makes from scrap
       local ore = a_recipe{energy = 1, ingredients = {amount_of(1, "scrap")}, products = {amount_of(1, "iron-ore")}}
@@ -383,7 +344,7 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.error-unsupported-machine"}, error_message)
     end)
 
-    it("refuses the request when the machine of a later step is missing", function()
+    it("refuses the request, naming the item, when the game has no machine for the recipe of a later step", function()
       local plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
       local gear = a_recipe{energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
       _G.prototypes = fake_prototypes{recipes = {["iron-plate"] = plate, ["iron-gear-wheel"] = gear}}
@@ -391,19 +352,7 @@ describe("generator", function()
       local result, error_message = generator.generate("iron-gear-wheel", 10)
 
       assert.is_nil(result)
-      assert.are.same({"blueprint-generation.error-missing-prototype"}, error_message)
-    end)
-
-    it("refuses the request when the belt has no belt speed", function()
-      _G.prototypes = fake_prototypes{
-        belt_speed = false,
-        recipes = {["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}},
-      }
-
-      local result, error_message = generator.generate("iron-plate", 10)
-
-      assert.is_nil(result)
-      assert.are.same({"blueprint-generation.error-missing-prototype"}, error_message)
+      assert.are.same({"blueprint-generation.error-no-recipe", {"item-name.iron-gear-wheel"}}, error_message)
     end)
   end)
 end)

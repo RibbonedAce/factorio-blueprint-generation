@@ -6,84 +6,55 @@ local config = require("scripts.config")
 local planner = require("scripts.planner")
 local inputs = require("scripts.inputs")
 local fluid_boxes = require("scripts.generator.fluid_boxes")
+local parts = require("scripts.generator.parts")
+local part_inserters = require("scripts.generator.part_inserters")
 local messages = require("scripts.messages")
 
 local game_data = {}
 
--- Whether the force can build a building: it has unlocked the recipe, which the game names like the
--- building, and the building exists. Without a force (nothing is known to be researched) or without a name, nothing can be built.
+-- Whether the force can build a building: the game has it, an item places it and the force has unlocked a recipe that makes that item (their names
+-- need not be alike). Without a force (nothing is known to be researched) or without a name, nothing can be built.
+local can_build = parts.can_build
+
+game_data.can_build = can_build
+
+-- The tier of belts a blueprint is built with: the best of the game's tiers (see `parts.belt_tiers`) whose belt, splitter and underground belt the force
+-- has all unlocked (the game unlocks them together, which the blueprints assume), else the first, which every blueprint can count on. Nothing is
+-- known without a force, which gets the first. A tier is not held to the size or the reach of the first: what a better one needs of the layout is for
+-- the planner and the layouts to read from the game. Nil when the game has no tier.
 ---@param force LuaForce|nil
----@param name string|nil
----@return boolean
-local function can_build(force, name)
-  if not (force and name) then
-    return false
-  end
-  local recipe = force.recipes[name]
-  return recipe ~= nil and recipe.enabled and prototypes.entity[name] ~= nil
-end
-
-game_data.can_build = can_build -- the beacon is read the same way (scripts/generator/module_data.lua)
-
--- The prototype names of a tier of a building: the name itself for a building of one piece (a pole, a machine), the
--- names of its pieces for one of several (a belt, a splitter and an underground belt).
----@param tier string|table<string, string>
----@return string[]
-local function names_of(tier)
-  if type(tier) == "string" then
-    return {tier}
-  end
-  local names = {}
-  for _, name in pairs(tier) do
-    names[#names + 1] = name
-  end
-  return names
-end
-
--- Whether the force can build every piece of a tier.
----@param force LuaForce
----@param tier string|table<string, string>
----@return boolean
-local function can_build_tier(force, tier)
-  for _, name in ipairs(names_of(tier)) do
-    if not can_build(force, name) then
-      return false
-    end
-  end
-  return true
-end
-
--- The tier a blueprint is built with: the last of `tiers`, which go from the one every blueprint can count on to the
--- best, that the force has unlocked and the game has (every piece of it). Nothing is known without a force, which gets the
--- first. A tier is not held to the size or the fuel of the first: what a better building needs of the layout is for the
--- planner and the layouts to read from the game.
----@generic T: string|table<string, string>
----@param force LuaForce|nil
----@param tiers T[]
----@return T
-function game_data.best_tier(force, tiers)
-  if force then
-    for index = #tiers, 2, -1 do
-      if can_build_tier(force, tiers[index]) then
-        return tiers[index]
-      end
+---@return bpgen.BeltTier|nil
+local function best_belt_tier(force)
+  local tiers = parts.belt_tiers()
+  for index = #tiers, 2, -1 do
+    local tier = tiers[index]
+    if can_build(force, tier.belt) and can_build(force, tier.splitter) and can_build(force, tier.underground) then
+      return tier
     end
   end
   return tiers[1]
+end
+
+-- The name of a part, or nil when the game has none.
+---@param part {name: string}|nil
+---@return string|nil
+local function name_of(part)
+  return part and part.name
 end
 
 -- The building blocks every column of the blueprint shares, but for the numbers of the pole (see `add_pole_distances`).
 ---@param force LuaForce|nil  whose research decides the pole and the belts
 ---@return bpgen.SharedNames
 local function shared_names(force)
-  local belts = game_data.best_tier(force, config.entities.belts)
+  local belts, inserters = best_belt_tier(force) or {}, part_inserters.read()
   return {
-    belt = belts.belt, inserter = config.entities.inserter,
-    long_inserter = config.entities.long_inserter, fast_inserter = config.entities.fast_inserter,
-    bulk_inserter = config.entities.bulk_inserter,
-    pole = game_data.best_tier(force, config.entities.poles),
-    lamp = config.entities.lamp, panel = config.entities.panel,
-    pipe = config.entities.pipe, pipe_to_ground = config.entities.pipe_to_ground, pump = config.entities.pump,
+    belt = belts.belt, inserter = name_of(inserters.plain),
+    long_inserter = name_of(inserters.long or inserters.plain), fast_inserter = name_of(inserters.fast), -- a game without a long-handed inserter gets the plain one
+    bulk_inserter = name_of(inserters.bulk),
+    pole = parts.best_or_weakest(force, parts.poles()),
+    lamp = parts.best_unlocked(force, parts.lamps()), panel = parts.best_unlocked(force, parts.panels()),
+    pipe = parts.best_or_weakest(force, parts.pipes("pipe")), pipe_to_ground = parts.best_or_weakest(force, parts.pipes("pipe-to-ground")),
+    pump = parts.best_or_weakest(force, parts.pumps()),
     pipeline_tiles = config.fluid_pipeline_tiles,
     splitter = belts.splitter, underground = belts.underground,
   }
@@ -119,7 +90,8 @@ end
 ---@param names bpgen.SharedNames
 ---@return boolean
 local function all_entities_exist(names)
-  return game_data.all_exist({names.belt, names.inserter, names.pole})
+  local found = names.belt and names.inserter and names.pole and names.pipe and names.pipe_to_ground and names.pump -- the game has such a part, or `parts` found none
+  return found and game_data.all_exist({names.belt, names.inserter, names.pole}) or false
 end
 
 -- The machine's size in tiles, when it is square (the layout only handles square machines).
@@ -336,17 +308,11 @@ local function read_speeds(names, force)
   return prototypes.entity[names.belt].belt_speed, inserter, long or inserter
 end
 
--- The last of the chests (see `config.entities.chests`) that the force has unlocked and the game has, or nil: none without a force.
+-- The best chest (see `parts.chests`) that the force has unlocked and the game has, or nil: none without a force.
 ---@param force LuaForce|nil
 ---@return string|nil
 local function best_chest(force)
-  local chests = config.entities.chests
-  for index = #chests, 1, -1 do
-    if can_build(force, chests[index]) then
-      return chests[index]
-    end
-  end
-  return nil
+  return parts.best_unlocked(force, parts.chests())
 end
 
 -- Adds to a job what the force has unlocked: the fast and the bulk inserter, the chest, the lamp, the design with one belt of each

@@ -7,7 +7,6 @@
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local config = require("scripts.config")
-local game_data = require("scripts.generator.game_data")
 local parts = require("scripts.generator.parts")
 local part_boilers = require("scripts.generator.part_boilers")
 local part_fuels = require("scripts.generator.part_fuels")
@@ -23,6 +22,15 @@ local unlock = require("tests.support.unlock")
 local function same(found, expected, what)
   local found_text, expected_text = table.concat(found, ", "), table.concat(expected, ", ")
   assert(found_text == expected_text, string.format("%s: found [%s], but the config names [%s]", what, found_text, expected_text))
+end
+
+-- The rule the generator used before the discovery of parts: the force has unlocked a recipe of the name of the entity, and the game has the entity.
+---@param force LuaForce
+---@param name string
+---@return boolean
+local function can_build_by_name(force, name)
+  local recipe = force.recipes[name]
+  return recipe ~= nil and recipe.enabled and prototypes.entity[name] ~= nil
 end
 
 -- The name of the best part of a ranked list (the last).
@@ -174,7 +182,7 @@ describe("the discovery of parts", function()
     for state_name, state in pairs(unlock.STATES) do
       unlock.apply(force, state)
       for _, name in ipairs(names) do
-        assert(parts.can_build(force, name) == game_data.can_build(force, name), string.format("state %s: %s", state_name, name))
+        assert(parts.can_build(force, name) == can_build_by_name(force, name), string.format("state %s: %s", state_name, name))
       end
     end
   end)

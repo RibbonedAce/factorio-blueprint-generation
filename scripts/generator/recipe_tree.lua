@@ -1,12 +1,15 @@
 -- scripts/generator/recipe_tree.lua
--- The recipes of the game as a tree of steps: the recipe and the machine (the config's choices) for the item a player picks and for each item its
--- recipe takes, down to the raw items, with what the game says of each machine. Part of the generator (scripts/generator.lua).
+-- The recipes of the game as a tree of steps: the recipe and the machine (the best the force can build, found in the game) for the item a player picks
+-- and for each item its recipe takes, down to the raw items, with what the game says of each machine. Part of the generator (scripts/generator.lua).
 
 local config = require("scripts.config")
 local chain = require("scripts.chain")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
 local module_data = require("scripts.generator.module_data")
+local parts = require("scripts.generator.parts")
+local part_fuels = require("scripts.generator.part_fuels")
+local part_machines = require("scripts.generator.part_machines")
 local recipes = require("scripts.recipes")
 
 local recipe_tree = {}
@@ -59,7 +62,10 @@ local function read_recipe(prototype)
   for _, ingredient in ipairs(prototype.ingredients) do
     local list = ({item = recipe.ingredients, fluid = recipe.fluids})[ingredient.type]
     assert(list, "generator: the game gives an ingredient of the type " .. tostring(ingredient.type) .. " in the recipe " .. prototype.name)
-    list[#list + 1] = {name = ingredient.name, amount = ingredient.amount, fluidbox_index = ingredient.fluidbox_index}
+    list[#list + 1] = {
+      name = ingredient.name, amount = ingredient.amount, fluidbox_index = ingredient.fluidbox_index,
+      minimum_temperature = ingredient.minimum_temperature, maximum_temperature = ingredient.maximum_temperature, -- what a fluid ingredient allows of its temperature
+    }
   end
   for index, product in ipairs(prototype.products) do
     local average, chance = average_amount(prototype, index)
@@ -70,24 +76,24 @@ local function read_recipe(prototype)
   return recipe
 end
 
--- The machine the config picks for a recipe: the one for the first of the recipe's
--- categories that has one, or nil when none has.
+-- The machines the game has for a recipe, from the weakest to the best (see `part_machines.of_category`): those of the first of the recipe's
+-- categories that has a machine, or nil when none has.
 ---@param prototype LuaRecipePrototype
----@return bpgen.MachineChoice|nil
+---@return bpgen.MachineDescriptor[]|nil
 local function machine_choice(prototype)
   for _, category in ipairs(prototype.categories) do
-    local choice = config.machines[category]
-    if choice then
-      return choice
+    local machines = part_machines.of_category(category)
+    if #machines > 0 then
+      return machines
     end
   end
   return nil
 end
 
--- A recipe that makes an item, with the machine the config picks for it.
+-- A recipe that makes an item, with the machines the game has for it.
 ---@class bpgen.Candidate
 ---@field prototype LuaRecipePrototype
----@field choice bpgen.MachineChoice
+---@field machines bpgen.MachineDescriptor[]
 
 -- Whether a recipe that makes an item takes back something that is made from that item: the recipe that empties a filled barrel takes the filled
 -- barrel, which the recipe that fills a barrel makes from the barrel the first gives back. Such a recipe makes the item from what is made from it (a loop),
@@ -112,7 +118,7 @@ local function takes_back(prototype, item_name)
   return false
 end
 
--- The recipes that make `item_name` in a machine the config names, leaving out those that take back what is made from it (see `takes_back`),
+-- The recipes that make `item_name` in a machine the game has, leaving out those that take back what is made from it (see `takes_back`),
 -- unless `keep_loops` says to keep them: a recipe the config names for the item is one of them even when it looks like a loop.
 ---@param item_name string
 ---@param keep_loops? boolean
@@ -121,21 +127,34 @@ local function candidate_recipes(item_name, keep_loops)
   local filters = {{filter = "has-product-item", elem_filters = {{filter = "name", name = item_name}}}}
   local found = {}
   for _, prototype in pairs(prototypes.get_recipe_filtered(filters)) do
-    local choice = machine_choice(prototype)
-    if choice and (keep_loops or not takes_back(prototype, item_name)) then
-      found[#found + 1] = {prototype = prototype, choice = choice}
+    local machines = machine_choice(prototype)
+    if machines and (keep_loops or not takes_back(prototype, item_name)) then
+      found[#found + 1] = {prototype = prototype, machines = machines}
     end
   end
   return found
+end
+
+-- What a burner machine burns: the best raw fuel of its categories, nothing for a machine on electricity or one that burns no raw item.
+---@param machine bpgen.MachineDescriptor
+---@return string|nil
+local function fuel_of(machine)
+  local source = machine.energy_source
+  return source and source.kind == "burner" and part_fuels.best_raw(source.fuel_categories) or nil
 end
 
 ---@param candidate bpgen.Candidate
 ---@param force LuaForce|nil  whose research decides the machine
 ---@return bpgen.Production
 local function production_of(candidate, force)
-  local machine = game_data.best_tier(force, candidate.choice.tiers)
-  local fuels = candidate.choice.fuels -- what each machine of the category burns: the electric ones are left out
-  return {recipe = read_recipe(candidate.prototype), machine = machine, fuel = fuels and fuels[machine]}
+  local name = assert(parts.best_or_weakest(force, candidate.machines), "generator: the game has no machine for " .. candidate.prototype.name)
+  local machine
+  for _, descriptor in ipairs(candidate.machines) do
+    if descriptor.name == name then
+      machine = descriptor
+    end
+  end
+  return {recipe = read_recipe(candidate.prototype), machine = name, fuel = fuel_of(machine --[[@as bpgen.MachineDescriptor]])}
 end
 
 -- The recipe that makes an item: the one the config names for it (`config.item_makers`, for an item that several recipes make), else
@@ -219,13 +238,13 @@ local function fixed_recipe_of(machine, recipe)
   return fixed and fixed.name
 end
 
--- A step that feeds another puts its product on a belt to it, from the output side of its machines, which a machine that keeps what it makes (the
--- rocket silo) has none of: the config lists such a machine for a step that nothing takes from, so a game with a recipe that takes its product is a
--- stop with a message and not a blueprint whose next step is never fed.
+-- A step that feeds another puts its product on a belt to it, from the output side of its machines, which a machine that keeps what it makes (one
+-- that makes only one recipe, as the rocket silo makes the rocket part) has none of: such a machine is for a step that nothing takes from, so a game
+-- with a recipe that takes its product is a stop with a message and not a blueprint whose next step is never fed.
 ---@param fed bpgen.ChainStage  the step that takes the product
 ---@param feeder bpgen.StageData  the step that makes it
 local function check_can_feed(fed, feeder)
-  assert(not config.keeps_product[feeder.machine_type], "generator: the machine " .. feeder.machine .. " keeps what it makes, so " .. feeder.item .. " cannot go to the step for " .. fed.item)
+  assert(not feeder.fixed_recipe, "generator: the machine " .. feeder.machine .. " keeps what it makes, so " .. feeder.item .. " cannot go to the step for " .. fed.item)
 end
 
 ---@param stage bpgen.ChainStage
@@ -350,11 +369,11 @@ function recipe_tree.read_root(prototype, force, product_name, no_productivity)
   if not product then
     return nil, messages.unsupported_recipe()
   end
-  local choice = machine_choice(prototype)
-  if not choice then
+  local machines = machine_choice(prototype)
+  if not machines then
     return nil, messages.chain_problem("no-recipe", product.name)
   end
-  local picked = {item = product.name, production = production_of({prototype = prototype, choice = choice}, force)}
+  local picked = {item = product.name, production = production_of({prototype = prototype, machines = machines}, force)}
   local stage, reason, culprit = chain.resolve(product.name, production_lookup(force, picked))
   if not stage then
     ---@cast reason bpgen.ChainReason -- there is always a reason when there is no step
@@ -408,11 +427,11 @@ function recipe_tree.read_enrichment(stage, force)
     return nil, nil
   end
   local prototype = prototypes.recipe[name]
-  local choice = machine_choice(prototype)
-  if not choice then
+  local machines = machine_choice(prototype)
+  if not machines then
     return nil, messages.chain_problem("no-recipe", stage.item)
   end
-  local step = production_of({prototype = prototype, choice = choice}, force) --[[@as bpgen.ChainStage]]
+  local step = production_of({prototype = prototype, machines = machines}, force) --[[@as bpgen.ChainStage]]
   step.item, step.suppliers = stage.item, {}
   local available = module_data.available(force)
   local read = read_stage(step, available, module_data.beacon(force, available))

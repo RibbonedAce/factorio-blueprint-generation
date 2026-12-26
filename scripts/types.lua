@@ -96,6 +96,8 @@
 ---@field amount number
 ---@field type? "item"|"fluid"  of a product, as the game gives it (the ingredients are in two lists by type)
 ---@field fluidbox_index? integer  of a fluid ingredient or product, the fluid box it goes in or comes out of when the recipe says (1-based among the input boxes, or the output boxes)
+---@field minimum_temperature? number  of a fluid ingredient: the coolest the recipe takes it (nil for no limit)
+---@field maximum_temperature? number  of a fluid ingredient: the hottest the recipe takes it (nil for no limit)
 ---@field chance? number  of a product that a craft makes only some of the time (the uranium-235 of uranium processing: 0.007): that chance, below one; its `amount` is the average, so the amount of a craft that makes it is `amount / chance`. Nil for a product made every craft
 ---@field batch? number  of a product that productivity adds to: what a craft makes of it before productivity, which the inserters of a plant take away at once (nil: its `amount`)
 

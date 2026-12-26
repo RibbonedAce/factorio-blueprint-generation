@@ -4,10 +4,33 @@
 -- goes from the weakest part, the one every blueprint can count on, to the best, ranked by the criteria of "Rankings" in
 -- .agents/factorio-test-plan.md: the criteria of the part, then its health, then its name (the first name in alphabetical order is the better).
 -- The inserters are in scripts/generator/part_inserters.lua and the machines in scripts/generator/part_machines.lua.
--- Part of the generator (scripts/generator.lua). Nothing reads these yet: the config still names the parts, and a test in the game checks that the
--- two agree (tests/parts_test.lua).
+-- Part of the generator (scripts/generator.lua). Every part a blueprint is built of is chosen from these lists and those of the other part modules
+-- (scripts/generator/game_data.lua, recipe_tree.lua, steam_data.lua and module_data.lua). The config still names the same parts, which a test in the
+-- game keeps in step with what is found (tests/parts_test.lua) until the names are taken out of it.
 
 local parts = {}
+
+-- What the game says of its parts is the same for the whole game, and a generation asks for the lists again and again, so each is read once for the
+-- `prototypes` it was read from (a spec gives the global another table, which starts the memory over). Nothing is kept for a force: whether it can
+-- build a part is asked each time.
+local memory = {owner = false, values = {}}
+
+-- The value `build` makes for a key, made once for the game's prototypes. The value is shared: a caller does not change it.
+---@generic T
+---@param key string
+---@param build fun(): T
+---@return T
+function parts.memo(key, build)
+  if memory.owner ~= prototypes then
+    memory = {owner = prototypes, values = {}}
+  end
+  local value = memory.values[key]
+  if value == nil then
+    value = build()
+    memory.values[key] = value
+  end
+  return value
+end
 
 -- The recipes of the game that make an item, by name.
 ---@param item_name string
@@ -20,10 +43,12 @@ end
 ---@param item_name string
 ---@return boolean
 function parts.is_made(item_name)
-  for _ in pairs(recipes_making(item_name)) do -- a table of the game's own kind, which `next` does not take
-    return true
-  end
-  return false
+  return parts.memo("made " .. item_name, function()
+    for _ in pairs(recipes_making(item_name)) do -- a table of the game's own kind, which `next` does not take
+      return true
+    end
+    return false
+  end)
 end
 
 -- Whether a player can build an entity: an item places it and some recipe makes that item. Hidden and internal entities have no item, and one made only
@@ -43,14 +68,17 @@ end
 ---@param entity_type string|string[]
 ---@return LuaEntityPrototype[]
 function parts.entities_of(entity_type)
-  local found = {}
-  for _, prototype in pairs(prototypes.get_entity_filtered{{filter = "type", type = entity_type}}) do
-    if placeable(prototype) then
-      found[#found + 1] = prototype
+  local key = "entities " .. (type(entity_type) == "table" and table.concat(entity_type, ",") or entity_type)
+  return parts.memo(key, function()
+    local found = {}
+    for _, prototype in pairs(prototypes.get_entity_filtered{{filter = "type", type = entity_type}}) do
+      if placeable(prototype) then
+        found[#found + 1] = prototype
+      end
     end
-  end
-  table.sort(found, function(first, second) return first.name < second.name end)
-  return found
+    table.sort(found, function(first, second) return first.name < second.name end)
+    return found
+  end)
 end
 
 -- What every ranked part has: its name and its health, the last two criteria of every ranking.
@@ -145,6 +173,28 @@ function parts.can_build(force, entity_name)
     end
   end
   return false
+end
+
+-- The best part of a ranked list (weakest first) that the force can build, by name, or nil when it can build none (nothing is known without a force).
+---@param force LuaForce|nil
+---@param ranked {name: string}[]
+---@return string|nil
+function parts.best_unlocked(force, ranked)
+  for index = #ranked, 1, -1 do
+    if parts.can_build(force, ranked[index].name) then
+      return ranked[index].name
+    end
+  end
+  return nil
+end
+
+-- The best part of a ranked list that the force can build, else the weakest: the part every blueprint can count on (the small pole, the pipe), which
+-- the force is not held to have unlocked. Nil only when the game has no such part.
+---@param force LuaForce|nil
+---@param ranked {name: string}[]
+---@return string|nil
+function parts.best_or_weakest(force, ranked)
+  return parts.best_unlocked(force, ranked) or (ranked[1] and ranked[1].name)
 end
 
 -- The names of a ranked list.
@@ -259,7 +309,7 @@ function parts.chests()
   return parts.ranked(chests, function(chest) return {chest.class, chest.slots} end)
 end
 
----@class bpgen.BeaconData
+---@class bpgen.BeaconPart
 ---@field name string
 ---@field health number
 ---@field effectivity number
@@ -269,7 +319,7 @@ end
 ---@field usage number
 
 -- The beacons, weakest first: by the share of a module's effect they pass on, then the module slots, then how far they reach, then the energy.
----@return bpgen.BeaconData[]
+---@return bpgen.BeaconPart[]
 function parts.beacons()
   local beacons = {}
   for _, prototype in ipairs(parts.entities_of("beacon")) do
@@ -351,5 +401,13 @@ function parts.modules(category)
   end
   return parts.names_of(parts.ranked(modules, function(module) return {module.tier} end))
 end
+
+-- The lists of parts are read once for the game (see `parts.memo`): each function above is wrapped, so it builds its list the first time it is asked.
+for _, name in ipairs({"belt_tiers", "poles", "chests", "beacons", "lamps", "panels", "pumps"}) do
+  local build = parts[name]
+  parts[name] = function() return parts.memo(name, build) end
+end
+local build_pipes = parts.pipes
+parts.pipes = function(entity_type) return parts.memo("pipes " .. entity_type, function() return build_pipes(entity_type) end) end
 
 return parts

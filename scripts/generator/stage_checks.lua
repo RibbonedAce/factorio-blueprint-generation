@@ -2,7 +2,6 @@
 -- Why a step of a recipe on belts cannot be built, and how many belts and inserters a step can take: its fuel, its items and its fluid against what
 -- the buildings and the force allow. Part of the generator (scripts/generator.lua).
 
-local config = require("scripts.config")
 local constants = require("scripts.constants")
 local chain = require("scripts.chain")
 local layout = require("scripts.layout")
@@ -245,13 +244,13 @@ local function fluid_output_problem(job, stage)
 end
 
 -- How many output inserters the machines of a step get, at most: the layout's most for their size, none for machines that keep what they make (the
--- rocket silo, whose rocket parts go into the rocket: see `config.keeps_product`), which have no output side and no product belt, and one for machines
+-- rocket silo, whose rocket parts go into the rocket: a machine that makes only one recipe, `bpgen.StageData.fixed_recipe`), which have no output side and no product belt, and one for machines
 -- that give a fluid besides the item (the middle row of their output side is the pipe's, so the one inserter stands in the top or the bottom row).
 ---@param stage bpgen.StageData
 ---@param machine_size integer
 ---@return integer
 function stage_checks.max_output_inserters(stage, machine_size)
-  if config.keeps_product[stage.machine_type] then
+  if stage.fixed_recipe then
     return 0
   end
   return stage.output_item and 1 or layout.max_output_inserters(machine_size)

@@ -8,6 +8,7 @@ local config = require("scripts.config")
 local planner = require("scripts.planner")
 local messages = require("scripts.messages")
 local recipe_tree = require("scripts.generator.recipe_tree")
+local part_boilers = require("scripts.generator.part_boilers")
 local steam_data = require("scripts.generator.steam_data")
 
 local arrangements = {}
@@ -163,20 +164,21 @@ local function named_step(name, force, kept)
   return recipe_tree.read_root(prototype, force, nil, kept ~= nil and not makes(prototype, kept))
 end
 
--- The fluid a recipe takes that boilers make (`config.steam_makers`: coal liquefaction takes steam), or nil.
+-- The fluid a recipe takes that boilers make (coal liquefaction takes steam), as the recipe says it, or nil: a boiler of the game makes it at a
+-- temperature the recipe allows.
 ---@param recipe bpgen.Recipe
----@return string|nil
+---@return bpgen.RecipeItem|nil
 local function steam_fluid_of(recipe)
   for _, fluid in ipairs(recipe.fluids) do
-    if config.steam_makers[fluid.name] then
-      return fluid.name
+    if #part_boilers.making(fluid.name, steam_data.limits_of(fluid)) > 0 then
+      return fluid
     end
   end
   return nil
 end
 
 -- Gives the arrangement of a recipe whose source takes steam the boilers that make it. Nil, or nil and the message for the player when the
--- game lacks them or they cannot burn what the config says.
+-- game lacks them or they cannot burn a fuel the generator can feed.
 ---@param arrangement bpgen.Arrangement
 ---@param force LuaForce|nil
 ---@return LocalisedString|nil error_message
@@ -185,7 +187,7 @@ local function add_boilers(arrangement, force)
   if not steam then
     return nil
   end
-  local boilers, problem = steam_data.read(steam, force)
+  local boilers, problem = steam_data.read(steam.name, force, steam_data.limits_of(steam))
   arrangement.boilers = boilers
   return problem
 end

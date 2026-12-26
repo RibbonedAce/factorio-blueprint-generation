@@ -71,4 +71,39 @@ function part_modules.for_machine(machine, reverse_productivity)
   return parts.ranked(modules, function(module) return {sign * module.productivity, module.speed, -module.consumption, -module.pollution} end)
 end
 
+-- What a module is for, by the effect that helps: productivity, else speed, else a lower energy consumption (an efficiency module). Nil for a module
+-- that helps by none of these (a module of quality only).
+---@param module bpgen.ModulePart
+---@return "productivity"|"speed"|"efficiency"|nil
+local function kind_of(module)
+  if module.productivity > 0 then
+    return "productivity"
+  end
+  if module.speed > 0 then
+    return "speed"
+  end
+  return module.consumption < 0 and "efficiency" or nil
+end
+
+-- Every module of the game by what it is for, each list from the weakest to the best: the highest productivity, then the highest speed, then the
+-- lowest consumption, then the lowest pollution. The planner takes productivity modules for a machine that may, else speed modules and the
+-- efficiency modules of what slots are left, so it asks for the best of each kind that the force has researched.
+---@return table<"productivity"|"speed"|"efficiency", bpgen.ModulePart[]>
+function part_modules.kinds()
+  return parts.memo("module kinds", function()
+    local kinds = {productivity = {}, speed = {}, efficiency = {}}
+    for name, item in pairs(prototypes.get_item_filtered{{filter = "type", type = "module"}}) do
+      local module = describe(name, item)
+      local kind = kind_of(module)
+      if kind then
+        kinds[kind][#kinds[kind] + 1] = module
+      end
+    end
+    for _, list in pairs(kinds) do
+      parts.ranked(list, function(module) return {module.productivity, module.speed, -module.consumption, -module.pollution} end)
+    end
+    return kinds
+  end)
+end
+
 return part_modules

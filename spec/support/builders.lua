@@ -6,6 +6,7 @@
 -- by the test itself (`a_catalog{pole_wire_reach = 7}`), never left to a default
 -- that the reader cannot see. Defaults are only for things the test does not care about.
 
+local config = require("scripts.config")
 local grid = require("scripts.grid")
 
 local builders = {}
@@ -744,14 +745,34 @@ function builders.fake_prototypes(options)
     return boxes
   end
   -- Machines run on electricity unless they burn fuel or have a source the mod does not handle.
+  -- The crafting categories of a machine, as the config's table of machines says them (the base game's machines, by name).
+  local function categories_of(name)
+    local categories = {}
+    for category, choice in pairs(config.machines) do
+      for _, tier in ipairs(choice.tiers) do
+        if tier == name then
+          categories[category] = true
+        end
+      end
+    end
+    return categories
+  end
   local function entity(name, fields)
     fields = fields or {}
     local burner = fields.burns
-    local electric = fields.is_machine and not burner and not fields.heat
+    local electric = fields.electric or (fields.is_machine and not burner and not fields.heat)
     return {
       name = name,
       localised_name = {"entity-name." .. name},
       type = fields.type or (fields.is_machine and "assembling-machine" or nil),
+      items_to_place_this = {{name = name, count = 1}}, -- the item of the same name, which the fake game gives a recipe of the same name (see `get_recipe_filtered`)
+      get_max_health = function() return fields.health or 100 end,
+      fluid_capacity = fields.fluid_capacity,
+      logistic_mode = fields.logistic_mode,
+      get_inventory_size = function() return fields.slots end,
+      crafting_categories = fields.is_machine and categories_of(name) or nil,
+      inserter_drop_position = fields.drop_position,
+      energy_per_rotation = fields.energy_per_rotation,
       get_crafting_speed = function() return fields.crafting_speed or nil end,
       get_inserter_rotation_speed = function() return fields.rotation_speed or nil end,
       inserter_stack_size_bonus = fields.stack_size_bonus,
@@ -779,7 +800,7 @@ function builders.fake_prototypes(options)
     }
   end
   local function item(name, fuel_categories, fuel_value)
-    return {localised_name = {"item-name." .. name}, fuel_categories = as_set(fuel_categories or {}), fuel_value = fuel_value or 0}
+    return {localised_name = {"item-name." .. name}, fuel_categories = as_set(fuel_categories or {}), fuel_value = fuel_value or 0, stack_size = 50}
   end
   -- An inserter: how fast it swings, and how its stack size comes about (the option `inserter_stacks`).
   local function inserter(name, speed)
@@ -793,7 +814,9 @@ function builders.fake_prototypes(options)
       bulk = nil
     end
     return entity(name, {
-      bulk = bulk,
+      type = "inserter", electric = true, bulk = bulk,
+      drop_position = {0, name == "long-handed-inserter" and 2.2 or 1.2}, -- the drop position of the game's inserters: a tile and a fifth, or two and a fifth
+      energy_per_rotation = ({["fast-inserter"] = 7000, ["bulk-inserter"] = 20000})[name] or 5000,
       rotation_speed = speed,
       stack_size_bonus = option(stack.built_in, 0) or nil,
       uses_stack_size_bonus = takes_research,
@@ -803,27 +826,29 @@ function builders.fake_prototypes(options)
 
   local entities = {
     ["stone-furnace"] = entity("stone-furnace", {type = "furnace", crafting_speed = furnace_speed, width = 2, height = 2, burns = {"chemical"}, is_machine = true, energy_usage = furnace_energy_usage or nil, effectivity = furnace_effectivity}),
-    ["transport-belt"] = entity("transport-belt", {belt_speed = belt_speed}),
-    ["splitter"] = entity("splitter"),
-    ["underground-belt"] = entity("underground-belt", {underground_distance = underground_distance or nil}),
+    ["transport-belt"] = entity("transport-belt", {type = "transport-belt", belt_speed = belt_speed}),
+    ["splitter"] = entity("splitter", {type = "splitter", belt_speed = belt_speed}),
+    ["underground-belt"] = entity("underground-belt", {type = "underground-belt", belt_speed = belt_speed, underground_distance = underground_distance or nil}),
     ["inserter"] = inserter("inserter", rotation_speed),
     ["long-handed-inserter"] = inserter("long-handed-inserter", long_rotation_speed),
     ["fast-inserter"] = inserter("fast-inserter", fast_rotation_speed or nil),
     [builders.POLES.small.name] = entity(builders.POLES.small.name, {
-      supply_area_distance = small_supply_distance or nil, max_wire_distance = small_wire_distance or nil,
+      type = "electric-pole", supply_area_distance = small_supply_distance or nil, max_wire_distance = small_wire_distance or nil,
     }),
     [builders.POLES.medium.name] = entity(builders.POLES.medium.name, {
-      supply_area_distance = medium_supply_distance or nil, max_wire_distance = medium_wire_distance or nil,
+      type = "electric-pole", supply_area_distance = medium_supply_distance or nil, max_wire_distance = medium_wire_distance or nil,
     }),
-    ["small-lamp"] = entity("small-lamp"),
-    ["display-panel"] = entity("display-panel"),
-    ["pipe"] = entity("pipe"),
-    ["pipe-to-ground"] = entity("pipe-to-ground"),
-    ["wooden-chest"] = entity("wooden-chest"),
-    ["iron-chest"] = entity("iron-chest"),
-    ["steel-chest"] = entity("steel-chest"),
-    ["storage-chest"] = entity("storage-chest"),
-    ["pump"] = entity("pump", {pumping_speed = option(options.pumping_speed, 20)}), -- a tick, as the base game's pump moves
+    ["small-lamp"] = entity("small-lamp", {type = "lamp", electric = true, energy_usage = 83.3}),
+    ["display-panel"] = entity("display-panel", {type = "display-panel"}),
+    ["pipe"] = entity("pipe", {type = "pipe", fluid_capacity = 100}),
+    ["pipe-to-ground"] = entity("pipe-to-ground", {type = "pipe-to-ground", fluid_capacity = 100, underground_distance = 10}),
+    ["wooden-chest"] = entity("wooden-chest", {type = "container", slots = 16}),
+    ["iron-chest"] = entity("iron-chest", {type = "container", slots = 32}),
+    ["steel-chest"] = entity("steel-chest", {type = "container", slots = 48}),
+    ["storage-chest"] = entity("storage-chest", {type = "logistic-container", logistic_mode = "storage", slots = 48}),
+    ["pump"] = entity("pump", { -- a tick, as the base game's pump moves
+      type = "pump", pumping_speed = option(options.pumping_speed, 20), fluid_capacity = 400, electric = true, energy_usage = 483.3,
+    }),
   }
   if options.bulk_inserter then
     entities["bulk-inserter"] = inserter("bulk-inserter", option(options.bulk_inserter_rotation_speed, 0.04))
@@ -834,6 +859,7 @@ function builders.fake_prototypes(options)
       allowed_effects = {"consumption", "speed", "pollution"},
     }, options.beacon == true and {} or options.beacon)
     entities["beacon"] = entity("beacon", {
+      type = "beacon", electric = true, energy_usage = 8000,
       width = beacon.size, height = beacon.size, module_slots = beacon.module_slots, allowed_effects = beacon.allowed_effects,
       distribution_effectivity = beacon.distribution_effectivity, supply_area_distance = beacon.supply_area_distance, profile = beacon.profile,
     })
@@ -843,14 +869,16 @@ function builders.fake_prototypes(options)
     entities[name] = entity(name, machine)
   end
   if options.fast_belts then
-    entities["fast-transport-belt"] = entity("fast-transport-belt", {belt_speed = option(options.fast_belt_speed, 0.0625) or nil})
-    entities["fast-splitter"] = entity("fast-splitter")
-    entities["fast-underground-belt"] = entity("fast-underground-belt", {underground_distance = option(options.fast_underground_distance, 7)})
+    local speed = option(options.fast_belt_speed, 0.0625) or nil
+    entities["fast-transport-belt"] = entity("fast-transport-belt", {type = "transport-belt", belt_speed = speed})
+    entities["fast-splitter"] = entity("fast-splitter", {type = "splitter", belt_speed = speed})
+    entities["fast-underground-belt"] = entity("fast-underground-belt", {type = "underground-belt", belt_speed = speed, underground_distance = option(options.fast_underground_distance, 7)})
   end
   if options.express_belts then
-    entities["express-transport-belt"] = entity("express-transport-belt", {belt_speed = option(options.express_belt_speed, 0.09375)})
-    entities["express-splitter"] = entity("express-splitter")
-    entities["express-underground-belt"] = entity("express-underground-belt", {underground_distance = option(options.express_underground_distance, 9)})
+    local speed = option(options.express_belt_speed, 0.09375)
+    entities["express-transport-belt"] = entity("express-transport-belt", {type = "transport-belt", belt_speed = speed})
+    entities["express-splitter"] = entity("express-splitter", {type = "splitter", belt_speed = speed})
+    entities["express-underground-belt"] = entity("express-underground-belt", {type = "underground-belt", belt_speed = speed, underground_distance = option(options.express_underground_distance, 9)})
   end
   for _, name in ipairs(options.missing_entities or {}) do
     entities[name] = nil
@@ -868,7 +896,7 @@ function builders.fake_prototypes(options)
     for tier = 1, options.module_tiers or 0 do
       local name = builders.module_name(kind, tier)
       items[name] = item(name)
-      items[name].category, items[name].module_effects = kind, tiers[tier]
+      items[name].type, items[name].category, items[name].module_effects = "module", kind, tiers[tier]
     end
   end
   local fluids = {}
@@ -904,9 +932,11 @@ function builders.fake_prototypes(options)
         found[name] = prototype
       end
       for _, filter in ipairs(filters) do
-        assert(filter.filter == "fuel-category" and type(filter["fuel-category"]) == "string" and filter.mode == nil,
-          "the fake item filter only knows {filter = \"fuel-category\", [\"fuel-category\"] = name}")
-        if prototype.fuel_categories[filter["fuel-category"]] then
+        assert(filter.mode == nil and (filter.filter == "fuel-category" or filter.filter == "type"),
+          "the fake item filter only knows {filter = \"fuel-category\", [\"fuel-category\"] = name} and {filter = \"type\", type = name}")
+        if filter.filter == "fuel-category" and prototype.fuel_categories[filter["fuel-category"]] then
+          found[name] = prototype
+        elseif filter.filter == "type" and prototype.type == filter.type then
           found[name] = prototype
         end
       end
@@ -930,12 +960,30 @@ function builders.fake_prototypes(options)
         end
       end
     end
+    if (entities[wanted] or (items[wanted] and items[wanted].type == "module")) and next(found) == nil then
+      -- every building and every module has an item of its name and a recipe of its name, which a test locks by that name (`fake_force{locked = {"splitter"}}`)
+      found[wanted] = {name = wanted, products = {{type = "item", name = wanted, amount = 1}}, ingredients = {}}
+    end
+    return found
+  end
+
+  -- The entities of a type or of several, the only filter the discovery of parts uses: {{filter = "type", type = "pipe"}}.
+  local function get_entity_filtered(filters)
+    assert(#filters == 1 and filters[1].filter == "type" and filters[1].mode == nil,
+      "the fake entity filter only knows {{filter = \"type\", type = name or names}}")
+    local wanted = as_set(type(filters[1].type) == "table" and filters[1].type or {filters[1].type})
+    local found = {}
+    for name, prototype in pairs(entities) do
+      if wanted[prototype.type] then
+        found[name] = prototype
+      end
+    end
     return found
   end
 
   return {
     entity = entities, item = items, fluid = fluids, recipe = recipes,
-    get_item_filtered = get_item_filtered, get_recipe_filtered = get_recipe_filtered,
+    get_item_filtered = get_item_filtered, get_recipe_filtered = get_recipe_filtered, get_entity_filtered = get_entity_filtered,
   }
 end
 

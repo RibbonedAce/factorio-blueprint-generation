@@ -78,16 +78,18 @@ end
 ---@param category string  a crafting category, such as "smelting" or "chemistry"
 ---@return bpgen.MachineDescriptor[]
 function part_machines.of_category(category)
-  local machines = {}
-  for _, prototype in ipairs(parts.entities_of(MACHINE_TYPES)) do
-    if prototype.crafting_categories and prototype.crafting_categories[category] then
-      local machine = part_machines.describe(prototype)
-      if machine.energy_source then
-        machines[#machines + 1] = machine
+  return parts.memo("machines " .. category, function()
+    local machines = {}
+    for _, prototype in ipairs(parts.entities_of(MACHINE_TYPES)) do
+      if prototype.crafting_categories and prototype.crafting_categories[category] then
+        local machine = part_machines.describe(prototype)
+        if machine.energy_source then
+          machines[#machines + 1] = machine
+        end
       end
     end
-  end
-  return parts.ranked(machines, rank_of)
+    return parts.ranked(machines, rank_of)
+  end)
 end
 
 return part_machines

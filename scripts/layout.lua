@@ -23,7 +23,7 @@
 -- from the belt into the machine, and the product from the machine onto the
 -- output belt. A machine may need several inserters on a side, one under the
 -- next. Poles supply the inserters and the machine and are wired together: the medium electric pole once it is
--- unlocked, else the small one (see `best_tier` in scripts/generator/game_data.lua); the game says how far each powers (`layout.pole_reach`).
+-- unlocked, else the small one (see `parts.best_or_weakest` in scripts/generator/parts.lua); the game says how far each powers (`layout.pole_reach`).
 --
 -- The machines go in twos: the inserters of the first machine of a pair (the first, third, ... machine) stand in its
 -- top rows, those of the second (the second, fourth, ...) in its bottom rows, as drawn above, so that the second

@@ -5,7 +5,7 @@
 -- the consumer of that blueprint, of the kind `cracking_fit.consumer_kind_of` says: the oil recipe's column of
 -- machines (the source), the columns that crack, the consumer's plants and the plants of the leftover, planned by
 -- scripts/planner/cracking.lua and laid out by scripts/cracking.lua, with what comes in by pipe at the top left corner. Coal
--- liquefaction has the boilers that make the steam its source takes (`config.steam_makers`, read by scripts/generator/steam_data.lua)
+-- liquefaction has the boilers that make the steam its source takes (found in the game by scripts/generator/part_boilers.lua, read by scripts/generator/steam_data.lua)
 -- and a belt of coal that comes in with the pipes (scripts/liquefaction.lua). Part of the generator (scripts/generator.lua).
 
 local config = require("scripts.config")

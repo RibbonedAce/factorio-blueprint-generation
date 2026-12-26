@@ -44,16 +44,19 @@ end
 ---@param limits bpgen.TemperatureLimits  the minimum and maximum temperature of the recipe's ingredient, nil for no limit
 ---@return bpgen.BoilerPart[]
 function part_boilers.making(fluid_name, limits)
-  local boilers = {}
-  for _, prototype in ipairs(parts.entities_of("boiler")) do
-    local boiler = parts.base_of(prototype)
-    boiler.target = assert(prototype.target_temperature, "generator: the game does not give the target temperature of " .. prototype.name)
-    boiler.source, boiler.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
-    if makes(prototype, fluid_name) and allowed(boiler.target, limits) and boiler.source >= LOWEST_DRAWN_SOURCE then
-      boilers[#boilers + 1] = boiler
+  local key = string.format("boilers %s %s %s", fluid_name, tostring(limits.minimum), tostring(limits.maximum))
+  return parts.memo(key, function()
+    local boilers = {}
+    for _, prototype in ipairs(parts.entities_of("boiler")) do
+      local boiler = parts.base_of(prototype)
+      boiler.target = assert(prototype.target_temperature, "generator: the game does not give the target temperature of " .. prototype.name)
+      boiler.source, boiler.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+      if makes(prototype, fluid_name) and allowed(boiler.target, limits) and boiler.source >= LOWEST_DRAWN_SOURCE then
+        boilers[#boilers + 1] = boiler
+      end
     end
-  end
-  return parts.ranked(boilers, function(boiler) return parts.joined({-boiler.target}, parts.energy_keys(boiler)) end)
+    return parts.ranked(boilers, function(boiler) return parts.joined({-boiler.target}, parts.energy_keys(boiler)) end)
+  end)
 end
 
 return part_boilers
