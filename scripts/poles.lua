@@ -46,14 +46,18 @@ local function distance(first, second)
   return math.sqrt(dx * dx + dy * dy)
 end
 
--- The closest pair of poles, one from each list, or nil when one list is empty.
+-- The closest pair of a pole of `joined` from the place `from` on and a pole of `group`, or `best`, the closest pair that the poles of `joined` before
+-- that place gave, when none of them is closer (a pair is kept over an equally near one that comes after it). Looking at the poles in the order they
+-- were joined in, and at those of `group` in its order, this is the pair that looking at all of `joined` at once gives.
+---@param joined bpgen.Entity[]
+---@param from integer  the place in `joined` of the first pole to look at
 ---@param group bpgen.Entity[]
----@param others bpgen.Entity[]
+---@param best bpgen.PolePair|nil
 ---@return bpgen.PolePair|nil
-local function closest_pair(group, others)
-  local best
-  for _, pole in ipairs(group) do
-    for _, other in ipairs(others) do
+local function closest_pair_from(joined, from, group, best)
+  for place = from, #joined do
+    local pole = joined[place]
+    for _, other in ipairs(group) do
       local apart = distance(pole.position, other.position)
       if not best or apart < best.distance then
         best = {from = pole, to = other, distance = apart}
@@ -63,17 +67,26 @@ local function closest_pair(group, others)
   return best
 end
 
--- The group among `waiting` that is closest to the poles in `joined`, with the pair of
--- poles that are closest, or nil when no group has a pole.
+-- Gives each group of `waiting` the closest pair it has to the poles of `joined` from the place `from` on, when that is closer than the pair it has.
 ---@param joined bpgen.Entity[]
+---@param from integer
 ---@param waiting bpgen.Entity[][]
+---@param bests table<integer, bpgen.PolePair>  by the place of the group in `waiting`
+local function update_closest(joined, from, waiting, bests)
+  for index, group in ipairs(waiting) do
+    bests[index] = closest_pair_from(joined, from, group, bests[index])
+  end
+end
+
+-- The group among `waiting` that is closest to the poles in `joined`, with the pair of poles that are closest (the first of the groups that
+-- are equally near), from the closest pair of each (see `update_closest`), or nil when there is no group.
+---@param bests table<integer, bpgen.PolePair>
 ---@return bpgen.PolePair|nil
 ---@return integer|nil index  of the group in `waiting`
-local function closest_group(joined, waiting)
+local function closest_group(bests)
   local best, best_index
-  for index, group in ipairs(waiting) do
-    local pair = closest_pair(joined, group)
-    if pair and (not best or pair.distance < best.distance) then
+  for index, pair in ipairs(bests) do
+    if not best or pair.distance < best.distance then
       best, best_index = pair, index
     end
   end
@@ -88,7 +101,7 @@ local function bridge_reach(bridge)
 end
 
 -- The free tile within wire reach of `from` that is closest to `to`, as a position, or nil when there is none.
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param reach number  how far a wire runs
 ---@param from bpgen.Position
 ---@param to bpgen.Position
@@ -159,12 +172,13 @@ end
 -- machines and pipes between them, while the tiles above the blocks are free.)
 ---@param joined bpgen.Entity[]
 ---@param waiting bpgen.Entity[][]  at least one, each with a pole
+---@param bests table<integer, bpgen.PolePair>  the closest pair of each group of `waiting` to the poles joined (see `update_closest`)
 ---@param bridge bpgen.PoleBridge|nil
 ---@return bpgen.PolePair
 ---@return integer index
 ---@return bpgen.Position[] places
-local function next_link(joined, waiting, bridge)
-  local nearest, nearest_index = closest_group(joined, waiting)
+local function next_link(joined, waiting, bests, bridge)
+  local nearest, nearest_index = closest_group(bests)
   ---@cast nearest bpgen.PolePair -- every group of `waiting` has a pole, and so does `joined`
   ---@cast nearest_index integer
   local places = places_between(nearest, bridge)
@@ -210,10 +224,15 @@ function poles.join(groups, bridge)
     end
   end
   local joined = append({}, table.remove(waiting, 1))
+  local bests = {}
+  update_closest(joined, 1, waiting, bests)
   while #waiting > 0 do
-    local pair, index, places = next_link(joined, waiting, bridge)
+    local pair, index, places = next_link(joined, waiting, bests, bridge)
     connect(pair, places, bridge)
+    local before = #joined
     append(joined, table.remove(waiting, index))
+    table.remove(bests, index)
+    update_closest(joined, before + 1, waiting, bests) -- only the poles that joined now are new to the groups that wait
   end
 end
 

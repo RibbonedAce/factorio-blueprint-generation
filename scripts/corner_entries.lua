@@ -93,7 +93,7 @@ end
 ---@class bpgen.EntryOptions
 ---@field top? integer  the first row of the blueprint: the entries come in above it (the top row of the starts by default)
 ---@field west? integer  the column of the west edge of the blueprint, where the entries open to the west (0 by default)
----@field taken? table<string, true>  the tiles in use, as `grid.key`s: a pipe goes under them
+---@field taken? table<number, true>  the tiles in use, as `grid.key`s: a pipe goes under them
 ---@field pipe_to_ground? string  the prototype name of the underground pipe, when `taken` is given
 ---@field pump? string  the prototype name of a pump: each pipe entry then starts with a pump facing east, in the two tiles west of the west edge, which the player's pipe feeds, so that the long pipe that brings the fluid in has its flow divided from the others'; needs `pole`
 ---@field pole? string  the prototype name of the pole that powers the pump of each entry, in the row under it (the panel that tells what the entry is goes above)
@@ -101,7 +101,7 @@ end
 
 -- The last row of the run of taken tiles that starts at the row `from`, in the column `x` down to the row `last`. Taken tiles with one free tile
 -- between them are one run: an underground pipe comes out of the ground on a tile that no taken tile follows, which a pipe would have to continue on.
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param x integer
 ---@param from integer  a taken row
 ---@param last integer  the last row of the pipe
@@ -310,10 +310,7 @@ end
 ---@param row_of fun(index: integer): integer
 ---@return bpgen.EntryOptions
 local function under_crossed_rows(ordered, index, start, options, row_of)
-  local taken = {}
-  for key in pairs(options.taken or {}) do
-    taken[key] = true
-  end
+  local taken = options.taken and setmetatable({}, {__index = options.taken}) or {} -- the tiles in use, and over them the rows crossed (not a copy of the tiles)
   for below = 1, index - 1 do
     if ordered[below].far.x > start.x then
       taken[grid.key(start.x, row_of(below))] = true

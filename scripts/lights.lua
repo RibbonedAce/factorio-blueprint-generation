@@ -43,7 +43,7 @@ end
 
 -- Marks the tile next to each entity whose name is in `names`, on the way it faces: the tile ahead of it for a `sign` of 1,
 -- the tile behind it for -1.
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param entities bpgen.Entity[]
 ---@param names table<string, true>
 ---@param size_of fun(entity: bpgen.Entity): integer, integer
@@ -61,7 +61,7 @@ end
 -- The tiles that hold something, the tiles ahead of the belts and the tiles behind the inlets.
 ---@param entities bpgen.Entity[]
 ---@param options bpgen.LightOptions
----@return table<string, true>
+---@return table<number, true>
 function lights.taken_tiles(entities, options)
   local taken = grid.taken_tiles(entities, options.size_of)
   mark_next_to(taken, entities, set_of(options.belts), options.size_of, 1)
@@ -76,7 +76,7 @@ end
 ---@param entities bpgen.Entity[]
 ---@param options bpgen.LightOptions
 ---@return {x: integer, y: integer}[] list
----@return table<string, true> set
+---@return table<number, true> set
 local function powered_tiles(entities, options)
   local reach = math.floor(options.supply_distance + 0.5 - constants.EPSILON) -- a tile is powered when the area covers part of it
   local set, list = {}, {}
@@ -106,34 +106,67 @@ local function squared(a, b)
   return (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2
 end
 
----@param lamps {x: integer, y: integer}[]
+-- The lamps put so far, in squares of tiles as wide as the reach of a lamp: the lamps near a tile are in its square and the eight around it, so that a
+-- tile is not measured against every lamp of the blueprint. (Every distance the rules ask about is at most this wide, and the tiles are whole.)
+local SQUARE = math.max(COVER, MIN_GAP)
+
+---@class bpgen.Lamps
+---@field squares table<number, {x: integer, y: integer}[]>  the lamps, by the square they are in
+
+-- The number of a square: its column and its row (counted in squares) as one.
+---@param column integer
+---@param row integer
+---@return number
+local function square_number(column, row)
+  return column * 1048576 + row
+end
+
+---@param lamps bpgen.Lamps
+---@param lamp {x: integer, y: integer}
+local function put_lamp(lamps, lamp)
+  local number = square_number(math.floor(lamp.x / SQUARE), math.floor(lamp.y / SQUARE))
+  local square = lamps.squares[number]
+  if not square then
+    square = {}
+    lamps.squares[number] = square
+  end
+  square[#square + 1] = lamp
+end
+
+-- The least squared distance from a tile to a lamp among the lamps in its square and the eight around it; more than any reach when there are none.
+---@param lamps bpgen.Lamps
+---@param tile {x: integer, y: integer}
+---@return number
+local function nearest_squared(lamps, tile)
+  local near, column, row = math.huge, math.floor(tile.x / SQUARE), math.floor(tile.y / SQUARE)
+  for dx = -1, 1 do
+    for dy = -1, 1 do
+      for _, lamp in ipairs(lamps.squares[square_number(column + dx, row + dy)] or {}) do
+        near = math.min(near, squared(lamp, tile))
+      end
+    end
+  end
+  return near
+end
+
+---@param lamps bpgen.Lamps
 ---@param tile {x: integer, y: integer}
 ---@return boolean
 local function has_lamp_within_reach(lamps, tile)
-  for _, lamp in ipairs(lamps) do
-    if squared(lamp, tile) <= COVER ^ 2 then
-      return true
-    end
-  end
-  return false
+  return nearest_squared(lamps, tile) <= COVER ^ 2
 end
 
----@param lamps {x: integer, y: integer}[]
+---@param lamps bpgen.Lamps
 ---@param tile {x: integer, y: integer}
 ---@return boolean
 local function far_from_lamps(lamps, tile)
-  for _, lamp in ipairs(lamps) do
-    if squared(lamp, tile) < MIN_GAP ^ 2 then
-      return false
-    end
-  end
-  return true
+  return nearest_squared(lamps, tile) >= MIN_GAP ^ 2
 end
 
 -- Where a lamp goes to cover `tile`: the closest free powered tile within reach of it that is far enough from
 -- every lamp, the earlier one of two that are as close; nil when there is none.
 ---@param tile {x: integer, y: integer}
----@param lamps {x: integer, y: integer}[]
+---@param lamps bpgen.Lamps
 ---@param free fun(x: integer, y: integer): boolean  whether a lamp may stand on the tile
 ---@return {x: integer, y: integer}|nil
 local function spot_for(tile, lamps, free)
@@ -159,11 +192,11 @@ function lights.add(entities, options)
   local function free(x, y)
     return powered[grid.key(x, y)] and not taken[grid.key(x, y)]
   end
-  local lamps = {}
+  local lamps = {squares = {}}
   for _, tile in ipairs(list) do
     local spot = not has_lamp_within_reach(lamps, tile) and spot_for(tile, lamps, free)
     if spot then
-      lamps[#lamps + 1] = spot
+      put_lamp(lamps, spot)
       entity_list.append(entities, {name = options.lamp, position = grid.position(spot.x, spot.y)})
     end
   end

@@ -148,7 +148,7 @@ describe("poles", function()
       local west, east = numbered_pole(1, 0, 0), numbered_pole(2, 14, 0)
       local entities = {west, east}
 
-      poles.join({{west}, {east}}, bridge_for(entities, SMALL_WIRE, {["7,0"] = true})) -- the tile it would have used
+      poles.join({{west}, {east}}, bridge_for(entities, SMALL_WIRE, {[grid.key(7, 0)] = true})) -- the tile it would have used
 
       assert.are.same({{x = 6.5, y = 0.5}, {x = 13.5, y = 0.5}}, {entities[3].position, entities[4].position})
     end)
@@ -168,7 +168,7 @@ describe("poles", function()
 
       poles.join({{west}, {east}}, bridge_for({west, east}, SMALL_WIRE, taken))
 
-      assert.is_true(taken["7,0"])
+      assert.is_true(taken[grid.key(7, 0)])
     end)
 
     it("wires medium poles that are 8 tiles apart without a pole between, which a small pole's wire would not hold", function()
@@ -233,4 +233,85 @@ describe("poles", function()
     end)
   end)
 
+  describe("choosing the pairs to wire", function()
+    -- The pairs the first version of `poles.join` wired, with no bridge: it looked at every pole joined and every pole of every group that waits at each
+    -- step, and took the closest pair (the first of equally near ones, in the order of the poles joined and of the groups) of the first closest group.
+    -- Written out here as the one the faster version has to give the same pairs as.
+    local function reference_links(groups)
+      local waiting, joined, links = {}, {}, {}
+      for _, group in ipairs(groups) do
+        waiting[#waiting + 1] = group
+      end
+      for _, pole in ipairs(table.remove(waiting, 1)) do
+        joined[#joined + 1] = pole
+      end
+      while #waiting > 0 do
+        local best, best_index
+        for index, group in ipairs(waiting) do
+          local pair
+          for _, pole in ipairs(joined) do
+            for _, other in ipairs(group) do
+              local apart = math.sqrt((pole.position.x - other.position.x) ^ 2 + (pole.position.y - other.position.y) ^ 2)
+              if not pair or apart < pair.distance then
+                pair = {from = pole, to = other, distance = apart}
+              end
+            end
+          end
+          if not best or pair.distance < best.distance then
+            best, best_index = pair, index
+          end
+        end
+        links[#links + 1] = best.from.entity_number .. ">" .. best.to.entity_number
+        for _, pole in ipairs(table.remove(waiting, best_index)) do
+          joined[#joined + 1] = pole
+        end
+      end
+      table.sort(links)
+      return links
+    end
+
+    -- The pairs `poles.join` wired, as the same text.
+    local function wired_links(groups)
+      local links = {}
+      poles.join(groups)
+      for _, group in ipairs(groups) do
+        for _, pole in ipairs(group) do
+          for _, wire in ipairs(pole.wires or {}) do
+            links[#links + 1] = wire[1] .. ">" .. wire[3]
+          end
+        end
+      end
+      table.sort(links)
+      return links
+    end
+
+    -- Groups of poles on whole tiles of a small square, which makes many pairs equally near, from a fixed sequence of numbers.
+    local function random_groups(seed)
+      local state = seed
+      local function next_number(limit)
+        state = (state * 1103515245 + 12345) % 2147483648
+        return state % limit
+      end
+      local groups, number = {}, 0
+      for _ = 1, 2 + next_number(11) do
+        local group = {}
+        for _ = 1, 1 + next_number(6) do
+          number = number + 1
+          group[#group + 1] = numbered_pole(number, next_number(25), next_number(25))
+        end
+        groups[#groups + 1] = group
+      end
+      return groups
+    end
+
+    it("wires the same pairs as looking at every pole of every group at each step, for forty sets of groups with many equally near pairs", function()
+      for seed = 1, 40 do
+        local expected = reference_links(random_groups(seed))
+
+        local found = wired_links(random_groups(seed))
+
+        assert.are.same(expected, found, "seed " .. seed)
+      end
+    end)
+  end)
 end)

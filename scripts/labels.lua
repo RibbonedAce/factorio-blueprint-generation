@@ -40,7 +40,7 @@ end
 -- The first free tile among those tried for `supply`, or nil.
 ---@param supply bpgen.Supply
 ---@param supplies bpgen.Supply[]
----@param blocked table<string, true>
+---@param blocked table<number, true>
 ---@return {x: integer, y: integer}|nil
 local function spot_for(supply, supplies, blocked)
   for _, step in ipairs(TRIES) do

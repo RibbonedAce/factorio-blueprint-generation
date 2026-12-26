@@ -34,6 +34,7 @@ local in_order = accounting.in_order
 ---@field nested? bpgen.NestedParts  of a nested chain: the steps that make its two items and the recipe of the chain that makes its fluid
 ---@field chain_job? bpgen.Job  of a nested chain: the job of the chain that makes its fluid (see `nested`)
 ---@field rate_per_minute number  how much of it
+---@field max_rate_known? {most: number|nil, reason: bpgen.PlanReason|nil}  the most a blueprint of the job makes a minute, once it is asked (see `dispatch.max_rate_of`)
 ---@field root bpgen.StageData  the step of the recipe the player picked, with the steps below it that make what it takes
 ---@field names bpgen.SharedNames  the prototype names every column builds with
 ---@field belt_speed number

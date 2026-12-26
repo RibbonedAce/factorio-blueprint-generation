@@ -60,7 +60,7 @@ function pipes_and_poles.pole_bridge(entities, columns, names)
 end
 
 -- Whether the tiles of a row from tile column `first` to `last` are free (they are when there are none).
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param first integer
 ---@param last integer
 ---@param y integer
@@ -91,7 +91,7 @@ end
 -- where they are in the blueprint.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param final bpgen.Column  with a `supplier_column`, placed
 local function add_link(entities, names, taken, final)
   local supplier = final.supplier_column --[[@as bpgen.Column]]
@@ -138,7 +138,7 @@ end
 -- rows from each of its `pumps`. Gives the rows that have a pipe.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param trunk bpgen.Trunk  with its `pumps`
 ---@return table<integer, true> piped
 local function add_trunk(entities, names, taken, trunk)
@@ -163,7 +163,7 @@ end
 -- lowest of them, with pumps where the run of pipes would be longer than a pipeline may. The blocks are placed already.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param final bpgen.Column  with a `supplier_column` and `block.pipe_taps`, placed
 local function add_pipe_beside(entities, names, taken, final)
   local supplier = final.supplier_column --[[@as bpgen.Column]]
@@ -187,10 +187,14 @@ end
 ---@param columns bpgen.Column[]  placed
 ---@param names bpgen.SharedNames
 function pipes_and_poles.add_supplier_links(entities, columns, names)
+  local size_of = footprint_of(columns, names)
+  local taken, counted = {}, 0 -- the tiles of the first `counted` entities: a join only reads the set, and adds entities that the next one sees
   for _, column in ipairs(columns) do
     if column.supplier_column then
       local join = column.block.pipe_taps and add_pipe_beside or add_link
-      join(entities, names, grid.taken_tiles(entities, footprint_of(columns, names)), column)
+      grid.add_taken_tiles(taken, entities, counted + 1, size_of)
+      counted = #entities
+      join(entities, names, taken, column)
     end
   end
 end
@@ -230,7 +234,7 @@ end
 ---@param entities bpgen.Entity[]
 ---@param columns bpgen.Column[]
 ---@param names bpgen.SharedNames
----@return table<string, true> taken
+---@return table<number, true> taken
 ---@return integer left
 ---@return integer top
 local function covered_by(entities, columns, names)
@@ -244,7 +248,7 @@ local function covered_by(entities, columns, names)
 end
 
 -- Whether every tile of a column from row `first` to row `last` is free.
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param x integer
 ---@param first integer
 ---@param last integer
@@ -263,7 +267,7 @@ end
 -- belts that run over the column (the trunks of the belts that come in, or the belts of raw items). Where that is further
 -- than an underground pipe spans, one goes under each run of belts in turn (see `corner_entries.add_pipe_column`).
 ---@param entities bpgen.Entity[]
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param names bpgen.SharedNames
 ---@param trunk {x: integer, y: integer}
 ---@param row integer
@@ -303,7 +307,7 @@ end
 
 -- The row of the pipe along the top of the blueprint: the row above it, or two above when a trunk has belts over it (its
 -- underground pipe comes out in the row above the blueprint).
----@param taken table<string, true>
+---@param taken table<number, true>
 ---@param trunks {x: integer, y: integer}[]
 ---@param top integer  the first row of the blueprint
 ---@return integer

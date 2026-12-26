@@ -74,16 +74,25 @@ describe("grid", function()
   end)
 
   describe("key", function()
-    it("names a tile by its column and its row", function()
-      local key = grid.key(3, -2)
-
-      assert.are.equal("3,-2", key)
+    it("is the same number for a tile written as 3 and as 3.0", function()
+      assert.are.equal(grid.key(3, -2), grid.key(3.0, -2.0))
     end)
 
-    it("names a tile with a fraction by the fraction", function()
-      local key = grid.key(0.5, 1)
+    it("names different tiles by different numbers, for the whole and half numbers of a blueprint, below and above zero", function()
+      local seen, count = {}, 0
+      for x = -300, 300, 0.5 do
+        for y = -300, 300, 0.5 do
+          seen[grid.key(x, y)] = true
+          count = count + 1
+        end
+      end
 
-      assert.are.equal("0.5,1", key)
+      local distinct = 0
+      for _ in pairs(seen) do
+        distinct = distinct + 1
+      end
+
+      assert.are.equal(count, distinct)
     end)
   end)
 
@@ -93,7 +102,7 @@ describe("grid", function()
 
       local taken = grid.taken_tiles({furnace}, function() return 2, 2 end)
 
-      assert.are.same({["2,3"] = true, ["3,3"] = true, ["2,4"] = true, ["3,4"] = true}, taken)
+      assert.are.same({[grid.key(2, 3)] = true, [grid.key(3, 3)] = true, [grid.key(2, 4)] = true, [grid.key(3, 4)] = true}, taken)
     end)
 
     it("asks for the size of each entity separately", function()
@@ -108,7 +117,34 @@ describe("grid", function()
 
       local taken = grid.taken_tiles({belt, splitter}, size_of)
 
-      assert.are.same({["0,0"] = true, ["5,5"] = true, ["6,5"] = true}, taken)
+      assert.are.same({[grid.key(0, 0)] = true, [grid.key(5, 5)] = true, [grid.key(6, 5)] = true}, taken)
+    end)
+
+    it("covers the tiles of a 3x3 machine and of one whose centre is below zero", function()
+      local machine = {name = "machine", position = grid.position(-4, -3, 3, 3)}
+
+      local taken = grid.taken_tiles({machine}, function() return 3, 3 end)
+
+      local expected = {}
+      for x = -4, -2 do
+        for y = -3, -1 do
+          expected[grid.key(x, y)] = true
+        end
+      end
+      assert.are.same(expected, taken)
+    end)
+  end)
+
+  describe("add_taken_tiles", function()
+    it("adds the tiles of the entities from a place on, to the set it is given, and gives the set", function()
+      local first = {name = "belt", position = grid.position(0, 0)}
+      local second = {name = "belt", position = grid.position(1, 0)}
+      local taken = {[grid.key(9, 9)] = true}
+
+      local given = grid.add_taken_tiles(taken, {first, second}, 2, function() return 1, 1 end)
+
+      assert.are.equal(taken, given)
+      assert.are.same({[grid.key(9, 9)] = true, [grid.key(1, 0)] = true}, taken)
     end)
   end)
 end)

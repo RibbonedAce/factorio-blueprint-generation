@@ -968,6 +968,18 @@ The filters pick the tests of a fixture (`tests/fixture_sweep_test.lua` is liste
 - **The blueprint is 400 tiles from the middle of the map** (`world.ORIGIN`, tile 400,400), so the window opens far from it: the player has to move there. A flow case that fails leaves its blueprint standing, so it can be looked at.
 - The log of the game is `factorio-test-data-dir/factorio-current.log`, which each launch overwrites.
 
+#### Performance of large blueprints
+
+The generator runs in the game's own thread: Factorio's Lua has no threads or coroutines (`coroutine`, `io` and `os` are not there, for the determinism of the game), so a pick or a generation that takes a second is a second the game stands still. The biggest recipe, the spidertron at its most (about 63,000 entities), took 2.2 s to pick and 11.9 s to generate before the changes of feature 5eb, and takes 0.75 s and 1.65 s after them; the call that hands the entities to the blueprint (`set_blueprint_entities`) takes 0.1 s of that and is not where the time goes.
+
+What made it slow, so that new code avoids it:
+- **Look at a thing once, not once for each other thing.** `poles.join` measures only the poles that joined last against the groups that wait, the lamps are looked for in the squares around a tile, and the pipe legs read the tiles in use through a table over them, none of which copies or walks the whole set.
+- **A tile is a number.** `grid.key` gives a number, and `grid.add_taken_tiles` adds the tiles of the entities from a given place on, so the set of a blueprint is built once and extended. Nothing outside `grid.lua` writes a key (`spec/conventions_spec.lua`).
+- **The most a job makes is asked once.** `dispatch.max_rate_of` keeps the answer on the job, which is read once for a request and not changed after; a job made from another has its own.
+- **A plan at the most and a plan at the rate are two plans.** The pump check plans at the most (`pump_limit.below_most`) and the generation at the rate asked; the belts assert that a plan exists, which it does not above the most, so the rate asked cannot be planned for the pump check.
+
+To measure: a throwaway test in the game that wraps the few-call functions in `helpers.create_profiler` and writes the durations with `helpers.write_file` (a mod cannot read a profiler's time, only write it to a file). Time only functions that are called a few times: the wrapper costs about 2 µs a call, and for a function called a million times it dominates what it measures. A function called millions of times (`grid.key`) is found by its call count, with the wrapper left off. The test is not part of the suite.
+
 ## Editor setup (VS Code)
 
 The code carries type annotations (`---@param`, `---@class`, ...) so the editor can flag a wrong argument or a misspelled field as you type. They are plain comments: Factorio ignores them and nothing is checked while the game runs.

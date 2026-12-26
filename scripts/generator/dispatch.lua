@@ -38,12 +38,20 @@ function dispatch.problem(job)
   return dispatch.kinds[job.kind].problem(job)
 end
 
--- The most a blueprint of the job can make a minute, or nil and why not.
+-- The most a blueprint of the job can make a minute, or nil and why not. Asked once for each job (the search for it plans the whole recipe over and over,
+-- and the generator asks for it of the same job to say its most, to hold it against the pump and to check the machines): the answer is kept on the
+-- job itself. A job made from another (`job_reader.part_of`) is another job: it has its own answer, and does not read the one of the job it comes from.
 ---@param job bpgen.Job
 ---@return number|nil max_rate
 ---@return bpgen.PlanReason|nil reason
 function dispatch.max_rate_of(job)
-  return dispatch.kinds[job.kind].max_rate(job)
+  local known = rawget(job, "max_rate_known")
+  if not known then
+    local most, reason = dispatch.kinds[job.kind].max_rate(job)
+    known = {most = most, reason = reason}
+    job.max_rate_known = known
+  end
+  return known.most, known.reason
 end
 
 -- A part of a recipe on belts, planned for the rate of the job: the part made in plants (whichever of the three ways to make an item in plants it is, or
