@@ -70,19 +70,70 @@ local function lane_of_feed(feed)
   return band_flows.of_items(feed.items)
 end
 
--- The input belts of a step that a column draws itself, and the policy of the belts may give a tier: the first (a), the second of a step built wide (b), and the
--- belt of fuel of a step built wide that eats what another step makes (fuel).
-local INPUT_BELTS = {"a", "b", "fuel"}
+-- The input belts of a step that a column draws itself, and the policy of the belts may give a tier: the first (a), the second of a step built wide (b), the
+-- belt of fuel of a step built wide that eats what another step makes (fuel), and, for a step that takes from woven belts, belts a to d (see scripts/weave.lua).
+local INPUT_BELTS = {"a", "b", "c", "d", "fuel"}
+belt_tiers.INPUT_BELTS = INPUT_BELTS
 
--- What the input belts a step's column draws carry on their busiest lane: for a step fed raw items, the first (a), and, for one built wide with a second belt,
--- that (b); for a step built wide that eats what another step makes and burns fuel, the belt of its fuel (all of it on one lane, which no belt carries more than).
--- Nothing for another step that eats what other steps make, whose belts are theirs.
+-- How much of an item a step takes a minute from the belts that come to it: what the step that makes it makes (the most the belt carries), or what the step
+-- takes itself of a raw item. Nil for anything else (a co-product of a step, whose amount the plan does not give here).
+---@param planned bpgen.PlannedStage  with its `demand`
+---@param item string
+---@return number|nil
+local function ingredient_flow(planned, item)
+  for _, supplier in ipairs(planned.suppliers) do
+    if supplier.stage.item == item then
+      return supplier.plan.output_per_minute
+    end
+  end
+  for _, entry in ipairs(planned.demand or {}) do
+    if entry.name == item then
+      return entry.amount
+    end
+  end
+  return nil
+end
+
+-- What one belt that carries `items` carries on its busiest lane: the most of them (each on a lane, so none carries more than the larger), and nothing when one of
+-- them is not known, which leaves that belt with the blueprint's tier.
+---@param planned bpgen.PlannedStage  with its `demand`
+---@param items string[]
+---@return number|nil
+local function flow_of_belt(planned, items)
+  local most = 0
+  for _, item in ipairs(items) do
+    local flow = ingredient_flow(planned, item)
+    if flow == nil then
+      return nil
+    end
+    most = math.max(most, flow)
+  end
+  return most > 0 and most or nil
+end
+
+-- What each woven belt of a step carries on its busiest lane.
+---@param planned bpgen.PlannedStage  with its `demand`
+---@return table<string, number>
+local function woven_flows(planned)
+  local flows = {}
+  for _, belt in ipairs({"a", "b", "c", "d"}) do
+    flows[belt] = flow_of_belt(planned, planned.plan.belts[belt] or {})
+  end
+  return flows
+end
+
+-- What the input belts a step's column draws carry on their busiest lane: for a step that takes from woven belts, each of them; for a step fed raw items,
+-- the first (a), and, for one built wide with a second belt, that (b); for a step built wide that eats what another step makes and burns fuel, the belt of its
+-- fuel (all of it on one lane, which no belt carries more than). Nothing for another step that eats what other steps make, whose belts are theirs.
 ---@param job bpgen.Job
 ---@param planned bpgen.PlannedStage  with its `demand`
----@return {a: number|nil, b: number|nil, fuel: number|nil}|nil
+---@return table<string, number>|nil
 local function input_flows(job, planned)
   if planned.block or planned.stage.raw_item then
     return nil
+  end
+  if planned.plan.belt_inserters then
+    return woven_flows(planned)
   end
   if #planned.suppliers > 0 then
     local _, has_fuel_belt = stage_feeds.belts_of_wide(planned)
@@ -148,7 +199,10 @@ end
 local function set_speeds(job, planned)
   local stage = planned.stage
   local own = stage.input_tiers or {}
-  local speed = math.min(speed_of(stage.belt_tier, job), speed_of(own.a, job), speed_of(own.b, job), speed_of(own.fuel, job))
+  local speed = speed_of(stage.belt_tier, job)
+  for _, belt in ipairs(INPUT_BELTS) do
+    speed = math.min(speed, speed_of(own[belt], job))
+  end
   for _, supplier in ipairs(planned.suppliers) do
     set_speeds(job, supplier)
     speed = math.min(speed, speed_of(supplier.stage.belt_tier, job))
@@ -220,10 +274,9 @@ end
 ---@return bpgen.BeltTier[]
 local function tiers_of(stage)
   local found, own = {}, stage.input_tiers or {}
-  for _, tier in ipairs({stage.belt_tier or false, own.a or false, own.b or false, own.fuel or false}) do
-    if tier then
-      found[#found + 1] = tier
-    end
+  found[1] = stage.belt_tier
+  for _, belt in ipairs(INPUT_BELTS) do
+    found[#found + 1] = own[belt]
   end
   return found
 end

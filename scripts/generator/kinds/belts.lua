@@ -404,21 +404,32 @@ local function layout_suppliers(planned, lane, pole_reach)
   return suppliers
 end
 
+-- The tier of the output belts of the step that makes what a step takes, when that step's output is split on two belts (the two belts are the ones the
+-- step takes from below), and it has a tier of its own; nil for any other step.
+---@param planned bpgen.PlannedStage
+---@return bpgen.BeltTier|nil
+local function split_supplier_tier(planned)
+  for _, supplier in ipairs(planned.suppliers) do
+    if supplier.plan.split and supplier.stage.belt_tier then
+      return supplier.stage.belt_tier
+    end
+  end
+  return nil
+end
+
 -- The tiers of the belts a step's column draws that the policy of the belts gave one of their own (see scripts/generator/belt_tiers.lua): its output belt
 -- ("out"), the input belts of a step fed raw items ("a" and "b"), and the two belts it takes from a step whose output is split on two (they are the belts
 -- that step drew, so they have its tier). Nothing for a step with only belts of the blueprint's tier.
 ---@param planned bpgen.PlannedStage
 ---@return table<bpgen.BeltWhich, bpgen.BeltTier>|nil
 local function belt_tiers_of(planned)
-  local stage = planned.stage
-  local tiers = {out = stage.belt_tier}
-  if stage.input_tiers then
-    tiers.a, tiers.b, tiers.fuel = stage.input_tiers.a, stage.input_tiers.b, stage.input_tiers.fuel
+  local tiers = {out = planned.stage.belt_tier}
+  for belt, tier in pairs(planned.stage.input_tiers or {}) do
+    tiers[belt] = tier
   end
-  for _, supplier in ipairs(planned.suppliers) do
-    if supplier.plan.split and supplier.stage.belt_tier then
-      tiers.a, tiers.b = supplier.stage.belt_tier, supplier.stage.belt_tier
-    end
+  local split = split_supplier_tier(planned)
+  if split then
+    tiers.a, tiers.b = split, split
   end
   return next(tiers) and tiers or nil
 end

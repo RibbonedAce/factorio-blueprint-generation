@@ -11,7 +11,7 @@ local weave_belt_a = {}
 ---@param kind "belt"|"entrance"|"exit"|"splitter"
 ---@param way "flow"|"east"
 local function tile(tiles, column, row, kind, way)
-  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way}
+  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way, belt = "a"}
 end
 
 -- The hops of belt a under the rows of the others: from the entrance to the exit, with a leading one from row -1 when the

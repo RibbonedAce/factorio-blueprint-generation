@@ -437,6 +437,7 @@
 ---@field row integer  from 0, the row of the first inserter, in the way the belts run
 ---@field kind "belt"|"entrance"|"exit"|"splitter"
 ---@field way "flow"|"east"|"west"  the way it faces: the way the belts run, east, into the inserter column, or west, out of it
+---@field belt "a"|"b"|"c"|"d"  the belt it is a tile of: every tile, and every entrance and exit of an underground belt and splitter, belongs to one, which is how the layout draws it with that belt's tier
 
 -- What the pattern is for one column.
 ---@class bpgen.WeavePlan

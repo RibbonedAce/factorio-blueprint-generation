@@ -235,12 +235,13 @@ local function rows_of(kind, machine_count, gap, size, lateral)
 end
 
 ---@param tiles bpgen.WeaveTile[]
+---@param belt "a"|"b"|"c"|"d"  the belt the tile is of, which the layout draws it with the tier of
 ---@param column integer
 ---@param row integer
 ---@param kind "belt"|"entrance"|"exit"|"splitter"
 ---@param way "flow"|"east"
-local function tile(tiles, column, row, kind, way)
-  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way}
+local function tile(tiles, belt, column, row, kind, way)
+  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way, belt = belt}
 end
 
 -- The rows that show `belt` and are not preceded by one that does: the rows where a run of rows of it starts, with how
@@ -269,11 +270,12 @@ end
 -- a row alone), so that nothing runs behind the first and the tile after the last is not fed.
 ---@param tiles bpgen.WeaveTile[]
 ---@param run {first: integer, length: integer}
-local function add_run(tiles, run)
+---@param belt "b"|"c"
+local function add_run(tiles, run, belt)
   for row = run.first, run.first + run.length - 2 do
-    tile(tiles, weave.INNER, row, "belt", "flow")
+    tile(tiles, belt, weave.INNER, row, "belt", "flow")
   end
-  tile(tiles, weave.INNER, run.first + run.length - 1, "belt", "east")
+  tile(tiles, belt, weave.INNER, run.first + run.length - 1, "belt", "east")
 end
 
 -- The trunk of belt b and the taps: a splitter in the trunk and the taps column in the row before every run, and a tile
@@ -284,11 +286,11 @@ local function add_taps_of_b(plan, runs)
   local tiles = plan.tiles
   for index, run in ipairs(runs) do
     local splitter = run.first - 1
-    tile(tiles, weave.TRUNK_B, splitter, "splitter", "flow")
-    tile(tiles, weave.TAPS, run.first, "belt", "east")
+    tile(tiles, "b", weave.TRUNK_B, splitter, "splitter", "flow")
+    tile(tiles, "b", weave.TAPS, run.first, "belt", "east")
     local next_run = runs[index + 1]
     for row = splitter + 1, (next_run and next_run.first - 2 or splitter) do
-      tile(tiles, weave.TRUNK_B, row, "belt", "flow")
+      tile(tiles, "b", weave.TRUNK_B, row, "belt", "flow")
     end
   end
   plan.starts.b = runs[1].first - 1
@@ -303,10 +305,10 @@ end
 local function add_rest_of_c(tiles, first, next_first)
   local exit = math.min(next_first - 3, first - 1 + weave.REACH)
   assert(exit > first, "weave: belt c does not reach the splitter of its next run under the tap")
-  tile(tiles, weave.UNDER_C, first - 1, "entrance", "flow")
-  tile(tiles, weave.UNDER_C, exit, "exit", "flow")
+  tile(tiles, "c", weave.UNDER_C, first - 1, "entrance", "flow")
+  tile(tiles, "c", weave.UNDER_C, exit, "exit", "flow")
   for row = exit + 1, next_first - 3 do
-    tile(tiles, weave.UNDER_C, row, "belt", "flow")
+    tile(tiles, "c", weave.UNDER_C, row, "belt", "flow")
   end
 end
 
@@ -320,11 +322,11 @@ local function add_taps_of_c(plan, runs)
   for index, run in ipairs(runs) do
     local first = run.first
     assert(first >= 2, "weave: a tap of belt c needs two rows above its run")
-    tile(tiles, weave.TRUNK_C, first - 2, "splitter", "flow")
-    tile(tiles, weave.TRUNK_C, first - 1, "belt", "flow")
-    tile(tiles, weave.TRUNK_C, first, "belt", "east")
-    tile(tiles, weave.UNDER_C, first, "entrance", "east")
-    tile(tiles, weave.TAPS, first, "exit", "east")
+    tile(tiles, "c", weave.TRUNK_C, first - 2, "splitter", "flow")
+    tile(tiles, "c", weave.TRUNK_C, first - 1, "belt", "flow")
+    tile(tiles, "c", weave.TRUNK_C, first, "belt", "east")
+    tile(tiles, "c", weave.UNDER_C, first, "entrance", "east")
+    tile(tiles, "c", weave.TAPS, first, "exit", "east")
     if runs[index + 1] then
       add_rest_of_c(tiles, first, runs[index + 1].first)
     end
@@ -391,7 +393,7 @@ local function add_tiles_of(plan)
   weave_belt_a.add(plan.tiles, rows, row_count, weave.INNER, weave.REACH)
   for _, belt in ipairs({"b", "c"}) do
     for _, run in ipairs(runs_of(rows, row_count, belt)) do
-      add_run(plan.tiles, run)
+      add_run(plan.tiles, run, belt)
     end
   end
   add_taps_of_b(plan, runs_of(rows, row_count, "b"))
@@ -485,12 +487,12 @@ local function add_detours_of_b(plan, rows, runs)
   for index, run in ipairs(runs) do
     local second = run.first + 1
     assert(rows[second] == nil or rows[second] == "b", "weave: the detour of belt b would run into a row of belt a")
-    tile(tiles, weave.INNER, run.first, "belt", "flow")
-    tile(tiles, weave.INNER, second, "belt", "west")
-    tile(tiles, weave.NEAR_TRUNK_B, run.first, "belt", "east")
+    tile(tiles, "b", weave.INNER, run.first, "belt", "flow")
+    tile(tiles, "b", weave.INNER, second, "belt", "west")
+    tile(tiles, "b", weave.NEAR_TRUNK_B, run.first, "belt", "east")
     local next_run = runs[index + 1]
     for row = second, next_run and next_run.first - 1 or second do
-      tile(tiles, weave.NEAR_TRUNK_B, row, "belt", "flow")
+      tile(tiles, "b", weave.NEAR_TRUNK_B, row, "belt", "flow")
     end
   end
   plan.starts.b = runs[1].first

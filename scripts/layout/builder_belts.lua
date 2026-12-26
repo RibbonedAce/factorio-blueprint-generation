@@ -10,7 +10,7 @@ local Builder = require("scripts.layout.builder")
 
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
 
----@alias bpgen.BeltWhich "out"|"a"|"b"|"c"|"fuel"  which belt of a column a tile belongs to: its output belt, one of its input belts (see `bpgen.Belts`), or its belt of fuel
+---@alias bpgen.BeltWhich "out"|"a"|"b"|"c"|"d"|"fuel"  which belt of a column a tile belongs to: its output belt, one of its input belts (see `bpgen.Belts`), or its belt of fuel
 
 -- The names a tile of a belt of this column is drawn with: those of the tier the column was given for that belt (`bpgen.SharedNames.tier_of`), else the
 -- names every belt of the blueprint has. A belt a policy gives no tier of its own is drawn with the shared ones.
@@ -248,17 +248,18 @@ end
 -- column pointing east. The belts that bring them come up to the first tile of each (`Builder:trunk_rows`).
 function Builder:add_input_weave()
   local names, geometry = self.names, self.geometry
-  local splitter = assert(names.splitter, "layout: the names give no splitter for the woven input belts")
-  local underground = assert(names.underground, "layout: the names give no underground belt for the woven input belts")
+  assert(names.splitter, "layout: the names give no splitter for the woven input belts")
+  assert(names.underground, "layout: the names give no underground belt for the woven input belts")
   for _, entry in ipairs(self.weave.tiles) do
     local column, row = geometry.input_belt_column + entry.column, self:weave_row(entry.row)
     local way = ({east = east, west = west})[entry.way] or north
+    local tier = self:belt_names(entry.belt) -- every tile of a belt, its splitters and its undergrounds too, has the tier of that belt
     if entry.kind == "belt" then
-      self:add_belt(column, row, way)
+      self:add_belt(column, row, way, entry.belt)
     elseif entry.kind == "splitter" then
-      self:add({name = splitter, position = grid.position(column, row, 2, 1), direction = way})
+      self:add({name = tier.splitter, position = grid.position(column, row, 2, 1), direction = way})
     else
-      self:add({name = underground, position = grid.position(column, row), direction = way, type = entry.kind == "entrance" and "input" or "output"})
+      self:add({name = tier.underground, position = grid.position(column, row), direction = way, type = entry.kind == "entrance" and "input" or "output"})
     end
   end
 end

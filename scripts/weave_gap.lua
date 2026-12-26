@@ -35,7 +35,7 @@ weave_gap.ROWS = 3
 ---@param kind "belt"|"entrance"|"exit"|"splitter"
 ---@param way "flow"|"east"
 local function tile(tiles, column, row, kind, way)
-  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way}
+  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way, belt = "d"}
 end
 
 -- The tiles of belt d for the gap whose first row is `first`: the splitter in the trunk, the tap and the belt east of belt a. The trunk goes on to the

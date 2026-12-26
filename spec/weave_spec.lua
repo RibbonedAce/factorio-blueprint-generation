@@ -751,4 +751,50 @@ describe("weave", function()
       assert.are.equal(1, weave.PIPED_WIDTH)
     end)
   end)
+
+  describe("the belt each tile is of, which the layout draws it with the tier of", function()
+    local PATTERNS = {
+      {name = "two belts", counts = {a = 2, b = 1}, machines = 4},
+      {name = "three belts", counts = {a = 1, b = 1, c = 1}, machines = 5},
+      {name = "three belts, with a gap for a beacon", counts = {a = 1, b = 1, c = 1}, machines = 4, gap = 2},
+      {name = "four belts", counts = {a = 1, b = 1, c = 1, d = 1}, machines = 4, gap = 3},
+    }
+    local BELTS = {a = true, b = true, c = true, d = true}
+
+    for _, pattern in ipairs(PATTERNS) do
+      describe("with " .. pattern.name, function()
+        local plan = weave.plan(pattern.counts, pattern.machines, pattern.gap)
+
+        it("names a belt for every tile", function()
+          for _, entry in ipairs(plan.tiles) do
+            assert.is_true(BELTS[entry.belt] == true, "a tile of the kind " .. entry.kind .. " in column " .. entry.column .. ", row " .. entry.row .. " has no belt")
+          end
+        end)
+
+        it("has tiles of the belts it takes from, and of no other", function()
+          local seen = {}
+          for _, entry in ipairs(plan.tiles) do
+            seen[entry.belt] = true
+          end
+          for belt in pairs(BELTS) do
+            assert.are.equal((pattern.counts[belt] or 0) > 0, seen[belt] == true, "belt " .. belt)
+          end
+        end)
+
+        it("has as many exits of the underground belts of a belt as entrances", function()
+          local balance = {}
+          for _, entry in ipairs(plan.tiles) do
+            if entry.kind == "entrance" then
+              balance[entry.belt] = (balance[entry.belt] or 0) + 1
+            elseif entry.kind == "exit" then
+              balance[entry.belt] = (balance[entry.belt] or 0) - 1
+            end
+          end
+          for belt, difference in pairs(balance) do
+            assert.are.equal(0, difference, "belt " .. belt .. " has entrances and exits that do not pair up")
+          end
+        end)
+      end)
+    end
+  end)
 end)

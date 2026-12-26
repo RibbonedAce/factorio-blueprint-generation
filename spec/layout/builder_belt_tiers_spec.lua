@@ -76,6 +76,57 @@ describe("layout", function()
       assert.are.equal(#plain, #tiered)
     end)
 
+    describe("a column that takes from three woven belts", function()
+      local TIER_A = {belt = "a-belt", underground = "a-underground", splitter = "a-splitter"}
+      local TIER_B = {belt = "b-belt", underground = "b-underground", splitter = "b-splitter"}
+      local TIER_C = {belt = "c-belt", underground = "c-underground", splitter = "c-splitter"}
+      local shape = {machine_size = 3, input_inserters = 3, input_belts = {a = 1, b = 1, c = 1}, output_inserters = 2}
+
+      -- The entities of a column of two machines with the tiers given for its belts, and how many of them have each name.
+      local function counts_with(belt_tiers)
+        local names = builders.medium_pole_names()
+        names.tiers = {BASE, TIER_A, TIER_B, TIER_C}
+        local stage = {machine_count = 2, machine = NAMES.machine, shape = shape, suppliers = {}, belt_tiers = belt_tiers}
+        local counts = {}
+        for _, entity in ipairs(layout.chain_block({stage}, names, {product_belt = true}).entities) do
+          counts[entity.name] = (counts[entity.name] or 0) + 1
+        end
+        return counts
+      end
+
+      it("draws the undergrounds and splitters of each belt with the tier of that belt", function()
+        local counts = counts_with({a = TIER_A, b = TIER_B, c = TIER_C})
+
+        assert.is_true((counts[TIER_A.underground] or 0) > 0) -- belt a goes under the others in hops
+        assert.are.equal(nil, counts[TIER_B.underground]) -- belt b has none
+        assert.is_true((counts[TIER_C.underground] or 0) > 0) -- belt c goes under belt b to its taps
+        assert.are.equal(nil, counts[TIER_A.splitter]) -- belt a has no splitter
+        assert.is_true((counts[TIER_B.splitter] or 0) > 0 and (counts[TIER_C.splitter] or 0) > 0)
+      end)
+
+      it("draws what has no tier of its own with the blueprint's, and nothing of a belt that was given one with it", function()
+        local counts = counts_with({b = TIER_B})
+
+        assert.is_true((counts[BASE.underground] or 0) > 0) -- the hops of belt a and the undergrounds of belt c
+        assert.is_true((counts[BASE.splitter] or 0) > 0) -- the splitters of the trunk of belt c
+        assert.is_true((counts[TIER_B.splitter] or 0) > 0) -- the splitters of the trunk of belt b, which has a tier of its own
+        assert.are.equal(nil, counts[TIER_B.underground]) -- belt b has no undergrounds
+      end)
+
+      it("moves nothing: the same entities stand where they stood, whatever the tiers", function()
+        local plain, tiered = counts_with(nil), counts_with({a = TIER_A, b = TIER_B, c = TIER_C})
+        local plain_total, tiered_total = 0, 0
+        for _, count in pairs(plain) do
+          plain_total = plain_total + count
+        end
+        for _, count in pairs(tiered) do
+          tiered_total = tiered_total + count
+        end
+
+        assert.are.equal(plain_total, tiered_total)
+      end)
+    end)
+
     it("draws the input belt of the first column with the tier it was given for belt a", function()
       local entities = chain({a = FAST})
 
