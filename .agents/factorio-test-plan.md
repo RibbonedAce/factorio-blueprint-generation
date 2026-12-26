@@ -58,6 +58,23 @@ Decisions (owner, 2026-12-25), for this work:
 - **A tier of belts** is a belt, a splitter and an underground belt that are researched together, as in the base game; a game that unlocks them apart is not supported (a slower underground belt or splitter in the line of a faster belt would carry less than the planner counts on). A tier lacking one of the three is left out whole.
 - **Machine sizes**: a machine of any fixed size should not be refused in the end. Whether that is its own set of changes is the open question below.
 
+Rankings (owner, 2026-12-25), best first, each list from the first criterion to the last. For every part: the energy source ranks electric over burner over heat (a heat machine is skipped, the layouts do not draw one) and is compared before any energy use, so that a figure is only compared between parts that run on the same source; the last two criteria are the highest `get_max_health()` and then the name, the first name in alphabetical order winning. The names are those of the game's runtime API (probed on Factorio 2.1.28), which differ from the data stage's.
+
+- **Chests**: a `container`, or a `logistic-container` whose `logistic_mode` is `active-provider` or `storage` (the others request, buffer or only offer what they hold); of these the active provider chest comes before the storage chest, which comes before the plain container; then the most slots (`get_inventory_size`).
+- **Poles**: the highest `get_supply_area_distance()`, then the highest `get_max_wire_distance()`; one tile.
+- **Modules**: the effects in `module_effects` (`productivity`, `speed`, `consumption`, `pollution`) of a module the machine may take (`allowed_effects` of the machine): the highest productivity, the highest speed, the lowest consumption, the lowest pollution. For a machine that makes only a leftover (the runoff machines, which take speed and efficiency so that the leftover caps the main product less) the productivity criterion is reversed, the lowest first, and nothing else changes (no module of the base game has a negative productivity).
+- **Beacons**: the highest `distribution_effectivity`, then the most module slots, then the highest `get_supply_area_distance()` (as the game gives it, even when it reaches farther than 3 tiles), then the energy source, then the lowest `get_max_energy_usage()`.
+- **Lamps**: the lowest `get_max_energy_usage()` (the glow size is not readable at runtime: see Open).
+- **Display panels**: the smallest area, `tile_width * tile_height` (1 today).
+- **Pipes and underground pipes**: the highest `fluid_capacity` (the game has no `volume` on a fluid box prototype), then for the underground pipe the highest `max_underground_distance` (the entity has it, 10, and so has its connection of type `underground`; the connection is the second in the base game, but the order is not a promise).
+- **Pumps**: the highest `get_pumping_speed()`, then the highest `fluid_capacity`, then the lowest `get_max_energy_usage()` (joules a tick, like every runtime energy figure; the data stage calls it `energy_usage` and `energy_usage_per_tick` in different prototypes).
+- **Belts**: the highest `belt_speed`, then for the underground belt the highest `max_underground_distance`.
+- **Inserters**, within a reach (the long-handed inserter drops two tiles away or more): bulk first, then the highest `get_inserter_rotation_speed()`, then the lowest `energy_per_rotation`.
+- **Machines of a category**: `productivity` among the `allowed_effects`, then the most module slots, then the highest `get_crafting_speed()`, then the energy source, then the lowest `get_max_energy_usage()`.
+- **Fuel**: the highest `stack_size * fuel_value`, then the highest `fuel_value`.
+- **Boilers** (the machines that make a fluid a recipe takes as an ingredient): the lowest `target_temperature` the recipe allows, then the energy source, then the lowest `get_max_energy_usage()`.
+- **A machine that keeps its product** (the rocket silo) is one whose `fixed_recipe` is not nil, and not by its type.
+
 A part the layouts cannot handle (a size they do not know, a pickup position they do not draw) is skipped for a lower tier, and refused with a message when nothing is left; it is never used wrongly. The check that the discovery is right is a test in the game: on the base game the parts found are exactly the parts the config names today, so the change cannot alter a blueprint (the hash comparison of the busted cases and of `verify/` stays), and on a game with the fixtures the new parts are found.
 
 ## Order of work
@@ -79,6 +96,8 @@ Deferred by the owner (2026-12-23): checking that a blueprint makes the rate it 
 ## Open
 
 - A better tie-break than the name of the prototype (equal speed, a burner machine and an electric one, a larger and a smaller machine).
+- The glow size of a lamp is not in the runtime API (`LuaEntityPrototype` has no light fields). A prototype of type `mod-data`, written in the data stage from the lamps' `light` and read at runtime through `prototypes.mod_data`, would carry it; until then lamps rank by their energy use alone.
+- The boiler rule needs the recipe's limits on the temperature of the steam it takes; the recipe of coal liquefaction gives none (`minimum_temperature` and `maximum_temperature` are nil), so every boiler of a game meets it and the lowest `target_temperature` wins.
 - Machines of any fixed size (see "No part chosen by name"): its own feature after the discovery of parts, or part of it.
 - How the force "can build" a part when the entity, the item that places it and the recipe that makes the item are not named alike (the entity's name is what the code uses today).
 - Whether the special recipes of the config (the oils, uranium, barrels, the Kovarex process) stay named, which is outside the decision above, or are found by the shape of their ingredients and products.

@@ -1,0 +1,74 @@
+-- scripts/generator/part_modules.lua
+-- The modules a machine may take, read from the effects of each module (`module_effects`) and not from a list of names, and ranked: the highest
+-- productivity, then the highest speed, then the lowest energy consumption, then the lowest pollution. A machine that makes only a leftover takes
+-- the productivity criterion reversed (the lowest first), so that a module of no productivity comes before a productivity module and the speed
+-- and efficiency modules are the ones taken. Which of them the force has researched is for the caller (`parts.item_unlocked`). Part of the generator
+-- (scripts/generator.lua); see scripts/generator/parts.lua and "Rankings" in .agents/factorio-test-plan.md.
+
+local parts = require("scripts.generator.parts")
+
+local part_modules = {}
+
+-- Which way an effect helps: productivity and speed when they rise, consumption and pollution when they fall. The game's other effects (quality)
+-- are never a reason to take a module, and a machine that does not take one still takes a module that has it as a side effect.
+local BENEFIT = {productivity = 1, speed = 1, consumption = -1, pollution = -1}
+
+---@class bpgen.ModulePart
+---@field name string
+---@field health number  always 0: an item has none, the field is for the ranking
+---@field productivity number
+---@field speed number
+---@field consumption number
+---@field pollution number
+
+-- Whether a machine or a recipe takes a module: it allows the module's category (all without a list of categories), and every effect that helps is one it
+-- allows (the effects of a module that only hurt need no permission).
+---@param holder LuaEntityPrototype|LuaRecipePrototype
+---@param module LuaItemPrototype
+---@return boolean
+function part_modules.takes(holder, module)
+  local categories, effects = holder.allowed_module_categories, holder.allowed_effects
+  if categories and not categories[module.category] then
+    return false
+  end
+  local helps = false
+  for effect, sign in pairs(BENEFIT) do
+    local value = module.module_effects[effect] or 0
+    if value * sign > 0 then
+      helps = true
+      if not (effects and effects[effect] == true) then
+        return false
+      end
+    end
+  end
+  return helps
+end
+
+-- What a module does, as numbers (an effect it does not have is 0).
+---@param name string
+---@param item LuaItemPrototype
+---@return bpgen.ModulePart
+local function describe(name, item)
+  local effects = item.module_effects
+  return {
+    name = name, health = 0, productivity = effects.productivity or 0, speed = effects.speed or 0,
+    consumption = effects.consumption or 0, pollution = effects.pollution or 0,
+  }
+end
+
+-- The modules a machine takes, from the weakest to the best.
+---@param machine LuaEntityPrototype
+---@param reverse_productivity? boolean  for a machine that makes only a leftover
+---@return bpgen.ModulePart[]
+function part_modules.for_machine(machine, reverse_productivity)
+  local modules = {}
+  for name, item in pairs(prototypes.get_item_filtered{{filter = "type", type = "module"}}) do
+    if part_modules.takes(machine, item) then
+      modules[#modules + 1] = describe(name, item)
+    end
+  end
+  local sign = reverse_productivity and -1 or 1
+  return parts.ranked(modules, function(module) return {sign * module.productivity, module.speed, -module.consumption, -module.pollution} end)
+end
+
+return part_modules

@@ -23,7 +23,11 @@ local MACHINE_TYPES = {"assembling-machine", "furnace", "rocket-silo"}
 
 ---@class bpgen.MachineDescriptor
 ---@field name string
+---@field health number
 ---@field type string  of the entity
+---@field productivity_allowed boolean  whether a productivity module may go in it
+---@field source integer  how its energy source ranks (see `parts.energy_source_rank`)
+---@field usage number  its energy use in joules a tick
 ---@field tile_width integer
 ---@field tile_height integer
 ---@field crafting_speed number
@@ -52,30 +56,35 @@ end
 ---@param prototype LuaEntityPrototype
 ---@return bpgen.MachineDescriptor
 function part_machines.describe(prototype)
-  return {
-    name = prototype.name, type = prototype.type, tile_width = prototype.tile_width, tile_height = prototype.tile_height,
-    crafting_speed = assert(prototype.get_crafting_speed(), "generator: the game does not give the crafting speed of " .. prototype.name),
-    module_slots = prototype.module_inventory_size or 0, -- the game gives none for a machine that holds no modules
-    energy_source = game_data.read_energy_source(prototype), fluid_boxes = raw_fluid_boxes(prototype),
-  }
+  local machine = parts.base_of(prototype)
+  machine.type, machine.tile_width, machine.tile_height = prototype.type, prototype.tile_width, prototype.tile_height
+  machine.crafting_speed = assert(prototype.get_crafting_speed(), "generator: the game does not give the crafting speed of " .. prototype.name)
+  machine.module_slots = prototype.module_inventory_size or 0 -- the game gives none for a machine that holds no modules
+  machine.productivity_allowed = prototype.allowed_effects ~= nil and prototype.allowed_effects.productivity == true
+  machine.source, machine.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+  machine.energy_source, machine.fluid_boxes = game_data.read_energy_source(prototype), raw_fluid_boxes(prototype)
+  return machine
 end
 
--- How a machine ranks: by its speed, then an electric one over one that burns, then the more module slots.
+-- How a machine ranks (the criteria of "Rankings" in .agents/factorio-test-plan.md): a productivity module may go in it, the more module slots, the
+-- faster it crafts, then its energy source and the lower energy use.
 ---@param machine bpgen.MachineDescriptor
 ---@return number[]
 local function rank_of(machine)
-  local electric = machine.energy_source and machine.energy_source.kind == "electric"
-  return {machine.crafting_speed, electric and 1 or 0, machine.module_slots}
+  return parts.joined({machine.productivity_allowed and 1 or 0, machine.module_slots, machine.crafting_speed}, parts.energy_keys(machine))
 end
 
--- The machines that craft a category of recipes, weakest first.
+-- The machines that craft a category of recipes, weakest first. A machine whose energy the layouts do not draw (heat, a fluid burner) is left out.
 ---@param category string  a crafting category, such as "smelting" or "chemistry"
 ---@return bpgen.MachineDescriptor[]
 function part_machines.of_category(category)
   local machines = {}
   for _, prototype in ipairs(parts.entities_of(MACHINE_TYPES)) do
     if prototype.crafting_categories and prototype.crafting_categories[category] then
-      machines[#machines + 1] = part_machines.describe(prototype)
+      local machine = part_machines.describe(prototype)
+      if machine.energy_source then
+        machines[#machines + 1] = machine
+      end
     end
   end
   return parts.ranked(machines, rank_of)

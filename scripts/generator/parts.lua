@@ -1,8 +1,9 @@
 -- scripts/generator/parts.lua
 -- The parts a blueprint is built of, found in the game's prototypes and not named in the config: the tiers of belts, the poles, the chests, the
--- modules, the entities that stand alone (a beacon, a lamp, a pump), and whether a force can build one. Each list goes from the part every
--- blueprint can count on to the best, and a tie is broken by the name of the prototype (a placeholder: see "No part chosen by name" in
--- .agents/factorio-test-plan.md). The inserters are in scripts/generator/part_inserters.lua and the machines in scripts/generator/part_machines.lua.
+-- modules, the entities that stand alone (a beacon, a lamp, a display panel, the pipes and the pump), and whether a force can build one. Each list
+-- goes from the weakest part, the one every blueprint can count on, to the best, ranked by the criteria of "Rankings" in
+-- .agents/factorio-test-plan.md: the criteria of the part, then its health, then its name (the first name in alphabetical order is the better).
+-- The inserters are in scripts/generator/part_inserters.lua and the machines in scripts/generator/part_machines.lua.
 -- Part of the generator (scripts/generator.lua). Nothing reads these yet: the config still names the parts, and a test in the game checks that the
 -- two agree (tests/parts_test.lua).
 
@@ -15,13 +16,23 @@ local function recipes_making(item_name)
   return prototypes.get_recipe_filtered{{filter = "has-product-item", elem_filters = {{filter = "name", name = item_name}}}}
 end
 
+-- Whether some recipe makes the item. An item that none makes is a raw item (coal, wood), or one made only for the editor.
+---@param item_name string
+---@return boolean
+function parts.is_made(item_name)
+  for _ in pairs(recipes_making(item_name)) do -- a table of the game's own kind, which `next` does not take
+    return true
+  end
+  return false
+end
+
 -- Whether a player can build an entity: an item places it and some recipe makes that item. Hidden and internal entities have no item, and one made only
 -- for the editor (the bottomless chest, the infinity pipe) has an item that no recipe makes.
 ---@param prototype LuaEntityPrototype
 ---@return boolean
 local function placeable(prototype)
   for _, stack in ipairs(prototype.items_to_place_this or {}) do
-    for _ in pairs(recipes_making(stack.name)) do -- a table of the game's own kind, which `next` does not take
+    if parts.is_made(stack.name) then
       return true
     end
   end
@@ -42,8 +53,47 @@ function parts.entities_of(entity_type)
   return found
 end
 
--- Sorts entries (each with a `name`) by the numbers `keys_of` gives for each, the first number first, and by name when all are equal.
----@generic T: {name: string}
+-- What every ranked part has: its name and its health, the last two criteria of every ranking.
+---@param prototype LuaEntityPrototype
+---@return {name: string, health: number}
+function parts.base_of(prototype)
+  return {name = prototype.name, health = prototype.get_max_health()}
+end
+
+-- How an energy source ranks: electric before burner before heat. Anything else (a fluid burner) is 0, which no layout draws.
+---@param prototype LuaEntityPrototype
+---@return integer
+function parts.energy_source_rank(prototype)
+  if prototype.electric_energy_source_prototype then
+    return 3
+  end
+  if prototype.burner_prototype then
+    return 2
+  end
+  return prototype.heat_energy_source_prototype and 1 or 0
+end
+
+-- The two criteria for energy: the source, then the lower use (energy use is only compared between parts of one source).
+---@param entry {source: integer, usage: number}
+---@return number[]
+function parts.energy_keys(entry)
+  return {entry.source, -entry.usage}
+end
+
+-- Appends a list of criteria to another.
+---@param target number[]
+---@param extra number[]
+---@return number[]
+function parts.joined(target, extra)
+  for _, key in ipairs(extra) do
+    target[#target + 1] = key
+  end
+  return target
+end
+
+-- Sorts entries (each with a `name` and a `health`) from the weakest to the best by the numbers `keys_of` gives for each, the first number first
+-- (a higher number is better), then by health, then by name, where the first name in alphabetical order is the better.
+---@generic T: {name: string, health: number}
 ---@param entries T[]
 ---@param keys_of fun(entry: T): number[]
 ---@return T[]
@@ -55,7 +105,10 @@ function parts.ranked(entries, keys_of)
         return first_keys[index] < second_keys[index]
       end
     end
-    return first.name < second.name
+    if first.health ~= second.health then
+      return first.health < second.health
+    end
+    return first.name > second.name
   end)
   return entries
 end
@@ -73,6 +126,8 @@ local function unlocked_recipe_makes(force, item_name)
   end
   return false
 end
+
+parts.item_unlocked = unlocked_recipe_makes -- whether the force can make the item: some recipe that makes it is enabled
 
 -- Whether the force can build an entity: some item places it, and some recipe that makes that item is enabled. The names of the entity, the item
 -- and the recipe need not be alike. Without a force (nothing is known to be researched) or without a name, nothing can be built.
@@ -92,14 +147,13 @@ function parts.can_build(force, entity_name)
   return false
 end
 
--- The names of the entities of a type that a player can build, by name: for a part that stands alone (the beacon, the lamp, the display panel, the
--- pipe, the underground pipe and the pump), of which a game has one.
----@param entity_type string
+-- The names of a ranked list.
+---@param list {name: string}[]
 ---@return string[]
-function parts.names_of_type(entity_type)
+function parts.names_of(list)
   local names = {}
-  for _, prototype in ipairs(parts.entities_of(entity_type)) do
-    names[#names + 1] = prototype.name
+  for index, entry in ipairs(list) do
+    names[index] = entry.name
   end
   return names
 end
@@ -113,18 +167,29 @@ end
 
 local BELT_ROLES = {{role = "belt", type = "transport-belt"}, {role = "splitter", type = "splitter"}, {role = "underground", type = "underground-belt"}}
 
--- The belts, splitters and underground belts of the game grouped by speed, each group with the first of each by name.
----@return table<number, table>
-local function belts_by_speed()
+-- The belts, splitters and underground belts of the game grouped by speed and role, each as a candidate with how far an underground belt reaches.
+---@return table<number, table<string, table[]>>
+local function belt_candidates()
   local by_speed = {}
   for _, entry in ipairs(BELT_ROLES) do
     for _, prototype in ipairs(parts.entities_of(entry.type)) do
-      local tier = by_speed[prototype.belt_speed] or {speed = prototype.belt_speed}
-      by_speed[prototype.belt_speed] = tier
-      tier[entry.role] = tier[entry.role] or prototype.name
+      local roles = by_speed[prototype.belt_speed] or {}
+      by_speed[prototype.belt_speed] = roles
+      roles[entry.role] = roles[entry.role] or {}
+      local candidate = parts.base_of(prototype)
+      candidate.reach = prototype.max_underground_distance or 0
+      roles[entry.role][#roles[entry.role] + 1] = candidate
     end
   end
   return by_speed
+end
+
+-- The best belt of a role at one speed: the underground belt that reaches farthest, then by health and name.
+---@param candidates table[]
+---@return string
+local function best_belt(candidates)
+  parts.ranked(candidates, function(candidate) return {candidate.reach} end)
+  return candidates[#candidates].name
 end
 
 -- The tiers of belts, slowest first: the belts, splitters and underground belts of each speed, left out when one of the three is missing (the
@@ -132,9 +197,9 @@ end
 ---@return bpgen.BeltTier[]
 function parts.belt_tiers()
   local tiers = {}
-  for _, tier in pairs(belts_by_speed()) do
-    if tier.belt and tier.splitter and tier.underground then
-      tiers[#tiers + 1] = tier
+  for speed, roles in pairs(belt_candidates()) do
+    if roles.belt and roles.splitter and roles.underground then
+      tiers[#tiers + 1] = {speed = speed, belt = best_belt(roles.belt), splitter = best_belt(roles.splitter), underground = best_belt(roles.underground)}
     end
   end
   table.sort(tiers, function(first, second) return first.speed < second.speed end)
@@ -143,6 +208,7 @@ end
 
 ---@class bpgen.PoleData
 ---@field name string
+---@field health number
 ---@field supply_distance number  how far from its centre it powers
 ---@field wire_distance number  how long a wire it holds
 
@@ -152,11 +218,10 @@ function parts.poles()
   local poles = {}
   for _, prototype in ipairs(parts.entities_of("electric-pole")) do
     if prototype.tile_width == 1 and prototype.tile_height == 1 then
-      poles[#poles + 1] = {
-        name = prototype.name,
-        supply_distance = assert(prototype.get_supply_area_distance(), "generator: the game does not give the supply area distance of " .. prototype.name),
-        wire_distance = assert(prototype.get_max_wire_distance(), "generator: the game does not give the wire distance of " .. prototype.name),
-      }
+      local pole = parts.base_of(prototype)
+      pole.supply_distance = assert(prototype.get_supply_area_distance(), "generator: the game does not give the supply area distance of " .. prototype.name)
+      pole.wire_distance = assert(prototype.get_max_wire_distance(), "generator: the game does not give the wire distance of " .. prototype.name)
+      poles[#poles + 1] = pole
     end
   end
   return parts.ranked(poles, function(pole) return {pole.supply_distance, pole.wire_distance} end)
@@ -175,6 +240,7 @@ end
 
 ---@class bpgen.ChestData
 ---@field name string
+---@field health number
 ---@field class integer  0 a container, 1 a storage chest, 2 an active provider chest
 ---@field slots integer
 
@@ -185,10 +251,92 @@ function parts.chests()
   for _, prototype in ipairs(parts.entities_of({"container", "logistic-container"})) do
     local class = chest_class(prototype)
     if class then
-      chests[#chests + 1] = {name = prototype.name, class = class, slots = prototype.get_inventory_size(defines.inventory.chest)}
+      local chest = parts.base_of(prototype)
+      chest.class, chest.slots = class, prototype.get_inventory_size(defines.inventory.chest)
+      chests[#chests + 1] = chest
     end
   end
   return parts.ranked(chests, function(chest) return {chest.class, chest.slots} end)
+end
+
+---@class bpgen.BeaconData
+---@field name string
+---@field health number
+---@field effectivity number
+---@field slots integer
+---@field supply_distance number
+---@field source integer
+---@field usage number
+
+-- The beacons, weakest first: by the share of a module's effect they pass on, then the module slots, then how far they reach, then the energy.
+---@return bpgen.BeaconData[]
+function parts.beacons()
+  local beacons = {}
+  for _, prototype in ipairs(parts.entities_of("beacon")) do
+    local beacon = parts.base_of(prototype)
+    beacon.effectivity, beacon.slots = prototype.distribution_effectivity, prototype.module_inventory_size
+    beacon.supply_distance, beacon.source, beacon.usage = prototype.get_supply_area_distance(), parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+    beacons[#beacons + 1] = beacon
+  end
+  return parts.ranked(beacons, function(beacon)
+    return parts.joined({beacon.effectivity, beacon.slots, beacon.supply_distance}, parts.energy_keys(beacon))
+  end)
+end
+
+---@class bpgen.LampData
+---@field name string
+---@field health number
+---@field source integer
+---@field usage number
+
+-- The lamps, weakest first: by the energy source and then the lower energy use (the glow size is not readable at runtime).
+---@return bpgen.LampData[]
+function parts.lamps()
+  local lamps = {}
+  for _, prototype in ipairs(parts.entities_of("lamp")) do
+    local lamp = parts.base_of(prototype)
+    lamp.source, lamp.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+    lamps[#lamps + 1] = lamp
+  end
+  return parts.ranked(lamps, parts.energy_keys)
+end
+
+-- The display panels, weakest first: the smaller the better.
+---@return {name: string, health: number, area: integer}[]
+function parts.panels()
+  local panels = {}
+  for _, prototype in ipairs(parts.entities_of("display-panel")) do
+    local panel = parts.base_of(prototype)
+    panel.area = prototype.tile_width * prototype.tile_height
+    panels[#panels + 1] = panel
+  end
+  return parts.ranked(panels, function(panel) return {-panel.area} end)
+end
+
+-- The pipes of the game, or the underground pipes, weakest first: by how much fluid they hold, and for the underground pipe how far it reaches.
+---@param entity_type string  "pipe" or "pipe-to-ground"
+---@return {name: string, health: number, capacity: number, reach: number}[]
+function parts.pipes(entity_type)
+  local pipes = {}
+  for _, prototype in ipairs(parts.entities_of(entity_type)) do
+    local pipe = parts.base_of(prototype)
+    pipe.capacity, pipe.reach = prototype.fluid_capacity, prototype.max_underground_distance or 0
+    pipes[#pipes + 1] = pipe
+  end
+  return parts.ranked(pipes, function(pipe) return {pipe.capacity, pipe.reach} end)
+end
+
+-- The pumps, weakest first: by how fast they pump, how much they hold, then the energy source and the lower energy use.
+---@return {name: string, health: number, speed: number, capacity: number, source: integer, usage: number}[]
+function parts.pumps()
+  local pumps = {}
+  for _, prototype in ipairs(parts.entities_of("pump")) do
+    local pump = parts.base_of(prototype)
+    pump.speed, pump.capacity = prototype.get_pumping_speed(), prototype.fluid_capacity
+    pump.source, pump.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+    pumps[#pumps + 1] = pump
+  end
+  return parts.ranked(pumps, function(pump) return parts.joined({pump.speed, pump.capacity}, parts.energy_keys(pump)) end)
 end
 
 -- The modules of an effect (their category: "speed", "efficiency", "productivity"), from the first tier to the best, as names.
@@ -198,15 +346,10 @@ function parts.modules(category)
   local modules = {}
   for name, item in pairs(prototypes.get_item_filtered{{filter = "type", type = "module"}}) do
     if item.category == category then
-      modules[#modules + 1] = {name = name, tier = item.tier}
+      modules[#modules + 1] = {name = name, health = 0, tier = item.tier}
     end
   end
-  parts.ranked(modules, function(module) return {module.tier} end)
-  local names = {}
-  for index, module in ipairs(modules) do
-    names[index] = module.name
-  end
-  return names
+  return parts.names_of(parts.ranked(modules, function(module) return {module.tier} end))
 end
 
 return parts

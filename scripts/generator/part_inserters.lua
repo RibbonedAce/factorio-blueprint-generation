@@ -13,7 +13,9 @@ local LONG_REACH = 2
 
 ---@class bpgen.InserterPart
 ---@field name string
+---@field health number
 ---@field rotation_speed number  in turns a tick
+---@field energy_per_rotation number
 ---@field reach number  how far from it, in tiles, it drops
 ---@field bulk boolean
 
@@ -33,7 +35,10 @@ local function describe(prototype)
   end
   local drop = assert(prototype.inserter_drop_position, "generator: the game does not give the drop position of " .. prototype.name)
   local along = assert(drop[2], "generator: the game gives the drop position of " .. prototype.name .. " as something other than a vector of two numbers")
-  return {name = prototype.name, rotation_speed = rotation_speed, reach = math.abs(along), bulk = prototype.bulk == true}
+  local inserter = parts.base_of(prototype)
+  inserter.rotation_speed, inserter.reach, inserter.bulk = rotation_speed, math.abs(along), prototype.bulk == true
+  inserter.energy_per_rotation = assert(prototype.energy_per_rotation, "generator: the game does not give the energy per rotation of " .. prototype.name)
+  return inserter
 end
 
 -- The last of a list that goes from the slowest to the fastest, or nil.
@@ -43,14 +48,15 @@ local function fastest(list)
   return list[#list]
 end
 
--- The electric inserters of the game, slowest first (a tie by name).
+-- The electric inserters of the game, weakest first: a bulk inserter before the others of its reach, then the faster swing, then the lower energy
+-- for a swing (the criteria of "Rankings" in .agents/factorio-test-plan.md).
 ---@return bpgen.InserterPart[]
 local function electric_inserters()
   local found = {}
   for _, prototype in ipairs(parts.entities_of("inserter")) do
     found[#found + 1] = describe(prototype)
   end
-  return parts.ranked(found, function(inserter) return {inserter.rotation_speed} end)
+  return parts.ranked(found, function(inserter) return {inserter.bulk and 1 or 0, inserter.rotation_speed, -inserter.energy_per_rotation} end)
 end
 
 -- The inserters of each role. The fast one is nil when the short inserters that move one item are all one speed.
