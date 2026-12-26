@@ -25,6 +25,27 @@ script.on_event(defines.events.on_gui_closed, gui.on_closed)
 -- The tests that run in the game itself (see factorio-test.json and "Tests in the game" in DEVELOPMENT.md): they load only when the Factorio Test mod is
 -- active and this mod is the one selected for testing, never in a normal game. The list holds the module names of the test files (a file in tests/ is
 -- named "tests.the_file"). `tests.cover_sweep_test` and `tests.recipe_sweep_test` are not in the list: they make the cases of tests/cases.lua and tests/recipe_cases.lua again (see .agents/verification.md).
+-- The tests of a fixture (tests/fixtures/, a mod that changes the game's prototypes) are listed only when that fixture is active: the base game's run
+-- would find a file with no tests, and the cases of the golden file are those of the base game. Each fixture has the tests that say what it shows, and
+-- the sweep of every recipe (tests/fixture_sweep_test.lua) is listed when any of them is.
 if script.active_mods["factorio-test"] then
-  require("__factorio-test__/init")({"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.hash_test", "tests.flow_test", "tests.picker_test", "tests.parts_test"})
+  local test_files = {"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.hash_test", "tests.flow_test", "tests.picker_test", "tests.parts_test"}
+  local fixture_tests = {
+    ["bpgen-fixture-big-furnace"] = "tests.big_furnace_test", ["bpgen-fixture-big-assembler"] = "tests.big_assembler_test",
+    ["bpgen-fixture-no-long-inserter"] = false, ["bpgen-fixture-no-oil"] = false, ["bpgen-fixture-no-uranium"] = false,
+    ["bpgen-fixture-no-barrels"] = false, ["bpgen-fixture-short-underground"] = false,
+  }
+  local fixture_active = false
+  for fixture, test_file in pairs(fixture_tests) do
+    if script.active_mods[fixture] then
+      fixture_active = true
+      if test_file then
+        test_files[#test_files + 1] = test_file
+      end
+    end
+  end
+  if fixture_active then
+    test_files[#test_files + 1] = "tests.fixture_sweep_test"
+  end
+  require("__factorio-test__/init")(test_files)
 end

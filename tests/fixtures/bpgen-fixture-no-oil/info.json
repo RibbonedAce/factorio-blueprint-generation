@@ -1,0 +1,9 @@
+{
+  "name": "bpgen-fixture-no-oil",
+  "version": "0.1.0",
+  "title": "Blueprint generation fixture: the oil recipes of the config are gone",
+  "author": "tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "bpgen-fixture-lib"],
+  "description": "Test only. Removes the recipes of oil that the config names (the oil processing recipes, the crackings, solid fuel, lubricant, sulfuric acid, coal liquefaction), as a mod that overhauls oil would."
+}

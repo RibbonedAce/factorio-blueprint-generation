@@ -905,7 +905,8 @@ A second check runs in the game itself (see "Tests in the game" below): 776 case
 - `tests/hash_test.lua`: the golden check: a hash of each case's blueprint and of its text, compared with `tests/golden.lua` (made again from the file the test writes, when a change is meant to alter blueprints).
 - `tests/flow_test.lua`: 13 blueprints (`tests/flow_cases.lua`) placed and run with ticks, belts and pipes fed, until the first product is made (the spidertron takes about two minutes of real time, the rest seconds).
 - `tests/picker_test.lua`: the recipes on offer and the filters of the window's picker, with the game itself working out what the filters show (`prototypes.get_recipe_filtered`).
-- `tests/parts_test.lua`: the discovery of parts (`scripts/generator/parts.lua`, `part_inserters.lua`, `part_machines.lua`): on the base game the belts, poles, chests, modules, inserters and machines found in the game's prototypes are, in order, those the config names, and the new rule for whether a force can build a part (an item places the entity and a recipe that makes the item is enabled) agrees with the old one (a recipe of the entity's name) in every state of research of the cover. The generator chooses every part from the discovery: the belts, inserters, poles, chests, beacon, lamp, display panel, pipes and pump, the machines of each crafting category (with the fuel of a burner machine), the boilers and the modules. The config's names for them are still there, for this test and for the fake game of the specs.
+- `tests/parts_test.lua`: the discovery of parts (`scripts/generator/parts.lua`, `part_inserters.lua`, `part_machines.lua`): on the base game the belts, poles, chests, modules, inserters and machines found in the game's prototypes are, in order, those the test lists (the generator names none), and the rule for whether a force can build a part (an item places the entity and a recipe that makes the item is enabled) agrees with the old one (a recipe of the entity's name) in every state of research of the cover. The generator chooses every part from the discovery: the belts, inserters, poles, chests, beacon, lamp, display panel, pipes and pump, the machines of each crafting category (with the fuel of a burner machine), the boilers and the modules.
+- `tests/big_furnace_test.lua`, `tests/big_assembler_test.lua` and `tests/fixture_sweep_test.lua`: games that other mods change, with a fixture each (see "Games that other mods change" below); they run only with their fixture.
 - `tests/cover_sweep_test.lua` and `tests/recipe_sweep_test.lua` are not run with the others: they make `tests/cases.lua` and `tests/recipe_cases.lua` (every recipe at three rates) again.
 
 Their helpers are in `tests/support/`: `unlock.lua` (the research states), `catalog.lua` (the validator's catalog from the game's prototypes), `world.lua` (placing a blueprint, power, feeding its inputs), `flow.lua` (running it) and `oracle.lua`.
@@ -917,6 +918,27 @@ Their helpers are in `tests/support/`: `unlock.lua` (the research states), `cata
 - It needs Node, the command-line tool (`npm install -g factorio-test-cli`; run it as `npx --no-install factorio-test`), a Factorio install of 2.1.24 or newer, and the `factorio-test` mod 3.2.0 as a zip in `factorio-test-data-dir/mods/` (or a Factorio login for the tool to download it).
 
 Run `npx --no-install factorio-test run -p . -v` from the repository root; `-q` prints only the result. The exit code is 0 only when every test passes. Filter arguments after the options run only the tests whose full path matches (a Lua pattern, so `-` is written `%-`): `npx --no-install factorio-test run -p . -q oracle_test "uranium%-fuel%-cell"`.
+
+#### Games that other mods change (fixtures)
+
+A fixture is a small mod in `tests/fixtures/<name>/` that changes the game's prototypes in the data stage, as a mod that adds or overhauls things would, so the generator is checked against a game the base game cannot show. A fixture is not part of a normal run: `control.lua` lists the test files of the fixtures that are active (`script.active_mods[...]`), and every other test, the golden file above all, expects the base game. One run is one game, so one fixture at a time. To run one, copy the folders of `tests/fixtures/` to `factorio-test-data-dir/mods/` and name the fixture in `--mods`, with the filter of its tests after `--`:
+
+```
+Get-ChildItem tests/fixtures -Directory | ForEach-Object { Copy-Item -Recurse -Force $_.FullName factorio-test-data-dir/mods }
+npx --no-install factorio-test run -p . -q --mods bpgen-fixture-big-furnace -- "a game with a furnace" "every recipe of a game" "the game of"
+```
+
+The filters pick the tests of a fixture (`tests/fixture_sweep_test.lua` is listed whenever one is active). The command writes `factorio-test.lock.json` (ignored by git) when a mod besides `factorio-test` is enabled. A fixture's `info.json` needs `"factorio_version": "2.1"`, or the command says no version of it is available. `bpgen-fixture-lib` has what the fixtures share: `remove.recipe` and `remove.item` take a prototype out with what refers to it (the effects of technologies, the triggers and the tips that name it), since Factorio refuses to start when a reference is left.
+
+`tests/fixture_sweep_test.lua` is the audit of a changed game, run for each fixture: every recipe the picker offers is generated at 0.01 a minute and at the most it makes, and each is built or refused with a message, and none stops the generator; a table of outcomes there says what each fixture does to a recipe (plastic bar refused when the oil recipes are gone), so a fixture that changed nothing cannot pass. A recipe that stops the generator is a bug of the code that reads the game, to fix there.
+
+- `bpgen-fixture-big-furnace`: an electric furnace of 4 x 4 tiles, four times as fast, with four module slots, its item and an enabled recipe. The discovery finds it as the best furnace; the layouts cannot draw a machine of that size, so the generator builds with the furnaces they can (`recipe_tree.machine_choice` leaves out the machines of a size they do not support, unless that is all there is, when the step is refused with the message for an unsupported machine).
+- `bpgen-fixture-big-assembler`: the same for an assembling machine of 4 x 4 that crafts the categories of the assembling machine 3 that take no fluid, so the recipes that take one keep the machines they had.
+- `bpgen-fixture-no-long-inserter`: the long-handed inserter, its recipes, its tip and its place in the research are gone; a recipe with several ingredients is still built.
+- `bpgen-fixture-no-oil`: the recipes of oil that the config names are gone (basic and advanced oil processing, coal liquefaction, the crackings, solid fuel, lubricant, sulfuric acid); a recipe that needs one of them is refused with a message.
+- `bpgen-fixture-no-uranium`: uranium processing and the Kovarex process are gone.
+- `bpgen-fixture-no-barrels`: the seven recipes that fill a barrel are gone, with the recipes that empty a barrel still there.
+- `bpgen-fixture-short-underground`: every underground belt reaches 3 tiles; the designs that cross belts under others (the weave and the fourth belt of the spidertron) are refused with a message.
 
 #### Watching a test in a window
 

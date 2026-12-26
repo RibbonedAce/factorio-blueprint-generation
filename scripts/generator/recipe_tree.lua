@@ -6,6 +6,7 @@ local config = require("scripts.config")
 local chain = require("scripts.chain")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
+local layout = require("scripts.layout")
 local module_data = require("scripts.generator.module_data")
 local parts = require("scripts.generator.parts")
 local part_fuels = require("scripts.generator.part_fuels")
@@ -76,15 +77,30 @@ local function read_recipe(prototype)
   return recipe
 end
 
+-- The machines of a category that the layouts can draw (a square of a size they know, see `layout.supports_machine_size`), so that a machine of a size
+-- they cannot draw does not stand in the way of the ones they can. When the layouts can draw none of them, all stay, and the step is refused with the
+-- message for a machine of a size that is not supported (see `stage_checks.stage_problem`), not as a recipe with no machine.
+---@param machines bpgen.MachineDescriptor[]
+---@return bpgen.MachineDescriptor[]
+local function drawable(machines)
+  local drawn = {}
+  for _, machine in ipairs(machines) do
+    if machine.tile_width == machine.tile_height and layout.supports_machine_size(machine.tile_width) then
+      drawn[#drawn + 1] = machine
+    end
+  end
+  return #drawn > 0 and drawn or machines
+end
+
 -- The machines the game has for a recipe, from the weakest to the best (see `part_machines.of_category`): those of the first of the recipe's
--- categories that has a machine, or nil when none has.
+-- categories that has a machine, the ones the layouts can draw when there are any, or nil when no category has a machine.
 ---@param prototype LuaRecipePrototype
 ---@return bpgen.MachineDescriptor[]|nil
 local function machine_choice(prototype)
   for _, category in ipairs(prototype.categories) do
     local machines = part_machines.of_category(category)
     if #machines > 0 then
-      return machines
+      return drawable(machines)
     end
   end
   return nil

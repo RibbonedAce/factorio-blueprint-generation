@@ -1,0 +1,9 @@
+{
+  "name": "bpgen-fixture-short-underground",
+  "version": "0.1.0",
+  "title": "Blueprint generation fixture: underground belts that reach 3 tiles",
+  "author": "tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base"],
+  "description": "Test only. Every underground belt reaches 3 tiles, less than the 5 that the woven belts and the fourth belt of the spidertron need."
+}

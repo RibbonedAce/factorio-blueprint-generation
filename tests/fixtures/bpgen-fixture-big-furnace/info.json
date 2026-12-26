@@ -1,0 +1,9 @@
+{
+  "name": "bpgen-fixture-big-furnace",
+  "version": "0.1.0",
+  "title": "Blueprint generation fixture: a furnace of 4 x 4",
+  "author": "tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base"],
+  "description": "Test only. Adds an electric furnace of 4 x 4 tiles that smelts faster than every other, with its item and an enabled recipe, as a mod that adds a larger furnace would."
+}

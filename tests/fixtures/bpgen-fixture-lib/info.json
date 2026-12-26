@@ -1,0 +1,9 @@
+{
+  "name": "bpgen-fixture-lib",
+  "version": "0.1.0",
+  "title": "Blueprint generation fixture: helpers",
+  "author": "tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base"],
+  "description": "Test only. The helpers that the fixtures share (removing a recipe or an item with everything that refers to it)."
+}

@@ -1,0 +1,9 @@
+{
+  "name": "bpgen-fixture-big-assembler",
+  "version": "0.1.0",
+  "title": "Blueprint generation fixture: an assembling machine of 4 x 4",
+  "author": "tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base"],
+  "description": "Test only. Adds an assembling machine of 4 x 4 tiles that crafts faster than every other and takes no fluid, with its item and an enabled recipe, as a mod that adds a larger assembling machine would."
+}

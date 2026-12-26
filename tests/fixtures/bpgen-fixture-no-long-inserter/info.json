@@ -1,0 +1,9 @@
+{
+  "name": "bpgen-fixture-no-long-inserter",
+  "version": "0.1.0",
+  "title": "Blueprint generation fixture: no long-handed inserter",
+  "author": "tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "bpgen-fixture-lib"],
+  "description": "Test only. Removes the long-handed inserter with its recipe and its place in the research, as a mod that overhauls the inserters would."
+}

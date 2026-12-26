@@ -1,0 +1,9 @@
+{
+  "name": "bpgen-fixture-no-uranium",
+  "version": "0.1.0",
+  "title": "Blueprint generation fixture: the uranium recipes of the config are gone",
+  "author": "tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "bpgen-fixture-lib"],
+  "description": "Test only. Removes uranium processing and the Kovarex process, as a mod that overhauls uranium would."
+}

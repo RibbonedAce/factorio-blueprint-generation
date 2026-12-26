@@ -3,5 +3,6 @@
 /.luarc.json
 /.agents/prototypes/
 /factorio-test-data-dir/
+/factorio-test.lock.json
 /.claude/*
 !/.claude/prompt.md

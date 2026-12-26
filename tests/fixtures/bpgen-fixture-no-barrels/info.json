@@ -1,0 +1,9 @@
+{
+  "name": "bpgen-fixture-no-barrels",
+  "version": "0.1.0",
+  "title": "Blueprint generation fixture: the recipes that fill barrels are gone",
+  "author": "tests",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "bpgen-fixture-lib"],
+  "description": "Test only. Removes the seven recipes that fill a barrel, as a mod that takes barrelling out of the game would."
+}
