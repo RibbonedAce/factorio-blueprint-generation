@@ -9,6 +9,7 @@ local recipes = require("scripts.recipes")
 local job_reader = require("scripts.generator.job_reader")
 local dispatch = require("scripts.generator.dispatch")
 local pump_limit = require("scripts.generator.pump_limit")
+local policies = require("scripts.generator.policies")
 
 -- what each kind of job can do (see `bpgen.Kind`), by its name
 dispatch.kinds.belts = require("scripts.generator.kinds.belts")
@@ -60,25 +61,31 @@ local function read_buildable_job(recipe_name, rate_per_minute, force, product_n
   return job, nil
 end
 
+---@class bpgen.GenerateOptions  what the player chose, which changes how a blueprint is made and not what it makes
+---@field policies? table<bpgen.PolicyArea, bpgen.Policy>  the policies in place of the default ones, by area (see scripts/generator/policies.lua)
+
 -- The line the window shows under the rate field: the most one blueprint of
 -- `recipe_name` can make per minute, or the message for why it cannot be made.
 ---@param recipe_name string
 ---@param force LuaForce|nil  whose unlocked recipes count; nil counts them all
 ---@param product_name? string  the product picked, of a recipe that makes several; the one picked at the start when nil
+---@param options? bpgen.GenerateOptions
 ---@return LocalisedString
-function generator.max_rate_message(recipe_name, force, product_name)
-  local job, problem = read_buildable_job(recipe_name, 1, force, product_name) -- the rate is not used
-  if not job then
-    ---@cast problem LocalisedString -- there is always a message when there is no job
-    return problem
-  end
-  local max_rate, reason = dispatch.max_rate_of(job)
-  max_rate = pump_limit.below_most(job) or max_rate
-  if not max_rate then
-    ---@cast reason bpgen.PlanReason
-    return messages.plan_problem(reason)
-  end
-  return messages.max_rate(max_rate)
+function generator.max_rate_message(recipe_name, force, product_name, options)
+  return policies.run(options and options.policies, function()
+    local job, problem = read_buildable_job(recipe_name, 1, force, product_name) -- the rate is not used
+    if not job then
+      ---@cast problem LocalisedString -- there is always a message when there is no job
+      return problem
+    end
+    local max_rate, reason = dispatch.max_rate_of(job)
+    max_rate = pump_limit.below_most(job) or max_rate
+    if not max_rate then
+      ---@cast reason bpgen.PlanReason
+      return messages.plan_problem(reason)
+    end
+    return messages.max_rate(max_rate)
+  end)
 end
 
 -- Make the blueprint for `rate_per_minute` of what the recipe `recipe_name` makes (of the product picked, for a recipe that makes several).
@@ -91,18 +98,21 @@ end
 ---@param rate_per_minute number  of the product of the recipe
 ---@param force LuaForce|nil  whose unlocked recipes count; nil counts them all
 ---@param product_name? string  the product picked, of a recipe that makes several; the one picked at the start when nil
+---@param options? bpgen.GenerateOptions
 ---@return bpgen.Generated|nil
 ---@return LocalisedString|nil error_message
-function generator.generate(recipe_name, rate_per_minute, force, product_name)
-  local job, problem = read_buildable_job(recipe_name, rate_per_minute, force, product_name)
-  if not job then
-    return nil, problem
-  end
-  local pumped = pump_limit.below_most(job)
-  if pumped and rate_per_minute > pumped then
-    return nil, messages.rate_over_pump(pumped)
-  end
-  return dispatch.kinds[job.kind].generate(job)
+function generator.generate(recipe_name, rate_per_minute, force, product_name, options)
+  return policies.run(options and options.policies, function()
+    local job, problem = read_buildable_job(recipe_name, rate_per_minute, force, product_name)
+    if not job then
+      return nil, problem
+    end
+    local pumped = pump_limit.below_most(job)
+    if pumped and rate_per_minute > pumped then
+      return nil, messages.rate_over_pump(pumped)
+    end
+    return dispatch.kinds[job.kind].generate(job)
+  end)
 end
 
 return generator

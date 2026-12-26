@@ -5,6 +5,7 @@
 -- (scripts/generator.lua); see scripts/generator/parts.lua and "Rankings" in .agents/factorio-test-plan.md.
 
 local parts = require("scripts.generator.parts")
+local policies = require("scripts.generator.policies")
 
 local part_fuels = {}
 
@@ -45,18 +46,23 @@ function part_fuels.of(fuel_categories)
         fuels[#fuels + 1] = {name = name, health = 0, raw = not parts.is_made(name), stack_energy = item.stack_size * item.fuel_value, fuel_value = item.fuel_value}
       end
     end
-    return parts.ranked(fuels, function(fuel) return {fuel.raw and 1 or 0, fuel.stack_energy, fuel.fuel_value} end)
+    return parts.ranked(fuels, policies.of("fuel").keys)
   end)
 end
 
--- The fuel a blueprint feeds a burner machine: the best fuel of its categories, which has to be a raw one (it rides on the belt of the raw items).
--- Nil when the machine burns no raw item.
+-- The fuel a blueprint feeds a burner machine: the one the policy of the fuels chooses (the best, by default) among the fuels of its categories that are
+-- raw ones, since the fuel rides on the belt of the raw items. Nil when the machine burns no raw item.
 ---@param fuel_categories string[]
 ---@return string|nil
 function part_fuels.best_raw(fuel_categories)
-  local fuels = part_fuels.of(fuel_categories)
-  local best = fuels[#fuels]
-  return best and best.raw and best.name or nil
+  local raw = {}
+  for _, fuel in ipairs(part_fuels.of(fuel_categories)) do
+    if fuel.raw then
+      raw[#raw + 1] = fuel
+    end
+  end
+  local chosen = #raw > 0 and policies.of("fuel").choose(raw, {fuel_categories = fuel_categories}) or nil
+  return chosen and chosen.name or nil
 end
 
 return part_fuels

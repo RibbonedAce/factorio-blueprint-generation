@@ -5,6 +5,7 @@
 -- the picker starts with. Part of the generator (scripts/generator.lua). Nothing here names a recipe, an item or a fluid.
 
 local parts = require("scripts.generator.parts")
+local policies = require("scripts.generator.policies")
 local recipe_graph = require("scripts.generator.recipe_graph")
 
 local recipe_roles = {}
@@ -212,20 +213,6 @@ local function sink_of(candidate, from)
   return candidate.products[1].amount / (-net[from.key].amount * item.stack_size), items
 end
 
--- Whether the first option is better than the second: fewer stacks, then fewer raw items from outside, then the first name.
----@param first bpgen.SinkOption
----@param second bpgen.SinkOption
----@return boolean
-local function better(first, second)
-  if math.abs(first.stacks - second.stacks) > TOLERANCE * math.max(first.stacks, second.stacks) then
-    return first.stacks < second.stacks
-  end
-  if first.raw_items ~= second.raw_items then
-    return first.raw_items < second.raw_items
-  end
-  return first.recipe < second.recipe
-end
-
 -- How much of a thing the leftovers make when each is turned into it, per craft, or nil when one of them cannot be.
 ---@param left bpgen.Made[]
 ---@param paths table<string, bpgen.Path>[]  by leftover, in order
@@ -276,7 +263,8 @@ local function converters_along(paths, key)
   return used
 end
 
--- The best recipe that turns what is left into one item, after the converters turned it all into one thing, with the converters on the way.
+-- The best recipe that turns what is left into one item, after the converters turned it all into one thing, with the converters on the way: the best by
+-- the policy of the leftovers, by default the fewest stacks of the item, then the fewest raw items from outside, then the first name.
 ---@param left bpgen.Made[]
 ---@param edges bpgen.Edge[]
 ---@param wanted string
@@ -284,7 +272,7 @@ end
 ---@return bpgen.SinkOption|nil
 ---@return bpgen.Edge[]
 local function best_sink(left, edges, wanted, inside)
-  local paths = {}
+  local paths, better = {}, policies.of("leftover").better
   for index, thing in ipairs(left) do
     paths[index] = paths_from(thing.key, edges, wanted)
   end

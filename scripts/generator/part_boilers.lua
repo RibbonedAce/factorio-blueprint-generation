@@ -5,6 +5,7 @@
 -- scripts/generator/parts.lua and "Rankings" in .agents/factorio-test-plan.md.
 
 local parts = require("scripts.generator.parts")
+local policies = require("scripts.generator.policies")
 
 local part_boilers = {}
 
@@ -55,7 +56,7 @@ function part_boilers.making(fluid_name, limits)
         boilers[#boilers + 1] = boiler
       end
     end
-    return parts.ranked(boilers, function(boiler) return parts.joined({-boiler.target}, parts.energy_keys(boiler)) end)
+    return parts.ranked(boilers, policies.of("boiler").keys)
   end)
 end
 

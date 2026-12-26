@@ -76,7 +76,7 @@ end
 ---@return bpgen.BoilerData|nil
 ---@return LocalisedString|nil error_message
 function steam_data.read(fluid_name, force, limits)
-  local machine = assert(parts.best_or_weakest(force, part_boilers.making(fluid_name, limits)), "generator: no boiler makes " .. fluid_name)
+  local machine = assert(parts.chosen_or_weakest("boiler", force, part_boilers.making(fluid_name, limits), {fluid_name = fluid_name}), "generator: no boiler makes " .. fluid_name)
   local boiler, steam = prototypes.entity[machine], prototypes.fluid[fluid_name]
   if not (boiler and steam) then
     return nil, messages.missing_prototype()

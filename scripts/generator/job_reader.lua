@@ -318,7 +318,7 @@ function read_job(recipe_name, rate_per_minute, force, product_name)
     return nil, problem
   end
   local job
-  job, problem = game_data.read_buildings(force)
+  job, problem = game_data.read_buildings(force, {recipe_name = recipe_name, rate_per_minute = rate_per_minute})
   if not job then
     return nil, problem
   end

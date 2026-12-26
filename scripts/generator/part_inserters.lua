@@ -4,6 +4,7 @@
 -- blueprints are powered by poles). Part of the generator (scripts/generator.lua); see scripts/generator/parts.lua.
 
 local parts = require("scripts.generator.parts")
+local policies = require("scripts.generator.policies")
 
 local part_inserters = {}
 
@@ -41,22 +42,23 @@ local function describe(prototype)
   return inserter
 end
 
--- The last of a list that goes from the slowest to the fastest, or nil.
----@param list bpgen.InserterPart[]
----@return bpgen.InserterPart|nil
-local function fastest(list)
-  return list[#list]
-end
-
--- The electric inserters of the game, weakest first: a bulk inserter before the others of its reach, then the faster swing, then the lower energy
--- for a swing (the criteria of "Rankings" in .agents/factorio-test-plan.md).
+-- The electric inserters of the game, weakest first: by default a bulk inserter before the others of its reach, then the faster swing, then the lower
+-- energy for a swing (the criteria of "Rankings" in .agents/factorio-test-plan.md, in the policy of the inserters).
 ---@return bpgen.InserterPart[]
 local function electric_inserters()
   local found = {}
   for _, prototype in ipairs(parts.entities_of("inserter")) do
     found[#found + 1] = describe(prototype)
   end
-  return parts.ranked(found, function(inserter) return {inserter.bulk and 1 or 0, inserter.rotation_speed, -inserter.energy_per_rotation} end)
+  return parts.ranked(found, policies.of("inserter").keys)
+end
+
+-- The inserter of a role that the policy of the inserters chooses among those of its kind, nil when there are none.
+---@param list bpgen.InserterPart[]  from the weakest to the best
+---@param role "plain"|"fast"|"long"|"bulk"
+---@return bpgen.InserterPart|nil
+local function choice_of(list, role)
+  return #list > 0 and policies.of("inserter").choose(list, {role = role}) or nil
 end
 
 -- The inserters of each role. The fast one is nil when the short inserters that move one item are all one speed.
@@ -68,8 +70,8 @@ function part_inserters.read()
       local list = inserter.bulk and bulk or (inserter.reach >= LONG_REACH and long or short)
       list[#list + 1] = inserter
     end
-    local top = fastest(short)
-    return {plain = short[1], fast = top ~= short[1] and top or nil, long = fastest(long), bulk = fastest(bulk)}
+    local plain, top = choice_of(short, "plain"), choice_of(short, "fast")
+    return {plain = plain, fast = top ~= plain and top or nil, long = choice_of(long, "long"), bulk = choice_of(bulk, "bulk")}
   end)
 end
 

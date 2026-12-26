@@ -5,29 +5,38 @@
 -- .agents/factorio-test-plan.md: the criteria of the part, then its health, then its name (the first name in alphabetical order is the better).
 -- The inserters are in scripts/generator/part_inserters.lua and the machines in scripts/generator/part_machines.lua.
 -- Part of the generator (scripts/generator.lua). Every part a blueprint is built of is chosen from these lists and those of the other part modules
--- (scripts/generator/game_data.lua, recipe_tree.lua, steam_data.lua and module_data.lua). The config still names the same parts, which a test in the
--- game keeps in step with what is found (tests/parts_test.lua) until the names are taken out of it.
+-- (scripts/generator/game_data.lua, recipe_tree.lua, steam_data.lua and module_data.lua). How the parts are ranked, and which of those a force can build is
+-- used, is for the policy of each part (scripts/generator/policies.lua), the best by default.
+
+local policies = require("scripts.generator.policies")
 
 local parts = {}
 
 -- What the game says of its parts is the same for the whole game, and a generation asks for the lists again and again, so each is read once for the
--- `prototypes` it was read from (a spec gives the global another table, which starts the memory over). Nothing is kept for a force: whether it can
--- build a part is asked each time.
-local memory = {owner = false, values = {}}
+-- `prototypes` it was read from (a spec gives the global another table, which starts the memory over). A list depends on the policies in effect (what
+-- ranks the parts, which recipe makes a thing), so the memory is kept for each set of them (see `policies.signature`). Nothing is kept for a force:
+-- whether it can build a part is asked each time.
+local memory = {owner = false, by_signature = {}}
 
--- The value `build` makes for a key, made once for the game's prototypes. The value is shared: a caller does not change it.
+-- The value `build` makes for a key, made once for the game's prototypes and the policies in effect. The value is shared: a caller does not change it.
 ---@generic T
 ---@param key string
 ---@param build fun(): T
 ---@return T
 function parts.memo(key, build)
   if memory.owner ~= prototypes then
-    memory = {owner = prototypes, values = {}}
+    memory = {owner = prototypes, by_signature = {}}
   end
-  local value = memory.values[key]
+  local signature = policies.signature()
+  local values = memory.by_signature[signature]
+  if not values then
+    values = {}
+    memory.by_signature[signature] = values
+  end
+  local value = values[key]
   if value == nil then
     value = build()
-    memory.values[key] = value
+    values[key] = value
   end
   return value
 end
@@ -36,7 +45,9 @@ end
 ---@param item_name string
 ---@return table<string, LuaRecipePrototype>
 local function recipes_making(item_name)
-  return prototypes.get_recipe_filtered{{filter = "has-product-item", elem_filters = {{filter = "name", name = item_name}}}}
+  return parts.memo("recipes making " .. item_name, function()
+    return prototypes.get_recipe_filtered{{filter = "has-product-item", elem_filters = {{filter = "name", name = item_name}}}}
+  end)
 end
 
 -- Whether some recipe makes the item. An item that none makes is a raw item (coal, wood), or one made only for the editor.
@@ -101,26 +112,8 @@ function parts.energy_source_rank(prototype)
   return prototype.heat_energy_source_prototype and 1 or 0
 end
 
--- The two criteria for energy: the source, then the lower use (energy use is only compared between parts of one source).
----@param entry {source: integer, usage: number}
----@return number[]
-function parts.energy_keys(entry)
-  return {entry.source, -entry.usage}
-end
-
--- Appends a list of criteria to another.
----@param target number[]
----@param extra number[]
----@return number[]
-function parts.joined(target, extra)
-  for _, key in ipairs(extra) do
-    target[#target + 1] = key
-  end
-  return target
-end
-
--- Sorts entries (each with a `name` and a `health`) from the weakest to the best by the numbers `keys_of` gives for each, the first number first
--- (a higher number is better), then by health, then by name, where the first name in alphabetical order is the better.
+-- Sorts entries (each with a `name` and a `health`) from the weakest to the best by the numbers `keys_of` gives for each (the `keys` of the policy of
+-- their area), the first number first (a higher number is better), then by health, then by name, where the first name in alphabetical order is the better.
 ---@generic T: {name: string, health: number}
 ---@param entries T[]
 ---@param keys_of fun(entry: T): number[]
@@ -175,26 +168,34 @@ function parts.can_build(force, entity_name)
   return false
 end
 
--- The best part of a ranked list (weakest first) that the force can build, by name, or nil when it can build none (nothing is known without a force).
+-- The part of a ranked list (weakest first) that the policy of the area chooses among those the force can build, by name, or nil when it can build none
+-- (nothing is known without a force). The best, unless a policy of the area says otherwise (see scripts/generator/policies.lua). `context` is what the caller
+-- knows of the place the part is for, which the policy may use.
+---@param area bpgen.PolicyArea
 ---@param force LuaForce|nil
 ---@param ranked {name: string}[]
+---@param context? table
 ---@return string|nil
-function parts.best_unlocked(force, ranked)
-  for index = #ranked, 1, -1 do
-    if parts.can_build(force, ranked[index].name) then
-      return ranked[index].name
+function parts.chosen(area, force, ranked, context)
+  local buildable = {}
+  for _, entry in ipairs(ranked) do
+    if parts.can_build(force, entry.name) then
+      buildable[#buildable + 1] = entry
     end
   end
-  return nil
+  local chosen = #buildable > 0 and policies.of(area).choose(buildable, context) or nil
+  return chosen and chosen.name or nil
 end
 
--- The best part of a ranked list that the force can build, else the weakest: the part every blueprint can count on (the small pole, the pipe), which
--- the force is not held to have unlocked. Nil only when the game has no such part.
+-- The part the policy chooses among those the force can build, else the weakest: the part every blueprint can count on (the small pole, the pipe),
+-- which the force is not held to have unlocked. Nil only when the game has no such part.
+---@param area bpgen.PolicyArea
 ---@param force LuaForce|nil
 ---@param ranked {name: string}[]
+---@param context? table
 ---@return string|nil
-function parts.best_or_weakest(force, ranked)
-  return parts.best_unlocked(force, ranked) or (ranked[1] and ranked[1].name)
+function parts.chosen_or_weakest(area, force, ranked, context)
+  return parts.chosen(area, force, ranked, context) or (ranked[1] and ranked[1].name)
 end
 
 -- The names of a ranked list.
@@ -234,11 +235,11 @@ local function belt_candidates()
   return by_speed
 end
 
--- The best belt of a role at one speed: the underground belt that reaches farthest, then by health and name.
+-- The belt of a role at one speed that the policy of the belts prefers: by default the underground belt that reaches farthest, then by health and name.
 ---@param candidates table[]
 ---@return string
 local function best_belt(candidates)
-  parts.ranked(candidates, function(candidate) return {candidate.reach} end)
+  parts.ranked(candidates, policies.of("belt").keys)
   return candidates[#candidates].name
 end
 
@@ -274,7 +275,7 @@ function parts.poles()
       poles[#poles + 1] = pole
     end
   end
-  return parts.ranked(poles, function(pole) return {pole.supply_distance, pole.wire_distance} end)
+  return parts.ranked(poles, policies.of("pole").keys)
 end
 
 -- The class of a chest that takes what is put in it: 0 for a plain container, 1 for a logistic chest that stores (storage), 2 for one that offers
@@ -306,7 +307,7 @@ function parts.chests()
       chests[#chests + 1] = chest
     end
   end
-  return parts.ranked(chests, function(chest) return {chest.class, chest.slots} end)
+  return parts.ranked(chests, policies.of("chest").keys)
 end
 
 ---@class bpgen.BeaconPart
@@ -328,9 +329,7 @@ function parts.beacons()
     beacon.supply_distance, beacon.source, beacon.usage = prototype.get_supply_area_distance(), parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
     beacons[#beacons + 1] = beacon
   end
-  return parts.ranked(beacons, function(beacon)
-    return parts.joined({beacon.effectivity, beacon.slots, beacon.supply_distance}, parts.energy_keys(beacon))
-  end)
+  return parts.ranked(beacons, policies.of("beacon").keys)
 end
 
 ---@class bpgen.LampData
@@ -348,7 +347,7 @@ function parts.lamps()
     lamp.source, lamp.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
     lamps[#lamps + 1] = lamp
   end
-  return parts.ranked(lamps, parts.energy_keys)
+  return parts.ranked(lamps, policies.of("lamp").keys)
 end
 
 -- The display panels, weakest first: the smaller the better.
@@ -360,7 +359,7 @@ function parts.panels()
     panel.area = prototype.tile_width * prototype.tile_height
     panels[#panels + 1] = panel
   end
-  return parts.ranked(panels, function(panel) return {-panel.area} end)
+  return parts.ranked(panels, policies.of("panel").keys)
 end
 
 -- The pipes of the game, or the underground pipes, weakest first: by how much fluid they hold, and for the underground pipe how far it reaches.
@@ -373,7 +372,7 @@ function parts.pipes(entity_type)
     pipe.capacity, pipe.reach = prototype.fluid_capacity, prototype.max_underground_distance or 0
     pipes[#pipes + 1] = pipe
   end
-  return parts.ranked(pipes, function(pipe) return {pipe.capacity, pipe.reach} end)
+  return parts.ranked(pipes, policies.of(entity_type == "pipe" and "pipe" or "pipe_to_ground").keys)
 end
 
 -- The pumps, weakest first: by how fast they pump, how much they hold, then the energy source and the lower energy use.
@@ -386,7 +385,7 @@ function parts.pumps()
     pump.source, pump.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
     pumps[#pumps + 1] = pump
   end
-  return parts.ranked(pumps, function(pump) return parts.joined({pump.speed, pump.capacity}, parts.energy_keys(pump)) end)
+  return parts.ranked(pumps, policies.of("pump").keys)
 end
 
 -- The lists of parts are read once for the game (see `parts.memo`): each function above is wrapped, so it builds its list the first time it is asked.

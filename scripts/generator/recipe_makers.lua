@@ -11,12 +11,11 @@
 -- more of any scarce raw and less of one is better; free raws such as water do not count), then by name, the first in alphabetical order being the better.
 
 local parts = require("scripts.generator.parts")
+local policies = require("scripts.generator.policies")
 local recipe_graph = require("scripts.generator.recipe_graph")
 local recipe_roles = require("scripts.generator.recipe_roles")
 
 local recipe_makers = {}
-
-local TOLERANCE = 1e-9
 
 ---@alias bpgen.RawCost table<string, number>  by raw (the key of a thing), how much a unit of a thing needs of it
 
@@ -59,25 +58,6 @@ local function funnel_rank(recipe)
     end
   end
   return 1
-end
-
--- Whether the first needs no more of any raw than the second and less of at least one.
----@param first bpgen.RawCost
----@param second bpgen.RawCost
----@return boolean
-local function dominates(first, second)
-  local less = false
-  for raw, amount in pairs(first) do
-    local other = second[raw] or 0
-    if amount > other * (1 + TOLERANCE) then
-      return false
-    end
-    less = less or amount < other * (1 - TOLERANCE)
-  end
-  for raw in pairs(second) do
-    less = less or first[raw] == nil
-  end
-  return less
 end
 
 ---@param into bpgen.RawCost
@@ -144,28 +124,12 @@ end
 ---@field rank integer
 ---@field cost bpgen.RawCost|nil
 
--- Whether the first maker is better than the second: the funnel rank, then dominance on the scarce raws, then the first name.
----@param first bpgen.MakerEntry
----@param second bpgen.MakerEntry
----@return boolean
-local function better(first, second)
-  if first.rank ~= second.rank then
-    return first.rank > second.rank
-  end
-  if first.cost and second.cost and dominates(first.cost, second.cost) then
-    return true
-  end
-  if first.cost and second.cost and dominates(second.cost, first.cost) then
-    return false
-  end
-  return first.recipe.name < second.recipe.name
-end
-
--- The entries from the best to the worst: the best of those left is taken each time, since dominance does not order every two makers.
+-- The entries from the best to the worst by the policy of the makers (by default the funnel rank, then dominance on the scarce raws, then the first name,
+-- see scripts/generator/policies.lua): the best of those left is taken each time, since dominance does not order every two makers.
 ---@param entries bpgen.MakerEntry[]
 ---@return bpgen.MakerEntry[]
 local function best_first(entries)
-  local ordered = {}
+  local ordered, better = {}, policies.of("maker").better
   while #entries > 0 do
     local best = 1
     for index = 2, #entries do

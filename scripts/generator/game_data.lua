@@ -8,6 +8,7 @@ local inputs = require("scripts.inputs")
 local fluid_boxes = require("scripts.generator.fluid_boxes")
 local parts = require("scripts.generator.parts")
 local part_inserters = require("scripts.generator.part_inserters")
+local policies = require("scripts.generator.policies")
 local messages = require("scripts.messages")
 
 local game_data = {}
@@ -18,21 +19,24 @@ local can_build = parts.can_build
 
 game_data.can_build = can_build
 
--- The tier of belts a blueprint is built with: the best of the game's tiers (see `parts.belt_tiers`) whose belt, splitter and underground belt the force
--- has all unlocked (the game unlocks them together, which the blueprints assume), else the first, which every blueprint can count on. Nothing is
--- known without a force, which gets the first. A tier is not held to the size or the reach of the first: what a better one needs of the layout is for
--- the planner and the layouts to read from the game. Nil when the game has no tier.
+-- The tier of belts a blueprint is built with: the one the policy of the belts chooses (the best, by default) among the game's tiers (see
+-- `parts.belt_tiers`) whose belt, splitter and underground belt the force has all unlocked (the game unlocks them together, which the blueprints
+-- assume), and the first, which every blueprint can count on. Nothing is known without a force, which gets the first. A tier is not held to the size
+-- or the reach of the first: what a better one needs of the layout is for the planner and the layouts to read from the game. Nil when the game has no
+-- tier. `context` says what the blueprint is for (the recipe and the rate asked), for a policy that chooses by it.
 ---@param force LuaForce|nil
+---@param context? {recipe_name: string, rate_per_minute: number}
 ---@return bpgen.BeltTier|nil
-local function best_belt_tier(force)
+local function chosen_belt_tier(force, context)
   local tiers = parts.belt_tiers()
-  for index = #tiers, 2, -1 do
+  local candidates = {tiers[1]}
+  for index = 2, #tiers do
     local tier = tiers[index]
     if can_build(force, tier.belt) and can_build(force, tier.splitter) and can_build(force, tier.underground) then
-      return tier
+      candidates[#candidates + 1] = tier
     end
   end
-  return tiers[1]
+  return #candidates > 0 and policies.of("belt").choose(candidates, context) or nil
 end
 
 -- The name of a part, or nil when the game has none.
@@ -42,19 +46,22 @@ local function name_of(part)
   return part and part.name
 end
 
--- The building blocks every column of the blueprint shares, but for the numbers of the pole (see `add_pole_distances`).
+-- The building blocks every column of the blueprint shares, but for the numbers of the pole (see `add_pole_distances`). Each is the one the policy of its
+-- area chooses (the best the force has unlocked, by default; see scripts/generator/policies.lua).
 ---@param force LuaForce|nil  whose research decides the pole and the belts
+---@param context? {recipe_name: string, rate_per_minute: number}  what the blueprint is for
 ---@return bpgen.SharedNames
-local function shared_names(force)
-  local belts, inserters = best_belt_tier(force) or {}, part_inserters.read()
+local function shared_names(force, context)
+  local belts, inserters = chosen_belt_tier(force, context) or {}, part_inserters.read()
   return {
     belt = belts.belt, inserter = name_of(inserters.plain),
     long_inserter = name_of(inserters.long or inserters.plain), fast_inserter = name_of(inserters.fast), -- a game without a long-handed inserter gets the plain one
     bulk_inserter = name_of(inserters.bulk),
-    pole = parts.best_or_weakest(force, parts.poles()),
-    lamp = parts.best_unlocked(force, parts.lamps()), panel = parts.best_unlocked(force, parts.panels()),
-    pipe = parts.best_or_weakest(force, parts.pipes("pipe")), pipe_to_ground = parts.best_or_weakest(force, parts.pipes("pipe-to-ground")),
-    pump = parts.best_or_weakest(force, parts.pumps()),
+    pole = parts.chosen_or_weakest("pole", force, parts.poles()),
+    lamp = parts.chosen("lamp", force, parts.lamps()), panel = parts.chosen("panel", force, parts.panels()),
+    pipe = parts.chosen_or_weakest("pipe", force, parts.pipes("pipe")),
+    pipe_to_ground = parts.chosen_or_weakest("pipe_to_ground", force, parts.pipes("pipe-to-ground")),
+    pump = parts.chosen_or_weakest("pump", force, parts.pumps()),
     pipeline_tiles = config.fluid_pipeline_tiles,
     splitter = belts.splitter, underground = belts.underground,
   }
@@ -315,11 +322,12 @@ local function read_speeds(names, force)
   return prototypes.entity[names.belt].belt_speed, inserter, long or inserter
 end
 
--- The best chest (see `parts.chests`) that the force has unlocked and the game has, or nil: none without a force.
+-- The chest (see `parts.chests`) that the policy of the chests chooses among those the force has unlocked and the game has (the best, by default), or
+-- nil: none without a force.
 ---@param force LuaForce|nil
 ---@return string|nil
-local function best_chest(force)
-  return parts.best_unlocked(force, parts.chests())
+local function chosen_chest(force)
+  return parts.chosen("chest", force, parts.chests())
 end
 
 -- Adds to a job what the force has unlocked: the fast and the bulk inserter, the chest, the lamp, the design with one belt of each
@@ -332,7 +340,7 @@ function game_data.add_unlocked(job, force)
   job.fast_inserter = read_unlocked_inserter(names.fast_inserter, force)
   job.bulk_inserter = read_unlocked_inserter(names.bulk_inserter, force)
   job.can_split_belts = can_build(force, names.splitter) and can_build(force, names.underground)
-  job.chest = best_chest(force)
+  job.chest = chosen_chest(force)
   job.lamp_supply_distance = lamp_distance(names, force)
   job.input_options = input_options(names, job.belt_speed, force)
   job.labels = wants_labels(names, force, job.input_options ~= nil)
@@ -343,10 +351,11 @@ end
 -- The names of the buildings and the speeds of the belt and the inserters that every blueprint uses (the start of a job), or nil and
 -- the message for the player when the game lacks one.
 ---@param force LuaForce|nil
+---@param context? {recipe_name: string, rate_per_minute: number}  what the blueprint is for, which a policy may choose the parts by
 ---@return table|nil job_part
 ---@return LocalisedString|nil error_message
-function game_data.read_buildings(force)
-  local names = shared_names(force)
+function game_data.read_buildings(force, context)
+  local names = shared_names(force, context)
   local belt_speed, inserter, long_inserter = read_speeds(names, force)
   if not (belt_speed and inserter and long_inserter) then
     return nil, messages.missing_prototype()

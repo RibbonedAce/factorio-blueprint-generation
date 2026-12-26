@@ -163,7 +163,9 @@ end
 ---@param force LuaForce|nil  whose research decides the machine
 ---@return bpgen.Production
 local function production_of(candidate, force)
-  local name = assert(parts.best_or_weakest(force, candidate.machines), "generator: the game has no machine for " .. candidate.prototype.name)
+  local name = assert(
+    parts.chosen_or_weakest("machine", force, candidate.machines, {recipe_name = candidate.prototype.name, category = candidate.prototype.categories[1]}),
+    "generator: the game has no machine for " .. candidate.prototype.name)
   local machine
   for _, descriptor in ipairs(candidate.machines) do
     if descriptor.name == name then

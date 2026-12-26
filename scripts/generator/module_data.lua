@@ -8,6 +8,7 @@ local planner = require("scripts.planner")
 local game_data = require("scripts.generator.game_data")
 local parts = require("scripts.generator.parts")
 local part_modules = require("scripts.generator.part_modules")
+local policies = require("scripts.generator.policies")
 
 local module_data = {}
 
@@ -60,21 +61,24 @@ local function read_module(kind, name)
   return module
 end
 
--- The best of the modules of a kind that the force has researched (see `part_modules.kinds`), or nil.
+-- The module of a kind that the policy of the modules chooses (the best, by default) among those the force has researched (see `part_modules.kinds`), or nil.
 ---@param force LuaForce
 ---@param modules bpgen.ModulePart[]  from the weakest to the best
+---@param kind "productivity"|"speed"|"efficiency"
 ---@return string|nil
-local function best_researched(force, modules)
-  for index = #modules, 1, -1 do
-    if parts.item_unlocked(force, modules[index].name) then
-      return modules[index].name
+local function chosen_researched(force, modules, kind)
+  local researched = {}
+  for _, module in ipairs(modules) do
+    if parts.item_unlocked(force, module.name) then
+      researched[#researched + 1] = module
     end
   end
-  return nil
+  local chosen = #researched > 0 and policies.of("module").choose(researched, {kind = kind}) or nil
+  return chosen and chosen.name or nil
 end
 
--- The modules the force has researched, nil when none (nothing is known without a force). With `no_productivity`, those but the
--- productivity module, for machines that are not to take it.
+-- The modules the force has researched, nil when none (nothing is known without a force), of the kinds the policy of the modules offers: all of them,
+-- by default; with `no_productivity`, all but the productivity module, for machines that are not to take it.
 ---@param force LuaForce|nil
 ---@param no_productivity? boolean
 ---@return bpgen.AvailableModules|nil
@@ -84,12 +88,10 @@ function module_data.available(force, no_productivity)
   end
   local available = {}
   for kind, modules in pairs(part_modules.kinds()) do
-    local name = best_researched(force, modules)
+    local name = chosen_researched(force, modules, kind)
     available[kind] = name and read_module(kind, name) or nil
   end
-  if no_productivity then
-    available.productivity = nil
-  end
+  available = policies.of("module").offered(available, {leftover = no_productivity})
   return next(available) and available or nil
 end
 
@@ -111,7 +113,7 @@ end
 ---@return bpgen.BeaconData|nil
 function module_data.beacon(force, available)
   local speed = available and available.speed
-  local name = speed and parts.best_unlocked(force, parts.beacons())
+  local name = speed and parts.chosen("beacon", force, parts.beacons())
   if not name then
     return nil
   end

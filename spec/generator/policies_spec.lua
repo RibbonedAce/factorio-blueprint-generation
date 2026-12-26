@@ -1,0 +1,263 @@
+-- spec/generator/policies_spec.lua
+-- The policies of the generator (scripts/generator/policies.lua): what each area prefers by default, how a call of the generator runs with others in
+-- place of the default ones, and that a policy given to `generator.generate` changes what is built, and the next call without it does not feel it.
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
+---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
+
+local builders = require("spec.support.builders")
+local generator = require("scripts.generator")
+local policies = require("scripts.generator.policies")
+
+local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force
+local count_named, entities_named = builders.count_named, builders.entities_named
+
+local AREAS = {
+  "belt", "pole", "chest", "beacon", "lamp", "panel", "pipe", "pipe_to_ground", "pump", "inserter", "machine", "fuel", "boiler", "module", "maker", "leftover",
+}
+
+-- The first of the candidates: a policy that prefers the weakest.
+local function weakest(candidates)
+  return candidates[1]
+end
+
+describe("policies", function()
+  describe("the defaults", function()
+    it("have a policy for every area, which is what the generator does when the player picks none", function()
+      for _, area in ipairs(AREAS) do
+        assert.are.equal(policies.defaults[area], policies.of(area), area)
+        assert.are.equal("best", policies.of(area).id, area)
+      end
+    end)
+
+    it("name no area that is not one of the sixteen", function()
+      local count = 0
+      for _ in pairs(policies.defaults) do
+        count = count + 1
+      end
+
+      assert.are.equal(#AREAS, count)
+      assert.has_error(function() policies.of("rocket") end)
+    end)
+
+    it("use the best of the candidates, which come from the weakest to the best, and none for none", function()
+      local candidates = {{name = "first"}, {name = "second"}, {name = "third"}}
+
+      assert.are.equal("third", policies.of("pole").choose(candidates).name)
+      assert.is_nil(policies.of("pole").choose({}))
+    end)
+
+    it("take the weakest inserter for the plain role, and the best for the others", function()
+      local candidates = {{name = "slow"}, {name = "medium"}, {name = "fast"}}
+      local choose = policies.of("inserter").choose
+
+      assert.are.equal("slow", choose(candidates, {role = "plain"}).name)
+      assert.are.equal("fast", choose(candidates, {role = "fast"}).name)
+      assert.are.equal("fast", choose(candidates, {role = "bulk"}).name)
+    end)
+
+    it("rank a module by productivity, then speed, then lower consumption, then lower pollution, and reverse productivity for a leftover", function()
+      local keys = policies.of("module").keys
+      local module = {productivity = 0.1, speed = -0.05, consumption = 0.4, pollution = 0.1}
+
+      assert.are.same({0.1, -0.05, -0.4, -0.1}, keys(module))
+      assert.are.same({-0.1, -0.05, -0.4, -0.1}, keys(module, {leftover = true}))
+    end)
+
+    it("offer every kind of module, but the productivity module for a machine that makes only a leftover", function()
+      local offered = policies.of("module").offered
+      local available = {productivity = "p", speed = "s", efficiency = "e"}
+
+      assert.are.same(available, offered(available, {}))
+      assert.are.same({speed = "s", efficiency = "e"}, offered(available, {leftover = true}))
+    end)
+
+    it("prefer a maker of the funnel rank, then one that needs less of the scarce raws, then the first name", function()
+      local better = policies.of("maker").better
+      local function maker(name, rank, cost)
+        return {recipe = {name = name}, rank = rank, cost = cost}
+      end
+
+      assert.is_true(better(maker("b", 1, {}), maker("a", 0, {})))
+      assert.is_true(better(maker("b", 1, {coal = 1}), maker("a", 1, {coal = 2})))
+      assert.is_false(better(maker("a", 1, {coal = 2}), maker("b", 1, {coal = 1})))
+      assert.is_true(better(maker("a", 1, {coal = 1, wood = 2}), maker("b", 1, {coal = 2, wood = 1}))) -- neither needs less: the first name
+      assert.is_false(better(maker("b", 1, {coal = 1, wood = 2}), maker("a", 1, {coal = 2, wood = 1})))
+    end)
+
+    it("prefer the recipe for the leftovers that makes fewer stacks, then takes fewer raw items, then comes first by name", function()
+      local better = policies.of("leftover").better
+
+      assert.is_true(better({recipe = "b", stacks = 1, raw_items = 1}, {recipe = "a", stacks = 2, raw_items = 0}))
+      assert.is_true(better({recipe = "b", stacks = 1, raw_items = 0}, {recipe = "a", stacks = 1 + 1e-12, raw_items = 1})) -- a tie of stacks
+      assert.is_true(better({recipe = "a", stacks = 1, raw_items = 0}, {recipe = "b", stacks = 1, raw_items = 0}))
+    end)
+  end)
+
+  describe("running a call with other policies", function()
+    it("puts them in effect over the defaults in the call, and the defaults back after it", function()
+      local mine = {id = "weakest", choose = weakest}
+
+      local inside = policies.run({pole = mine}, function() return policies.of("pole") end)
+
+      assert.are.equal("weakest", inside.id)
+      assert.are.equal(policies.defaults.pole, policies.of("pole"))
+      assert.are.equal("default", policies.signature())
+    end)
+
+    it("leaves the other areas as they are", function()
+      local inside = policies.run({pole = {id = "weakest", choose = weakest}}, function() return policies.of("chest") end)
+
+      assert.are.equal(policies.defaults.chest, inside)
+    end)
+
+    it("names the set by the areas that are not default, with the id of each, in order", function()
+      local signature = policies.run({pole = {id = "weakest", choose = weakest}, belt = {id = "slowest", choose = weakest}}, policies.signature)
+
+      assert.are.equal("belt=slowest;pole=weakest", signature)
+    end)
+
+    it("fills in what a policy leaves out from the default of its area", function()
+      local inside = policies.run({pole = {id = "weakest", choose = weakest}}, function() return policies.of("pole") end)
+
+      assert.are.equal(policies.defaults.pole.keys, inside.keys)
+      assert.are.equal(weakest, inside.choose)
+    end)
+
+    it("gives what the call gives, all of it", function()
+      local first, second, third = policies.run({pole = {id = "weakest", choose = weakest}}, function() return 1, nil, 3 end)
+
+      assert.are.same({1, nil, 3}, {first, second, third})
+    end)
+
+    it("adds a nested set to the one in effect, and gives the outer one back", function()
+      local seen = {}
+
+      policies.run({pole = {id = "weakest", choose = weakest}}, function()
+        policies.run({belt = {id = "slowest", choose = weakest}}, function() seen.inner = policies.signature() end)
+        seen.outer = policies.signature()
+      end)
+
+      assert.are.same({inner = "belt=slowest;pole=weakest", outer = "pole=weakest"}, seen)
+    end)
+
+    it("keeps the set in effect for a call given none", function()
+      local signature = policies.run({pole = {id = "weakest", choose = weakest}}, function()
+        return policies.run(nil, policies.signature)
+      end)
+
+      assert.are.equal("pole=weakest", signature)
+    end)
+
+    it("puts the defaults back when the call stops with an error, and raises that error", function()
+      local ok, message = pcall(policies.run, {pole = {id = "weakest", choose = weakest}}, function() error("a stop of the call", 0) end)
+
+      assert.is_false(ok)
+      assert.are.equal("a stop of the call", message)
+      assert.are.equal("default", policies.signature())
+    end)
+
+    it("refuses an area that does not exist, a policy with no id of its own, and a function the area has no use for", function()
+      assert.has_error(function() policies.run({rocket = {id = "x"}}, function() end) end)
+      assert.has_error(function() policies.run({pole = {choose = weakest}}, function() end) end)
+      assert.has_error(function() policies.run({pole = {id = "best", choose = weakest}}, function() end) end)
+      assert.has_error(function() policies.run({pole = {id = "x", better = function() return true end}}, function() end) end)
+      assert.are.equal("default", policies.signature())
+    end)
+  end)
+
+  describe("a policy given to the generator", function()
+    -- A game with the three tiers of belts, an assembling machine 1 (no slots) and an assembling machine 2 (two slots), and the first tier of modules.
+    local recipes = {
+      ["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting", productivity = true},
+      ["iron-gear-wheel"] = a_recipe{energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}, productivity = true},
+      ["pipe"] = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "pipe")}},
+    }
+    local function game()
+      _G.prototypes = builders.fake_prototypes{
+        fast_belts = true, express_belts = true, module_tiers = 1,
+        machines = {
+          ["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3},
+          ["assembling-machine-2"] = a_machine{crafting_speed = 0.75, size = 3, module_slots = 2},
+        },
+        recipes = recipes,
+      }
+    end
+
+    -- The names of the modules the entity asks for, one for each slot it fills.
+    local function modules_of(entity)
+      local names = {}
+      for _, request in ipairs(entity.items or {}) do
+        for _ in ipairs(request.items.in_inventory) do
+          names[#names + 1] = request.id.name
+        end
+      end
+      return names
+    end
+
+    it("builds with the best belts by default and with the slowest when the policy of the belts takes the first of the tiers", function()
+      game()
+
+      local default = generator.generate("pipe", 100, fake_force{})
+      local slowest = generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "slowest", choose = weakest}}})
+
+      assert.is_true(count_named(default.entities, "express-transport-belt") > 0)
+      assert.are.equal(0, count_named(slowest.entities, "express-transport-belt"))
+      assert.is_true(count_named(slowest.entities, "transport-belt") > 0)
+    end)
+
+    it("is told what the blueprint is for, the recipe and the rate, so that a policy of the belts can choose by them", function()
+      game()
+      local told
+
+      generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "asks", choose = function(candidates, context)
+        told = context
+        return candidates[#candidates]
+      end}}})
+
+      assert.are.same({recipe_name = "pipe", rate_per_minute = 100}, told)
+    end)
+
+    it("builds the machines of a step with the weakest the policy of the machines takes, and the best by default", function()
+      game()
+
+      local default = generator.generate("pipe", 50, fake_force{})
+      local weakest_machine = generator.generate("pipe", 50, fake_force{}, nil, {policies = {machine = {id = "weakest", choose = weakest}}})
+
+      assert.is_true(count_named(default.entities, "assembling-machine-2") > 0)
+      assert.are.equal(0, count_named(weakest_machine.entities, "assembling-machine-2"))
+      assert.is_true(count_named(weakest_machine.entities, "assembling-machine-1") > 0)
+    end)
+
+    it("fills the slots with the efficiency modules when the policy of the modules offers no other kind, where productivity modules would go", function()
+      game()
+      local efficiency_only = {id = "efficiency", offered = function(available) return {efficiency = available.efficiency} end}
+
+      local default = generator.generate("iron-gear-wheel", 30, fake_force{})
+      local changed = generator.generate("iron-gear-wheel", 30, fake_force{}, nil, {policies = {module = efficiency_only}})
+
+      assert.are.same({"productivity-module", "productivity-module"}, modules_of(entities_named(default.entities, "assembling-machine-2")[1]))
+      assert.are.same({"efficiency-module", "efficiency-module"}, modules_of(entities_named(changed.entities, "assembling-machine-2")[1]))
+    end)
+
+    it("does not leave its policy behind: the call after it, with none, builds as it did before", function()
+      game()
+      local before = generator.generate("pipe", 100, fake_force{})
+
+      generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "slowest", choose = weakest}, machine = {id = "weakest", choose = weakest}}})
+      local after = generator.generate("pipe", 100, fake_force{})
+
+      assert.are.same(before.entities, after.entities)
+      assert.are.equal(before.description, after.description)
+    end)
+
+    it("is given to the line under the rate field too, which says how much the blueprint makes", function()
+      game()
+
+      local default = generator.max_rate_message("pipe", fake_force{})
+      local slowest = generator.max_rate_message("pipe", fake_force{}, nil, {policies = {belt = {id = "slowest", choose = weakest}}})
+
+      assert.are_not.same(default, slowest) -- a basic belt carries less than an express one
+    end)
+  end)
+end)

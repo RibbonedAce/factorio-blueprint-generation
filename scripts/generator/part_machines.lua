@@ -5,6 +5,7 @@
 
 local game_data = require("scripts.generator.game_data")
 local parts = require("scripts.generator.parts")
+local policies = require("scripts.generator.policies")
 
 local part_machines = {}
 
@@ -66,15 +67,9 @@ function part_machines.describe(prototype)
   return machine
 end
 
--- How a machine ranks (the criteria of "Rankings" in .agents/factorio-test-plan.md): a productivity module may go in it, the more module slots, the
--- faster it crafts, then its energy source and the lower energy use.
----@param machine bpgen.MachineDescriptor
----@return number[]
-local function rank_of(machine)
-  return parts.joined({machine.productivity_allowed and 1 or 0, machine.module_slots, machine.crafting_speed}, parts.energy_keys(machine))
-end
-
--- The machines that craft a category of recipes, weakest first. A machine whose energy the layouts do not draw (heat, a fluid burner) is left out.
+-- The machines that craft a category of recipes, weakest first: by default a productivity module may go in it, the more module slots, the faster it
+-- crafts, then its energy source and the lower energy use (the policy of the machines). A machine whose energy the layouts do not draw (heat, a fluid
+-- burner) is left out.
 ---@param category string  a crafting category, such as "smelting" or "chemistry"
 ---@return bpgen.MachineDescriptor[]
 function part_machines.of_category(category)
@@ -88,7 +83,7 @@ function part_machines.of_category(category)
         end
       end
     end
-    return parts.ranked(machines, rank_of)
+    return parts.ranked(machines, policies.of("machine").keys)
   end)
 end
 

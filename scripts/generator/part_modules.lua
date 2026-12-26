@@ -1,11 +1,12 @@
 -- scripts/generator/part_modules.lua
--- The modules a machine may take, read from the effects of each module (`module_effects`) and not from a list of names, and ranked: the highest
--- productivity, then the highest speed, then the lowest energy consumption, then the lowest pollution. A machine that makes only a leftover takes
--- the productivity criterion reversed (the lowest first), so that a module of no productivity comes before a productivity module and the speed
--- and efficiency modules are the ones taken. Which of them the force has researched is for the caller (`parts.item_unlocked`). Part of the generator
+-- The modules a machine may take, read from the effects of each module (`module_effects`) and not from a list of names, and ranked by the policy of the
+-- modules (scripts/generator/policies.lua): by default the highest productivity, then the highest speed, then the lowest energy consumption, then the
+-- lowest pollution. A machine that makes only a leftover takes the productivity criterion reversed (the lowest first), so that a module of no
+-- productivity comes before a productivity module and the speed and efficiency modules are the ones taken. Which of them the force has researched is for the caller (`parts.item_unlocked`). Part of the generator
 -- (scripts/generator.lua); see scripts/generator/parts.lua and "Rankings" in .agents/factorio-test-plan.md.
 
 local parts = require("scripts.generator.parts")
+local policies = require("scripts.generator.policies")
 
 local part_modules = {}
 
@@ -67,8 +68,8 @@ function part_modules.for_machine(machine, reverse_productivity)
       modules[#modules + 1] = describe(name, item)
     end
   end
-  local sign = reverse_productivity and -1 or 1
-  return parts.ranked(modules, function(module) return {sign * module.productivity, module.speed, -module.consumption, -module.pollution} end)
+  local keys, context = policies.of("module").keys, {leftover = reverse_productivity}
+  return parts.ranked(modules, function(module) return keys(module, context) end)
 end
 
 -- What a module is for, by the effect that helps: productivity, else speed, else a lower energy consumption (an efficiency module). Nil for a module
@@ -99,8 +100,9 @@ function part_modules.kinds()
         kinds[kind][#kinds[kind] + 1] = module
       end
     end
+    local keys = policies.of("module").keys
     for _, list in pairs(kinds) do
-      parts.ranked(list, function(module) return {module.productivity, module.speed, -module.consumption, -module.pollution} end)
+      parts.ranked(list, function(module) return keys(module) end)
     end
     return kinds
   end)

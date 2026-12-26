@@ -1,0 +1,264 @@
+-- scripts/generator/policies.lua
+-- How the generator prefers one candidate to another, one policy for each area where it chooses: the belts, the poles, the chests, the beacon, the lamp,
+-- the display panel, the pipes and the pump, the inserters, the machines of a crafting category, the fuels, the boilers, the modules, and, among the
+-- recipes, the one that makes a thing when several do and the one that turns what is left into an item. What the generator did before this module is the
+-- default policy of each area (the criteria of "Rankings" in .agents/factorio-test-plan.md), and another policy can take its place for one generation
+-- (`policies.run`): the window of 0.3 will let the player pick, for example, efficiency modules where productivity modules would go, or the slowest belt
+-- that carries what a belt has to carry, where the best one the force has unlocked is used today.
+--
+-- A policy is a table with an `id` (which names it: the lists the game gives are remembered for each set of policies, see `parts.memo`) and the
+-- functions its area asks for, which a policy of that area may replace one by one:
+--   * `keys(entry, context)`: how the candidates are ranked, as numbers, the first number first, a higher number being better; a tie is for the health
+--     and then the name, which no policy changes. Ranking puts the weakest first, so the first of a list is what every blueprint can count on.
+--   * `choose(candidates, context)`: which of the candidates the force can build is used, the list going from the weakest to the best. The best, the
+--     last, by default. What the caller knows of the place it is for (the recipe, the rate, the role of an inserter) is in `context`.
+--   * `better(first, second)`: for the recipes, whether the first is better than the second (dominance of the raws does not order every two).
+--   * `offered(available, context)`: for the modules, which of the kinds the force has researched are used.
+-- A policy never changes what is possible: a candidate that cannot be built, or that the layouts do not draw, is not offered to it.
+--
+-- The set in effect belongs to a call of the generator (`generator.generate` and `generator.max_rate_message` run theirs with `options.policies`), and
+-- code below it asks `policies.of`, so that the many functions that read the game take no policy of their own. Pure: no game access.
+
+local policies = {}
+
+local TOLERANCE = 1e-9
+
+---@class bpgen.Policy
+---@field id string
+---@field keys? fun(entry: table, context?: table): number[]
+---@field choose? fun(candidates: table[], context?: table): table|nil
+---@field better? fun(first: table, second: table): boolean
+---@field offered? fun(available: table<string, table>, context?: table): table<string, table>
+
+---@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"maker"|"leftover"
+
+-- The best of the candidates, which come from the weakest to the best.
+---@param candidates table[]
+---@return table|nil
+local function best(candidates)
+  return candidates[#candidates]
+end
+
+-- How an energy source ranks, as two criteria: the source (electric before burner before heat), then the lower energy use (energy use is only compared
+-- between parts of one source).
+---@param entry {source: integer, usage: number}
+---@return number[]
+local function energy_keys(entry)
+  return {entry.source, -entry.usage}
+end
+
+-- A list of criteria with another appended.
+---@param target number[]
+---@param extra number[]
+---@return number[]
+local function joined(target, extra)
+  for _, key in ipairs(extra) do
+    target[#target + 1] = key
+  end
+  return target
+end
+
+-- The keys of the pipe and of the underground pipe: how much fluid they hold, and how far an underground pipe reaches.
+---@param pipe {capacity: number, reach: number}
+---@return number[]
+local function pipe_keys(pipe)
+  return {pipe.capacity, pipe.reach}
+end
+
+-- Whether the first needs no more of any raw than the second and less of at least one (see `bpgen.RawCost`).
+---@param first table<string, number>
+---@param second table<string, number>
+---@return boolean
+local function dominates(first, second)
+  local less = false
+  for raw, amount in pairs(first) do
+    local other = second[raw] or 0
+    if amount > other * (1 + TOLERANCE) then
+      return false
+    end
+    less = less or amount < other * (1 - TOLERANCE)
+  end
+  for raw in pairs(second) do
+    less = less or first[raw] == nil
+  end
+  return less
+end
+
+-- Whether the first of two makers of a thing is better: the funnel rank (a maker whose ingredients are what the recipes that make several things turn
+-- everything into), then dominance on the scarce raws, then the first name in alphabetical order.
+---@param first bpgen.MakerEntry
+---@param second bpgen.MakerEntry
+---@return boolean
+local function better_maker(first, second)
+  if first.rank ~= second.rank then
+    return first.rank > second.rank
+  end
+  if first.cost and second.cost and dominates(first.cost, second.cost) then
+    return true
+  end
+  if first.cost and second.cost and dominates(second.cost, first.cost) then
+    return false
+  end
+  return first.recipe.name < second.recipe.name
+end
+
+-- Whether the first of two recipes that turn what is left into one item is better: fewer stacks of the item, then fewer raw items from outside, then the
+-- first name.
+---@param first bpgen.SinkOption
+---@param second bpgen.SinkOption
+---@return boolean
+local function better_leftover(first, second)
+  if math.abs(first.stacks - second.stacks) > TOLERANCE * math.max(first.stacks, second.stacks) then
+    return first.stacks < second.stacks
+  end
+  if first.raw_items ~= second.raw_items then
+    return first.raw_items < second.raw_items
+  end
+  return first.recipe < second.recipe
+end
+
+-- The criteria of a module: the highest productivity, then the highest speed, then the lowest consumption, then the lowest pollution. For a machine that
+-- makes only a leftover (`context.leftover`) the productivity is reversed, so that a module with none comes before a productivity module.
+---@param module {productivity: number, speed: number, consumption: number, pollution: number}
+---@param context? {leftover?: boolean}
+---@return number[]
+local function module_keys(module, context)
+  local sign = context and context.leftover and -1 or 1
+  return {sign * module.productivity, module.speed, -module.consumption, -module.pollution}
+end
+
+-- The modules a force has researched that are used: all the kinds, but the productivity module for a machine that makes only a leftover.
+---@param available table<string, table>
+---@param context? {leftover?: boolean}
+---@return table<string, table>
+local function offered_modules(available, context)
+  if not (context and context.leftover) then
+    return available
+  end
+  local kept = {}
+  for kind, module in pairs(available) do
+    kept[kind] = kind ~= "productivity" and module or nil
+  end
+  return kept
+end
+
+-- The inserter of a role: the plain one is the weakest, every other role takes the fastest of its kind.
+---@param candidates table[]
+---@param context? {role?: string}
+---@return table|nil
+local function choose_inserter(candidates, context)
+  if context and context.role == "plain" then
+    return candidates[1]
+  end
+  return best(candidates)
+end
+
+---@type table<bpgen.PolicyArea, bpgen.Policy>  the policy each area has when the player picks none
+policies.defaults = {
+  -- Belts: the underground belt that reaches farthest of those at one speed; the tier used is the best the force has unlocked (the first tier counts as
+  -- unlocked, so that every blueprint has belts). `context.rate_per_minute` is the rate asked for, the place for a policy that takes the slowest tier that
+  -- carries it; the belts between machines are not yet drawn in tiers of their own, which is what `context.expected_rate` will be for.
+  belt = {id = "best", keys = function(candidate) return {candidate.reach} end, choose = best},
+  pole = {id = "best", keys = function(pole) return {pole.supply_distance, pole.wire_distance} end, choose = best},
+  chest = {id = "best", keys = function(chest) return {chest.class, chest.slots} end, choose = best},
+  beacon = {
+    id = "best",
+    keys = function(beacon) return joined({beacon.effectivity, beacon.slots, beacon.supply_distance}, energy_keys(beacon)) end,
+    choose = best,
+  },
+  lamp = {id = "best", keys = energy_keys, choose = best},
+  panel = {id = "best", keys = function(panel) return {-panel.area} end, choose = best},
+  pipe = {id = "best", keys = pipe_keys, choose = best},
+  pipe_to_ground = {id = "best", keys = pipe_keys, choose = best},
+  pump = {
+    id = "best",
+    keys = function(pump) return joined({pump.speed, pump.capacity}, energy_keys(pump)) end,
+    choose = best,
+  },
+  inserter = {
+    id = "best",
+    keys = function(inserter) return {inserter.bulk and 1 or 0, inserter.rotation_speed, -inserter.energy_per_rotation} end,
+    choose = choose_inserter,
+  },
+  machine = {
+    id = "best",
+    keys = function(machine)
+      return joined({machine.productivity_allowed and 1 or 0, machine.module_slots, machine.crafting_speed}, energy_keys(machine))
+    end,
+    choose = best,
+  },
+  fuel = {id = "best", keys = function(fuel) return {fuel.raw and 1 or 0, fuel.stack_energy, fuel.fuel_value} end, choose = best},
+  boiler = {id = "best", keys = function(boiler) return joined({-boiler.target}, energy_keys(boiler)) end, choose = best},
+  module = {id = "best", keys = module_keys, choose = best, offered = offered_modules},
+  maker = {id = "best", better = better_maker},
+  leftover = {id = "best", better = better_leftover},
+}
+
+local active = {} ---@type table<bpgen.PolicyArea, bpgen.Policy>  the policies of the call that is running, over the defaults; empty when none is
+local signature = "default"
+
+-- The policy of an area that is in effect: the one the call of the generator was given, else the default.
+---@param area bpgen.PolicyArea
+---@return bpgen.Policy
+function policies.of(area)
+  return active[area] or assert(policies.defaults[area], "policies: there is no area " .. tostring(area))
+end
+
+-- Names the set of policies in effect: "default" for none, else the areas that are not default with the id of each, in order. The lists the game gives
+-- are remembered for each signature (see `parts.memo`).
+---@return string
+function policies.signature()
+  return signature
+end
+
+-- A policy of an area with what it leaves out taken from the default of the area. A policy has an id of its own, which no other policy of the area has
+-- (it names what the lists ranked by it are remembered by), and only functions its area has.
+---@param area bpgen.PolicyArea
+---@param policy bpgen.Policy
+---@return bpgen.Policy
+local function completed(area, policy)
+  local default = assert(policies.defaults[area], "policies: there is no area " .. tostring(area))
+  assert(type(policy.id) == "string" and policy.id ~= default.id, "policies: a policy of " .. area .. " has an id of its own, not " .. default.id)
+  local whole = {}
+  for key, value in pairs(default) do
+    whole[key] = value
+  end
+  for key, value in pairs(policy) do
+    assert(default[key] ~= nil, "policies: a policy of " .. area .. " has no use for " .. tostring(key))
+    whole[key] = value
+  end
+  return whole
+end
+
+-- Runs `call` with the policies in `set` in effect over the defaults (a table of policies by area; none for the defaults), and gives what it gives. The
+-- set in effect before is back when it returns, and when it stops with an error, which is then raised again as it was.
+---@generic T
+---@param set table<bpgen.PolicyArea, bpgen.Policy>|nil
+---@param call fun(): T
+---@return T
+function policies.run(set, call)
+  if not (set and next(set)) then
+    return call()
+  end
+  local before, before_signature = active, signature
+  local next_active, names = {}, {}
+  for area, policy in pairs(before) do
+    next_active[area] = policy
+  end
+  for area, policy in pairs(set) do
+    next_active[area] = completed(area, policy)
+  end
+  for area, policy in pairs(next_active) do
+    names[#names + 1] = area .. "=" .. policy.id
+  end
+  table.sort(names)
+  active, signature = next_active, table.concat(names, ";")
+  local results = table.pack(pcall(call))
+  active, signature = before, before_signature
+  if not results[1] then
+    error(results[2], 0)
+  end
+  return table.unpack(results, 2, results.n)
+end
+
+return policies
