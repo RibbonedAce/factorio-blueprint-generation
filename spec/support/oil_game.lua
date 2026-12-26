@@ -290,7 +290,7 @@ function oil_game.the_cracking_game(changes)
 end
 
 -- The rocket silo of the base game: 9 x 9 tiles, four module slots, one recipe fixed (the game gives it as a recipe prototype), no fluid boxes. It is
--- the machine of the recipes of the category "rocket-building" (see `config.machines`), which only the rocket part is.
+-- the machine of the recipes of the category "rocket-building" (see `MACHINE_CATEGORIES` in spec/support/builders.lua), which only the rocket part is.
 oil_game.ROCKET_SILO = a_machine{type = "rocket-silo", crafting_speed = 1, size = 9, module_slots = 4, fixed_recipe = "rocket-part"}
 
 -- The rocket part, which the silo makes of processing units, low density structures (copper plates, steel plates and plastic bar) and rocket fuel, as

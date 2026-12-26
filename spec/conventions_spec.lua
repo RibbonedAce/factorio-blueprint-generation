@@ -26,7 +26,30 @@ local function lines_breaking(pattern, except, keep_strings)
   return found
 end
 
+-- The parts of the base game that the generator finds in the game and does not name (scripts/generator/parts.lua): machines, belts, inserters, poles,
+-- chests, lamps and modules. Those that are also the type of an entity (an "inserter", a "pipe", a "beacon", a "splitter") are left out: the code
+-- names the types it asks the game for.
+local PART_NAMES = {
+  "long-handed-inserter", "fast-inserter", "bulk-inserter", "small-lamp", "wooden-chest", "iron-chest", "steel-chest", "storage-chest",
+  "active-provider-chest", "small-electric-pole", "medium-electric-pole", "fast-transport-belt", "fast-splitter", "fast-underground-belt",
+  "express-transport-belt", "express-splitter", "express-underground-belt", "stone-furnace", "steel-furnace", "electric-furnace",
+  "assembling-machine-1", "assembling-machine-2", "assembling-machine-3", "oil-refinery", "chemical-plant", "centrifuge",
+  "speed-module", "speed-module-2", "speed-module-3", "efficiency-module", "efficiency-module-2", "efficiency-module-3",
+  "productivity-module", "productivity-module-2", "productivity-module-3",
+}
+
 describe("the code of scripts/", function()
+  it("names no part of the game: the machines, belts, inserters, poles, chests, lamps and modules are found in the game", function()
+    local breaking = {}
+    for _, name in ipairs(PART_NAMES) do
+      for _, line in ipairs(lines_breaking('"' .. name:gsub("%-", "%%-") .. '"', nil, true)) do
+        breaking[#breaking + 1] = line
+      end
+    end
+
+    assert.are.same({}, breaking)
+  end)
+
   it("converts between positions and tiles only in grid.lua: no number added to or taken from the position of an entity", function()
     local breaking = lines_breaking("%.position%.[xy]%s*[-+]%s*%d", {["grid.lua"] = true})
 

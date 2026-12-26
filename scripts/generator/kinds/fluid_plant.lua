@@ -2,7 +2,6 @@
 -- The kind of an item that plants make from fluids, with the row of machines that makes one of them (scripts/fluid_plant.lua), also as a part of
 -- another blueprint. Part of the generator (scripts/generator.lua).
 
-local config = require("scripts.config")
 local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local layout = require("scripts.layout")
@@ -337,7 +336,7 @@ function fluid_plant_kind.fluid_plant_build(job, plan)
     output_inserter = fluid_plant_kind.inserter_name(job.names, plan.output_tier),
     item_inserter = fluid_plant_kind.inserter_name(job.names, plan.input_tier),
     item_input = #stage.recipe.ingredients == 1 or nil,
-    pipe_to_ground = job.names.pipe_to_ground, underground_reach = config.pipe_to_ground_reach, pump = job.names.pump,
+    pipe_to_ground = job.names.pipe_to_ground, underground_reach = job.names.pipe_to_ground_reach, pump = job.names.pump,
   }
 end
 

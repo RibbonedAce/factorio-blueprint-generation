@@ -21,6 +21,7 @@
 ---@field lamp? string  the small lamp, for the lights of the blueprint (see scripts/lights.lua)
 ---@field pipe? string  the pipe, for the trunk of pipes of a step that takes a fluid
 ---@field pipe_to_ground? string  the underground pipe, which brings the fluid under the belts to the machines of such a step
+---@field pipe_to_ground_reach? integer  the most tiles an underground pipe spans, from one end to the other, as the game says (10 for the base game's)
 ---@field pump? string  the pump at the water inlet, which moves the fluid through the pipes
 ---@field pipeline_tiles? integer  how many tiles a run of pipes may span along a side (`config.fluid_pipeline_tiles`)
 ---@field panel? string  the display panel that labels a belt the player brings in (see scripts/labels.lua)
@@ -45,15 +46,6 @@
 ---@class bpgen.Names : bpgen.SharedNames  prototype names one column of the layout builds with
 ---@field machine string
 ---@field recipe? string  the recipe to set on the machines: an assembling machine has to be told, a furnace picks its own
-
----@class bpgen.MachineChoice  the machines that make the recipes of one category (see config.lua)
----@field tiers string[]  machine prototype names, from the one every blueprint can count on to the best: the last one the force has unlocked builds (see `game_data.best_tier` in scripts/generator/)
----@field fuels? table<string, string>  by machine prototype name, the item the machine burns; a machine that is left out (an electric one) burns none, and so does every machine of a category without it
-
----@class bpgen.BeltTier  a belt, a splitter and an underground belt that are as fast as one another (see config.lua)
----@field belt string
----@field splitter string
----@field underground string
 
 ---@class bpgen.ProductChoice  the products of a recipe that the player picks one of (see scripts/recipes.lua)
 ---@field type "item"|"fluid"  what the products all are, which says the kind of picker

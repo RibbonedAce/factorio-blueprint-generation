@@ -389,19 +389,6 @@ function parts.pumps()
   return parts.ranked(pumps, function(pump) return parts.joined({pump.speed, pump.capacity}, parts.energy_keys(pump)) end)
 end
 
--- The modules of an effect (their category: "speed", "efficiency", "productivity"), from the first tier to the best, as names.
----@param category string
----@return string[]
-function parts.modules(category)
-  local modules = {}
-  for name, item in pairs(prototypes.get_item_filtered{{filter = "type", type = "module"}}) do
-    if item.category == category then
-      modules[#modules + 1] = {name = name, health = 0, tier = item.tier}
-    end
-  end
-  return parts.names_of(parts.ranked(modules, function(module) return {module.tier} end))
-end
-
 -- The lists of parts are read once for the game (see `parts.memo`): each function above is wrapped, so it builds its list the first time it is asked.
 for _, name in ipairs({"belt_tiers", "poles", "chests", "beacons", "lamps", "panels", "pumps"}) do
   local build = parts[name]

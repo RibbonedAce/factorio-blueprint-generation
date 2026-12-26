@@ -42,7 +42,7 @@ local in_order = accounting.in_order
 ---@field fast_inserter? bpgen.InserterData  the fast inserter's, when the force has researched it and the game gives its speed; nil: no fast inserters
 ---@field bulk_inserter? bpgen.InserterData  the same for the bulk inserter
 ---@field can_split_belts boolean  whether the force has unlocked the splitter and the underground belt and the game has them (nothing is known without a force)
----@field chest? string  the prototype name of the best chest the force has researched and the game has (see `config.entities.chests`)
+---@field chest? string  the prototype name of the best chest the force has researched and the game has (see `parts.chests`)
 ---@field lamp_supply_distance? number  how far a pole powers, when the blueprint gets lamps (the force has unlocked the small lamp); nil: no lamps
 ---@field labels boolean  whether the belts the player brings in get display panels (see scripts/labels.lua)
 ---@field row_labels boolean  whether the start of the pipe that brings the fluid into a row of machines that make a fluid gets a display panel (the force has unlocked the display panel)

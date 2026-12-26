@@ -2,9 +2,8 @@
 -- What a force has unlocked, as a state a test asks for by name: the game's real research and recipes with the tier recipes of a state's
 -- dimensions switched off (the generator reads a force's recipes, `force.recipes[name].enabled`, and the research bonuses of its inserters, so that
 -- is all that makes one state differ from another). A state is the level of each dimension (belts, furnaces, assemblers, inserters, modules, ...);
--- a dimension left out of a state is at its best, so a test names only what it turns down. The tiers come from the config, which names them.
-
-local config = require("scripts.config")
+-- a dimension left out of a state is at its best, so a test names only what it turns down. The tiers are the base game's, by name (the generator finds
+-- the parts in the game and names none; a test of the base game's research does).
 
 local unlock = {}
 
@@ -13,40 +12,27 @@ local unlock = {}
 local LEVELS = {}
 
 -- The belts: 0 has no splitter and no underground belt (the original design), 1 the basic ones, then each tier of belt.
-LEVELS.belts = {{config.entities.belts[1].splitter, config.entities.belts[1].underground}}
-for index = 2, #config.entities.belts do
-  local tier = config.entities.belts[index]
-  LEVELS.belts[index] = {tier.belt, tier.splitter, tier.underground}
-end
+LEVELS.belts = {
+  {"splitter", "underground-belt"},
+  {"fast-transport-belt", "fast-splitter", "fast-underground-belt"},
+  {"express-transport-belt", "express-splitter", "express-underground-belt"},
+}
 
 -- The machines of a category: 0 is the first tier, every blueprint can count on it; each level adds the next tier.
----@param category string
----@return string[][]
-local function machine_levels(category)
-  local levels, tiers = {}, config.machines[category].tiers
-  for index = 2, #tiers do
-    levels[index - 1] = {tiers[index]}
-  end
-  return levels
-end
-
-LEVELS.furnaces = machine_levels("smelting")
-LEVELS.assemblers = machine_levels("crafting")
-LEVELS.inserters = {{config.entities.fast_inserter}, {config.entities.bulk_inserter}}
-LEVELS.poles = {{config.entities.poles[2]}}
-LEVELS.lamp = {{config.entities.lamp}}
-LEVELS.panel = {{config.entities.panel}}
-LEVELS.beacon = {{config.entities.beacon}}
-LEVELS.chests = {}
-for index, chest in ipairs(config.entities.chests) do
-  LEVELS.chests[index] = {chest}
-end
-LEVELS.modules = {{}, {}, {}} -- the tier of each kind, filled below
-for _, kind in ipairs({"speed", "efficiency", "productivity"}) do
-  for tier, name in ipairs(config.modules[kind]) do
-    table.insert(LEVELS.modules[tier], name)
-  end
-end
+LEVELS.furnaces = {{"steel-furnace"}, {"electric-furnace"}}
+LEVELS.assemblers = {{"assembling-machine-2"}, {"assembling-machine-3"}}
+LEVELS.inserters = {{"fast-inserter"}, {"bulk-inserter"}}
+LEVELS.poles = {{"medium-electric-pole"}}
+LEVELS.lamp = {{"small-lamp"}}
+LEVELS.panel = {{"display-panel"}}
+LEVELS.beacon = {{"beacon"}}
+LEVELS.chests = {{"wooden-chest"}, {"iron-chest"}, {"steel-chest"}, {"storage-chest"}, {"active-provider-chest"}}
+local PRODUCTIVITY_MODULES = {"productivity-module", "productivity-module-2", "productivity-module-3"}
+LEVELS.modules = { -- the tier of each kind of module
+  {"speed-module", "efficiency-module", PRODUCTIVITY_MODULES[1]},
+  {"speed-module-2", "efficiency-module-2", PRODUCTIVITY_MODULES[2]},
+  {"speed-module-3", "efficiency-module-3", PRODUCTIVITY_MODULES[3]},
+}
 
 -- The recipes the generator treats on their own (the owner has a plan for them apart from the tiers): each is on or off.
 LEVELS.kovarex = {{"kovarex-enrichment-process"}}
@@ -148,7 +134,7 @@ function unlock.apply(force, state)
     end
   end
   if state.no_productivity then
-    for _, name in ipairs(config.modules.productivity) do
+    for _, name in ipairs(PRODUCTIVITY_MODULES) do
       force.recipes[name].enabled = false
     end
   end

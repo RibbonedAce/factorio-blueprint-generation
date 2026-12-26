@@ -1,7 +1,7 @@
 -- scripts/config.lua
--- Everything the generator hardcodes for now, kept in one place. Later
--- iterations will replace these constants with choices made from the
--- player's research and settings.
+-- Everything the generator hardcodes for now, kept in one place: the recipes of the special cases (the oils, the barrels, uranium) and a few
+-- numbers. No part is named here: the machines, belts, inserters and the rest are found in the game (scripts/generator/parts.lua). Later
+-- iterations will replace these constants with choices made from the player's research and settings.
 --
 -- A file that ends with `return <value>` is a "module": `require` runs the file
 -- once and hands that value to whoever asked for it.
@@ -11,59 +11,19 @@
 ---@field leftover? string  the recipe that turns the fluid left after them into an item, which the blueprint stores or sends out on a belt
 
 ---@class bpgen.Config
----@field entities {inserter: string, long_inserter: string, fast_inserter: string, bulk_inserter: string, beacon: string, lamp: string,panel: string, pipe: string, pipe_to_ground: string, pump: string, chests: string[], poles: string[], belts: bpgen.BeltTier[]}
 ---@field fluid_chains table<string, string>  the recipe of the chain that makes a fluid that another recipe takes besides items, by the name of the fluid, built as a block beside the plants of that recipe, or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field fluid_makers table<string, string[]>  the recipes that make a fluid that another recipe takes, by the name of the fluid, from the one every blueprint can count on to the best: the blueprint is built with the last that the force has unlocked, as a row of machines ahead of the recipe, or as the blueprint of an oil recipe (see `cracking`), or beside the column of a step of a recipe on belts that takes the fluid (a barrel of it)
 ---@field item_makers table<string, string>  by an item that several recipes make, the one that makes it
 ---@field oil_fluids table<string, string>  by fluid that a step of a recipe on belts takes, the recipe whose oil blueprint makes it, built beside the column of the step
 ---@field cracked_fluids table<string, string>  by fluid, the oil recipe whose blueprint for that fluid makes it for a recipe that takes it
----@field pipe_to_ground_reach integer  the most tiles an underground pipe spans, from one end to the other
 ---@field fluid_pipeline_tiles integer  how many tiles a run of pipes may span along a side, the machines that are fed from it with it
----@field machines table<string, bpgen.MachineChoice|nil>  the machine for each recipe category, nil for a category with none
----@field keeps_product table<string, true>  by type of machine prototype, the machines that keep what they make (the rocket silo): their step has no output side
----@field modules {speed: string[], efficiency: string[], productivity: string[]}  the tiers of each kind of module
 ---@field default_recipe string  the recipe the window starts with, when the force has unlocked it
 ---@field default_products table<string, string>  the recipes that make several things, of which the player picks one in the window, each with the product picked at the start
 ---@field cracking table<string, table<string, bpgen.CrackingRecipes>>  by recipe and product asked for, how the recipe's other products are dealt with
----@field steam_makers table<string, bpgen.MachineChoice>  by fluid that a recipe takes and boilers make (steam), the boilers that make it, from the one every blueprint can count on to the best, and the item each burns
 ---@field enrichment table<string, table<string, string>>  by recipe and the item its rate is of, the recipe that makes more of that item from the excess of the other (the Kovarex process), once the force has unlocked it
 
 ---@type bpgen.Config
 local config = {
-  -- The building blocks used in every blueprint.
-  entities = {
-    inserter = "inserter",
-    long_inserter = "long-handed-inserter", -- for a second input belt (recipes with three or four ingredients) when the belts cannot be woven
-    fast_inserter = "fast-inserter", -- for a machine whose side needs more than one plain inserter moves, once researched
-    bulk_inserter = "bulk-inserter", -- for a side that needs more than one fast inserter moves, once researched
-    beacon = "beacon", -- between the two machines of each pair of a column of more than three machines, with speed modules, once researched (see scripts/generator/module_data.lua)
-    lamp = "small-lamp", -- the lights of the blueprint, once researched (see scripts/lights.lua)
-    panel = "display-panel", -- beside each belt the player brings in, once researched, showing its item (see scripts/labels.lua)
-    pipe = "pipe", -- the trunk of pipes of a step that takes a fluid (see scripts/layout.lua)
-    pipe_to_ground = "pipe-to-ground", -- under the belts of that step, from the trunk to its machines
-    pump = "pump", -- at the water inlet in the corner where the belts come in: one pump serves up to 320 tiles of pipe
-    -- Where what the blueprint makes in excess goes (solid fuel left of an oil recipe, see `cracking`; uranium-235 or uranium-238, see
-    -- `centrifuges`): the last of these that the force has researched. The active provider chest offers what is put in it to the robots of
-    -- the logistic network, so once the force has it, the excess is taken away instead of filling a chest.
-    chests = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest", "active-provider-chest"},
-
-    -- The tiers of a building, from the one every blueprint can count on to the best: the blueprint is built with the
-    -- last tier the force has unlocked (and the game has; nothing is known without a force, which gets the first tier;
-    -- see `game_data.best_tier` in scripts/generator/). A tier is not held to the size of the first.
-    -- The poles: the medium pole powers a 7 x 7 area and reaches 9 tiles (see scripts/layout.lua).
-    poles = {"small-electric-pole", "medium-electric-pole"},
-    -- The belts: a tier is a belt, a splitter and an underground belt, all three or none (the game unlocks the fast
-    -- ones together): a basic splitter or underground belt in the line of a fast belt would carry half of it, and the lanes
-    -- the planner counts would not arrive. The splitter and the underground belt are for the input design that brings in one
-    -- belt of each material, which divides and merges the belts itself (see scripts/inputs.lua). A lane of a fast belt carries
-    -- twice what the basic one's does, and a lane of an express belt three times.
-    belts = {
-      {belt = "transport-belt", splitter = "splitter", underground = "underground-belt"},
-      {belt = "fast-transport-belt", splitter = "fast-splitter", underground = "fast-underground-belt"},
-      {belt = "express-transport-belt", splitter = "express-splitter", underground = "express-underground-belt"},
-    },
-  },
-
   -- The recipe of the chain that makes a fluid that a recipe takes besides items (battery takes sulfuric acid): the blueprint of that chain
   -- stands beside the plants of the recipe, with its pipe running into their trunk. A fluid that a row of machines makes is in `fluid_makers`.
   fluid_chains = {
@@ -118,52 +78,10 @@ local config = {
     ["lubricant"] = "lubricant",
   },
 
-  -- How far apart the two ends of an underground pipe may be: the wiki (Pipe to ground) says "the maximum distance at which an
-  -- underground pipe can connect is 10 tiles, resulting in a gap of 9 tiles in between".
-  pipe_to_ground_reach = 10,
-
   -- How far a run of pipes without a pump may spread: the wiki (Fluid system) says a pipeline "has no limit on its flow" and carries
   -- fluid instantly "as long as the pipeline is not too long", which it takes as outside an area of 320 x 320 tiles. A row of machines
   -- has no more of them than stand in that many tiles one under the other.
   fluid_pipeline_tiles = 320,
-
-  -- The machine that makes the recipes of each category, and the item each machine burns
-  -- (`fuels`, by machine; leave an electric machine out of it). A recipe whose categories are not
-  -- listed here cannot be made. Only a step fed raw items can burn fuel, since the fuel
-  -- rides on the belt that carries the raw items. `tiers` are the machines from the one every
-  -- blueprint can count on to the best, built with the last the force has unlocked (see the tiers of
-  -- `entities`). A tier is not held to the size or the fuel of the first: what a better machine needs of the layout is for the
-  -- planner and the layouts to read from the game.
-  machines = {
-    -- The steel furnace burns the same fuel, at twice the speed, in the same 2 x 2 tiles. The electric furnace is 3 x 3, burns none and holds
-    -- two modules, so its plates and bricks can take them.
-    smelting = {tiers = {"stone-furnace", "steel-furnace", "electric-furnace"}, fuels = {["stone-furnace"] = "coal", ["steel-furnace"] = "coal"}},
-    -- The assembling machine 3 has the 3 x 3 body and the fluid boxes of the second, with a crafting speed of 1.25 and four module slots
-    -- (the game says all of it), so a step needs fewer machines and its modules fill four slots.
-    crafting = {tiers = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}}, -- electric: no fuel
-    ["advanced-crafting"] = {tiers = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}}, -- engine units: the assembling machines make this category too
-    ["crafting-with-fluid"] = {tiers = {"assembling-machine-2", "assembling-machine-3"}}, -- concrete: the first assembling machine with a fluid input, which has a 3 x 3 body
-    ["oil-processing"] = {tiers = {"oil-refinery"}}, -- basic oil processing: a machine of 5 x 5 that takes and gives fluids only
-    chemistry = {tiers = {"chemical-plant"}}, -- solid fuel: a machine of 3 x 3 with two connections to take a fluid and two to give one
-    centrifuging = {tiers = {"centrifuge"}}, -- uranium processing: a machine of 3 x 3 with two module slots, no fluids
-    ["rocket-building"] = {tiers = {"rocket-silo"}}, -- the rocket part: a machine of 9 x 9 with four module slots, no fluids, that keeps what it makes (see `keeps_product`)
-  },
-
-  -- The types of machine that keep what they make, so that no inserter takes it out: the rocket silo puts its rocket parts into the rocket. A
-  -- step made in one has no output inserters and no output belt, and runs as fast as its input side feeds it (see `bpgen.InserterLimits.max_output`).
-  -- Only the step that makes the final product of the blueprint can be made in one: no belt takes what it makes on to another step (a game
-  -- with a recipe that takes what such a machine makes is a stop with a message, see `check_can_feed` in scripts/generator/recipe_tree.lua).
-  keeps_product = {
-    ["rocket-silo"] = true,
-  },
-
-  -- The modules of each kind, from the first tier to the best: the machines ask for the last one the force has researched,
-  -- none without a force (see scripts/generator/module_data.lua).
-  modules = {
-    speed = {"speed-module", "speed-module-2", "speed-module-3"},
-    efficiency = {"efficiency-module", "efficiency-module-2", "efficiency-module-3"},
-    productivity = {"productivity-module", "productivity-module-2", "productivity-module-3"},
-  },
 
   -- The recipe already picked when the window opens.
   default_recipe = "iron-plate",
@@ -192,13 +110,6 @@ local config = {
       ["light-oil"] = {crack = {"heavy-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
       ["heavy-oil"] = {crack = {"light-oil-cracking"}, leftover = "solid-fuel-from-petroleum-gas"},
     },
-  },
-
-  -- The boilers that make a fluid a recipe takes besides its items (coal liquefaction takes steam), by the fluid, and the item each
-  -- burns (`tiers` and `fuels` as in `machines`): the blueprint has as many as the steam of the refineries takes, in a column beside the
-  -- belt of coal that feeds them and the refineries (see scripts/liquefaction.lua). A boiler is 3 x 2 and takes its water in at one end.
-  steam_makers = {
-    steam = {tiers = {"boiler"}, fuels = {boiler = "coal"}},
   },
 
   -- The recipe that turns what a recipe of two items from one makes too much of into more of the item its rate is of, by the recipe and that

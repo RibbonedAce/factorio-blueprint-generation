@@ -71,6 +71,13 @@ local function add_pole_distances(names)
   names.pole_wire_distance = wire_distance
 end
 
+-- Tells the names how far apart the two ends of their underground pipe may be (10 for the base game's, a gap of 9 tiles between), as the game says.
+---@param names bpgen.SharedNames  whose underground pipe exists
+local function add_pipe_reach(names)
+  local reach = prototypes.entity[names.pipe_to_ground].max_underground_distance
+  names.pipe_to_ground_reach = assert(reach, "generator: the game does not give how far the underground pipe " .. names.pipe_to_ground .. " reaches")
+end
+
 -- Whether the buildings that every blueprint needs exist. The long-handed inserter is
 -- not one of them: only recipes with three or more ingredients use it, and a game
 -- without one is not refused (it gets the plain inserter for it, speed and stack size). Nor are the fast and the bulk inserter, the
@@ -345,6 +352,7 @@ function game_data.read_buildings(force)
     return nil, messages.missing_prototype()
   end
   add_pole_distances(names)
+  add_pipe_reach(names)
   return {names = names, belt_speed = belt_speed, inserter = inserter, long_inserter = long_inserter}
 end
 

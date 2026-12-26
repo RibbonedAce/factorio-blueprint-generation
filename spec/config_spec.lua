@@ -6,46 +6,6 @@
 local config = require("scripts.config")
 
 describe("config", function()
-  describe("the machines", function()
-    it("smelts in a stone furnace burning coal, in a steel furnace once it is unlocked, and in an electric furnace once that is", function()
-      local choice = config.machines.smelting
-
-      assert.are.same({
-        tiers = {"stone-furnace", "steel-furnace", "electric-furnace"}, fuels = {["stone-furnace"] = "coal", ["steel-furnace"] = "coal"},
-      }, choice)
-    end)
-
-    it("names a fuel for every furnace of the smelting category that burns, and none for the electric furnace", function()
-      local choice = config.machines.smelting
-
-      assert.are.same({"coal", "coal", nil}, {choice.fuels["stone-furnace"], choice.fuels["steel-furnace"], choice.fuels["electric-furnace"]})
-    end)
-
-    it("crafts in a basic assembling machine, which burns nothing, and in assembling machines 2 and 3 once they are unlocked", function()
-      local choice = config.machines.crafting
-
-      assert.are.same({tiers = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}}, choice)
-    end)
-
-    it("crafts the advanced category in the same machines", function()
-      local choice = config.machines["advanced-crafting"]
-
-      assert.are.same({tiers = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}}, choice)
-    end)
-
-    it("crafts with a fluid in the assembling machines that take one, the second and the third", function()
-      local choice = config.machines["crafting-with-fluid"]
-
-      assert.are.same({tiers = {"assembling-machine-2", "assembling-machine-3"}}, choice)
-    end)
-  end)
-
-  describe("the machine of the recipes of chemistry", function()
-    it("is the chemical plant, which burns nothing", function()
-      assert.are.same({tiers = {"chemical-plant"}}, config.machines.chemistry)
-    end)
-  end)
-
   describe("the recipes that make the fluids that other recipes take", function()
     it("makes petroleum gas by basic oil processing, and by advanced oil processing once that is unlocked", function()
       assert.are.same({["petroleum-gas"] = {"basic-oil-processing", "advanced-oil-processing"}}, config.fluid_makers)
@@ -55,22 +15,6 @@ describe("config", function()
       local cracking = config.cracking["advanced-oil-processing"]["petroleum-gas"]
 
       assert.are.same({crack = {"heavy-oil-cracking", "light-oil-cracking"}}, cracking)
-    end)
-  end)
-
-  describe("the machine of the recipes of centrifuging", function()
-    it("is the centrifuge, which burns nothing", function()
-      assert.are.same({tiers = {"centrifuge"}}, config.machines.centrifuging)
-    end)
-  end)
-
-  describe("the machine of the recipes of rocket building", function()
-    it("is the rocket silo, which burns nothing", function()
-      assert.are.same({tiers = {"rocket-silo"}}, config.machines["rocket-building"])
-    end)
-
-    it("is one of the machines that keep what they make, whose rocket parts no inserter takes out", function()
-      assert.are.same({["rocket-silo"] = true}, config.keeps_product)
     end)
   end)
 
@@ -94,30 +38,8 @@ describe("config", function()
   end)
 
   describe("the length of the pipes", function()
-    it("takes an underground pipe to span 10 tiles at most, as the wiki says", function()
-      assert.are.equal(10, config.pipe_to_ground_reach)
-    end)
-
     it("takes a run of pipes to span 320 tiles at most, as the wiki says", function()
       assert.are.equal(320, config.fluid_pipeline_tiles)
-    end)
-  end)
-
-  describe("the tiers of the poles and the belts", function()
-    it("has the small pole for every blueprint and the medium pole once it is unlocked", function()
-      local poles = config.entities.poles
-
-      assert.are.same({"small-electric-pole", "medium-electric-pole"}, poles)
-    end)
-
-    it("has the basic belt, splitter and underground belt, and the fast and the express ones as a whole", function()
-      local belts = config.entities.belts
-
-      assert.are.same({
-        {belt = "transport-belt", splitter = "splitter", underground = "underground-belt"},
-        {belt = "fast-transport-belt", splitter = "fast-splitter", underground = "fast-underground-belt"},
-        {belt = "express-transport-belt", splitter = "express-splitter", underground = "express-underground-belt"},
-      }, belts)
     end)
   end)
 

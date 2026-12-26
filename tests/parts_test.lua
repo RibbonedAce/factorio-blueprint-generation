@@ -1,12 +1,10 @@
 -- tests/parts_test.lua
--- The discovery of parts (scripts/generator/parts.lua, part_inserters.lua and part_machines.lua) against the config that names them today: on the base game
--- the parts found, in order, are those the config lists, and the force can build a part by the new rule (an item places the entity, a recipe makes the item)
--- exactly when it could by the old one (a recipe of the name of the entity), in every state of research of the cover. This is what lets the config's
--- names go, one part at a time, without a blueprint changing (the golden file of tests/golden.lua stays as it is). The rankings are those of
--- .agents/factorio-test-plan.md.
+-- The discovery of parts (scripts/generator/parts.lua, part_inserters.lua, part_machines.lua, part_fuels.lua, part_boilers.lua and part_modules.lua) against
+-- the parts of the base game, which this test names (the generator names none): the parts found, in order, are the ones listed below, and the force can
+-- build a part by the rule of the generator (an item places the entity, a recipe makes the item) exactly when it could by the recipe of the entity's
+-- name, in every state of research of the cover. The rankings are those of .agents/factorio-test-plan.md.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
-local config = require("scripts.config")
 local parts = require("scripts.generator.parts")
 local part_boilers = require("scripts.generator.part_boilers")
 local part_fuels = require("scripts.generator.part_fuels")
@@ -15,14 +13,28 @@ local part_machines = require("scripts.generator.part_machines")
 local part_modules = require("scripts.generator.part_modules")
 local unlock = require("tests.support.unlock")
 
--- Fails with both lists when the parts found are not the ones expected, in order.
----@param found string[]
----@param expected string[]
----@param what string
-local function same(found, expected, what)
-  local found_text, expected_text = table.concat(found, ", "), table.concat(expected, ", ")
-  assert(found_text == expected_text, string.format("%s: found [%s], but the config names [%s]", what, found_text, expected_text))
-end
+-- The parts of the base game, weakest first.
+local BELTS = {
+  "transport-belt/splitter/underground-belt", "fast-transport-belt/fast-splitter/fast-underground-belt",
+  "express-transport-belt/express-splitter/express-underground-belt",
+}
+local POLES = {"small-electric-pole", "medium-electric-pole"}
+local CHESTS = {"wooden-chest", "iron-chest", "steel-chest", "storage-chest", "active-provider-chest"}
+local MODULES = {
+  speed = {"speed-module", "speed-module-2", "speed-module-3"},
+  efficiency = {"efficiency-module", "efficiency-module-2", "efficiency-module-3"},
+  productivity = {"productivity-module", "productivity-module-2", "productivity-module-3"},
+}
+local ASSEMBLERS = {"assembling-machine-1", "assembling-machine-2", "assembling-machine-3"}
+local MACHINES = {
+  smelting = {"stone-furnace", "steel-furnace", "electric-furnace"}, crafting = ASSEMBLERS, ["advanced-crafting"] = ASSEMBLERS,
+  ["crafting-with-fluid"] = {"assembling-machine-2", "assembling-machine-3"}, ["oil-processing"] = {"oil-refinery"}, chemistry = {"chemical-plant"},
+  centrifuging = {"centrifuge"}, ["rocket-building"] = {"rocket-silo"},
+}
+local BURNERS = {["stone-furnace"] = "coal", ["steel-furnace"] = "coal"} -- the machines that burn, and what
+local SINGLE_PARTS = {
+  "inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter", "beacon", "small-lamp", "display-panel", "pipe", "pipe-to-ground", "pump",
+}
 
 -- The rule the generator used before the discovery of parts: the force has unlocked a recipe of the name of the entity, and the game has the entity.
 ---@param force LuaForce
@@ -33,6 +45,15 @@ local function can_build_by_name(force, name)
   return recipe ~= nil and recipe.enabled and prototypes.entity[name] ~= nil
 end
 
+-- Fails with both lists when the parts found are not the ones expected, in order.
+---@param found string[]
+---@param expected string[]
+---@param what string
+local function same(found, expected, what)
+  local found_text, expected_text = table.concat(found, ", "), table.concat(expected, ", ")
+  assert(found_text == expected_text, string.format("%s: found [%s], but the base game has [%s]", what, found_text, expected_text))
+end
+
 -- The name of the best part of a ranked list (the last).
 ---@param list {name: string}[]
 ---@return string
@@ -41,25 +62,22 @@ local function best(list)
   return list[#list].name
 end
 
--- Every entity the config names: the buildings, the tiers of belts, poles and chests, and the machines.
+-- Every entity named above: the entities of the belts, poles, chests, machines and the single parts.
 ---@return string[]
-local function config_entity_names()
+local function every_entity_name()
   local names = {}
-  for _, value in pairs(config.entities) do
-    if type(value) == "string" then
-      names[#names + 1] = value
+  for _, belt in ipairs(BELTS) do
+    for name in belt:gmatch("[^/]+") do
+      names[#names + 1] = name
     end
   end
-  for _, list in ipairs({config.entities.poles, config.entities.chests}) do
+  for _, list in ipairs({POLES, CHESTS, SINGLE_PARTS}) do
     for _, name in ipairs(list) do
       names[#names + 1] = name
     end
   end
-  for _, tier in ipairs(config.entities.belts) do
-    names[#names + 1], names[#names + 2], names[#names + 3] = tier.belt, tier.splitter, tier.underground
-  end
-  for _, choice in pairs(config.machines) do
-    for _, name in ipairs(choice.tiers) do
+  for _, list in pairs(MACHINES) do
+    for _, name in ipairs(list) do
       names[#names + 1] = name
     end
   end
@@ -67,38 +85,35 @@ local function config_entity_names()
 end
 
 describe("the discovery of parts", function()
-  test("finds the tiers of belts the config names, slowest first", function()
-    local found, expected = {}, {}
+  test("finds the tiers of belts of the base game, slowest first", function()
+    local found = {}
     for _, tier in ipairs(parts.belt_tiers()) do
       found[#found + 1] = tier.belt .. "/" .. tier.splitter .. "/" .. tier.underground
     end
-    for _, tier in ipairs(config.entities.belts) do
-      expected[#expected + 1] = tier.belt .. "/" .. tier.splitter .. "/" .. tier.underground
-    end
-    same(found, expected, "belts")
+    same(found, BELTS, "belts")
   end)
 
-  test("finds the poles of one tile that the config names, weakest first", function()
-    same(parts.names_of(parts.poles()), config.entities.poles, "poles")
+  test("finds the poles of one tile, weakest first", function()
+    same(parts.names_of(parts.poles()), POLES, "poles")
   end)
 
-  test("finds the chests the config names, from the smallest container to the active provider chest", function()
-    same(parts.names_of(parts.chests()), config.entities.chests, "chests")
+  test("finds the chests, from the smallest container to the active provider chest", function()
+    same(parts.names_of(parts.chests()), CHESTS, "chests")
   end)
 
-  test("finds the modules of each effect, from the first tier", function()
-    for kind, expected in pairs(config.modules) do
-      same(parts.modules(kind), expected, "modules of " .. kind)
+  test("finds the modules of each kind, from the first tier", function()
+    for kind, expected in pairs(MODULES) do
+      same(parts.names_of(part_modules.kinds()[kind]), expected, "modules of " .. kind)
     end
   end)
 
-  test("finds the parts that stand alone, the best of each being the config's", function()
-    assert(best(parts.beacons()) == config.entities.beacon, "beacon: " .. best(parts.beacons()))
-    assert(best(parts.lamps()) == config.entities.lamp, "lamp: " .. best(parts.lamps()))
-    assert(best(parts.panels()) == config.entities.panel, "panel: " .. best(parts.panels()))
-    assert(best(parts.pipes("pipe")) == config.entities.pipe, "pipe: " .. best(parts.pipes("pipe")))
-    assert(best(parts.pipes("pipe-to-ground")) == config.entities.pipe_to_ground, "underground pipe: " .. best(parts.pipes("pipe-to-ground")))
-    assert(best(parts.pumps()) == config.entities.pump, "pump: " .. best(parts.pumps()))
+  test("finds the parts that stand alone, the best of each being the base game's", function()
+    assert(best(parts.beacons()) == "beacon", "beacon: " .. best(parts.beacons()))
+    assert(best(parts.lamps()) == "small-lamp", "lamp: " .. best(parts.lamps()))
+    assert(best(parts.panels()) == "display-panel", "panel: " .. best(parts.panels()))
+    assert(best(parts.pipes("pipe")) == "pipe", "pipe: " .. best(parts.pipes("pipe")))
+    assert(best(parts.pipes("pipe-to-ground")) == "pipe-to-ground", "underground pipe: " .. best(parts.pipes("pipe-to-ground")))
+    assert(best(parts.pumps()) == "pump", "pump: " .. best(parts.pumps()))
   end)
 
   test("reads the reach of the underground pipe and the beacon from the prototype", function()
@@ -111,21 +126,20 @@ describe("the discovery of parts", function()
   test("finds the inserters by what they do: the plain, the long-handed, the fast and the bulk one", function()
     local found = part_inserters.read()
     assert(found.plain and found.long and found.fast and found.bulk, "the game lacks an inserter of a role")
-    same({found.plain.name, found.long.name, found.fast.name, found.bulk.name},
-      {config.entities.inserter, config.entities.long_inserter, config.entities.fast_inserter, config.entities.bulk_inserter}, "inserters")
+    same({found.plain.name, found.long.name, found.fast.name, found.bulk.name}, {"inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter"}, "inserters")
   end)
 
-  test("finds the machines of each category the config lists, weakest first", function()
-    for category, choice in pairs(config.machines) do
-      same(parts.names_of(part_machines.of_category(category)), choice.tiers, "machines of " .. category)
+  test("finds the machines of each crafting category, weakest first", function()
+    for category, expected in pairs(MACHINES) do
+      same(parts.names_of(part_machines.of_category(category)), expected, "machines of " .. category)
     end
   end)
 
-  test("describes a machine as the config's fuels say: a burner exactly where the config names a fuel", function()
-    for category, choice in pairs(config.machines) do
+  test("describes a machine as a burner exactly where the base game's machine burns", function()
+    for category in pairs(MACHINES) do
       for _, machine in ipairs(part_machines.of_category(category)) do
         local burns = machine.energy_source ~= nil and machine.energy_source.kind == "burner"
-        assert(burns == (choice.fuels ~= nil and choice.fuels[machine.name] ~= nil), machine.name .. " burns " .. tostring(burns) .. ", and the config says otherwise")
+        assert(burns == (BURNERS[machine.name] ~= nil), machine.name .. " burns " .. tostring(burns) .. ", and the base game says otherwise")
       end
     end
   end)
@@ -140,12 +154,12 @@ describe("the discovery of parts", function()
     assert(not furnace.productivity_allowed and furnace.module_slots == 0, "the first furnace takes modules")
   end)
 
-  test("ranks the fuel of each burner machine the config names: raw items first, then the stack's energy, then the fuel value", function()
-    for category, choice in pairs(config.machines) do
+  test("ranks the fuel of each burner machine: raw items first, then the stack's energy, then the fuel value", function()
+    for category in pairs(MACHINES) do
       for _, machine in ipairs(part_machines.of_category(category)) do
         if machine.energy_source.kind == "burner" then
-          local fuel = best(part_fuels.of(machine.energy_source.fuel_categories))
-          assert(fuel == choice.fuels[machine.name], machine.name .. " burns " .. fuel .. ", and the config says " .. tostring(choice.fuels[machine.name]))
+          local fuel = part_fuels.best_raw(machine.energy_source.fuel_categories)
+          assert(fuel == BURNERS[machine.name], machine.name .. " burns " .. tostring(fuel) .. ", and the base game's burns " .. tostring(BURNERS[machine.name]))
         end
       end
     end
@@ -160,25 +174,25 @@ describe("the discovery of parts", function()
   end)
 
   test("finds the boilers that make the steam of coal liquefaction, and leaves out the heat exchanger", function()
-    same(parts.names_of(part_boilers.making("steam", {})), config.steam_makers.steam.tiers, "boilers")
+    same(parts.names_of(part_boilers.making("steam", {})), {"boiler"}, "boilers")
     local boilers = part_boilers.making("steam", {maximum = 100})
     assert(#boilers == 0, "a boiler makes steam below 100 degrees")
   end)
 
-  test("ranks the modules a machine takes by their effects, as the config's kinds do", function()
+  test("ranks the modules a machine takes by their effects", function()
     local assembler, furnace = prototypes.entity["assembling-machine-3"], prototypes.entity["stone-furnace"]
-    assert(best(part_modules.for_machine(assembler)) == config.modules.productivity[#config.modules.productivity], "assembling machine 3 takes " .. best(part_modules.for_machine(assembler)))
-    assert(best(part_modules.for_machine(furnace)) == config.modules.speed[#config.modules.speed], "a stone furnace takes " .. best(part_modules.for_machine(furnace)))
-    assert(best(part_modules.for_machine(assembler, true)) == config.modules.speed[#config.modules.speed], "a leftover machine takes " .. best(part_modules.for_machine(assembler, true)))
-    assert(best(part_modules.for_machine(prototypes.entity[config.entities.beacon])) == config.modules.speed[#config.modules.speed], "a beacon takes another module")
+    assert(best(part_modules.for_machine(assembler)) == "productivity-module-3", "assembling machine 3 takes " .. best(part_modules.for_machine(assembler)))
+    assert(best(part_modules.for_machine(furnace)) == "speed-module-3", "a stone furnace takes " .. best(part_modules.for_machine(furnace)))
+    assert(best(part_modules.for_machine(assembler, true)) == "speed-module-3", "a leftover machine takes " .. best(part_modules.for_machine(assembler, true)))
+    assert(best(part_modules.for_machine(prototypes.entity["beacon"])) == "speed-module-3", "a beacon takes another module")
     local names = parts.names_of(part_modules.for_machine(furnace))
     assert(table.concat(names, ","):find("efficiency-module-3", 1, true), "a furnace does not take efficiency modules")
     assert(not table.concat(names, ","):find("productivity", 1, true), "a furnace takes productivity modules")
   end)
 
-  test("can build a part by the new rule exactly when it could by the name, in every state of research", function()
+  test("can build a part by the rule of the generator exactly when it could by the name, in every state of research", function()
     local force = game.forces.player
-    local names = config_entity_names()
+    local names = every_entity_name()
     for state_name, state in pairs(unlock.STATES) do
       unlock.apply(force, state)
       for _, name in ipairs(names) do

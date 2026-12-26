@@ -6,7 +6,6 @@
 -- by the test itself (`a_catalog{pole_wire_reach = 7}`), never left to a default
 -- that the reader cannot see. Defaults are only for things the test does not care about.
 
-local config = require("scripts.config")
 local grid = require("scripts.grid")
 
 local builders = {}
@@ -745,15 +744,18 @@ function builders.fake_prototypes(options)
     return boxes
   end
   -- Machines run on electricity unless they burn fuel or have a source the mod does not handle.
-  -- The crafting categories of a machine, as the config's table of machines says them (the base game's machines, by name).
+  -- The crafting categories of the base game's machines, by name (the machine of a recipe is found by them, as in the game).
+  local MACHINE_CATEGORIES = {
+    ["stone-furnace"] = {"smelting"}, ["steel-furnace"] = {"smelting"}, ["electric-furnace"] = {"smelting"},
+    ["assembling-machine-1"] = {"crafting", "advanced-crafting"},
+    ["assembling-machine-2"] = {"crafting", "advanced-crafting", "crafting-with-fluid"},
+    ["assembling-machine-3"] = {"crafting", "advanced-crafting", "crafting-with-fluid"},
+    ["oil-refinery"] = {"oil-processing"}, ["chemical-plant"] = {"chemistry"}, ["centrifuge"] = {"centrifuging"}, ["rocket-silo"] = {"rocket-building"},
+  }
   local function categories_of(name)
     local categories = {}
-    for category, choice in pairs(config.machines) do
-      for _, tier in ipairs(choice.tiers) do
-        if tier == name then
-          categories[category] = true
-        end
-      end
+    for _, category in ipairs(MACHINE_CATEGORIES[name] or {}) do
+      categories[category] = true
     end
     return categories
   end

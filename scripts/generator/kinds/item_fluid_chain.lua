@@ -279,7 +279,7 @@ function item_fluid_chain_kind.item_fluid_plants_request(job, plan)
     output_inserter = fluid_plant_kind.inserter_name(names, plan.output_tier),
     item_inserter = fluid_plant_kind.inserter_name(names, plan.input_tier),
     pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
-    underground_reach = config.pipe_to_ground_reach,
+    underground_reach = names.pipe_to_ground_reach,
   }
 end
 
