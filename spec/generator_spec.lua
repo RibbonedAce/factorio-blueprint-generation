@@ -59,7 +59,7 @@ describe("generator", function()
     it("gives the message of the refusal when a machine cannot be built", function()
       _G.prototypes = fake_prototypes{
         furnace_speed = 1,
-        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 4}},
+        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3, height = 4}},
         recipes = {["iron-plate"] = plate, ["iron-gear-wheel"] = gear},
       }
 

@@ -210,6 +210,16 @@ local function longest_gap(size, count, reach)
   end
 end
 
+-- The longest wire the poles of a column of machines of `size` need between one pole and the next with `count` inserters beside each machine, with poles
+-- that power `reach` tiles each way (`longest_gap`, for `output_side.pole_plan`'s poles).
+---@param size integer
+---@param count integer
+---@param reach integer
+---@return integer
+function output_side.longest_wire_with(size, count, reach)
+  return longest_gap(size, count, reach)
+end
+
 -- The longest wire the poles of a column of machines of `size` need between one pole and the next, for one or for two inserters beside
 -- each machine, with poles that power `reach` tiles each way: the poles under the inserters of a machine that is the first of a pair and
 -- above those of the second stand up to twice the size apart, and a pole that reaches the next machine's inserters saves one.

@@ -4,6 +4,7 @@
 
 local constants = require("scripts.constants")
 local input_side = require("scripts.input_side")
+local output_side = require("scripts.output_side")
 local weave = require("scripts.weave")
 
 local limits = {}
@@ -11,11 +12,12 @@ local limits = {}
 -- The output belt winds (see the diagram in scripts/layout.lua) for machines of 3 x 3 with this many output inserters (scripts/output_side.lua).
 local WINDING_OUTPUT_INSERTERS = constants.WINDING_OUTPUT_INSERTERS
 
--- Machines of these sizes (in tiles) can be powered by poles placed as described in scripts/layout.lua. The 9 is the rocket silo, whose
--- poles stand in the column of its inserters, with poles between them where they are further apart than a wire reaches (see `Builder:add_pole`, and
--- `weave_poles.beside_machines` for its woven belts).
+-- The 9 is the rocket silo, whose poles stand in the column of its inserters, with poles between them where they are further apart than a wire reaches
+-- (see `Builder:add_pole`, and `weave_poles.beside_machines` for its woven belts). It is the only size with a design of its own besides 3 x 3.
 local ROCKET_SILO_SIZE = 9
-local SUPPORTED_MACHINE_SIZES = {[2] = true, [3] = true, [ROCKET_SILO_SIZE] = true}
+-- The smallest square machine a column can hold: an input inserter and a pole stand beside it, which one tile cannot take. A larger one gets
+-- `size - 1` inserters on a side and a pole in the tile that is left (see `limits.max_input_inserters`).
+local SMALLEST_MACHINE_SIZE = 2
 
 -- How many tiles away from its own, along a row or a column, a pole powers. An entity is powered when the supply area
 -- covers part of it, so the supply distance 2.5 of a small pole reaches the tiles up to 2 away, the 3.5 of a medium
@@ -36,26 +38,55 @@ end
 -- (Fast inserters take the same slots as plain ones: two on a side of a 3x3 machine, which a fast
 -- inserter serves nearly six plain ones' worth. A shape with an inserter on every tile, and rows of
 -- poles between the machines, is laid out but not asked for.)
+-- With `poles` (what the poles of the blueprint reach), no more than the poles can wire: on a machine with many rows the free tile of each machine is at
+-- the top or the bottom of it by turns, so the poles of neighbours stand up to twice the size apart with nothing free between them, and a wire that is
+-- shorter than that leaves the machines fewer inserters to a side (a machine of 5 x 5 and a small pole: three, not four).
 ---@param machine_size integer
+---@param poles? bpgen.PoleReach
 ---@return integer
-function limits.max_input_inserters(machine_size)
-  return machine_size - 1
+function limits.max_input_inserters(machine_size, poles)
+  return limits.wired(machine_size, machine_size - 1, poles)
 end
 
 -- The most inserters the output side gets: the same, but never more than the two
 -- that the winding output belt serves (one for each lane). More would need splitters
 -- or underground belts.
 ---@param machine_size integer
+---@param poles? bpgen.PoleReach
 ---@return integer
-function limits.max_output_inserters(machine_size)
-  return math.min(WINDING_OUTPUT_INSERTERS, machine_size - 1)
+function limits.max_output_inserters(machine_size, poles)
+  return limits.wired(machine_size, math.min(WINDING_OUTPUT_INSERTERS, machine_size - 1), poles)
 end
 
--- Whether `layout.build` can lay out a machine this many tiles wide and tall.
+-- What the poles of a blueprint reach: how many tiles each way they power (`limits.pole_reach`) and how far a wire runs.
+---@class bpgen.PoleReach
+---@field reach integer
+---@field wire number
+
+-- `most` inserters to a side, or fewer when the poles of the machines of `machine_size` with that many stand further apart than a wire reaches (see
+-- `output_side.longest_wire_with`); at least one.
+---@param machine_size integer
+---@param most integer
+---@param poles? bpgen.PoleReach  nil when nothing is known of the poles
+---@return integer
+function limits.wired(machine_size, most, poles)
+  if not poles then
+    return most
+  end
+  local count = most
+  while count > 1 and output_side.longest_wire_with(machine_size, count, poles.reach) > math.floor(poles.wire) do
+    count = count - 1
+  end
+  return count
+end
+
+-- Whether `layout.build` can lay out a machine this many tiles wide and tall: a square machine of 2 x 2 or larger, with the plain input belts (belt a, and
+-- belt b over it with long-handed inserters) and the plain output belt. The woven belts and the winding output belt are drawn for 3 x 3 (and the woven
+-- belts for the rocket silo), and what a machine of another size cannot have of them is for the planner to leave out (`limits.max_woven_inserters`).
 ---@param machine_size integer|nil
 ---@return boolean
 function limits.supports_machine_size(machine_size)
-  return SUPPORTED_MACHINE_SIZES[machine_size] == true
+  return machine_size ~= nil and machine_size >= SMALLEST_MACHINE_SIZE and machine_size == math.floor(machine_size)
 end
 
 -- The most inserters the input side of a machine gets when it takes from two or three woven belts (see scripts/weave.lua):

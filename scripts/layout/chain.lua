@@ -18,11 +18,17 @@ local north, south = defines.direction.north, defines.direction.south
 -- column to the top input pole of the next.
 ---@param builders bpgen.Builder[]
 local function wire_columns(builders)
+  local sizes = {}
+  for _, builder in ipairs(builders) do
+    for name, size in pairs(builder:machine_sizes()) do
+      sizes[name] = size
+    end
+  end
   ---@type bpgen.Builder|nil
   local previous
   for _, builder in ipairs(builders) do
     if previous then
-      previous:connect(previous.poles.output[1], builder.poles.input[1] or builder.poles.output[1])
+      Builder.wire_far(previous.poles.output[1], builder.poles.input[1] or builder.poles.output[1], previous.entities, previous.names, sizes)
     end
     previous = builder
   end

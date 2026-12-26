@@ -129,7 +129,9 @@ function unlock.apply(force, state)
     local level = state.levels[dimension] or TOP[dimension]
     for above = level + 1, #levels do
       for _, name in ipairs(levels[above]) do
-        force.recipes[name].enabled = false
+        if force.recipes[name] then -- a game that other mods change may not have it (see tests/fixtures/)
+          force.recipes[name].enabled = false
+        end
       end
     end
   end

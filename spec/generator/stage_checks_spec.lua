@@ -315,11 +315,11 @@ describe("generator", function()
       assert.are.same({"blueprint-generation.error-fluid-single-input", {"item-name.iron-gear-wheel"}}, error_message)
     end)
 
-    it("refuses the request when the machine of a later step has a size the layout cannot build", function()
+    it("refuses the request when the machine of a later step has a size the layout cannot build (it is not square)", function()
       local plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
       local gear = a_recipe{energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}}
       _G.prototypes = fake_prototypes{
-        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 4}},
+        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3, height = 4}},
         recipes = {["iron-plate"] = plate, ["iron-gear-wheel"] = gear},
       }
 
@@ -330,11 +330,11 @@ describe("generator", function()
     end)
 
     it("refuses the request when the machine of an earlier step has a size the layout cannot build", function()
-      -- the iron plate is smelted from iron ore that an assembler of size 4 makes from scrap
+      -- the iron plate is smelted from iron ore that an assembler that is not square (3 x 4) makes from scrap
       local ore = a_recipe{energy = 1, ingredients = {amount_of(1, "scrap")}, products = {amount_of(1, "iron-ore")}}
       local plate = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"}
       _G.prototypes = fake_prototypes{
-        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 4}},
+        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3, height = 4}},
         recipes = {["iron-ore"] = ore, ["iron-plate"] = plate},
       }
 

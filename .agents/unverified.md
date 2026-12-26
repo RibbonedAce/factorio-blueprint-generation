@@ -540,6 +540,11 @@ The owner placed a blueprint of coal liquefaction in game and reported on 2026-1
 - That the blueprint is accepted whole: about 300 tiles across and 2,700 entities for one silo on basic belts, 5,100 for two, and up to 10,000 on express belts at the most, with its chains of plastic, sulfuric acid and rocket fuel, and that nothing leaves the silos: no belt, and the parts are only for the rocket (50 of them make one, and a silo with a whole rocket waits for the launch).
 - That the recipes the rocket part takes have categories the config maps: the processing unit and the rocket fuel have others in a Space Age game (as for the utility science pack), where the blueprint is refused with a message, and the rocket part's own category, `rocket-building`, is the same in both.
 
+## Unverified in the machines of any size (5dw)
+
+- That a mod's furnace or assembling machine of 4 x 4 or larger, in a real modded game, is drawn as the fixtures show: the fixtures copy the electric furnace and the assembling machine 3 with another collision box, with no graphics of the new size, and the tests place the blueprints and run them, but no blueprint of them has been seen in play (the pole bridges, the beacon between two large machines, the plain output belt with two inserters).
+- Whether the output belt of a large machine carries what the planner counts for it: the belt winds for 3 x 3 machines only, so the output inserters of a larger machine drop on a plain belt, on its far lane; the flow test ran to the first product only, and the rate was not checked.
+
 ## Unverified in the picker without a list of recipes (5dm)
 
 - That the picker of the window, whose filters now ask for what every unlocked recipe of the game makes (about as many names as the game has items, which no list kept short before), opens at the usual speed and offers what it should: the items and fluids that the recipes of the base game make, none of the recycling recipes, and not the Kovarex process (whose uranium-235 and uranium-238 are made by uranium processing anyway).

@@ -248,12 +248,21 @@ end
 -- that give a fluid besides the item (the middle row of their output side is the pipe's, so the one inserter stands in the top or the bottom row).
 ---@param stage bpgen.StageData
 ---@param machine_size integer
+---@param job? bpgen.Job  whose poles the machines' inserters can be wired by (see `stage_checks.pole_reach_of`)
 ---@return integer
-function stage_checks.max_output_inserters(stage, machine_size)
+function stage_checks.max_output_inserters(stage, machine_size, job)
   if stage.fixed_recipe then
     return 0
   end
-  return stage.output_item and 1 or layout.max_output_inserters(machine_size)
+  return stage.output_item and 1 or layout.max_output_inserters(machine_size, job and stage_checks.pole_reach_of(job))
+end
+
+-- What the poles of the blueprint reach, for the layout's most inserters to a side (`layout.max_input_inserters`): nil when the game gives no wire distance.
+---@param job bpgen.Job
+---@return bpgen.PoleReach|nil
+function stage_checks.pole_reach_of(job)
+  local wire = job.names.pole_wire_distance
+  return wire and {reach = layout.pole_reach(job.names.pole_supply_distance), wire = wire} or nil
 end
 
 -- The reason the recipe of a step cannot be built with what the blueprint has, as a message for the player, or nil: the fuel it

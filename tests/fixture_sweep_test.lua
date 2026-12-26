@@ -7,6 +7,7 @@
 
 local generator = require("scripts.generator")
 local recipes = require("scripts.recipes")
+local unlock = require("tests.support.unlock")
 
 -- Generates the recipe, as a line that says how it stopped, or nil when it was built or refused.
 ---@param name string
@@ -73,35 +74,41 @@ for fixture, outcomes in pairs(OUTCOMES) do
   end
 end
 
-describe("every recipe of a game that other mods have changed", function()
-  test("is generated, or refused with a message, at 0.01 a minute", function()
-    local force = game.forces.player
-    force.research_all_technologies()
-    local stopped = {}
-    for _, name in ipairs(recipes.unlocked(force)) do
-      stopped[#stopped + 1] = stopped_at(name, 0.01, force)
-    end
-    for _, line in ipairs(stopped) do
-      log("STOPPED " .. line)
-    end
-    assert(#stopped == 0, #stopped .. " recipes stopped the generator; the first: " .. tostring(stopped[1]))
-  end)
+-- The states the sweep is run in: everything researched, and the first belts and the small pole only (whose wire reaches least, so the poles of big machines
+-- need the most bridges).
+local STATES = {"everything", "a"}
 
-  test("is generated, or refused with a message, at the most it makes", function()
-    local force = game.forces.player
-    force.research_all_technologies()
-    local stopped = {}
-    for _, name in ipairs(recipes.unlocked(force)) do
-      local ok, message = pcall(generator.max_rate_message, name, force)
-      if not ok then
-        stopped[#stopped + 1] = name .. " (the most it makes): " .. tostring(message)
-      elseif type(message) == "table" and message[1] == "blueprint-generation.max-rate" then
-        stopped[#stopped + 1] = stopped_at(name, tonumber(message[2]) --[[@as number]], force)
+for _, state in ipairs(STATES) do
+  describe("every recipe of a game that other mods have changed (state " .. state .. ")", function()
+    test("is generated, or refused with a message, at 0.01 a minute", function()
+      local force = game.forces.player
+      unlock.apply(force, unlock.STATES[state])
+      local stopped = {}
+      for _, name in ipairs(recipes.unlocked(force)) do
+        stopped[#stopped + 1] = stopped_at(name, 0.01, force)
       end
-    end
-    for _, line in ipairs(stopped) do
-      log("STOPPED " .. line)
-    end
-    assert(#stopped == 0, #stopped .. " recipes stopped the generator; the first: " .. tostring(stopped[1]))
+      for _, line in ipairs(stopped) do
+        log("STOPPED " .. line)
+      end
+      assert(#stopped == 0, #stopped .. " recipes stopped the generator; the first: " .. tostring(stopped[1]))
+    end)
+
+    test("is generated, or refused with a message, at the most it makes", function()
+      local force = game.forces.player
+      unlock.apply(force, unlock.STATES[state])
+      local stopped = {}
+      for _, name in ipairs(recipes.unlocked(force)) do
+        local ok, message = pcall(generator.max_rate_message, name, force)
+        if not ok then
+          stopped[#stopped + 1] = name .. " (the most it makes): " .. tostring(message)
+        elseif type(message) == "table" and message[1] == "blueprint-generation.max-rate" then
+          stopped[#stopped + 1] = stopped_at(name, tonumber(message[2]) --[[@as number]], force)
+        end
+      end
+      for _, line in ipairs(stopped) do
+        log("STOPPED " .. line)
+      end
+      assert(#stopped == 0, #stopped .. " recipes stopped the generator; the first: " .. tostring(stopped[1]))
+    end)
   end)
-end)
+end

@@ -5,7 +5,9 @@
 local constants = require("scripts.constants")
 local grid = require("scripts.grid")
 local input_side = require("scripts.input_side")
+local inputs = require("scripts.inputs")
 local output_side = require("scripts.output_side")
+local pole_chain = require("scripts.poles")
 local split_belts = require("scripts.split_belts")
 local Builder = require("scripts.layout.builder")
 
@@ -97,16 +99,54 @@ function Builder:add_pole(side, row)
   local wire, poles = self.names.pole_wire_distance, self.poles[side]
   local last = poles[#poles]
   if wire and last then
-    local from = grid.top_left_tile(last.position).y
-    local gap = row - from
-    local steps = math.ceil(gap / math.floor(wire))
-    for step = 1, steps - 1 do
-      local between = from + math.floor(step * gap / steps)
-      assert(not self:is_taken(side, between), "layout: the poles of two machines are further apart than a wire reaches, with no free tile between them for another")
+    for _, between in ipairs(self:bridge_rows(side, grid.top_left_tile(last.position).y, row, math.floor(wire))) do
       self:place_pole(side, between)
     end
   end
   self:place_pole(side, row)
+end
+
+-- The rows of the poles that bridge a wire from the pole at row `from` to the one at `row`: as few as it takes, evenly spaced; and where one of those
+-- rows has something on it (a machine of more than three tiles has inserters beside its rows, and the poles of two machines stand further apart), each
+-- on the furthest free row within reach of the one before it. None when a wire reaches.
+---@param side "input"|"output"
+---@param from integer
+---@param row integer
+---@param reach integer  how far a wire runs, in rows
+---@return integer[]
+function Builder:bridge_rows(side, from, row, reach)
+  local gap = row - from
+  local steps, even = math.ceil(gap / reach), {}
+  for step = 1, steps - 1 do
+    local between = from + math.floor(step * gap / steps)
+    if self:is_taken(side, between) then
+      return self:free_rows_within(side, from, row, reach)
+    end
+    even[#even + 1] = between
+  end
+  return even
+end
+
+-- The rows of bridge poles on the furthest free row within `reach` of the one before, from `from` to within reach of `row`.
+---@param side "input"|"output"
+---@param from integer
+---@param row integer
+---@param reach integer
+---@return integer[]
+function Builder:free_rows_within(side, from, row, reach)
+  local rows = {}
+  while row - from > reach do
+    local found
+    for candidate = from + reach, from + 1, -1 do
+      if not self:is_taken(side, candidate) then
+        found = candidate
+        break
+      end
+    end
+    assert(found, string.format("layout: the poles of two machines are further apart than a wire reaches, with no free tile between them for another (%s side, rows %d to %d, a wire reaches %d)", side, from, row, reach))
+    rows[#rows + 1], from = found, found
+  end
+  return rows
 end
 
 -- The poles beside the free tiles of one machine's two sides.
@@ -401,8 +441,47 @@ function Builder:wire_poles()
     assert(not wire or apart <= wire, "layout: the poles beside the belts are further from the poles beside the output side than a wire reaches")
     self:connect(from, to)
   elseif poles.input[1] then
-    self:connect(poles.input[1], poles.output[1])
+    self:join_sides()
   end
+end
+
+-- Joins the first pole of the input side to the first of the output side. The two stand a machine's width and more apart (the size and a tile
+-- each side), so for a machine wider than a wire reaches (a furnace of 8 x 8 from a mod, with a small pole) poles go on the free tiles
+-- between them, found as `poles.join` finds them for the columns of a blueprint.
+function Builder:join_sides()
+  Builder.wire_far(self.poles.input[1], self.poles.output[1], self.entities, self.names, self:machine_sizes())
+end
+
+-- How many tiles each machine of the column covers across, by name: the machine and the beacon (a column's entities have no other that is bigger than one
+-- tile, but for the belts' splitters and the pumps, which `inputs.footprint` knows).
+---@return table<string, integer>
+function Builder:machine_sizes()
+  local sizes = {[self.names.machine] = self.geometry.size}
+  if self.geometry.beacon then
+    sizes[self.geometry.beacon.name] = constants.BEACON_SIZE
+  end
+  return sizes
+end
+
+-- Wires two poles. When a wire does not reach from one to the other (a column of big machines, or two columns whose machines differ in size), poles go
+-- on the free tiles between them, found as `poles.join` finds them for the columns of a blueprint; `machine_sizes` says which tiles the machines of
+-- every column in `entities` cover.
+---@param from bpgen.Entity
+---@param to bpgen.Entity
+---@param entities bpgen.Entity[]  all of the blueprint so far, where the bridge poles go
+---@param names bpgen.SharedNames
+---@param machine_sizes table<string, integer>
+function Builder.wire_far(from, to, entities, names, machine_sizes)
+  local wire = names.pole_wire_distance
+  local dx, dy = from.position.x - to.position.x, from.position.y - to.position.y
+  if not wire or math.sqrt(dx * dx + dy * dy) <= wire then
+    Builder.connect_poles(from, to)
+    return
+  end
+  local taken = grid.taken_tiles(entities, function(entity)
+    return inputs.footprint(entity, names, machine_sizes)
+  end)
+  pole_chain.join({{from}, {to}}, {entities = entities, taken = taken, pole = names.pole, wire_distance = wire})
 end
 
 return Builder

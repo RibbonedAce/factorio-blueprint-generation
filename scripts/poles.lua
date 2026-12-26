@@ -13,7 +13,6 @@
 
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
-local layout = require("scripts.layout")
 
 local poles = {}
 
@@ -192,10 +191,10 @@ local function connect(pair, places, bridge)
     local tile = grid.top_left_tile(centre)
     bridge.taken[grid.key(tile.x, tile.y)] = true
     local pole = entity_list.append(bridge.entities, {name = bridge.pole, position = centre})
-    layout.connect_poles(previous, pole)
+    entity_list.connect_poles(previous, pole)
     previous = pole
   end
-  layout.connect_poles(previous, pair.to)
+  entity_list.connect_poles(previous, pair.to)
 end
 
 -- Joins groups of poles into one network. Each group is already wired inside; the nearest group

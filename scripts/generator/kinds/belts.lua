@@ -93,7 +93,7 @@ local function input_slots(job, stage, machine_size)
     local slots, most_woven, belts = stage_checks.fluid_slots(stage, weaves)
     return assert(slots, "generator: no room for inserters beside the pipes of a machine of size " .. machine_size), most_woven, assert(belts)
   end
-  return layout.max_input_inserters(machine_size), weaves and layout.max_woven_inserters(machine_size) or nil, stage_checks.most_input_belts(job)
+  return layout.max_input_inserters(machine_size, stage_checks.pole_reach_of(job)), weaves and layout.max_woven_inserters(machine_size) or nil, stage_checks.most_input_belts(job)
 end
 
 -- How many items a minute one inserter moves, with the belts of the blueprint (see `planner.inserter_items_per_minute`).
@@ -126,7 +126,7 @@ local function stage_request(job, stage)
       max_input = max_input,
       max_woven_input = max_woven_input,
       most_belts = belts,
-      max_output = stage_checks.max_output_inserters(stage, machine_size),
+      max_output = stage_checks.max_output_inserters(stage, machine_size, job),
       machine_size = machine_size,
       split_output = not stage.output_item and stage_checks.can_split_output(job, machine_size),
     },
