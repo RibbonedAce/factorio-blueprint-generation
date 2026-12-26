@@ -18,8 +18,8 @@ return {
   {state = "everything", recipe = "sulfur", rate = 20, minutes = 60},
   {state = "everything", recipe = "solid-fuel-from-light-oil", rate = 30, minutes = 60, product = "solid-fuel"},
   {state = "everything", recipe = "battery", rate = 3, minutes = 90},
-  -- Uranium: the centrifuge column with pairs of the Kovarex process.
-  {state = "everything", recipe = "uranium-fuel-cell", rate = 1, minutes = 120},
-  -- The biggest blueprint: the spidertron at the rate that gave the first one after 71 game minutes.
+  -- The biggest blueprint: the spidertron at the rate that gave the first one after 71 game minutes. It takes the uranium-235 of its fission reactors
+  -- from the centrifuge column with pairs of the Kovarex process (the uranium fuel cell, which was a case of its own and took about a minute of real time),
+  -- so the one run is also a run of that column.
   {state = "everything", recipe = "spidertron", rate = 0.092, minutes = 180},
 }
