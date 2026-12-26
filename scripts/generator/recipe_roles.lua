@@ -269,16 +269,17 @@ end
 ---@param edges bpgen.Edge[]
 ---@param wanted string
 ---@param inside table<string, bpgen.Made>
+---@param context {recipe_name: string, product_name: string}  the recipe whose leftovers these are and the product asked for, which the policy is told
 ---@return bpgen.SinkOption|nil
 ---@return bpgen.Edge[]
-local function best_sink(left, edges, wanted, inside)
+local function best_sink(left, edges, wanted, inside, context)
   local paths, better = {}, policies.of("leftover").better
   for index, thing in ipairs(left) do
     paths[index] = paths_from(thing.key, edges, wanted)
   end
   local best
   for _, option in ipairs(sink_options(left, paths, inside)) do
-    if not best or better(option, best) then
+    if not best or better(option, best, context) then
       best = option
     end
   end
@@ -403,7 +404,7 @@ local function handle(recipe, wanted, list, by_key)
   local used, left = route_to_wanted(others_than(list, wanted), edges, wanted.key)
   local sink, sink_edges = nil, {}
   if #left > 0 then
-    sink, sink_edges = best_sink(left, edges, wanted.key, by_key)
+    sink, sink_edges = best_sink(left, edges, wanted.key, by_key, {recipe_name = recipe.name, product_name = wanted.name})
   end
   for _, edge in ipairs(sink_edges) do
     used[edge.recipe] = edge

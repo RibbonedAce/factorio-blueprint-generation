@@ -161,10 +161,11 @@ end
 
 ---@param candidate bpgen.Candidate
 ---@param force LuaForce|nil  whose research decides the machine
+---@param item_name string  the item the row makes, which the policy of the machines is told (a recipe can stand in several rows of one tree)
 ---@return bpgen.Production
-local function production_of(candidate, force)
-  local name = assert(
-    parts.chosen_or_weakest("machine", force, candidate.machines, {recipe_name = candidate.prototype.name, category = candidate.prototype.categories[1]}),
+local function production_of(candidate, force, item_name)
+  local context = {recipe_name = candidate.prototype.name, item_name = item_name, category = candidate.prototype.categories[1]}
+  local name = assert(parts.chosen_or_weakest("machine", force, candidate.machines, context),
     "generator: the game has no machine for " .. candidate.prototype.name)
   local machine
   for _, descriptor in ipairs(candidate.machines) do
@@ -227,7 +228,7 @@ local function production_lookup(force, picked)
     if not maker then
       return nil, reason
     end
-    return production_of(maker, force)
+    return production_of(maker, force, item_name)
   end
 end
 
@@ -405,7 +406,7 @@ function recipe_tree.read_root(prototype, force, product_name, no_productivity)
   if not machines then
     return nil, messages.chain_problem("no-recipe", product.name)
   end
-  local picked = {item = product.name, production = production_of({prototype = prototype, machines = machines}, force)}
+  local picked = {item = product.name, production = production_of({prototype = prototype, machines = machines}, force, product.name)}
   local stage, reason, culprit = chain.resolve(product.name, production_lookup(force, picked))
   if not stage then
     ---@cast reason bpgen.ChainReason -- there is always a reason when there is no step
@@ -463,7 +464,7 @@ function recipe_tree.read_enrichment(stage, force)
   if not machines then
     return nil, messages.chain_problem("no-recipe", stage.item)
   end
-  local step = production_of({prototype = prototype, machines = machines}, force) --[[@as bpgen.ChainStage]]
+  local step = production_of({prototype = prototype, machines = machines}, force, stage.item) --[[@as bpgen.ChainStage]]
   step.item, step.suppliers = stage.item, {}
   local available = module_data.available(force)
   local read = read_stage(step, available, module_data.beacon(force, available))

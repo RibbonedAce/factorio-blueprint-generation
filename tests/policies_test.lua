@@ -94,6 +94,43 @@ describe("the policies of the generator", function()
     assert(changed == "solid-fuel-from-heavy-oil", "the maker of solid fuel by name is " .. tostring(changed))
   end)
 
+  test("a policy of the makers is told which thing it chooses the maker of", function()
+    everything()
+    local told
+    local asks = {id = "asks-maker", better = function(first, second, context)
+      told = context
+      return first.recipe.name < second.recipe.name
+    end}
+
+    policies.run({maker = asks}, function() recipe_makers.maker_of("item", "solid-fuel") end)
+
+    assert(told and told.kind == "item" and told.name == "solid-fuel", "the makers were told something else")
+  end)
+
+  test("furnaces that burn fuel where a policy of the energy source puts burner first, and the electric furnace by default", function()
+    local force = everything()
+    local burner_first = {id = "burner", lead = function(entry) return {entry.source_kind == "burner" and 1 or 0} end}
+
+    local default = assert(generator.generate("iron-plate", 30, force))
+    local burner = assert(generator.generate("iron-plate", 30, force, nil, {policies = {energy_source = burner_first}}))
+
+    assert(names_in(default)["electric-furnace"], "the default does not build the electric furnace")
+    assert(names_in(burner)["steel-furnace"], "the burner policy builds no steel furnace")
+    assert(not names_in(burner)["electric-furnace"], "the burner policy builds an electric furnace")
+  end)
+
+  test("a policy of the machines is told the item of its row: the plates and the gears of one blueprint are told apart", function()
+    local force = everything()
+    local told = {}
+
+    generator.generate("iron-gear-wheel", 30, force, nil, {policies = {machine = {id = "asks", choose = function(candidates, context)
+      told[context.item_name] = context.recipe_name
+      return candidates[#candidates]
+    end}}})
+
+    assert(told["iron-plate"] == "iron-plate" and told["iron-gear-wheel"] == "iron-gear-wheel", "the machines were told something else")
+  end)
+
   test("nothing of a policy is left behind: the next call with none builds the blueprint it built before", function()
     local force = everything()
     local before = assert(generator.generate("iron-plate", 30, force))

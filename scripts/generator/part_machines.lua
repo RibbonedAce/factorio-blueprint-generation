@@ -27,7 +27,8 @@ local MACHINE_TYPES = {"assembling-machine", "furnace", "rocket-silo"}
 ---@field health number
 ---@field type string  of the entity
 ---@field productivity_allowed boolean  whether a productivity module may go in it
----@field source integer  how its energy source ranks (see `parts.energy_source_rank`)
+---@field source integer  how its energy source ranks for the layouts (see `parts.energy_source_rank`)
+---@field source_kind string  the kind of its energy source (see `parts.energy_source_kind`)
 ---@field usage number  its energy use in joules a tick
 ---@field tile_width integer
 ---@field tile_height integer
@@ -63,6 +64,7 @@ function part_machines.describe(prototype)
   machine.module_slots = prototype.module_inventory_size or 0 -- the game gives none for a machine that holds no modules
   machine.productivity_allowed = prototype.allowed_effects ~= nil and prototype.allowed_effects.productivity == true
   machine.source, machine.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+  machine.source_kind = parts.energy_source_kind(prototype)
   machine.energy_source, machine.fluid_boxes = game_data.read_energy_source(prototype), raw_fluid_boxes(prototype)
   return machine
 end

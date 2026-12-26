@@ -325,9 +325,10 @@ end
 -- The chest (see `parts.chests`) that the policy of the chests chooses among those the force has unlocked and the game has (the best, by default), or
 -- nil: none without a force.
 ---@param force LuaForce|nil
+---@param context {item_name: string, rate_per_minute: number}  the product of the blueprint and its rate, which the policy of the chests is told
 ---@return string|nil
-local function chosen_chest(force)
-  return parts.chosen("chest", force, parts.chests())
+local function chosen_chest(force, context)
+  return parts.chosen("chest", force, parts.chests(), context)
 end
 
 -- Adds to a job what the force has unlocked: the fast and the bulk inserter, the chest, the lamp, the design with one belt of each
@@ -340,7 +341,7 @@ function game_data.add_unlocked(job, force)
   job.fast_inserter = read_unlocked_inserter(names.fast_inserter, force)
   job.bulk_inserter = read_unlocked_inserter(names.bulk_inserter, force)
   job.can_split_belts = can_build(force, names.splitter) and can_build(force, names.underground)
-  job.chest = chosen_chest(force)
+  job.chest = chosen_chest(force, {item_name = job.item_name, rate_per_minute = job.rate_per_minute})
   job.lamp_supply_distance = lamp_distance(names, force)
   job.input_options = input_options(names, job.belt_speed, force)
   job.labels = wants_labels(names, force, job.input_options ~= nil)

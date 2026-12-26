@@ -127,13 +127,14 @@ end
 -- The entries from the best to the worst by the policy of the makers (by default the funnel rank, then dominance on the scarce raws, then the first name,
 -- see scripts/generator/policies.lua): the best of those left is taken each time, since dominance does not order every two makers.
 ---@param entries bpgen.MakerEntry[]
+---@param context {kind: string, name: string}  the thing they make, which the policy is told
 ---@return bpgen.MakerEntry[]
-local function best_first(entries)
+local function best_first(entries, context)
   local ordered, better = {}, policies.of("maker").better
   while #entries > 0 do
     local best = 1
     for index = 2, #entries do
-      best = better(entries[index], entries[best]) and index or best
+      best = better(entries[index], entries[best], context) and index or best
     end
     ordered[#ordered + 1] = table.remove(entries, best)
   end
@@ -169,7 +170,7 @@ function recipe_makers.ranked(kind, name)
     for _, entry in ipairs(#entries > 1 and entries or {}) do
       entry.cost = cost_of_maker(entry.recipe, kind, name)
     end
-    local names, ordered = {}, best_first(entries)
+    local names, ordered = {}, best_first(entries, {kind = kind, name = name})
     ranking[key] = nil
     for index = #ordered, 1, -1 do
       names[#names + 1] = ordered[index].recipe.name

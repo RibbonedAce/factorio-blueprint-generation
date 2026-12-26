@@ -7,6 +7,7 @@
 
 local builders = require("spec.support.builders")
 local recipe_roles = require("scripts.generator.recipe_roles")
+local policies = require("scripts.generator.policies")
 
 local a_recipe, amount_of, fluid_of = builders.a_recipe, builders.amount_of, builders.fluid_of
 
@@ -138,6 +139,19 @@ describe("the roles of the recipes", function()
       game_with(oil_recipes(), {fuel = 50, plastic = 100})
 
       assert.are.equal("fuel-from-gas", recipe_roles.handling("refine", "light").leftover)
+    end)
+
+    it("tells the policy of the leftovers which recipe's leftovers it is choosing a sink for, and the product asked for", function()
+      game_with(oil_recipes(), {fuel = 50, plastic = 100})
+      local told
+      local asks = {id = "asks", better = function(first, second, context)
+        told = context
+        return first.recipe < second.recipe
+      end}
+
+      policies.run({leftover = asks}, function() recipe_roles.handling("refine", "light") end)
+
+      assert.are.same({recipe_name = "refine", product_name = "light"}, told)
     end)
 
     it("takes the recipe with fewer stacks, though it takes a raw item", function()

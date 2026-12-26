@@ -14,6 +14,7 @@ local count_named, entities_named = builders.count_named, builders.entities_name
 
 local AREAS = {
   "belt", "pole", "chest", "beacon", "lamp", "panel", "pipe", "pipe_to_ground", "pump", "inserter", "machine", "fuel", "boiler", "module", "maker", "leftover",
+  "energy_source",
 }
 
 -- The first of the candidates: a policy that prefers the weakest.
@@ -30,7 +31,7 @@ describe("policies", function()
       end
     end)
 
-    it("name no area that is not one of the sixteen", function()
+    it("name no area that is not one of the seventeen", function()
       local count = 0
       for _ in pairs(policies.defaults) do
         count = count + 1
@@ -91,6 +92,92 @@ describe("policies", function()
       assert.is_true(better({recipe = "b", stacks = 1, raw_items = 1}, {recipe = "a", stacks = 2, raw_items = 0}))
       assert.is_true(better({recipe = "b", stacks = 1, raw_items = 0}, {recipe = "a", stacks = 1 + 1e-12, raw_items = 1})) -- a tie of stacks
       assert.is_true(better({recipe = "a", stacks = 1, raw_items = 0}, {recipe = "b", stacks = 1, raw_items = 0}))
+    end)
+
+    it("rank the energy source electric before burner before heat before none, and lead with nothing, so the speed of a machine comes first", function()
+      local energy = policies.of("energy_source")
+
+      assert.are.same({3, 2, 1, 0}, {energy.rank("electric"), energy.rank("burner"), energy.rank("heat"), energy.rank("none")})
+      assert.are.same({}, energy.lead({}))
+    end)
+
+    it("rank a machine by what it can do before its energy source, which breaks a tie", function()
+      local keys = policies.of("machine").keys
+      local electric = {productivity_allowed = false, module_slots = 0, crafting_speed = 2, source_kind = "electric", usage = 5}
+      local burner = {productivity_allowed = false, module_slots = 0, crafting_speed = 2, source_kind = "burner", usage = 5}
+      local faster_burner = {productivity_allowed = false, module_slots = 0, crafting_speed = 3, source_kind = "burner", usage = 5}
+
+      assert.are.same({0, 0, 2, 3, -5}, keys(electric))
+      assert.are.same({0, 0, 2, 2, -5}, keys(burner))
+      assert.are.same({0, 0, 3, 2, -5}, keys(faster_burner))
+    end)
+  end)
+
+  describe("the energy source", function()
+    local burner_first = {
+      id = "burner",
+      lead = function(entry) return {entry.source_kind == "burner" and 1 or 0} end,
+    }
+
+    it("puts the criteria of lead before those of a machine, and before those of a boiler", function()
+      local machine = {productivity_allowed = true, module_slots = 4, crafting_speed = 9, source_kind = "burner", usage = 1}
+      local boiler = {target = 165, source_kind = "burner", usage = 1}
+
+      local keys = policies.run({energy_source = burner_first}, function()
+        return {policies.of("machine").keys(machine), policies.of("boiler").keys(boiler)}
+      end)
+
+      assert.are.same({1, 1, 4, 9, 2, -1}, keys[1])
+      assert.are.same({1, -165, 2, -1}, keys[2])
+    end)
+
+    it("changes the rank of a kind where it breaks a tie, and leaves what the layouts draw as it was", function()
+      local heat_first = {id = "heat", rank = function(kind) return kind == "heat" and 9 or 0 end}
+      local lamp = {source_kind = "heat", usage = 2}
+
+      local keys = policies.run({energy_source = heat_first}, function() return policies.of("lamp").keys(lamp) end)
+
+      assert.are.same({9, -2}, keys)
+      assert.are.equal(3, policies.drawn_rank("electric"))
+      assert.are.equal(1, policies.drawn_rank("heat"))
+    end)
+  end)
+
+  describe("what a policy is told of the place it chooses for", function()
+    local recipes = {
+      ["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"},
+      ["iron-gear-wheel"] = a_recipe{energy = 0.5, ingredients = {amount_of(2, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}},
+    }
+    local function game()
+      _G.prototypes = builders.fake_prototypes{
+        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3}},
+        recipes = recipes,
+      }
+    end
+
+    it("gives the policy of the machines the recipe, the item the row makes and the crafting category, for every row of the tree", function()
+      game()
+      local told = {}
+
+      generator.generate("iron-gear-wheel", 30, fake_force{}, nil, {policies = {machine = {id = "asks", choose = function(candidates, context)
+        told[#told + 1] = context.item_name .. " by " .. context.recipe_name .. " in " .. context.category
+        return candidates[#candidates]
+      end}}})
+
+      table.sort(told)
+      assert.are.same({"iron-gear-wheel by iron-gear-wheel in crafting", "iron-plate by iron-plate in smelting"}, told)
+    end)
+
+    it("gives the policy of the chests the product and the rate of the blueprint", function()
+      game()
+      local told
+
+      generator.generate("iron-gear-wheel", 30, fake_force{}, nil, {policies = {chest = {id = "asks", choose = function(candidates, context)
+        told = context
+        return candidates[#candidates]
+      end}}})
+
+      assert.are.same({item_name = "iron-gear-wheel", rate_per_minute = 30}, told)
     end)
   end)
 

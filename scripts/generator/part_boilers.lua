@@ -17,6 +17,7 @@ local LOWEST_DRAWN_SOURCE = 2
 ---@field health number
 ---@field target number  the temperature of the fluid it makes
 ---@field source integer
+---@field source_kind string
 ---@field usage number
 
 ---@class bpgen.TemperatureLimits  what the recipe allows of the fluid it takes
@@ -52,6 +53,7 @@ function part_boilers.making(fluid_name, limits)
       local boiler = parts.base_of(prototype)
       boiler.target = assert(prototype.target_temperature, "generator: the game does not give the target temperature of " .. prototype.name)
       boiler.source, boiler.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+      boiler.source_kind = parts.energy_source_kind(prototype)
       if makes(prototype, fluid_name) and allowed(boiler.target, limits) and boiler.source >= LOWEST_DRAWN_SOURCE then
         boilers[#boilers + 1] = boiler
       end

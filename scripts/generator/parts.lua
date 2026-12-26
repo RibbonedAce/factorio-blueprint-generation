@@ -99,17 +99,25 @@ function parts.base_of(prototype)
   return {name = prototype.name, health = prototype.get_max_health()}
 end
 
--- How an energy source ranks: electric before burner before heat. Anything else (a fluid burner) is 0, which no layout draws.
+-- The kind of energy source an entity runs on: "electric", "burner" or "heat", and "none" for anything else (a fluid burner).
+---@param prototype LuaEntityPrototype
+---@return string
+function parts.energy_source_kind(prototype)
+  if prototype.electric_energy_source_prototype then
+    return "electric"
+  end
+  if prototype.burner_prototype then
+    return "burner"
+  end
+  return prototype.heat_energy_source_prototype and "heat" or "none"
+end
+
+-- How the layouts rank an energy source: electric before burner before heat. Anything else (a fluid burner) is 0, which no layout draws. This is what
+-- decides what is drawn, and it does not change with the policy of the energy source, which only orders what is drawn (see `parts.energy_source_kind`).
 ---@param prototype LuaEntityPrototype
 ---@return integer
 function parts.energy_source_rank(prototype)
-  if prototype.electric_energy_source_prototype then
-    return 3
-  end
-  if prototype.burner_prototype then
-    return 2
-  end
-  return prototype.heat_energy_source_prototype and 1 or 0
+  return policies.drawn_rank(parts.energy_source_kind(prototype))
 end
 
 -- Sorts entries (each with a `name` and a `health`) from the weakest to the best by the numbers `keys_of` gives for each (the `keys` of the policy of
@@ -317,6 +325,7 @@ end
 ---@field slots integer
 ---@field supply_distance number
 ---@field source integer
+---@field source_kind string
 ---@field usage number
 
 -- The beacons, weakest first: by the share of a module's effect they pass on, then the module slots, then how far they reach, then the energy.
@@ -327,6 +336,7 @@ function parts.beacons()
     local beacon = parts.base_of(prototype)
     beacon.effectivity, beacon.slots = prototype.distribution_effectivity, prototype.module_inventory_size
     beacon.supply_distance, beacon.source, beacon.usage = prototype.get_supply_area_distance(), parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+    beacon.source_kind = parts.energy_source_kind(prototype)
     beacons[#beacons + 1] = beacon
   end
   return parts.ranked(beacons, policies.of("beacon").keys)
@@ -336,6 +346,7 @@ end
 ---@field name string
 ---@field health number
 ---@field source integer
+---@field source_kind string
 ---@field usage number
 
 -- The lamps, weakest first: by the energy source and then the lower energy use (the glow size is not readable at runtime).
@@ -345,6 +356,7 @@ function parts.lamps()
   for _, prototype in ipairs(parts.entities_of("lamp")) do
     local lamp = parts.base_of(prototype)
     lamp.source, lamp.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+    lamp.source_kind = parts.energy_source_kind(prototype)
     lamps[#lamps + 1] = lamp
   end
   return parts.ranked(lamps, policies.of("lamp").keys)
@@ -376,13 +388,14 @@ function parts.pipes(entity_type)
 end
 
 -- The pumps, weakest first: by how fast they pump, how much they hold, then the energy source and the lower energy use.
----@return {name: string, health: number, speed: number, capacity: number, source: integer, usage: number}[]
+---@return {name: string, health: number, speed: number, capacity: number, source: integer, source_kind: string, usage: number}[]
 function parts.pumps()
   local pumps = {}
   for _, prototype in ipairs(parts.entities_of("pump")) do
     local pump = parts.base_of(prototype)
     pump.speed, pump.capacity = prototype.get_pumping_speed(), prototype.fluid_capacity
     pump.source, pump.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
+    pump.source_kind = parts.energy_source_kind(prototype)
     pumps[#pumps + 1] = pump
   end
   return parts.ranked(pumps, policies.of("pump").keys)

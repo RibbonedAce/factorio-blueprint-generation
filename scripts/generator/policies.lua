@@ -12,8 +12,10 @@
 --     and then the name, which no policy changes. Ranking puts the weakest first, so the first of a list is what every blueprint can count on.
 --   * `choose(candidates, context)`: which of the candidates the force can build is used, the list going from the weakest to the best. The best, the
 --     last, by default. What the caller knows of the place it is for (the recipe, the rate, the role of an inserter) is in `context`.
---   * `better(first, second)`: for the recipes, whether the first is better than the second (dominance of the raws does not order every two).
+--   * `better(first, second, context)`: for the recipes, whether the first is better than the second (dominance of the raws does not order every two);
+--     `context` says what they make (the thing, or the recipe and product whose leftovers they take).
 --   * `offered(available, context)`: for the modules, which of the kinds the force has researched are used.
+--   * `rank(kind)` and `lead(entry)`: for the energy source, how a kind ranks and what a machine or a boiler is compared by first.
 -- A policy never changes what is possible: a candidate that cannot be built, or that the layouts do not draw, is not offered to it.
 --
 -- The set in effect belongs to a call of the generator (`generator.generate` and `generator.max_rate_message` run theirs with `options.policies`), and
@@ -27,10 +29,15 @@ local TOLERANCE = 1e-9
 ---@field id string
 ---@field keys? fun(entry: table, context?: table): number[]
 ---@field choose? fun(candidates: table[], context?: table): table|nil
----@field better? fun(first: table, second: table): boolean
+---@field better? fun(first: table, second: table, context?: table): boolean
 ---@field offered? fun(available: table<string, table>, context?: table): table<string, table>
+---@field rank? fun(kind: string): number  of the energy source policy: how a kind of energy source ranks ("electric", "burner", "heat" or "none")
+---@field lead? fun(entry: table): number[]  of the energy source policy: criteria compared before every other one of a machine or a boiler
 
----@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"maker"|"leftover"
+---@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"maker"|"leftover"|"energy_source"
+
+-- How the layouts rank the kinds of energy source: electric before burner before heat, and anything else (a fluid burner) at 0, which no layout draws.
+local SOURCE_RANKS = {electric = 3, burner = 2, heat = 1, none = 0}
 
 -- The best of the candidates, which come from the weakest to the best.
 ---@param candidates table[]
@@ -39,12 +46,20 @@ local function best(candidates)
   return candidates[#candidates]
 end
 
--- How an energy source ranks, as two criteria: the source (electric before burner before heat), then the lower energy use (energy use is only compared
--- between parts of one source).
----@param entry {source: integer, usage: number}
+-- How an energy source ranks, as two criteria: the source (by the policy of the energy source: electric before burner before heat), then the lower
+-- energy use (energy use is only compared between parts of one source).
+---@param entry {source_kind: string, usage: number}
 ---@return number[]
 local function energy_keys(entry)
-  return {entry.source, -entry.usage}
+  return {policies.of("energy_source").rank(entry.source_kind), -entry.usage}
+end
+
+-- The criteria the policy of the energy source puts before every other one of a machine or a boiler (none by default, where the speed of a machine
+-- comes first and the energy source only breaks a tie).
+---@param entry table
+---@return number[]
+local function energy_lead(entry)
+  return policies.of("energy_source").lead(entry)
 end
 
 -- A list of criteria with another appended.
@@ -88,8 +103,9 @@ end
 -- everything into), then dominance on the scarce raws, then the first name in alphabetical order.
 ---@param first bpgen.MakerEntry
 ---@param second bpgen.MakerEntry
+---@param _context? {kind: string, name: string}  the thing the makers make
 ---@return boolean
-local function better_maker(first, second)
+local function better_maker(first, second, _context)
   if first.rank ~= second.rank then
     return first.rank > second.rank
   end
@@ -106,8 +122,9 @@ end
 -- first name.
 ---@param first bpgen.SinkOption
 ---@param second bpgen.SinkOption
+---@param _context? {recipe_name: string, product_name: string}  the recipe whose leftovers go into the sink, and the product asked for
 ---@return boolean
-local function better_leftover(first, second)
+local function better_leftover(first, second, _context)
   if math.abs(first.stacks - second.stacks) > TOLERANCE * math.max(first.stacks, second.stacks) then
     return first.stacks < second.stacks
   end
@@ -183,16 +200,29 @@ policies.defaults = {
   machine = {
     id = "best",
     keys = function(machine)
-      return joined({machine.productivity_allowed and 1 or 0, machine.module_slots, machine.crafting_speed}, energy_keys(machine))
+      local own = {machine.productivity_allowed and 1 or 0, machine.module_slots, machine.crafting_speed}
+      return joined(joined(energy_lead(machine), own), energy_keys(machine))
     end,
     choose = best,
   },
   fuel = {id = "best", keys = function(fuel) return {fuel.raw and 1 or 0, fuel.stack_energy, fuel.fuel_value} end, choose = best},
-  boiler = {id = "best", keys = function(boiler) return joined({-boiler.target}, energy_keys(boiler)) end, choose = best},
+  boiler = {id = "best", keys = function(boiler) return joined(joined(energy_lead(boiler), {-boiler.target}), energy_keys(boiler)) end, choose = best},
   module = {id = "best", keys = module_keys, choose = best, offered = offered_modules},
   maker = {id = "best", better = better_maker},
   leftover = {id = "best", better = better_leftover},
+  -- The energy source of the machines and boilers, for the whole blueprint: how a kind ranks (electric, burner, heat, none) where it breaks a tie, and
+  -- the criteria `lead` puts before the others (a policy that prefers burner machines puts that first, ahead of speed). It never makes a source the
+  -- layouts do not draw appear: what is drawn is decided by `parts.energy_source_rank`, which does not depend on the policy.
+  energy_source = {id = "best", rank = function(kind) return SOURCE_RANKS[kind] end, lead = function() return {} end},
 }
+
+-- How a kind of energy source ranks for the layouts, which draw a burner and an electric machine and no other: what the default policy of the energy
+-- source says, whatever policy is in effect.
+---@param kind string
+---@return integer
+function policies.drawn_rank(kind)
+  return SOURCE_RANKS[kind]
+end
 
 local active = {} ---@type table<bpgen.PolicyArea, bpgen.Policy>  the policies of the call that is running, over the defaults; empty when none is
 local signature = "default"
