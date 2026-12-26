@@ -38,6 +38,7 @@
 --     leaf (in the row before the trunk, out the row after it).
 --   * the columns of the blueprint start in column 4N + 4.
 
+local belt_names = require("scripts.belt_names")
 local grid = require("scripts.grid")
 
 local inputs = {}
@@ -169,7 +170,7 @@ end
 ---@return integer width
 ---@return integer height
 function inputs.footprint(entity, names, machine_sizes)
-  if entity.name == names.splitter then
+  if belt_names.is_splitter(names, entity.name) then
     return splitter_footprint(entity)
   end
   if entity.name == names.pump then

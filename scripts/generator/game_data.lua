@@ -3,6 +3,7 @@
 -- speeds, what powers them and where their pipes connect. Part of the generator (scripts/generator.lua).
 
 local config = require("scripts.config")
+local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local inputs = require("scripts.inputs")
 local fluid_boxes = require("scripts.generator.fluid_boxes")
@@ -25,14 +26,38 @@ game_data.can_build = can_build
 -- or the reach of the first: what a better one needs of the layout is for the planner and the layouts to read from the game. Nil when the game has no
 -- tier. `context` says what the blueprint is for (the recipe and the rate asked), for a policy that chooses by it.
 ---@param force LuaForce|nil
----@param context? {recipe_name: string, rate_per_minute: number}
----@return bpgen.BeltTier|nil
-local function chosen_belt_tier(force, context)
+---@return bpgen.BeltTier[]  slowest first
+local function usable_belt_tiers(force)
   local tiers = parts.belt_tiers()
   local candidates = {tiers[1]}
   for index = 2, #tiers do
     local tier = tiers[index]
     if can_build(force, tier.belt) and can_build(force, tier.splitter) and can_build(force, tier.underground) then
+      candidates[#candidates + 1] = tier
+    end
+  end
+  return candidates
+end
+
+---@param force LuaForce|nil
+---@param context? {recipe_name: string, rate_per_minute: number}
+---@return bpgen.BeltTier|nil
+local function chosen_belt_tier(force, context)
+  local candidates = usable_belt_tiers(force)
+  return #candidates > 0 and policies.of("belt").choose(candidates, context) or nil
+end
+
+-- The tier of belts the policy of the belts chooses for one place of a blueprint that carries `flow` items a minute on one lane: among the tiers the force
+-- has whose lane carries that and that are not faster than the blueprint's (a place is never given better belts than the blueprint has), the best by
+-- default. Nil when none carries it, and the place keeps the blueprint's. `context` says what the place is for.
+---@param job bpgen.Job
+---@param flow number  items a minute on the busiest lane
+---@param context table  the recipe and rate of the blueprint, the item of the place and where it is
+---@return bpgen.BeltTier|nil
+function game_data.belt_tier_for(job, flow, context)
+  local candidates = {}
+  for _, tier in ipairs(usable_belt_tiers(job.force)) do
+    if tier.speed <= job.belt_speed and planner.lane_items_per_minute(tier.speed) >= flow - constants.EPSILON then
       candidates[#candidates + 1] = tier
     end
   end

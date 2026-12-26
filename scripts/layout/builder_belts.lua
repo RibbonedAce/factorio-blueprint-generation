@@ -2,6 +2,7 @@
 -- The belts of a column: the input belts, plain, woven or with a belt of fuel, and the output belt, plain or winding. Requiring this file adds
 -- these methods to `bpgen.Builder` (scripts/layout/builder.lua). Part of the layout (scripts/layout.lua).
 
+local belt_names = require("scripts.belt_names")
 local grid = require("scripts.grid")
 local output_side = require("scripts.output_side")
 local split_belts = require("scripts.split_belts")
@@ -9,11 +10,23 @@ local Builder = require("scripts.layout.builder")
 
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
 
+---@alias bpgen.BeltWhich "out"|"a"|"b"|"c"|"fuel"  which belt of a column a tile belongs to: its output belt, one of its input belts (see `bpgen.Belts`), or its belt of fuel
+
+-- The names a tile of a belt of this column is drawn with: those of the tier the column was given for that belt (`bpgen.SharedNames.tier_of`), else the
+-- names every belt of the blueprint has. A belt a policy gives no tier of its own is drawn with the shared ones.
+---@param which? bpgen.BeltWhich  nil for a belt that has no tier of its own
+---@return bpgen.BeltTierNames
+function Builder:belt_names(which)
+  local own = which and self.names.tier_of and self.names.tier_of[which]
+  return own or self.names
+end
+
 ---@param column integer  tile column
 ---@param row integer  tile row
 ---@param direction defines.direction  the way the belt runs
-function Builder:add_belt(column, row, direction)
-  self:add({name = self.names.belt, position = grid.position(column, row), direction = direction})
+---@param which? bpgen.BeltWhich  the belt the tile belongs to
+function Builder:add_belt(column, row, direction, which)
+  self:add({name = self:belt_names(which).belt, position = grid.position(column, row), direction = direction})
 end
 
 -- A run of belt tiles down one column of the layout, all running the same way.
@@ -21,9 +34,10 @@ end
 ---@param first_row integer  tile row of the first belt tile
 ---@param length integer  how many tiles
 ---@param direction defines.direction  the way the belt runs
-function Builder:add_belt_column(column, first_row, length, direction)
+---@param which? bpgen.BeltWhich  the belt the tiles belong to
+function Builder:add_belt_column(column, first_row, length, direction, which)
   for row = first_row, first_row + length - 1 do
-    self:add_belt(column, row, direction)
+    self:add_belt(column, row, direction, which)
   end
 end
 
@@ -40,7 +54,7 @@ function Builder:add_winding_tile(column, row, direction)
     row = mirror - row
     direction = (direction == south and north) or (direction == north and south) or direction
   end
-  self:add_belt(column, row, direction)
+  self:add_belt(column, row, direction, "out")
 end
 
 -- The winding output belt, so that the product rides both lanes of one belt: of the last column of a blueprint of 3x3
@@ -73,9 +87,9 @@ function Builder:add_split_output_belts()
   local tiles = split_belts.tiles(self:machine_column(), geometry.output_count, geometry.output_inserter_column + 1, geometry.output_belt_column)
   for _, tile in ipairs(tiles) do
     if tile.kind then
-      self:add_underground(tile.column, tile.row, tile.kind)
+      self:add_underground(tile.column, tile.row, tile.kind, nil, "out")
     else
-      self:add_belt(tile.column, tile.row, tile.direction)
+      self:add_belt(tile.column, tile.row, tile.direction, "out")
     end
   end
 end
@@ -86,7 +100,7 @@ end
 function Builder:continue_belt_north()
   local geometry = self.geometry
   if self:output_runs_north() then
-    self:add_belt_column(geometry.output_belt_column, geometry.first_row, self:machine_top(0) - geometry.first_row, north)
+    self:add_belt_column(geometry.output_belt_column, geometry.first_row, self:machine_top(0) - geometry.first_row, north, "out")
   end
 end
 
@@ -97,15 +111,16 @@ end
 function Builder:add_input_belt()
   local geometry = self.geometry
   local first_row = geometry.first_row
-  self:add_belt_column(geometry.input_belt_column, first_row, self:last_input_row() - first_row + 1, south)
+  self:add_belt_column(geometry.input_belt_column, first_row, self:last_input_row() - first_row + 1, south, "a")
 end
 
 ---@param column integer  tile column
 ---@param row integer  tile row
 ---@param kind "input"|"output"  the entrance or the exit
 ---@param direction? defines.direction  the way the belt runs: south when nil
-function Builder:add_underground(column, row, kind, direction)
-  local name = assert(self.names.underground, "layout: the names give no underground belt for the belts that pass under others")
+---@param which? bpgen.BeltWhich  the belt the tile belongs to
+function Builder:add_underground(column, row, kind, direction, which)
+  local name = assert(self:belt_names(which).underground, "layout: the names give no underground belt for the belts that pass under others")
   self:add({name = name, position = grid.position(column, row), direction = direction or south, type = kind})
 end
 
@@ -117,14 +132,14 @@ function Builder:add_transfer(consumer)
   local geometry = self.geometry
   local inner, outer = geometry.output_inserter_column + 1, geometry.output_belt_column
   local turn, start = assert(consumer.feed_row), split_belts.end_row(self:machine_column())
-  self:add_belt_column(inner, start, turn - start + 1, south)
-  self:add_belt_column(outer, start, turn - start, south)
-  self:add_belt(outer, turn, east)
-  self:add_belt_column(outer + 1, turn, 1, north)
+  self:add_belt_column(inner, start, turn - start + 1, south, "out")
+  self:add_belt_column(outer, start, turn - start, south, "out")
+  self:add_belt(outer, turn, east, "out")
+  self:add_belt_column(outer + 1, turn, 1, north, "out")
   for column = inner, outer + 1 do
-    self:add_belt(column, turn + 1, east)
+    self:add_belt(column, turn + 1, east, "out")
   end
-  self:add_belt_column(outer + 2, turn, 2, north)
+  self:add_belt_column(outer + 2, turn, 2, north, "out")
 end
 
 -- The weave of the two belts that come from below, by the step of a row: what the belt beside the inserters has there (an exit, an
@@ -141,11 +156,11 @@ function Builder:add_row_from_below(inner, row)
   local step = self:weave_step(row)
   local tile = FROM_BELOW_INNER[step]
   if UNDERGROUND_KINDS[tile] then
-    self:add_underground(inner, row, tile --[[@as "input"|"output"]], north)
+    self:add_underground(inner, row, tile --[[@as "input"|"output"]], north, "a")
   else
-    self:add_belt(inner, row, tile --[[@as defines.direction]])
+    self:add_belt(inner, row, tile --[[@as defines.direction]], "a")
   end
-  self:add_belt(inner - 1, row, FROM_BELOW_OUTER[step])
+  self:add_belt(inner - 1, row, FROM_BELOW_OUTER[step], "b")
 end
 
 -- The two belts that come from the column before (see `Builder:add_transfer`), running north from the row where they turn:
@@ -157,8 +172,8 @@ function Builder:add_belts_from_below()
     self:add_row_from_below(inner, row)
   end
   local turn = assert(self.feed_row, "layout: two belts from below need the row where they turn")
-  self:add_belt_column(inner, woven_end, turn - woven_end, north)
-  self:add_belt_column(inner - 1, woven_end, turn - woven_end, north)
+  self:add_belt_column(inner, woven_end, turn - woven_end, north, "a")
+  self:add_belt_column(inner - 1, woven_end, turn - woven_end, north, "b")
 end
 
 -- What the inner column of the weave has in each step (see `Builder:weave_step`): an entrance in step 0, the detour of the other belt in steps 1
@@ -169,18 +184,19 @@ local WEAVE_INNER = {[0] = "input", [1] = south, [2] = west, [3] = "output", [4]
 -- The inner column of the weave of two input belts, the one beside the inserters, which holds the belt that goes under (see `WEAVE_INNER`).
 -- An odd number of machines ends in step 1, where an entrance would have no exit: an exit follows two rows under the last inserter.
 ---@param inner integer  tile column
-function Builder:add_weave_hop(inner)
+---@param which bpgen.BeltWhich  the belt that goes under: "a", or "fuel" for the belt of fuel of a column that burns it
+function Builder:add_weave_hop(inner, which)
   local first_row = self.geometry.first_row
   for row = first_row, self:last_input_row() do
     local tile = WEAVE_INNER[self:weave_step(row)]
     if UNDERGROUND_KINDS[tile] then
-      self:add_underground(inner, row, tile --[[@as "input"|"output"]])
+      self:add_underground(inner, row, tile --[[@as "input"|"output"]], nil, which)
     else
-      self:add_belt(inner, row, tile --[[@as defines.direction]])
+      self:add_belt(inner, row, tile --[[@as defines.direction]], which)
     end
   end
   if self:last_input_belt_row() > self:last_input_row() then
-    self:add_underground(inner, self:last_input_belt_row(), "output")
+    self:add_underground(inner, self:last_input_belt_row(), "output", nil, which)
   end
 end
 
@@ -192,9 +208,9 @@ end
 -- `WEAVE_ROWS` (builder.lua) rows long, whatever the size of the furnaces.
 function Builder:add_woven_input_belts()
   local geometry = self.geometry
-  self:add_weave_hop(geometry.input_belt_column)
+  self:add_weave_hop(geometry.input_belt_column, "a")
   for row = geometry.first_row, self:last_input_row() do
-    self:add_belt(geometry.input_belt_column - 1, row, self:weave_step(row) == 1 and east or south)
+    self:add_belt(geometry.input_belt_column - 1, row, self:weave_step(row) == 1 and east or south, "b")
   end
 end
 
@@ -205,7 +221,7 @@ function Builder:turn_shared_belt(row)
   local column = self.geometry.input_belt_column
   for _, entity in ipairs(self.entities) do
     local tile = grid.top_left_tile(entity.position)
-    if entity.name == self.names.belt and tile.x == column and tile.y == row then
+    if belt_names.is_belt(self.names, entity.name) and tile.x == column and tile.y == row then
       assert(entity.direction == south, "layout: the belt before a stage with a belt of fuel does not run south there")
       entity.direction = east
       return
@@ -220,7 +236,7 @@ end
 -- come back in step 2: each machine takes the fuel with one inserter and the plates with the other.
 function Builder:add_fuel_weave()
   local geometry = self.geometry
-  self:add_weave_hop(geometry.input_belt_column + 1)
+  self:add_weave_hop(geometry.input_belt_column + 1, "fuel")
   for row = geometry.first_row, self:last_input_row() do
     if self:weave_step(row) == 1 then
       self:turn_shared_belt(row)
@@ -274,7 +290,7 @@ function Builder:add_output_belt()
   end
   local shared = self.shared_belt
   local direction = shared and shared.direction or south
-  self:add_belt_column(geometry.output_belt_column, geometry.first_row, self:output_belt_end_row() - geometry.first_row, direction)
+  self:add_belt_column(geometry.output_belt_column, geometry.first_row, self:output_belt_end_row() - geometry.first_row, direction, "out")
 end
 
 -- The belts this column is responsible for: it draws no input belt when the previous

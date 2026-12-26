@@ -13,6 +13,8 @@
 ---@field pole string  the pole of the blueprint: the best pole found in the game that the force has unlocked (the medium electric pole, else the small one)
 ---@field pole_supply_distance number  how far from its centre that pole powers, in tiles, as the game says (2.5 for a small pole, 3.5 for a medium one)
 ---@field pole_wire_distance number  the longest wire that pole holds, in tiles, as the game says (7.5 for a small pole, 9 for a medium one)
+---@field tiers? bpgen.BeltTierNames[]  the belts, undergrounds and splitters of every tier a blueprint is drawn with, when it is drawn with more than one (see scripts/belt_names.lua); nil when it is drawn with the one in `belt`, `underground` and `splitter`
+---@field tier_of? table<bpgen.BeltWhich, bpgen.BeltTierNames>  of the names of one column: the tier of each belt it draws that has one of its own (see `Builder:belt_names`); a belt not listed is drawn with `belt`, `underground` and `splitter`
 ---@field long_inserter? string  the long-handed inserter, for a machine that takes from a second input belt that is not woven with the first
 ---@field fast_inserter? string  the fast inserter, for a machine whose side needs more than one plain inserter moves
 ---@field bulk_inserter? string  the bulk inserter, for a machine whose side needs more than one fast inserter moves
@@ -253,6 +255,7 @@
 ---@field machine_count integer  at least 1
 ---@field load? number  how many machines' worth of work the rate asks of the column: less than `machine_count` when the last machine is only partly used, `machine_count` when left out. It decides which way the belt to the next column runs, so that the direction does not change with the rate
 ---@field machine string  prototype name of the machine
+---@field belt_tiers? table<bpgen.BeltWhich, bpgen.BeltTierNames>  the tier of each belt this column draws that a policy gave one of its own (its output belt, "out", and its input belts "a", "b" and "c"); a belt not listed has the blueprint's
 ---@field inserter_names? {inserter: string, long_inserter: string, fast_inserter: string|nil, bulk_inserter: string|nil}  the inserters of this column, which the policy of the inserters chose for its row; the shared names' when nil
 ---@field shape bpgen.Shape  the machine size must be one `supports_machine_size` accepts
 ---@field belt? "a"|"b"|"c"  for a stage that is a supplier: which input belt of the stage that eats it the product rides ("a" when nil): belt a is next to the machines' inserters (the inner column of the weave, for woven belts), belt b one column further out for the long-handed inserters, or two columns further out for woven belts, and belt c four columns further out (see scripts/weave.lua)

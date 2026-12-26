@@ -69,7 +69,7 @@ function Builder:add_belt_unloaders()
   local column, first = geometry.output_belt_column, self:end_row()
   local last = first + out.unloaders - 1
   for row = first, last - 1 do
-    self:add({name = self.names.belt, position = grid.position(column, row), direction = south})
+    self:add({name = self:belt_names("out").belt, position = grid.position(column, row), direction = south})
     self:add({name = out.unloader, position = grid.position(column + 1, row), direction = west})
     self:add({name = out.chest, position = grid.position(column + 2, row)})
   end

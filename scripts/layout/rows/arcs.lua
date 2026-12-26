@@ -2,6 +2,7 @@
 -- The belts that take the products between the columns of a row: the row of each arc, the lane gadget and the belts that go up into the final
 -- columns, with the belt tiles themselves. Part of the rows (scripts/layout/rows.lua).
 
+local belt_names = require("scripts.belt_names")
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 
@@ -89,7 +90,7 @@ end
 local function feeds_row_under(column, names)
   local last = column.block.height - 1
   for _, entity in ipairs(column.block.entities) do
-    local puts_out = entity.name == names.belt or (entity.name == names.underground and entity.type == "output")
+    local puts_out = belt_names.is_belt(names, entity.name) or (belt_names.is_underground(names, entity.name) and entity.type == "output")
     if puts_out and entity.direction == south and grid.top_left_tile(entity.position).y == last then
       return true
     end
@@ -187,7 +188,7 @@ local function input_belt_end(final, names)
   local last = -1
   for _, entity in ipairs(final.block.entities) do
     local tile = grid.top_left_tile(entity.position)
-    if entity.name == names.belt and tile.x == final.x0 then
+    if belt_names.is_belt(names, entity.name) and tile.x == final.x0 then
       last = math.max(last, tile.y)
     end
   end

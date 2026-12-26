@@ -6,6 +6,7 @@ local planner = require("scripts.planner")
 local layout = require("scripts.layout")
 local rows = require("scripts.layout.rows")
 local accounting = require("scripts.generator.accounting")
+local belt_tiers = require("scripts.generator.belt_tiers")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
@@ -97,12 +98,12 @@ local function input_slots(job, stage, machine_size)
   return layout.max_input_inserters(machine_size, stage_checks.pole_reach_of(job)), weaves and layout.max_woven_inserters(machine_size) or nil, stage_checks.most_input_belts(job)
 end
 
--- How many items a minute one inserter moves, with the belts of the blueprint (see `planner.inserter_items_per_minute`).
----@param job bpgen.Job
+-- How many items a minute one inserter moves, with belts of that speed (see `planner.inserter_items_per_minute`).
+---@param belt_speed number
 ---@param inserter bpgen.InserterData
 ---@return number
-local function items_per_minute(job, inserter)
-  return planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
+local function items_per_minute(belt_speed, inserter)
+  return planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, belt_speed)
 end
 
 -- How many items a minute one inserter of each tier moves in a step, with the inserters the policy chose for its row (see `bpgen.StageData.inserters`)
@@ -112,11 +113,12 @@ end
 ---@return bpgen.StageRequest["inserters"]
 local function rates_of_row(job, stage)
   local row = assert(stage.inserters, "generator: the step for " .. stage.item .. " has no inserters")
+  local speed = stage.belt_speed or job.belt_speed -- the slowest belt the step takes from or drops on, when a policy gave some belts another tier
   return {
-    items_per_minute = items_per_minute(job, row.plain),
-    long_items_per_minute = items_per_minute(job, row.long),
-    fast_items_per_minute = row.fast and items_per_minute(job, row.fast) or nil,
-    bulk_items_per_minute = row.bulk and items_per_minute(job, row.bulk) or nil,
+    items_per_minute = items_per_minute(speed, row.plain),
+    long_items_per_minute = items_per_minute(speed, row.long),
+    fast_items_per_minute = row.fast and items_per_minute(speed, row.fast) or nil,
+    bulk_items_per_minute = row.bulk and items_per_minute(speed, row.bulk) or nil,
   }
 end
 
@@ -431,6 +433,7 @@ function layout_stage(planned, lane, pole_reach)
     machine_count = planned.plan.machines,
     load = planned.plan.load,
     machine = planned.stage.machine,
+    belt_tiers = planned.stage.belt_tier and {out = planned.stage.belt_tier} or nil,
     inserter_names = planned.stage.inserters and planned.stage.inserters.names,
     recipe = recipe_to_set(planned.stage),
     shape = shape_of(planned, pole_reach),
@@ -531,7 +534,7 @@ function belts_kind.generate(job)
   if not planned then
     return nil, refusal
   end
-
+  planned = belt_tiers.refine(job, planned, belts_kind.make_plans)
   return assemble(job, planned)
 end
 

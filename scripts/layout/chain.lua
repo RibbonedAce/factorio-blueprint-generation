@@ -141,6 +141,7 @@ local function columns_of(stages, names, entities, options)
       long_inserter = own.long_inserter, fast_inserter = own.fast_inserter, bulk_inserter = own.bulk_inserter, underground = names.underground, splitter = names.splitter,
       pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
       pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
+      tiers = names.tiers, tier_of = stage.belt_tiers, -- the tiers of belts the blueprint is drawn with, and those of the belts of this column
     }
     local place = place_of(stage, index, #stages, origin, first_row, options)
     local builder = Builder.new(stage.machine_count, stage_names, stage.shape, entities, place)

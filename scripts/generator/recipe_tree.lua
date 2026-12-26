@@ -250,6 +250,8 @@ end
 ---@field boosted_speed? number  of machines a beacon may reach: their speed with their own modules and the beacon's (see `module_data.apply`); nil when none can have one, or the force has no beacon
 ---@field beacon? bpgen.BeaconData  the beacon that gives the machines that speed
 ---@field inserters? bpgen.RowInserters  the inserters the policy of the inserters chose for this row; nil only when the game has no plain inserter (the blueprint is then refused)
+---@field belt_tier? bpgen.BeltTier  the tier the policy of the belts gave the output belt of this step, when it is not the blueprint's (see scripts/generator/belt_tiers.lua)
+---@field belt_speed? number  the speed of the slowest belt the step takes from or drops on, when it is slower than the blueprint's; its inserters are counted with it
 ---@field machine_size integer|nil  nil when the machine is not square
 ---@field fluid_input boolean  whether the machine has a fluid box that takes a fluid in
 ---@field energy_source bpgen.EnergySource|nil  nil when the machine runs on something unhandled

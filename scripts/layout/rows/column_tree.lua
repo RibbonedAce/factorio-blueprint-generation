@@ -3,6 +3,7 @@
 -- stand from west to east, the rows of the blocks made apart that feed them, and putting the blocks into the blueprint. Part of the rows
 -- (scripts/layout/rows.lua).
 
+local belt_names = require("scripts.belt_names")
 local grid = require("scripts.grid")
 local layout = require("scripts.layout")
 local weave = require("scripts.weave")
@@ -492,7 +493,7 @@ end
 ---@param names bpgen.SharedNames
 local function face_north(final, names)
   for _, entity in ipairs(final.block.entities) do
-    if entity.name == names.belt and grid.top_left_tile(entity.position).x == final.x0 then
+    if belt_names.is_belt(names, entity.name) and grid.top_left_tile(entity.position).x == final.x0 then
       entity.direction = north
     end
   end

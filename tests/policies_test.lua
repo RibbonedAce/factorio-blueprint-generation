@@ -8,6 +8,7 @@ local generator = require("scripts.generator")
 local policies = require("scripts.generator.policies")
 local recipe_makers = require("scripts.generator.recipe_makers")
 local recipe_tree = require("scripts.generator.recipe_tree")
+local placed = require("tests.support.placed")
 local unlock = require("tests.support.unlock")
 
 -- The first of the candidates: a policy that prefers the weakest.
@@ -252,6 +253,44 @@ describe("the policies of the generator", function()
     local result, message = generator.generate("empty-water-barrel", 30, force, nil, {policies = {chest = none_for_barrels}})
 
     assert(result == nil and message ~= nil, "the recipe was not refused")
+  end)
+
+  -- The best belts for the blueprint, and the slowest tier that carries what a place has to carry for the belts of each place.
+  ---@param candidates bpgen.BeltTier[]
+  ---@param context table
+  ---@return bpgen.BeltTier
+  local function slowest_that_carries(candidates, context)
+    return context.place and candidates[1] or candidates[#candidates]
+  end
+
+  test("the belts between the steps of a blueprint are of the slowest tier that carries them where the policy of the belts says so, and the rest of the blueprint keeps the best", function()
+    local force = everything()
+
+    local default = assert(generator.generate("electronic-circuit", 30, force))
+    local tiered = assert(generator.generate("electronic-circuit", 30, force, nil, {policies = {belt = {id = "by-place", choose = slowest_that_carries}}}))
+
+    assert(not names_in(default)["transport-belt"], "the default blueprint has basic belts")
+    assert(names_in(tiered)["transport-belt"], "no belt of the blueprint has the basic tier")
+    assert(names_in(tiered)["express-transport-belt"], "the rest of the blueprint lost the best tier")
+    assert(#default.entities == #tiered.entities, "the blueprint has " .. #tiered.entities .. " entities, and had " .. #default.entities .. ": more than the belts changed")
+  end)
+
+  test("a blueprint with belts of two tiers passes the oracle in the real game: every inserter has what it takes from and drops on, and every belt is joined", function()
+    local force = everything()
+    async(600)
+
+    local tiered = assert(generator.generate("electronic-circuit", 30, force, nil, {policies = {belt = {id = "by-place", choose = slowest_that_carries}}}))
+
+    placed.assert_sound(tiered)
+  end)
+
+  test("a blueprint with belts of two tiers makes its product when it runs", function()
+    local force = everything()
+    async(3600 * 35)
+
+    local tiered = assert(generator.generate("electronic-circuit", 30, force, nil, {policies = {belt = {id = "by-place", choose = slowest_that_carries}}}))
+
+    placed.assert_makes(tiered, "electronic-circuit", 30)
   end)
 
   test("nothing of a policy is left behind: the next call with none builds the blueprint it built before", function()

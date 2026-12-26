@@ -7,6 +7,7 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
+local planner = require("scripts.planner")
 local policies = require("scripts.generator.policies")
 local uranium_game = require("spec.support.uranium_game")
 
@@ -319,14 +320,89 @@ describe("policies", function()
 
     it("is told what the blueprint is for, the recipe and the rate, so that a policy of the belts can choose by them", function()
       game()
-      local told
+      local told = {}
 
       generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "asks", choose = function(candidates, context)
-        told = context
+        told[#told + 1] = context
         return candidates[#candidates]
       end}}})
 
-      assert.are.same({recipe_name = "pipe", rate_per_minute = 100}, told)
+      assert.are.same({recipe_name = "pipe", rate_per_minute = 100}, told[1]) -- the tier of the blueprint
+    end)
+
+    it("is told, for the output belt of each step, which step it is and how much its belt has to carry, so that a policy can choose a tier by the flow", function()
+      game()
+      local told = {}
+
+      generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "asks", choose = function(candidates, context)
+        told[#told + 1] = context
+        return candidates[#candidates]
+      end}}})
+
+      local place = told[#told]
+      assert.are.equal("output", place.place)
+      assert.are.equal("pipe", place.item_name)
+      assert.are.equal("pipe", place.recipe_name)
+      assert.is_true(place.expected_rate >= 100 and place.expected_rate < 120) -- what the whole machines make, a little over the rate asked
+    end)
+
+    -- The best belts for the blueprint, and the slowest that carries what a place has to carry for the belts of the places.
+    local function slowest_that_carries(candidates, context)
+      return context.place and candidates[1] or candidates[#candidates]
+    end
+
+    it("draws the output belt of a step with the tier the policy chooses for that place, and the rest of the blueprint with the best", function()
+      game()
+
+      local default = generator.generate("pipe", 100, fake_force{})
+      local by_place = generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "by place", choose = slowest_that_carries}}})
+
+      assert.are.equal(0, count_named(default.entities, "transport-belt"))
+      assert.is_true(count_named(by_place.entities, "transport-belt") > 0) -- the belt of plates between the furnaces and the machines
+      assert.is_true(count_named(by_place.entities, "express-transport-belt") > 0) -- the belt of ore and the belt of pipes keep the blueprint's
+      assert.are.equal(#default.entities, #by_place.entities) -- nothing moved or came or went: only belts were renamed
+    end)
+
+    it("offers the policy for a place only the tiers whose lane carries what the place has to carry", function()
+      game()
+      local offered = {}
+
+      generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "asks", choose = function(candidates, context)
+        if context.place then
+          offered[#offered + 1] = {candidates = candidates, flow = context.expected_rate}
+        end
+        return candidates[#candidates]
+      end}}})
+
+      assert.is_true(#offered > 0)
+      for _, ask in ipairs(offered) do
+        for _, tier in ipairs(ask.candidates) do
+          assert.is_true(planner.lane_items_per_minute(tier.speed) >= ask.flow)
+        end
+      end
+    end)
+
+    it("gives the belt of plates a slower tier the less it carries: basic under what a lane of it carries, fast under what a lane of that carries, else the best", function()
+      game()
+      local policy = {policies = {belt = {id = "by place", choose = slowest_that_carries}}}
+
+      local low = generator.generate("pipe", 100, fake_force{}, nil, policy)
+      local middle = generator.generate("pipe", 700, fake_force{}, nil, policy)
+      local high = generator.generate("pipe", 1200, fake_force{}, nil, policy)
+
+      assert.is_true(count_named(low.entities, "transport-belt") > 0)
+      assert.are.equal(0, count_named(low.entities, "fast-transport-belt"))
+      assert.are.equal(0, count_named(middle.entities, "transport-belt"))
+      assert.is_true(count_named(middle.entities, "fast-transport-belt") > 0)
+      assert.are.equal(0, count_named(high.entities, "transport-belt") + count_named(high.entities, "fast-transport-belt"))
+    end)
+
+    it("draws the underground belts and splitters of a place with its tier too, so that a belt never runs into one of another tier by name", function()
+      game()
+
+      local by_place = generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "by place", choose = slowest_that_carries}}})
+
+      assert.are.equal(0, count_named(by_place.entities, "underground-belt") * count_named(by_place.entities, "fast-underground-belt"))
     end)
 
     it("builds the machines of a step with the weakest the policy of the machines takes, and the best by default", function()

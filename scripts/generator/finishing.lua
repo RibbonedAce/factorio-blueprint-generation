@@ -3,6 +3,7 @@
 -- job asks for them (see scripts/labels.lua and scripts/lights.lua). Pure, like scripts/generator/accounting.lua: it reads the names and the wishes of the
 -- job and moves nothing.
 
+local belt_names = require("scripts.belt_names")
 local constants = require("scripts.constants")
 local inputs = require("scripts.inputs")
 local labels = require("scripts.labels")
@@ -59,7 +60,7 @@ function finishing.add_labels(job, entities, root, supplies)
   local sizes = finishing.machine_sizes_of(root, {})
   labels.add(entities, wanted, {
     panel = job.names.panel,
-    belts = {job.names.belt, job.names.underground},
+    belts = belt_names.belts_and_undergrounds(job.names),
     inlets = {job.names.pump},
     size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
   })
@@ -82,7 +83,7 @@ function finishing.add_lights(job, entities, root, supplies)
   end
   lights.add(entities, {
     lamp = job.names.lamp, pole = job.names.pole, supply_distance = job.lamp_supply_distance,
-    belts = {job.names.belt, job.names.underground}, free_tiles = free,
+    belts = belt_names.belts_and_undergrounds(job.names), free_tiles = free,
     inlets = {job.names.pump}, -- the tile behind the pump is where the water comes in
     size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
   })
@@ -104,7 +105,7 @@ function finishing.add_row_lights(job, entities, inlets, sizes)
     free[#free + 1] = {x = inlet.x - 1, y = inlet.y}
   end
   lights.add(entities, {
-    lamp = job.names.lamp, pole = job.names.pole, supply_distance = job.lamp_supply_distance, belts = {job.names.belt, job.names.underground},
+    lamp = job.names.lamp, pole = job.names.pole, supply_distance = job.lamp_supply_distance, belts = belt_names.belts_and_undergrounds(job.names),
     free_tiles = free, size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
   })
 end
@@ -127,7 +128,7 @@ function finishing.add_inlet_labels(job, entities, inlets, things, sizes)
   end
   if job.row_labels then
     labels.add(entities, supplies, {
-      panel = job.names.panel, belts = {job.names.belt, job.names.underground},
+      panel = job.names.panel, belts = belt_names.belts_and_undergrounds(job.names),
       size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
     })
   end
