@@ -255,7 +255,7 @@
 ---@field machine_count integer  at least 1
 ---@field load? number  how many machines' worth of work the rate asks of the column: less than `machine_count` when the last machine is only partly used, `machine_count` when left out. It decides which way the belt to the next column runs, so that the direction does not change with the rate
 ---@field machine string  prototype name of the machine
----@field belt_tiers? table<bpgen.BeltWhich, bpgen.BeltTierNames>  the tier of each belt this column draws that a policy gave one of its own (its output belt, "out", and its input belts "a", "b" and "c"); a belt not listed has the blueprint's
+---@field belt_tiers? table<bpgen.BeltWhich, bpgen.BeltTier>  the tier of each belt this column draws that a policy gave one of its own (its output belt, "out", and its input belts "a", "b" and "c"); a belt not listed has the blueprint's
 ---@field inserter_names? {inserter: string, long_inserter: string, fast_inserter: string|nil, bulk_inserter: string|nil}  the inserters of this column, which the policy of the inserters chose for its row; the shared names' when nil
 ---@field shape bpgen.Shape  the machine size must be one `supports_machine_size` accepts
 ---@field belt? "a"|"b"|"c"  for a stage that is a supplier: which input belt of the stage that eats it the product rides ("a" when nil): belt a is next to the machines' inserters (the inner column of the weave, for woven belts), belt b one column further out for the long-handed inserters, or two columns further out for woven belts, and belt c four columns further out (see scripts/weave.lua)
@@ -347,6 +347,7 @@
 ---@class bpgen.InputOptions
 ---@field lane_items_per_minute number  what one lane of a belt carries
 ---@field underground_reach integer  the most tiles an underground belt spans, from its entrance to its exit
+---@field tier_for? fun(per_lane: number, item: string): bpgen.BeltTierNames|nil  the tier of the belts of the band that carry that much of `item` on their busiest lane, which the policy of the belts chooses (nil: the blueprint's, as when no policy gives another)
 
 -- A belt of one material that the player brings in: the tile where it starts, at the west edge. The item rides both lanes.
 ---@class bpgen.Supply  a belt the player brings in, or a pipe

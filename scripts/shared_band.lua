@@ -89,9 +89,10 @@ end
 ---@param leaves bpgen.BandLeaf[]  with `drop_x`
 ---@param ends table<bpgen.FeedLeaf, integer>
 ---@param dy integer
-local function add_descents(entities, names, leaves, ends, dy)
+---@param tier_for? fun(per_lane: number, item: string): bpgen.BeltTierNames|nil  the tier of belts that carry that much on a lane (see `bpgen.InputOptions`)
+local function add_descents(entities, names, leaves, ends, dy, tier_for)
   for _, leaf in ipairs(leaves) do
-    for _, belt in ipairs(inputs.belts_down(names, leaf.drop_x, ends[leaf] + 1, leaf.start.y + dy - 1)) do
+    for _, belt in ipairs(inputs.belts_down(names, leaf.drop_x, ends[leaf] + 1, leaf.start.y + dy - 1, inputs.leaf_tier(tier_for, leaf))) do
       entity_list.append(entities, belt)
     end
   end
@@ -113,7 +114,7 @@ function shared_band.add(entities, starts, names, options)
   for _, leaf in ipairs(leaves) do
     leaf.drop_x = leaf.start.x + dx
   end
-  local band, supplies, ends = inputs.lay(plan, names, options.underground_reach)
+  local band, supplies, ends = inputs.lay(plan, names, options.underground_reach, options.tier_for)
   local dy = drop_of(plan)
   for _, entity in ipairs(entities) do
     entity.position.x, entity.position.y = entity.position.x + dx, entity.position.y + dy
@@ -121,7 +122,7 @@ function shared_band.add(entities, starts, names, options)
   for _, entity in ipairs(band) do
     entity_list.append(entities, entity)
   end
-  add_descents(entities, names, leaves, ends, dy)
+  add_descents(entities, names, leaves, ends, dy, options.tier_for)
   return {starts = others_of(starts, dx, dy), supplies = supplies, dx = dx, dy = dy}
 end
 

@@ -404,6 +404,25 @@ local function layout_suppliers(planned, lane, pole_reach)
   return suppliers
 end
 
+-- The tiers of the belts a step's column draws that the policy of the belts gave one of their own (see scripts/generator/belt_tiers.lua): its output belt
+-- ("out"), the input belts of a step fed raw items ("a" and "b"), and the two belts it takes from a step whose output is split on two (they are the belts
+-- that step drew, so they have its tier). Nothing for a step with only belts of the blueprint's tier.
+---@param planned bpgen.PlannedStage
+---@return table<bpgen.BeltWhich, bpgen.BeltTier>|nil
+local function belt_tiers_of(planned)
+  local stage = planned.stage
+  local tiers = {out = stage.belt_tier}
+  if stage.input_tiers then
+    tiers.a, tiers.b, tiers.fuel = stage.input_tiers.a, stage.input_tiers.b, stage.input_tiers.fuel
+  end
+  for _, supplier in ipairs(planned.suppliers) do
+    if supplier.plan.split and supplier.stage.belt_tier then
+      tiers.a, tiers.b = supplier.stage.belt_tier, supplier.stage.belt_tier
+    end
+  end
+  return next(tiers) and tiers or nil
+end
+
 -- The fluid a step takes that comes in from outside, one that no machines of the blueprint make (the water of concrete); nil for any other step.
 ---@param planned bpgen.PlannedStage
 ---@return string|nil
@@ -433,7 +452,7 @@ function layout_stage(planned, lane, pole_reach)
     machine_count = planned.plan.machines,
     load = planned.plan.load,
     machine = planned.stage.machine,
-    belt_tiers = planned.stage.belt_tier and {out = planned.stage.belt_tier} or nil,
+    belt_tiers = belt_tiers_of(planned),
     inserter_names = planned.stage.inserters and planned.stage.inserters.names,
     recipe = recipe_to_set(planned.stage),
     shape = shape_of(planned, pole_reach),

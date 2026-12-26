@@ -25,8 +25,9 @@ local BELTS = {"a", "b", "c", "d"}
 ---@param column integer
 ---@param row integer
 ---@param direction defines.direction
-function arcs.add_belt(entities, names, column, row, direction)
-  entity_list.append(entities, {name = names.belt, position = grid.position(column, row), direction = direction})
+---@param tier? bpgen.BeltTierNames  the tier of the belt the tile is in (the blueprint's when nil)
+function arcs.add_belt(entities, names, column, row, direction, tier)
+  entity_list.append(entities, {name = (tier or names).belt, position = grid.position(column, row), direction = direction})
 end
 
 -- A run of belt tiles down one column, all running the same way (nothing when `last_row` is above `first_row`).
@@ -36,9 +37,10 @@ end
 ---@param first_row integer
 ---@param last_row integer
 ---@param direction defines.direction
-function arcs.add_run(entities, names, column, first_row, last_row, direction)
+---@param tier? bpgen.BeltTierNames
+function arcs.add_run(entities, names, column, first_row, last_row, direction, tier)
   for row = first_row, last_row do
-    arcs.add_belt(entities, names, column, row, direction)
+    arcs.add_belt(entities, names, column, row, direction, tier)
   end
 end
 
@@ -48,10 +50,43 @@ end
 ---@param first_column integer
 ---@param last_column integer
 ---@param row integer
-function arcs.add_across(entities, names, first_column, last_column, row)
+---@param tier? bpgen.BeltTierNames
+function arcs.add_across(entities, names, first_column, last_column, row, tier)
   for column = first_column, last_column do
-    arcs.add_belt(entities, names, column, row, east)
+    arcs.add_belt(entities, names, column, row, east, tier)
   end
+end
+
+-- The tier of the belt of a column's product, which the policy of the belts gave its last step (`bpgen.StageLayout.belt_tiers`): nil for the blueprint's, and for a
+-- column that has no step of its own (a belt of a raw item, a block made apart).
+---@param column bpgen.Column
+---@return bpgen.BeltTier|nil
+local function product_tier(column)
+  local stages = column.stages
+  local stage = stages and stages[#stages]
+  return stage and stage.belt_tiers and stage.belt_tiers.out or nil
+end
+
+-- The tier of the belt that carries the products of the columns of a final column that ride input belt `belt`: the belt that comes up to the machines carries all of
+-- them (what one puts on a lane and what the others side-load onto the other), so it has the fastest of their tiers, and the blueprint's, which is the fastest, when any of
+-- them has none of its own.
+---@param final bpgen.Column
+---@param belt "a"|"b"|"c"|"d"
+---@return bpgen.BeltTier|nil
+local function tier_of_belt(final, belt)
+  local fastest
+  for _, child in ipairs(final.children) do
+    if child.belt == belt then
+      local tier = product_tier(child)
+      if tier == nil then
+        return nil
+      end
+      if fastest == nil or tier.speed > fastest.speed then
+        fastest = tier
+      end
+    end
+  end
+  return fastest
 end
 
 -- The row where the product belt of a column starts, and the row of its last output.
@@ -201,30 +236,34 @@ end
 ---@param names bpgen.SharedNames
 ---@param x integer  tile column of the belt coming down
 ---@param row integer  the row of the arc
-local function add_gadget(entities, names, x, row)
-  arcs.add_belt(entities, names, x, row + 1, east)
-  arcs.add_belt(entities, names, x + 1, row + 1, east)
-  arcs.add_belt(entities, names, x + 2, row + 1, north)
-  arcs.add_belt(entities, names, x + 1, row, east)
-  arcs.add_belt(entities, names, x + 2, row, east)
+---@param own bpgen.BeltTierNames|nil  the tier of the head's own belt, which goes round the gadget
+---@param shared bpgen.BeltTierNames|nil  the tier of the arc, which carries the head's product and what is side-loaded onto it
+local function add_gadget(entities, names, x, row, own, shared)
+  arcs.add_belt(entities, names, x, row + 1, east, own)
+  arcs.add_belt(entities, names, x + 1, row + 1, east, own)
+  arcs.add_belt(entities, names, x + 2, row + 1, north, own)
+  arcs.add_belt(entities, names, x + 1, row, east, shared)
+  arcs.add_belt(entities, names, x + 2, row, east, shared)
 end
 
--- The belt of a column from its last output down and east to the tile before `target`, the column of the belt that eats it.
+-- The belt of a column from its last output down and east to the tile before `target`, the column of the belt that eats it. Its own belt down to the arc
+-- has the tier of the column's product; the arc, which carries what the columns of the same belt side-load onto it as well, has `shared`.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
 ---@param child bpgen.Column
 ---@param target integer
-local function add_arc(entities, names, child, target)
-  local arc, x = child.arc, child.x_source
+---@param shared bpgen.BeltTierNames|nil  the tier of the belt the column's product rides (see `tier_of_belt`)
+local function add_arc(entities, names, child, target, shared)
+  local arc, x, own = child.arc, child.x_source, product_tier(child)
   if arc.gadget then
-    arcs.add_run(entities, names, x, output_start(child), arc.row, south)
-    add_gadget(entities, names, x, arc.row)
-    arcs.add_across(entities, names, x + 3, target - 1, arc.row)
+    arcs.add_run(entities, names, x, output_start(child), arc.row, south, own)
+    add_gadget(entities, names, x, arc.row, own, shared)
+    arcs.add_across(entities, names, x + 3, target - 1, arc.row, shared)
   elseif arc.joins then
-    arcs.add_run(entities, names, x, output_start(child), arc.row - 1, south) -- the last tile feeds the side of the head's arc
+    arcs.add_run(entities, names, x, output_start(child), arc.row - 1, south, own) -- the last tile feeds the side of the head's arc
   else
-    arcs.add_run(entities, names, x, output_start(child), arc.row - 1, south)
-    arcs.add_across(entities, names, x, target - 1, arc.row)
+    arcs.add_run(entities, names, x, output_start(child), arc.row - 1, south, own)
+    arcs.add_across(entities, names, x, target - 1, arc.row, own)
   end
 end
 
@@ -255,16 +294,16 @@ local function add_risers(entities, names, final)
   if final.woven then
     for _, belt in ipairs(BELTS) do -- not `pairs(heads)`, whose order changes from run to run in plain Lua
       if heads[belt] then
-        arcs.add_run(entities, names, column_of_belt(final, belt), final.top + final.block.trunk_rows[belt] + 1, heads[belt], north)
+        arcs.add_run(entities, names, column_of_belt(final, belt), final.top + final.block.trunk_rows[belt] + 1, heads[belt], north, tier_of_belt(final, belt))
       end
     end
     return
   end
   if heads.a then
-    arcs.add_run(entities, names, final.x0, input_belt_end(final, names) + 1, heads.a, north)
+    arcs.add_run(entities, names, final.x0, input_belt_end(final, names) + 1, heads.a, north, tier_of_belt(final, "a"))
   end
   if heads.b then
-    arcs.add_run(entities, names, final.x_b, final.top + final.block.long_rows.first, heads.b, north)
+    arcs.add_run(entities, names, final.x_b, final.top + final.block.long_rows.first, heads.b, north, tier_of_belt(final, "b"))
   end
 end
 
@@ -277,7 +316,7 @@ function arcs.add_arcs(entities, names, final)
     if child.kind == "final" then
       arcs.add_arcs(entities, names, child)
     end
-    add_arc(entities, names, child, column_of_belt(final, child.belt))
+    add_arc(entities, names, child, column_of_belt(final, child.belt), tier_of_belt(final, child.belt))
   end
   add_risers(entities, names, final)
 end

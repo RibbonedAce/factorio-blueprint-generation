@@ -252,6 +252,7 @@ end
 ---@field inserters? bpgen.RowInserters  the inserters the policy of the inserters chose for this row; nil only when the game has no plain inserter (the blueprint is then refused)
 ---@field belt_tier? bpgen.BeltTier  the tier the policy of the belts gave the output belt of this step, when it is not the blueprint's (see scripts/generator/belt_tiers.lua)
 ---@field belt_speed? number  the speed of the slowest belt the step takes from or drops on, when it is slower than the blueprint's; its inserters are counted with it
+---@field input_tiers? {a: bpgen.BeltTier|nil, b: bpgen.BeltTier|nil, fuel: bpgen.BeltTier|nil}  the tiers the policy of the belts gave the input belts a step's column draws (belt a of a step fed raw items, the second input belt of a step built wide, the belt of fuel of one built wide that eats what another step makes), when they are not the blueprint's
 ---@field machine_size integer|nil  nil when the machine is not square
 ---@field fluid_input boolean  whether the machine has a fluid box that takes a fluid in
 ---@field energy_source bpgen.EnergySource|nil  nil when the machine runs on something unhandled

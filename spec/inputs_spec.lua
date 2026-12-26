@@ -103,6 +103,50 @@ describe("inputs", function()
     end)
   end)
 
+  describe("a trunk with two leaves, with the belts that carry less in a slower tier", function()
+    -- The same band (see above) drawn with a chooser of tiers: what carries up to 100 a minute on a lane is the first tier, up to 200 the second, and what
+    -- carries more has the blueprint's. The feeders (100 of ore and 8 of coal on a lane) and the belts after the splitter and of the leaves (100) are the first
+    -- tier; the trunk up to the splitter (200 of ore) is the second, and so is the splitter, which has the tier of the belt that goes into it.
+    local SLOW = {belt = "basic-belt", underground = "basic-underground", splitter = "basic-splitter"}
+    local FAST = {belt = "fast-belt", underground = "fast-underground", splitter = "fast-splitter"}
+    local function by_flow(per_lane)
+      if per_lane <= 100 then
+        return SLOW
+      end
+      return per_lane <= 200 and FAST or nil
+    end
+    local leaves = {furnace_leaf(1, 4, "iron-ore"), furnace_leaf(2, 10, "iron-ore")}
+    local entities = inputs.lay(feeds.plan(leaves, LANE), NAMES, REACH, by_flow)
+
+    -- The name of the entity whose tile is (column, row).
+    local function name_at(column, row)
+      for _, entity in ipairs(entities) do
+        if entity.position.x == column + 0.5 and entity.position.y == row + 0.5 then
+          return entity.name
+        end
+      end
+      return nil
+    end
+
+    it("draws the feeders and the mixer's tiles for each item with the tier of what the feeder carries", function()
+      assert.are.same({SLOW.belt, SLOW.belt, SLOW.belt, SLOW.belt}, {name_at(0, 0), name_at(1, 0), name_at(0, 2), name_at(1, 2)})
+    end)
+
+    it("draws the trunk up to the splitter with the tier of what the leaf and those after it take", function()
+      assert.are.same({FAST.belt, FAST.belt}, {name_at(1, 1), name_at(2, 1)})
+    end)
+
+    it("gives the splitter the tier of the belt that goes into it, and the belt after it the tier of what the leaves beyond it take", function()
+      assert.are.equal(1, #builders.entities_named(entities, FAST.splitter)) -- the one splitter, with the tier of the 200 that go into it
+      assert.are.equal(0, #builders.entities_named(entities, NAMES.splitter) + #builders.entities_named(entities, SLOW.splitter))
+      assert.are.equal(SLOW.belt, name_at(4, 1)) -- the 100 of the last leaf
+    end)
+
+    it("draws the belt of each leaf, and the last tile of the trunk, with the tier of what the leaf takes", function()
+      assert.are.same({SLOW.belt, SLOW.belt}, {name_at(4, 2), name_at(10, 1)})
+    end)
+  end)
+
   describe("a bus that feeds two trunks", function()
     -- The coal feeds both trunks, so it is a bus: it comes in at row 0 and runs down column 2, with a splitter above
     -- the first feeder (row 3) that sends the coal out east in row 4, and ends turning east in row 7. The ore

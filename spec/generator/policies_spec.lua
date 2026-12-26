@@ -339,11 +339,32 @@ describe("policies", function()
         return candidates[#candidates]
       end}}})
 
-      local place = told[#told]
+      local place
+      for _, context in ipairs(told) do
+        place = place or (context.place == "output" and context.item_name == "pipe" and context or nil)
+      end
       assert.are.equal("output", place.place)
       assert.are.equal("pipe", place.item_name)
       assert.are.equal("pipe", place.recipe_name)
       assert.is_true(place.expected_rate >= 100 and place.expected_rate < 120) -- what the whole machines make, a little over the rate asked
+    end)
+
+    it("is told, for each belt of the band that brings in the raw items, the item it carries and how much its busiest lane carries", function()
+      game()
+      local asked = {}
+
+      generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "asks", choose = function(candidates, context)
+        if context.place == "band" then
+          asked[#asked + 1] = context
+        end
+        return candidates[#candidates]
+      end}}})
+
+      assert.is_true(#asked > 0)
+      for _, context in ipairs(asked) do
+        assert.is_true(context.item_name == "iron-ore" or context.item_name == "coal") -- what the furnaces take: the ore, and the fuel on the other lane
+        assert.is_true(context.expected_rate > 0)
+      end
     end)
 
     -- The best belts for the blueprint, and the slowest that carries what a place has to carry for the belts of the places.
@@ -358,8 +379,8 @@ describe("policies", function()
       local by_place = generator.generate("pipe", 100, fake_force{}, nil, {policies = {belt = {id = "by place", choose = slowest_that_carries}}})
 
       assert.are.equal(0, count_named(default.entities, "transport-belt"))
-      assert.is_true(count_named(by_place.entities, "transport-belt") > 0) -- the belt of plates between the furnaces and the machines
-      assert.is_true(count_named(by_place.entities, "express-transport-belt") > 0) -- the belt of ore and the belt of pipes keep the blueprint's
+      assert.is_true(count_named(by_place.entities, "transport-belt") > 0) -- the belt of plates between the furnaces and the machines, and the band
+      assert.is_true(count_named(by_place.entities, "express-transport-belt") < count_named(default.entities, "express-transport-belt"))
       assert.are.equal(#default.entities, #by_place.entities) -- nothing moved or came or went: only belts were renamed
     end)
 
@@ -391,10 +412,40 @@ describe("policies", function()
       local high = generator.generate("pipe", 1200, fake_force{}, nil, policy)
 
       assert.is_true(count_named(low.entities, "transport-belt") > 0)
-      assert.are.equal(0, count_named(low.entities, "fast-transport-belt"))
-      assert.are.equal(0, count_named(middle.entities, "transport-belt"))
+      assert.are.equal(0, count_named(low.entities, "fast-transport-belt")) -- nothing at 100 a minute needs more than the basic belt
       assert.is_true(count_named(middle.entities, "fast-transport-belt") > 0)
-      assert.are.equal(0, count_named(high.entities, "transport-belt") + count_named(high.entities, "fast-transport-belt"))
+      assert.is_true(count_named(middle.entities, "transport-belt") < count_named(low.entities, "transport-belt")) -- only what carries little is left basic
+      assert.is_true(count_named(high.entities, "express-transport-belt") > count_named(middle.entities, "express-transport-belt"))
+    end)
+
+    it("draws each belt of the band with a tier by what it carries: the belt of coal, which carries little, is basic where the belts of ore are fast", function()
+      game()
+
+      local result = generator.generate("pipe", 700, fake_force{}, nil, {policies = {belt = {id = "by place", choose = slowest_that_carries}}})
+
+      assert.is_true(count_named(result.entities, "transport-belt") > 0) -- the coal
+      assert.is_true(count_named(result.entities, "fast-transport-belt") > 0) -- the ore and the plates
+      assert.are.equal(0, count_named(result.entities, "express-transport-belt")) -- nothing carries more than a fast belt does
+    end)
+
+    it("draws the belts between the columns of a step that eats two things other columns make with the tiers of what they carry, and moves nothing", function()
+      _G.prototypes = builders.fake_prototypes{
+        fast_belts = true, express_belts = true,
+        machines = {["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3}},
+        recipes = {
+          ["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"},
+          ["copper-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "copper-ore")}, products = {amount_of(1, "copper-plate")}, category = "smelting"},
+          ["copper-cable"] = a_recipe{energy = 0.5, ingredients = {amount_of(1, "copper-plate")}, products = {amount_of(2, "copper-cable")}},
+          ["circuit"] = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate"), amount_of(3, "copper-cable")}, products = {amount_of(1, "circuit")}},
+        },
+      }
+
+      local default = generator.generate("circuit", 100, fake_force{})
+      local by_place = generator.generate("circuit", 100, fake_force{}, nil, {policies = {belt = {id = "by place", choose = slowest_that_carries}}})
+
+      assert.are.equal(0, count_named(default.entities, "transport-belt"))
+      assert.is_true(count_named(by_place.entities, "transport-belt") > 0)
+      assert.are.equal(#default.entities, #by_place.entities)
     end)
 
     it("draws the underground belts and splitters of a place with its tier too, so that a belt never runs into one of another tier by name", function()

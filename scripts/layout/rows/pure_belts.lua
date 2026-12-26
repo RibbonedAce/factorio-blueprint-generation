@@ -182,15 +182,16 @@ end
 ---@param columns bpgen.Column[]
 ---@param names bpgen.SharedNames
 ---@param ends table<bpgen.FeedLeaf, integer>
-local function add_chain_descents(entities, columns, names, ends)
+---@param tier_for? fun(per_lane: number, item: string): bpgen.BeltTierNames|nil  the tier of belts that carry that much on a lane (see `bpgen.InputOptions`)
+local function add_chain_descents(entities, columns, names, ends, tier_for)
   for _, column in ipairs(columns) do
     if column.kind == "plants" then
       for _, leaf in ipairs(column.plants_leaves) do
-        arcs.add_run(entities, names, leaf.drop_x, ends[leaf] + 1, column.top + leaf.start.y - 1, south)
+        arcs.add_run(entities, names, leaf.drop_x, ends[leaf] + 1, column.top + leaf.start.y - 1, south, inputs.leaf_tier(tier_for, leaf))
       end
     elseif column.block and column.kind ~= "final" then
       for _, descent in ipairs(descents_of(column)) do
-        arcs.add_run(entities, names, descent.leaf.drop_x, ends[descent.leaf] + 1, column.top + descent.row - 1, south)
+        arcs.add_run(entities, names, descent.leaf.drop_x, ends[descent.leaf] + 1, column.top + descent.row - 1, south, inputs.leaf_tier(tier_for, descent.leaf))
       end
     end
   end
@@ -209,12 +210,14 @@ end
 ---@param columns bpgen.Column[]  with their rows
 ---@param names bpgen.SharedNames
 ---@param ends table<bpgen.FeedLeaf, integer>
+---@param tier_for? fun(per_lane: number, item: string): bpgen.BeltTierNames|nil
 ---@return bpgen.NewEntity[]
-local function fuel_tails(columns, names, ends)
+local function fuel_tails(columns, names, ends, tier_for)
   local tails = {}
   for _, column in ipairs(columns) do
     for _, leaf in ipairs(column.fuel_leaves or {}) do
-      for _, entity in ipairs(leaf.fuel.woven and {} or inputs.fuel_tail(names, leaf.drop_x, ends[leaf], column.top + leaf.fuel.row)) do
+      local tail = leaf.fuel.woven and {} or inputs.fuel_tail(names, leaf.drop_x, ends[leaf], column.top + leaf.fuel.row, inputs.leaf_tier(tier_for, leaf))
+      for _, entity in ipairs(tail) do
         tails[#tails + 1] = entity
       end
     end
@@ -256,7 +259,7 @@ function pure_belts.build_pure(root, names, options)
   local plan = feeds.plan(leaves, options.lane_items_per_minute)
   column_tree.place_across(columns, inputs.start_column(plan))
   set_drops(leaves)
-  local band, supplies, ends = inputs.lay(plan, names, options.underground_reach)
+  local band, supplies, ends = inputs.lay(plan, names, options.underground_reach, options.tier_for)
   set_pure_rows(plan, columns, ends, names)
   if top.kind == "final" then
     arcs.mark_floors(columns, names)
@@ -265,8 +268,8 @@ function pure_belts.build_pure(root, names, options)
   local entities = {}
   column_tree.place_blocks(entities, columns, names)
   add_band(entities, band)
-  add_chain_descents(entities, columns, names, ends)
-  add_band(entities, fuel_tails(columns, names, ends))
+  add_chain_descents(entities, columns, names, ends, options.tier_for)
+  add_band(entities, fuel_tails(columns, names, ends, options.tier_for))
   if top.kind == "final" then
     arcs.add_arcs(entities, names, top)
   end
