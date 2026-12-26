@@ -135,9 +135,10 @@ local function columns_of(stages, names, entities, options)
   local origin = 0
   local first_row = chain_first_row(stages)
   for index, stage in ipairs(stages) do
+    local own = stage.inserter_names or names -- the inserters chosen for the row of the column, else the blueprint's
     local stage_names = {
-      machine = stage.machine, recipe = stage.recipe, belt = names.belt, inserter = names.inserter,
-      long_inserter = names.long_inserter, fast_inserter = names.fast_inserter, bulk_inserter = names.bulk_inserter,underground = names.underground, splitter = names.splitter,
+      machine = stage.machine, recipe = stage.recipe, belt = names.belt, inserter = own.inserter,
+      long_inserter = own.long_inserter, fast_inserter = own.fast_inserter, bulk_inserter = own.bulk_inserter, underground = names.underground, splitter = names.splitter,
       pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
       pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
     }

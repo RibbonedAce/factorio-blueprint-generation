@@ -53,26 +53,49 @@ local function electric_inserters()
   return parts.ranked(found, policies.of("inserter").keys)
 end
 
--- The inserter of a role that the policy of the inserters chooses among those of its kind, nil when there are none.
----@param list bpgen.InserterPart[]  from the weakest to the best
----@param role "plain"|"fast"|"long"|"bulk"
----@return bpgen.InserterPart|nil
-local function choice_of(list, role)
-  return #list > 0 and policies.of("inserter").choose(list, {role = role}) or nil
-end
+---@class bpgen.InserterLists  the electric inserters by what they do, each list from the weakest to the best
+---@field short bpgen.InserterPart[]  of the short reach that move one item
+---@field long bpgen.InserterPart[]  that reach two tiles
+---@field bulk bpgen.InserterPart[]  that move a stack
 
--- The inserters of each role. The fast one is nil when the short inserters that move one item are all one speed.
----@return bpgen.InserterParts
-function part_inserters.read()
+-- The electric inserters of the game by what they do, read once for the game.
+---@return bpgen.InserterLists
+local function lists()
   return parts.memo("inserters", function()
     local short, long, bulk = {}, {}, {}
     for _, inserter in ipairs(electric_inserters()) do
       local list = inserter.bulk and bulk or (inserter.reach >= LONG_REACH and long or short)
       list[#list + 1] = inserter
     end
-    local plain, top = choice_of(short, "plain"), choice_of(short, "fast")
-    return {plain = plain, fast = top ~= plain and top or nil, long = choice_of(long, "long"), bulk = choice_of(bulk, "bulk")}
+    return {short = short, long = long, bulk = bulk}
   end)
+end
+
+-- The inserter of a role that the policy of the inserters chooses among those of its kind, nil when there are none. `context` says what the inserter is
+-- for (the blueprint, or a row of its tree), and the policy is told it with the role.
+---@param list bpgen.InserterPart[]  from the weakest to the best
+---@param role "plain"|"fast"|"long"|"bulk"
+---@param context? table
+---@return bpgen.InserterPart|nil
+local function choice_of(list, role, context)
+  if #list == 0 then
+    return nil
+  end
+  local told = {role = role}
+  for key, value in pairs(context or {}) do
+    told[key] = value
+  end
+  return policies.of("inserter").choose(list, told)
+end
+
+-- The inserters of each role for what `context` says (the blueprint, or a row of its tree). The fast one is nil when the short inserters that move one
+-- item are all one speed.
+---@param context? table
+---@return bpgen.InserterParts
+function part_inserters.read(context)
+  local found = lists()
+  local plain, top = choice_of(found.short, "plain", context), choice_of(found.short, "fast", context)
+  return {plain = plain, fast = top ~= plain and top or nil, long = choice_of(found.long, "long", context), bulk = choice_of(found.bulk, "bulk", context)}
 end
 
 return part_inserters

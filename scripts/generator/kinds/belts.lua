@@ -104,6 +104,37 @@ local function items_per_minute(job, inserter)
   return planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
 end
 
+-- How many items a minute one inserter of each tier moves in a step, with the inserters the policy chose for its row (see `bpgen.StageData.inserters`)
+-- and the belts of the blueprint.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@return bpgen.StageRequest["inserters"]
+local function rates_of_row(job, stage)
+  local row = assert(stage.inserters, "generator: the step for " .. stage.item .. " has no inserters")
+  return {
+    items_per_minute = items_per_minute(job, row.plain),
+    long_items_per_minute = items_per_minute(job, row.long),
+    fast_items_per_minute = row.fast and items_per_minute(job, row.fast) or nil,
+    bulk_items_per_minute = row.bulk and items_per_minute(job, row.bulk) or nil,
+  }
+end
+
+-- The inserters of a step as the planner is told them: what each tier moves a minute (those the policy chose for its row), and how many the layout leaves
+-- room for on each side.
+---@param job bpgen.Job
+---@param stage bpgen.StageData
+---@param machine_size integer
+---@return bpgen.StageRequest["inserters"]
+local function inserters_of(job, stage, machine_size)
+  local max_input, max_woven_input, belts = input_slots(job, stage, machine_size)
+  local inserters = rates_of_row(job, stage)
+  inserters.max_input, inserters.max_woven_input, inserters.most_belts = max_input, max_woven_input, belts
+  inserters.max_output = stage_checks.max_output_inserters(stage, machine_size, job)
+  inserters.machine_size = machine_size
+  inserters.split_output = not stage.output_item and stage_checks.can_split_output(job, machine_size)
+  return inserters
+end
+
 -- What the planner is told about one step: the inserters that feed and empty each
 -- of its machines, as many as the layout leaves room for.
 ---@param job bpgen.Job
@@ -111,25 +142,13 @@ end
 ---@return bpgen.StageRequest
 local function stage_request(job, stage)
   local machine_size = recipe_tree.machine_size_of(stage)
-  local max_input, max_woven_input, belts = input_slots(job, stage, machine_size)
   return {
     product = stage.output_item or stage.item,
     recipe = stage.recipe,
     machine_speed = stage.machine_speed,
     slower_speeds = stage.slower_speeds, boosted_speed = stage.boosted_speed,
     fuel = stage.fuel,
-    inserters = {
-      items_per_minute = items_per_minute(job, job.inserter),
-      long_items_per_minute = items_per_minute(job, job.long_inserter),
-      fast_items_per_minute = job.fast_inserter and items_per_minute(job, job.fast_inserter) or nil,
-      bulk_items_per_minute = job.bulk_inserter and items_per_minute(job, job.bulk_inserter) or nil,
-      max_input = max_input,
-      max_woven_input = max_woven_input,
-      most_belts = belts,
-      max_output = stage_checks.max_output_inserters(stage, machine_size, job),
-      machine_size = machine_size,
-      split_output = not stage.output_item and stage_checks.can_split_output(job, machine_size),
-    },
+    inserters = inserters_of(job, stage, machine_size),
     wide = may_be_wide(job, stage, machine_size),
     fluid = #stage.recipe.fluids > 0 or nil,
   }
@@ -411,6 +430,7 @@ function layout_stage(planned, lane, pole_reach)
     machine_count = planned.plan.machines,
     load = planned.plan.load,
     machine = planned.stage.machine,
+    inserter_names = planned.stage.inserters and planned.stage.inserters.names,
     recipe = recipe_to_set(planned.stage),
     shape = shape_of(planned, pole_reach),
     suppliers = suppliers,

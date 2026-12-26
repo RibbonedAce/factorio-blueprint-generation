@@ -61,37 +61,59 @@ local function read_module(kind, name)
   return module
 end
 
--- The module of a kind that the policy of the modules chooses (the best, by default) among those the force has researched (see `part_modules.kinds`), or nil.
+-- The modules of the list that the force has researched, in the same order.
 ---@param force LuaForce
----@param modules bpgen.ModulePart[]  from the weakest to the best
----@param kind "productivity"|"speed"|"efficiency"
----@return string|nil
-local function chosen_researched(force, modules, kind)
+---@param modules bpgen.ModulePart[]
+---@return bpgen.ModulePart[]
+local function researched_of(force, modules)
   local researched = {}
   for _, module in ipairs(modules) do
     if parts.item_unlocked(force, module.name) then
       researched[#researched + 1] = module
     end
   end
-  local chosen = #researched > 0 and policies.of("module").choose(researched, {kind = kind}) or nil
+  return researched
+end
+
+-- What the policy of the modules is told: the row, and the kind of module it is choosing.
+---@param context bpgen.RowContext|nil
+---@param kind string
+---@return table
+local function told_with(context, kind)
+  local told = {kind = kind}
+  for key, value in pairs(context or {}) do
+    told[key] = value
+  end
+  return told
+end
+
+-- The module of a kind that the policy of the modules chooses (the best, by default) among those the force has researched (see `part_modules.kinds`), or nil.
+---@param force LuaForce
+---@param modules bpgen.ModulePart[]  from the weakest to the best
+---@param kind "productivity"|"speed"|"efficiency"
+---@param context bpgen.RowContext|nil
+---@return string|nil
+local function chosen_researched(force, modules, kind, context)
+  local researched = researched_of(force, modules)
+  local chosen = #researched > 0 and policies.of("module").choose(researched, told_with(context, kind)) or nil
   return chosen and chosen.name or nil
 end
 
--- The modules the force has researched, nil when none (nothing is known without a force), of the kinds the policy of the modules offers: all of them,
--- by default; with `no_productivity`, all but the productivity module, for machines that are not to take it.
+-- The modules the force has researched, nil when none (nothing is known without a force), of the kinds the policy of the modules offers for the row
+-- in `context`: all of them, by default; for a row with `leftover`, all but the productivity module, for machines that are not to take it.
 ---@param force LuaForce|nil
----@param no_productivity? boolean
+---@param context? bpgen.RowContext
 ---@return bpgen.AvailableModules|nil
-function module_data.available(force, no_productivity)
+function module_data.available(force, context)
   if not force then
     return nil
   end
   local available = {}
   for kind, modules in pairs(part_modules.kinds()) do
-    local name = chosen_researched(force, modules, kind)
+    local name = chosen_researched(force, modules, kind, context)
     available[kind] = name and read_module(kind, name) or nil
   end
-  available = policies.of("module").offered(available, {leftover = no_productivity})
+  available = policies.of("module").offered(available, context or {})
   return next(available) and available or nil
 end
 
@@ -110,10 +132,11 @@ end
 -- first number of its profile is 1): a game that says otherwise is a bug, not a case to fall back from.
 ---@param force LuaForce|nil
 ---@param available bpgen.AvailableModules|nil
+---@param context? bpgen.RowContext  the row the beacon is for, which the policy of the beacons is told
 ---@return bpgen.BeaconData|nil
-function module_data.beacon(force, available)
+function module_data.beacon(force, available, context)
   local speed = available and available.speed
-  local name = speed and parts.chosen("beacon", force, parts.beacons())
+  local name = speed and parts.chosen("beacon", force, parts.beacons(), context)
   if not name then
     return nil
   end
@@ -129,6 +152,19 @@ function module_data.beacon(force, available)
   local slots = assert(prototype.module_inventory_size, "generator: the game does not give the module slots of " .. name)
   local effectivity = assert(prototype.distribution_effectivity, "generator: the game does not give the distribution effectivity of " .. name)
   return {name = name, module = speed.name, slots = slots, bonus = effectivity * slots * speed.speed}
+end
+
+-- The modules the force has researched for a row of the tree, which change the numbers of the step that takes them, and the beacon the force can build,
+-- which gives its machines more speed. Each row asks the policies of the modules and the beacons for its own, told which row it is.
+---@param force LuaForce|nil
+---@param row {item: string, recipe: {name: string}, machine: string}  the step of the row
+---@param leftover boolean|nil  whether the machines take no productivity modules
+---@return bpgen.AvailableModules|nil
+---@return bpgen.BeaconData|nil
+function module_data.for_row(force, row, leftover)
+  local context = game_data.row_context(row, leftover)
+  local available = module_data.available(force, context)
+  return available, module_data.beacon(force, available, context)
 end
 
 ---@param base number  the speed of the machine without modules

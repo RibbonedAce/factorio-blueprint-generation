@@ -7,6 +7,7 @@
 local generator = require("scripts.generator")
 local policies = require("scripts.generator.policies")
 local recipe_makers = require("scripts.generator.recipe_makers")
+local recipe_tree = require("scripts.generator.recipe_tree")
 local unlock = require("tests.support.unlock")
 
 -- The first of the candidates: a policy that prefers the weakest.
@@ -129,6 +130,82 @@ describe("the policies of the generator", function()
     end}}})
 
     assert(told["iron-plate"] == "iron-plate" and told["iron-gear-wheel"] == "iron-gear-wheel", "the machines were told something else")
+  end)
+
+  -- The step of the tree for an item, looked for below `stage`.
+  ---@param stage bpgen.StageData
+  ---@param item string
+  ---@return bpgen.StageData|nil
+  local function row_of(stage, item)
+    if stage.item == item then
+      return stage
+    end
+    for _, supplier in ipairs(stage.suppliers) do
+      local found = row_of(supplier, item)
+      if found then
+        return found
+      end
+    end
+    return nil
+  end
+
+  -- The tree of the electronic circuit with the policies in `set` in effect: its rows are the circuit, the copper cable and the plates.
+  ---@param set table
+  ---@return bpgen.StageData
+  local function circuit_tree(set)
+    local force = everything()
+    return policies.run(set, function()
+      return assert(recipe_tree.read_root(prototypes.recipe["electronic-circuit"], force))
+    end)
+  end
+
+  test("the modules of one row are another kind than those of the others when the policy of the modules offers that for the row", function()
+    local only_efficiency = {id = "cable-efficiency", offered = function(available, context)
+      if context.item_name == "copper-cable" then
+        return {efficiency = available.efficiency}
+      end
+      return available
+    end}
+
+    local default, changed = circuit_tree({}), circuit_tree({module = only_efficiency})
+
+    assert(default.modules.productivity and row_of(default, "copper-cable").modules.productivity, "the default gives no productivity modules to both rows")
+    assert(changed.modules.productivity, "the row of the circuit lost its productivity modules")
+    local cable = row_of(changed, "copper-cable").modules
+    assert(cable.productivity == nil and cable.efficiency == "efficiency-module-3", "the cable row has " .. serpent.line(cable))
+  end)
+
+  test("one row has no beacon when the policy of the beacons gives it none, and the others keep theirs", function()
+    local none_for_cables = {id = "no-cable-beacon", choose = function(candidates, context)
+      return context.item_name ~= "copper-cable" and candidates[#candidates] or nil
+    end}
+
+    local default, changed = circuit_tree({}), circuit_tree({beacon = none_for_cables})
+
+    assert(row_of(default, "copper-cable").beacon, "the default has no beacon for the cable row")
+    assert(row_of(changed, "copper-cable").beacon == nil, "the cable row has a beacon")
+    assert(changed.beacon, "the row of the circuit lost its beacon")
+  end)
+
+  test("one row has another inserter when the policy of the inserters chooses it for the row, and the blueprint is laid out with it", function()
+    local fast_for_cables = {id = "cable-fast", choose = function(candidates, context)
+      if context.role == "plain" and context.item_name == "copper-cable" then
+        return candidates[#candidates]
+      end
+      return context.role == "plain" and candidates[1] or candidates[#candidates]
+    end}
+    local force = everything()
+
+    local default, changed = circuit_tree({}), circuit_tree({inserter = fast_for_cables})
+    local before = assert(generator.generate("electronic-circuit", 30, force))
+    local after = assert(generator.generate("electronic-circuit", 30, force, nil, {policies = {inserter = fast_for_cables}}))
+
+    assert(row_of(default, "copper-cable").inserters.names.inserter == "inserter", "the default cable row has not the plain inserter")
+    assert(row_of(changed, "copper-cable").inserters.names.inserter == "fast-inserter", "the cable row has " .. row_of(changed, "copper-cable").inserters.names.inserter)
+    assert(changed.inserters.names.inserter == "inserter", "the row of the circuit has " .. changed.inserters.names.inserter)
+    assert(not names_in(before)["fast-inserter"], "the default blueprint has fast inserters")
+    assert(names_in(after)["fast-inserter"], "the blueprint of the row's inserters has no fast inserter")
+    assert(names_in(after)["inserter"], "the other rows lost the plain inserter")
   end)
 
   test("nothing of a policy is left behind: the next call with none builds the blueprint it built before", function()

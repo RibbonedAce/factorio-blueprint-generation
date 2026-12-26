@@ -338,6 +338,26 @@ describe("policies", function()
       assert.are.equal(before.description, after.description)
     end)
 
+    it("tells the policies of the inserters, the modules and the beacons which row of the tree they choose for, and the blueprint where it is for the whole of it", function()
+      game()
+      local rows = {inserter = {}, module = {}, whole = {}}
+      local function asks(into)
+        return function(candidates, context)
+          local seen = context.item_name and rows[into] or rows.whole
+          seen[context.item_name or context.recipe_name] = true
+          return candidates[#candidates]
+        end
+      end
+
+      generator.generate("pipe", 100, fake_force{}, nil, {policies = {
+        inserter = {id = "asks-inserter", choose = asks("inserter")}, module = {id = "asks-module", choose = asks("module")},
+      }})
+
+      assert.are.same({pipe = true, ["iron-plate"] = true}, rows.inserter)
+      assert.are.same({pipe = true, ["iron-plate"] = true}, rows.module)
+      assert.is_true(rows.whole.pipe) -- the job: a call with the recipe and the rate and no row
+    end)
+
     it("is given to the line under the rate field too, which says how much the blueprint makes", function()
       game()
 

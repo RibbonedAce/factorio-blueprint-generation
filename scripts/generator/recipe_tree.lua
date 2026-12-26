@@ -249,6 +249,7 @@ end
 ---@field modules? bpgen.StepModules  the modules the machines may take; nil when none
 ---@field boosted_speed? number  of machines a beacon may reach: their speed with their own modules and the beacon's (see `module_data.apply`); nil when none can have one, or the force has no beacon
 ---@field beacon? bpgen.BeaconData  the beacon that gives the machines that speed
+---@field inserters? bpgen.RowInserters  the inserters the policy of the inserters chose for this row; nil only when the game has no plain inserter (the blueprint is then refused)
 ---@field machine_size integer|nil  nil when the machine is not square
 ---@field fluid_input boolean  whether the machine has a fluid box that takes a fluid in
 ---@field energy_source bpgen.EnergySource|nil  nil when the machine runs on something unhandled
@@ -280,11 +281,28 @@ local function check_can_feed(fed, feeder)
   assert(not feeder.fixed_recipe, "generator: the machine " .. feeder.machine .. " keeps what it makes, so " .. feeder.item .. " cannot go to the step for " .. fed.item)
 end
 
+-- What the game says of a step's machine, with the steps below it, before modules.
 ---@param stage bpgen.ChainStage
----@param modules bpgen.AvailableModules|nil  what the force has researched, which changes the numbers of the steps that take it
----@param beacon? bpgen.BeaconData|nil  the beacon the force can build, which gives the machines of the steps that take it more speed
+---@param machine LuaEntityPrototype
+---@param machine_speed number
+---@param suppliers bpgen.StageData[]
+---@return bpgen.StageData
+local function describe_stage(stage, machine, machine_speed, suppliers)
+  local energy_source = game_data.read_energy_source(machine)
+  return {
+    item = stage.item, recipe = stage.recipe, machine = stage.machine, machine_type = machine.type, fixed_recipe = fixed_recipe_of(machine, stage.recipe), fuel = stage.fuel,
+    fuel_use = game_data.read_fuel_use(machine, stage.fuel),
+    machine_speed = machine_speed, machine_size = game_data.square_size(machine), fluid_input = game_data.takes_fluid(machine),
+    energy_source = energy_source, fuels = game_data.burnable_by(energy_source), suppliers = suppliers,
+    raw_item = stage.raw_item, coproducts = stage.coproducts,
+  }
+end
+
+---@param stage bpgen.ChainStage
+---@param force LuaForce|nil  whose research decides the modules and the beacons of every row
+---@param leftover boolean|nil  whether the machines take no productivity modules (see `module_data.available`)
 ---@return bpgen.StageData|nil
-local function read_stage(stage, modules, beacon)
+local function read_stage(stage, force, leftover)
   local machine = prototypes.entity[stage.machine]
   local machine_speed = machine and machine.get_crafting_speed()
   if not (machine and machine_speed) then
@@ -292,20 +310,15 @@ local function read_stage(stage, modules, beacon)
   end
   local suppliers = {}
   for index, supplier in ipairs(stage.suppliers) do
-    suppliers[index] = read_stage(supplier, modules, beacon)
+    suppliers[index] = read_stage(supplier, force, leftover)
     if not suppliers[index] then
       return nil
     end
     check_can_feed(stage, suppliers[index])
   end
-  local energy_source = game_data.read_energy_source(machine)
-  local read = {
-    item = stage.item, recipe = stage.recipe, machine = stage.machine, machine_type = machine.type, fixed_recipe = fixed_recipe_of(machine, stage.recipe), fuel = stage.fuel,
-    fuel_use = game_data.read_fuel_use(machine, stage.fuel),
-    machine_speed = machine_speed, machine_size = game_data.square_size(machine), fluid_input = game_data.takes_fluid(machine),
-    energy_source = energy_source, fuels = game_data.burnable_by(energy_source), suppliers = suppliers,
-    raw_item = stage.raw_item, coproducts = stage.coproducts,
-  }
+  local read = describe_stage(stage, machine, machine_speed, suppliers)
+  read.inserters = game_data.row_inserters(force, game_data.row_context(stage, leftover))
+  local modules, beacon = module_data.for_row(force, stage, leftover)
   module_data.apply(read, machine, modules, beacon)
   return read
 end
@@ -413,8 +426,7 @@ function recipe_tree.read_root(prototype, force, product_name, no_productivity)
     ---@cast culprit string
     return nil, messages.chain_problem(reason, culprit)
   end
-  local available = module_data.available(force, no_productivity)
-  local root = read_stage(stage, available, module_data.beacon(force, available))
+  local root = read_stage(stage, force, no_productivity)
   if not root then
     return nil, messages.missing_prototype()
   end
@@ -466,8 +478,7 @@ function recipe_tree.read_enrichment(stage, force)
   end
   local step = production_of({prototype = prototype, machines = machines}, force, stage.item) --[[@as bpgen.ChainStage]]
   step.item, step.suppliers = stage.item, {}
-  local available = module_data.available(force)
-  local read = read_stage(step, available, module_data.beacon(force, available))
+  local read = read_stage(step, force)
   if not read then
     return nil, messages.missing_prototype()
   end

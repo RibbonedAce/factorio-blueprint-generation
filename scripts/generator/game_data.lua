@@ -52,7 +52,7 @@ end
 ---@param context? {recipe_name: string, rate_per_minute: number}  what the blueprint is for
 ---@return bpgen.SharedNames
 local function shared_names(force, context)
-  local belts, inserters = chosen_belt_tier(force, context) or {}, part_inserters.read()
+  local belts, inserters = chosen_belt_tier(force, context) or {}, part_inserters.read(context)
   return {
     belt = belts.belt, inserter = name_of(inserters.plain),
     long_inserter = name_of(inserters.long or inserters.plain), fast_inserter = name_of(inserters.fast), -- a game without a long-handed inserter gets the plain one
@@ -320,6 +320,49 @@ local function read_speeds(names, force)
   local inserter = read_inserter(names.inserter, force)
   local long = prototypes.entity[names.long_inserter] and read_inserter(names.long_inserter, force)
   return prototypes.entity[names.belt].belt_speed, inserter, long or inserter
+end
+
+---@class bpgen.RowContext  what a policy is told of the row of the tree a part is chosen for
+---@field item_name? string  the item the row makes
+---@field recipe_name? string  the recipe of the row
+---@field machine? string  the machine of the row
+---@field leftover? boolean  whether the row's machines take no productivity modules (they make only a leftover)
+
+-- What the policies are told of a row of the tree: the item it makes, its recipe and machine, and whether its machines take no productivity modules.
+---@param row {item: string, recipe: {name: string}, machine: string}  the step of the row
+---@param leftover boolean|nil
+---@return bpgen.RowContext
+function game_data.row_context(row, leftover)
+  return {item_name = row.item, recipe_name = row.recipe.name, machine = row.machine, leftover = leftover}
+end
+
+---@class bpgen.RowInserters  the inserters of one row of the tree, which the policy of the inserters chose for that row
+---@field names {inserter: string, long_inserter: string, fast_inserter: string|nil, bulk_inserter: string|nil}
+---@field plain bpgen.InserterData
+---@field long bpgen.InserterData  the plain inserter's when the game has no long-handed one
+---@field fast? bpgen.InserterData  nil when the force has not unlocked a fast inserter
+---@field bulk? bpgen.InserterData  nil when the force has not unlocked a bulk inserter
+
+-- The inserters the policy of the inserters chooses for a row of the tree, with what the force's research makes of each (the same as `read_speeds` and
+-- `add_unlocked` read for the whole blueprint). Nil when the game has no plain inserter: the row then takes the blueprint's, which `read_buildings`
+-- refuses with its message.
+---@param force LuaForce|nil
+---@param context bpgen.RowContext  the row
+---@return bpgen.RowInserters|nil
+function game_data.row_inserters(force, context)
+  local roles = part_inserters.read(context)
+  local names = {
+    inserter = name_of(roles.plain), long_inserter = name_of(roles.long or roles.plain), fast_inserter = name_of(roles.fast), bulk_inserter = name_of(roles.bulk),
+  }
+  local plain = names.inserter and read_inserter(names.inserter, force)
+  if not plain then
+    return nil
+  end
+  local long = read_inserter(names.long_inserter --[[@as string]], force)
+  return {
+    names = names, plain = plain, long = long or plain,
+    fast = read_unlocked_inserter(names.fast_inserter, force), bulk = read_unlocked_inserter(names.bulk_inserter, force),
+  }
 end
 
 -- The chest (see `parts.chests`) that the policy of the chests chooses among those the force has unlocked and the game has (the best, by default), or
