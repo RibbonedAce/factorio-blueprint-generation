@@ -12,6 +12,7 @@ local basics = require("scripts.generator.basics")
 local belt_tiers = require("scripts.generator.belt_tiers")
 local dispatch = require("scripts.generator.dispatch")
 local machine_gate = require("scripts.generator.machine_gate")
+local part_modules = require("scripts.generator.part_modules")
 local pump_limit = require("scripts.generator.pump_limit")
 local policies = require("scripts.generator.policies")
 
@@ -118,6 +119,15 @@ end
 ---@return RecipePrototypeFilter[]
 function generator.picker_filters(force, options)
   return policies.run(options and options.policies, function() return recipes.picker_filters(force, can_build_machines(force)) end)
+end
+
+-- The tiers of module of which the force has unlocked a module, as a set (see `part_modules.unlocked_tiers`), which the window is built from: it shows the options
+-- of the modules only for the tiers there are.
+---@param force LuaForce
+---@param options? bpgen.GenerateOptions
+---@return table<integer, true>
+function generator.unlocked_module_tiers(force, options)
+  return policies.run(options and options.policies, function() return part_modules.unlocked_tiers(force) end)
 end
 
 -- The line the window shows under the rate field: the most one blueprint of

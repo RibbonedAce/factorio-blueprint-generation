@@ -110,4 +110,20 @@ function part_modules.kinds()
   end)
 end
 
+-- The tiers of module, as the game says (the `tier` of the item), of which the force has unlocked a module the generator can use (see `part_modules.kinds`),
+-- as a set: empty while it has unlocked none. What unlocked means is the unlock policy in effect (`parts.item_unlocked`): researched, or made.
+---@param force LuaForce
+---@return table<integer, true>
+function part_modules.unlocked_tiers(force)
+  local tiers = {}
+  for _, modules in pairs(part_modules.kinds()) do
+    for _, module in ipairs(modules) do
+      if parts.item_unlocked(force, module.name) then
+        tiers[module.tier] = true
+      end
+    end
+  end
+  return tiers
+end
+
 return part_modules

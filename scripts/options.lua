@@ -24,7 +24,35 @@ local options = {}
 ---@field elem_filters? table[]  of such a button: the filters of the things it offers (see `LuaGuiElement.elem_filters`)
 ---@field elem_policy? fun(name: string|nil): bpgen.Policy|nil  of such a button: the policy of what is picked, nil for nothing picked
 ---@field product? "item"|"fluid"  the window shows the option only for a recipe whose product is of this kind (the chest for an item, the tank for a fluid); nil: for every recipe
+---@field check_shown? fun(thing: string, unlocked: bpgen.Unlocked): boolean  of a row of checkboxes: whether the checkbox of a thing is shown, by what the force has unlocked; nil: every one is
 ---@field section? string  the id of the section of the window the option stands in, which the player opens and closes with a button of its own (its words are `section-<id>` in the locale); nil: in the window itself. The options of a section follow one another in `options.list`
+
+---@class bpgen.Unlocked  what the force has unlocked that decides what the window shows
+---@field module_tiers table<integer, true>  the tiers of module (the `tier` of the item) of which it has unlocked a module, as a set
+
+-- Whether the checkbox of a tier of module is shown: when the force has unlocked a module of that tier; the things of the option are the numbers of the tiers.
+---@param thing string
+---@param unlocked bpgen.Unlocked
+---@return boolean
+local function module_tier_shown(thing, unlocked)
+  return unlocked.module_tiers[tonumber(thing)] == true
+end
+
+-- The sections of the window that are not always shown, by their id, each with whether the force has unlocked what is in it: the modules, once it has unlocked a
+-- module of some tier. A section that is not here is always shown.
+---@type table<string, fun(unlocked: bpgen.Unlocked): boolean>
+local SECTIONS_SHOWN = {
+  modules = function(unlocked) return next(unlocked.module_tiers) ~= nil end,
+}
+
+-- Whether the section is shown, by what the force has unlocked.
+---@param section_id string
+---@param unlocked bpgen.Unlocked
+---@return boolean
+function options.section_shown(section_id, unlocked)
+  local shown = SECTIONS_SHOWN[section_id]
+  return shown == nil or shown(unlocked)
+end
 
 -- The policy of the module tiers that the tiers checked allow (see `policies.module_tiers`); the things of the option are the numbers of the tiers.
 ---@param checked string[]
@@ -45,7 +73,9 @@ options.list = {
   {id = "modules", area = "module", ranking = policies.MODULE_EFFECTS, ranking_policy = policies.module_ranking, section = "modules"},
   -- The tiers of module the blueprint may use: all three give the best tier to the final step, the one below to the steps that make its ingredients and the
   -- first to the rest; a tier that is not checked is replaced by the next lowest that is, or the next highest when none is lower; none checked, no modules.
-  {id = "module-tiers", area = "module_tier", checks = {"1", "2", "3"}, checks_policy = module_tiers_policy, section = "modules"},
+  {
+    id = "module-tiers", area = "module_tier", checks = {"1", "2", "3"}, checks_policy = module_tiers_policy, check_shown = module_tier_shown, section = "modules",
+  },
   -- The chest the product goes into, when the player picks one of the storage items (a chest of any kind): the belt of product ends in it, or the one inserter
   -- that makes the product drops into it; empty, the belt of product ends open.
   {

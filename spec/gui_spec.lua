@@ -29,7 +29,9 @@ describe("the window", function()
     unlock_by_making = false
     print_log = true
     -- With the crackings: they make the gas the product to start with.
-    _G.prototypes = oil_game.the_game{recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), {[ADVANCED] = advanced})}
+    _G.prototypes = oil_game.the_game{
+      recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), {[ADVANCED] = advanced}), module_tiers = 3,
+    }
     player = fake_gui.player(builders.fake_force{})
     _G.game = {get_player = function() return player end}
     _G.storage = {}
@@ -411,6 +413,74 @@ describe("the window", function()
 
       assert.has_no.errors(function() gui.on_click({element = other, player_index = 1}) end)
       assert.are.equal(false, modules_section().visible)
+    end)
+
+    -- The names of the modules of the tiers (of each kind), for `fake_force{locked = ...}`.
+    local function modules_of_tiers(tiers)
+      local names = {}
+      for _, kind in ipairs({"speed", "efficiency", "productivity"}) do
+        for _, tier in ipairs(tiers) do
+          names[#names + 1] = builders.module_name(kind, tier)
+        end
+      end
+      return names
+    end
+
+    -- The window opened again for another force of the player.
+    local function reopens_for(force)
+      player.force = force
+      reopens()
+    end
+
+    local function tier_boxes_shown()
+      return {tier_checkbox("1").visible, tier_checkbox("2").visible, tier_checkbox("3").visible}
+    end
+
+    it("shows the section and the checkbox of every tier of module the force has unlocked", function()
+      assert.are.same({true, true, true, true}, {modules_button().visible, table.unpack(tier_boxes_shown())})
+    end)
+
+    it("shows only the checkboxes of the tiers of module the force has unlocked", function()
+      reopens_for(builders.fake_force{locked = modules_of_tiers({3})})
+
+      assert.are.same({true, true, true, false}, {modules_button().visible, table.unpack(tier_boxes_shown())})
+    end)
+
+    it("leaves the section out of sight while the force has unlocked no module, and gives the generator no policy of the tiers", function()
+      reopens_for(builders.fake_force{locked = modules_of_tiers({1, 2, 3})})
+
+      assert.are.same({false, false, false, false}, {modules_button().visible, table.unpack(tier_boxes_shown())})
+      assert.is_nil(options_given_on_generate().policies)
+    end)
+
+    it("does not count a tier the force has not unlocked as allowed: unchecking the tiers it has leaves none", function()
+      reopens_for(builders.fake_force{locked = modules_of_tiers({3})})
+
+      sets_tier("1", false)
+      sets_tier("2", false)
+
+      local policy = options_given_on_generate().policies.module_tier
+      assert.are.same({0, 0, 0}, {policy.tier_for(3), policy.tier_for(2), policy.tier_for(1)})
+    end)
+
+    it("keeps a tier that is not shown as it was left, so that one unlocked later is checked as the others were", function()
+      reopens_for(builders.fake_force{locked = modules_of_tiers({3})})
+      sets_tier("2", false)
+
+      reopens_for(builders.fake_force{})
+
+      assert.are.same({true, false, true}, tier_states())
+      assert.are.same({true, true, true}, tier_boxes_shown())
+    end)
+
+    it("takes what the force has made as unlocked, with the mod setting that asks for it", function()
+      unlock_by_making = true
+      _G.game.surfaces = {nauvis = {}}
+      local made = {"transport-belt", "inserter", "small-electric-pole", builders.module_name("speed", 1)}
+
+      reopens_for(builders.fake_force{made = {items = made}})
+
+      assert.are.same({true, true, false, false}, {modules_button().visible, table.unpack(tier_boxes_shown())})
     end)
 
     it("has a checkbox for each tier of module, all of them checked, in a row of their own", function()

@@ -29,13 +29,35 @@ function gui_options.saved_choices(player)
   return storage.option_choices[player.index]
 end
 
+-- The things checked of a row of checkboxes, in the order of the option. A checkbox that is not shown is a thing the force has not unlocked (see
+-- `bpgen.Option.check_shown`): for the generator (`for_saving` false) it does not count, so that a thing that is not there is not allowed, and a row with no
+-- checkbox shown is as it is by default, all checked. To be kept for the next opening of the window (`for_saving`) every checkbox counts, a hidden one as it was
+-- left, so that a thing unlocked later is as the player would have had it.
+---@param option bpgen.Option
+---@param row LuaGuiElement  the flow of the checkboxes
+---@param for_saving boolean
+---@return string[]
+local function checked_of_row(option, row, for_saving)
+  local checked, offered = {}, 0
+  for _, thing in ipairs(option.checks) do
+    local box = row[CHECK_PREFIX .. option.id .. "/" .. thing]
+    if for_saving or box.visible then
+      offered = offered + 1
+      if box.state then
+        checked[#checked + 1] = thing
+      end
+    end
+  end
+  return offered > 0 and checked or {table.unpack(option.checks)}
+end
+
 -- What the window shows as chosen in an option, from its element: the id of the choice of a drop-down, the order of a list (which its flow keeps in its tags),
--- the things checked of a row of checkboxes (in the order of the option; none checked is an empty list), the name of what a button has picked (nil when it
--- has none).
+-- the things checked of a row of checkboxes (see `checked_of_row`; none checked is an empty list), the name of what a button has picked (nil when it has none).
 ---@param option bpgen.Option
 ---@param element LuaGuiElement  the drop-down, the button, or the flow of the list or of the checkboxes
+---@param for_saving boolean
 ---@return string|string[]|nil
-local function chosen_of(option, element)
+local function chosen_of(option, element, for_saving)
   if option.ranking then
     return element.tags.order --[[@as string[] ]]
   end
@@ -43,13 +65,7 @@ local function chosen_of(option, element)
     return element.elem_value --[[@as string|nil]]
   end
   if option.checks then
-    local checked = {}
-    for _, thing in ipairs(option.checks) do
-      if element[CHECK_PREFIX .. option.id .. "/" .. thing].state then
-        checked[#checked + 1] = thing
-      end
-    end
-    return checked
+    return checked_of_row(option, element, for_saving)
   end
   return option.choices[element.selected_index].id
 end
@@ -64,13 +80,28 @@ end
 
 -- What the window shows as chosen in each option, by the id of the option (see `chosen_of`); an option with nothing picked is not in it.
 ---@param frame LuaGuiElement  our window
+---@param for_saving boolean
 ---@return table<string, string|string[]>
-function gui_options.chosen_in(frame)
+local function read_choices(frame, for_saving)
   local chosen = {}
   for _, option in ipairs(options.list) do
-    chosen[option.id] = chosen_of(option, holder_of(frame, option)[OPTION_PREFIX .. option.id])
+    chosen[option.id] = chosen_of(option, holder_of(frame, option)[OPTION_PREFIX .. option.id], for_saving)
   end
   return chosen
+end
+
+-- What the window shows as chosen in each option, for the generator: the things the force has not unlocked are not counted as checked.
+---@param frame LuaGuiElement  our window
+---@return table<string, string|string[]>
+function gui_options.chosen_in(frame)
+  return read_choices(frame, false)
+end
+
+-- What the window shows as chosen in each option, to be kept for the next time it opens: every checkbox counts, the hidden ones as they were left.
+---@param frame LuaGuiElement  our window
+---@return table<string, string|string[]>
+function gui_options.kept_in(frame)
+  return read_choices(frame, true)
 end
 
 -- Put in the flow of a list one row for each thing, in `order`: its place, its words, and the buttons that move it up and down (the first has none to go up, the
@@ -113,11 +144,13 @@ local function add_ranking(holder, option, saved)
   gui_options.show_ranking(flow, option, options.order_of(option, saved))
 end
 
--- Add the row of checkboxes of an option, with the ones the player left checked (all of them the first time).
+-- Add the row of checkboxes of an option, with the ones the player left checked (all of them the first time). A checkbox of a thing the force has not unlocked is
+-- added out of sight (see `bpgen.Option.check_shown`).
 ---@param holder LuaGuiElement  the window, or the flow of the section of the option
 ---@param option bpgen.Option
 ---@param saved string[]|nil
-local function add_checks(holder, option, saved)
+---@param unlocked bpgen.Unlocked
+local function add_checks(holder, option, saved, unlocked)
   local flow = holder.add{type = "flow", name = OPTION_PREFIX .. option.id, direction = "horizontal"}
   local checked = {}
   for _, thing in ipairs(options.checked_of(option, saved)) do
@@ -126,6 +159,7 @@ local function add_checks(holder, option, saved)
   for _, thing in ipairs(option.checks) do
     flow.add{
       type = "checkbox", name = CHECK_PREFIX .. option.id .. "/" .. thing, caption = messages.option_choice(option.id, thing), state = checked[thing] == true,
+      visible = option.check_shown == nil or option.check_shown(thing, unlocked),
     }
   end
 end
@@ -142,31 +176,36 @@ local function add_picker(holder, option, saved)
 end
 
 -- The flow of a section of options, with its button added before it the first time it is asked for: the button shows the words of the section, and the flow holds
--- its options, out of sight until the button is pressed.
+-- its options, out of sight until the button is pressed. The button is out of sight too while the force has not unlocked what the section is for (see
+-- `options.section_shown`).
 ---@param frame LuaGuiElement  our window
 ---@param section_id string
+---@param unlocked bpgen.Unlocked
 ---@return LuaGuiElement
-local function section_flow(frame, section_id)
+local function section_flow(frame, section_id, unlocked)
   local flow = frame[SECTION_PREFIX .. section_id]
   if flow then
     return flow
   end
-  frame.add{type = "button", name = TOGGLE_PREFIX .. section_id, caption = messages.section_toggle(section_id, false)}
+  frame.add{
+    type = "button", name = TOGGLE_PREFIX .. section_id, caption = messages.section_toggle(section_id, false), visible = options.section_shown(section_id, unlocked),
+  }
   return frame.add{type = "flow", name = SECTION_PREFIX .. section_id, direction = "vertical", visible = false}
 end
 
 -- Add the element of each option, as the player left it, each in the flow of its section when it has one.
 ---@param frame LuaGuiElement  our window
 ---@param player LuaPlayer
-function gui_options.add_all(frame, player)
+---@param unlocked bpgen.Unlocked  what the player's force has unlocked, which decides what is shown
+function gui_options.add_all(frame, player, unlocked)
   local saved = gui_options.saved_choices(player)
   for _, option in ipairs(options.list) do
-    local holder = option.section and section_flow(frame, option.section) or frame
+    local holder = option.section and section_flow(frame, option.section, unlocked) or frame
     holder.add{type = "label", name = CAPTION_PREFIX .. option.id, caption = messages.option_label(option.id)}
     if option.ranking then
       add_ranking(holder, option, saved[option.id] --[[@as string[]|nil]])
     elseif option.checks then
-      add_checks(holder, option, saved[option.id] --[[@as string[]|nil]])
+      add_checks(holder, option, saved[option.id] --[[@as string[]|nil]], unlocked)
     elseif option.elem then
       add_picker(holder, option, saved[option.id] --[[@as string|nil]])
     else

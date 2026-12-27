@@ -262,4 +262,30 @@ describe("the options of the window", function()
       assert.are.same(options.policies_of(chosen), options.all_policies(chosen, values({[options.UNLOCK_SETTING] = false})))
     end)
   end)
+
+  describe("what the force has unlocked decides what is shown", function()
+    it("shows the checkbox of a tier of module when the force has unlocked a module of that tier, and no other", function()
+      local shown = option_named("module-tiers").check_shown
+      local unlocked = {module_tiers = {[1] = true, [3] = true}}
+
+      assert.are.same({true, false, true}, {shown("1", unlocked), shown("2", unlocked), shown("3", unlocked)})
+    end)
+
+    it("shows the section of the modules once the force has unlocked a module of some tier, and not before", function()
+      assert.is_false(options.section_shown("modules", {module_tiers = {}}))
+      assert.is_true(options.section_shown("modules", {module_tiers = {[2] = true}}))
+    end)
+
+    it("always shows a section that is not held back by what the force has unlocked", function()
+      assert.is_true(options.section_shown("some-other-section", {module_tiers = {}}))
+    end)
+
+    it("has a rule for the checkboxes of every row of checkboxes in a section that can be held back", function()
+      for _, option in ipairs(of_kind("checks")) do
+        if option.section and not options.section_shown(option.section, {module_tiers = {}}) then
+          assert.is_function(option.check_shown, option.id)
+        end
+      end
+    end)
+  end)
 end)

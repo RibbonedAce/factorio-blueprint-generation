@@ -31,7 +31,7 @@ local CLOSE_BUTTON_NAME = "blueprint-generation-close"
 -- The names of the elements of the options, and what is done with them, are in scripts/gui_options.lua.
 local OPTION_PREFIX, CHECK_PREFIX, RANK_PREFIX = gui_options.OPTION_PREFIX, gui_options.CHECK_PREFIX, gui_options.RANK_PREFIX
 local TOGGLE_PREFIX, SECTION_PREFIX = gui_options.TOGGLE_PREFIX, gui_options.SECTION_PREFIX
-local saved_choices, chosen_in, show_ranking = gui_options.saved_choices, gui_options.chosen_in, gui_options.show_ranking
+local saved_choices, chosen_in, kept_in, show_ranking = gui_options.saved_choices, gui_options.chosen_in, gui_options.kept_in, gui_options.show_ranking
 
 -- Remove our window if it is open. `player.gui.screen[FRAME_NAME]` looks up a
 -- direct child of the screen by name; it is nil when there is no such child.
@@ -146,7 +146,7 @@ local function open_window(player)
   -- research shows up the next time); a filter cannot name a recipe, so the picker also has other recipes of the same products,
   -- which are answered with the message under the rate field, as is a recipe that cannot be made for another reason.
   -- The recipes whose machines the force cannot build are left out too, by what the player's mod setting says is unlocked (the window's other options do
-  -- not change which machines a force can build, and are not in the window yet).
+  -- not change what a force has unlocked). The same goes for the tiers of module of the options of the modules, which are shown for the tiers it has unlocked.
   local player_settings = settings.get_player_settings(player)
   local on_offer = {policies = options.setting_policies(function(name) return player_settings[name].value end)}
   frame.add{type = "label", caption = messages.recipe_label()}
@@ -175,7 +175,7 @@ local function open_window(player)
     allow_decimal = true,
   }
 
-  gui_options.add_all(frame, player)
+  gui_options.add_all(frame, player, {module_tiers = generator.unlocked_module_tiers(player.force, on_offer)})
   show_options_for(frame)
   update_max_rate(frame, player)
 
@@ -392,7 +392,7 @@ end
 ---@param player LuaPlayer
 ---@param frame LuaGuiElement  our window
 local function keep_chosen(player, frame)
-  local saved, chosen = saved_choices(player), chosen_in(frame)
+  local saved, chosen = saved_choices(player), kept_in(frame)
   for _, option in ipairs(options.list) do
     saved[option.id] = chosen[option.id]
   end
