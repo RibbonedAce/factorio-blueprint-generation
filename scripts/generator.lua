@@ -62,6 +62,22 @@ local function read_buildable_job(recipe_name, rate_per_minute, force, product_n
   return job, nil
 end
 
+-- The blueprint with a warning added to its message when the inserters at its chest (`bpgen.Job.output_chest`) move less than it makes a minute, which they
+-- say once it is made.
+---@param job bpgen.Job
+---@param rate_per_minute number
+---@param generated bpgen.Generated|nil
+---@param problem LocalisedString|nil
+---@return bpgen.Generated|nil
+---@return LocalisedString|nil
+local function warned_of_chest(job, rate_per_minute, generated, problem)
+  local chest = job.output_chest
+  if generated and chest and chest.capacity then
+    generated.message = messages.with_chest_shortfall(generated.message, chest.capacity, rate_per_minute)
+  end
+  return generated, problem
+end
+
 ---@class bpgen.GenerateOptions  what the player chose, which changes how a blueprint is made and not what it makes
 ---@field policies? table<bpgen.PolicyArea, bpgen.Policy>  the policies in place of the default ones, by area (see scripts/generator/policies.lua)
 
@@ -112,7 +128,7 @@ function generator.generate(recipe_name, rate_per_minute, force, product_name, o
     if pumped and rate_per_minute > pumped then
       return nil, messages.rate_over_pump(pumped)
     end
-    return dispatch.kinds[job.kind].generate(belt_tiers.for_root(job))
+    return warned_of_chest(job, rate_per_minute, dispatch.kinds[job.kind].generate(belt_tiers.for_root(job)))
   end)
 end
 

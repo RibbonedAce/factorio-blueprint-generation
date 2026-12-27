@@ -71,6 +71,55 @@ describe("entity_list", function()
     end)
   end)
 
+  describe("remove", function()
+    local function four()
+      local list = {}
+      local first = entity_list.append(list, {name = "pole"})
+      local belt = entity_list.append(list, {name = "belt"})
+      local third = entity_list.append(list, {name = "pole"})
+      local fourth = entity_list.append(list, {name = "pole"})
+      entity_list.connect_poles(first, third)
+      entity_list.connect_poles(first, fourth)
+      entity_list.connect_poles(third, belt)
+      return list
+    end
+
+    it("numbers what is left from 1 with no gap, in the order it was", function()
+      local list = four()
+
+      entity_list.remove(list, {[2] = true})
+
+      assert.are.same({"pole", "pole", "pole"}, {list[1].name, list[2].name, list[3].name})
+      assert.are.same({1, 2, 3}, {list[1].entity_number, list[2].entity_number, list[3].entity_number})
+      assert.are.equal(3, #list)
+    end)
+
+    it("gives the wires the new numbers of the entities they join", function()
+      local list = four()
+
+      entity_list.remove(list, {[2] = true})
+
+      local copper = defines.wire_connector_id.pole_copper
+      assert.are.same({{1, copper, 2, copper}, {1, copper, 3, copper}}, list[1].wires)
+    end)
+
+    it("drops a wire that leads to an entity that is gone", function()
+      local list = four()
+
+      entity_list.remove(list, {[2] = true})
+
+      assert.are.same({}, list[2].wires)
+    end)
+
+    it("leaves a list alone when nothing is to go", function()
+      local list = four()
+
+      entity_list.remove(list, {})
+
+      assert.are.same({1, 2, 3, 4}, {list[1].entity_number, list[2].entity_number, list[3].entity_number, list[4].entity_number})
+    end)
+  end)
+
   describe("connect_circuit", function()
     it("records a green wire on the entity it starts from, from the connector of one to the same connector of the other", function()
       local list = {}

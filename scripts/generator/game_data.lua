@@ -404,6 +404,35 @@ function game_data.chest_for(job, item_name)
   return parts.chosen("chest", job.force, parts.chests(), context)
 end
 
+-- Whether a blueprint of the job has an item on a belt of product at its end: a recipe that makes an item, in machines that give it to inserters (not the rocket
+-- silo, which keeps what it makes) and that makes no fluid besides it.
+---@param job bpgen.Job
+---@return boolean
+local function has_belt_of_product(job)
+  return job.kind ~= "fluid_row" and job.root.fixed_recipe == nil and job.root.output_item == nil and prototypes.item[job.item_name] ~= nil
+end
+
+-- The chest the player picked for the product (see `policies.product_chest`), as the name of the entity its item places, for a blueprint that has a belt of
+-- product to end in it; nil and no message when the player picked none or the blueprint has none (a fluid is no item, and the rocket silo keeps what it makes).
+-- Nil and the message for the player when the item is not a chest the force can build, or one of more than a tile.
+---@param job bpgen.Job  with the force it is for
+---@return string|nil entity_name
+---@return LocalisedString|nil problem
+function game_data.product_chest_of(job)
+  local item = policies.of("product_chest").item
+  if not item or not has_belt_of_product(job) then
+    return nil, nil
+  end
+  local entity = assert(prototypes.item[item], "generator: the game has no item " .. item .. ", which the player picked for the chest").place_result
+  if not entity or entity.tile_width ~= 1 or entity.tile_height ~= 1 then
+    return nil, messages.product_chest_size(item)
+  end
+  if not can_build(job.force, entity.name) then
+    return nil, messages.product_chest_locked(item)
+  end
+  return entity.name, nil
+end
+
 -- Adds to a job what the force has unlocked: the fast and the bulk inserter, the lamp, the design with one belt of each
 -- material and the display panel for its belts, and whether it can build the splitter and the underground belt. The job keeps the force, which the chest
 -- for an item is chosen from (`game_data.chest_for`).

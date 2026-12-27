@@ -34,8 +34,8 @@ end
 -- east (the belts of raw items end further west) and, in that column, the lowest.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
----@return {column: integer, last_row: integer}
-function belts_blocks.product_end(entities, names)
+---@return {column: integer, last_row: integer}|nil  nil when no belt runs south with none in front of it
+function belts_blocks.find_product_end(entities, names)
   local all, runs_south = belt_tiles(entities, names)
   local ends = {}
   for _, tile in ipairs(runs_south) do
@@ -49,8 +49,16 @@ function belts_blocks.product_end(entities, names)
     end
     return first.y > second.y
   end)
-  local last = assert(ends[1], "generator: the block of furnaces has no belt of product")
-  return {column = last.x, last_row = last.y}
+  local last = ends[1]
+  return last and {column = last.x, last_row = last.y} or nil
+end
+
+-- The last tile of the belt of product of a block of the belts layout (see `belts_blocks.find_product_end`), which it has.
+---@param entities bpgen.Entity[]
+---@param names bpgen.SharedNames
+---@return {column: integer, last_row: integer}
+function belts_blocks.product_end(entities, names)
+  return assert(belts_blocks.find_product_end(entities, names), "generator: the block of furnaces has no belt of product")
 end
 
 -- The first tile of the belt of raw items of the original design, which comes in at the top of the block, running south: the tile of a

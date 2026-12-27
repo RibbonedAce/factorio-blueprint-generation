@@ -60,4 +60,41 @@ function placed.assert_makes(result, product, minutes)
   flow.until_product(built, product, false, minutes)
 end
 
+-- How many ticks a minute of game time is.
+local TICKS_A_MINUTE = 3600
+
+-- Places the blueprint and runs it, with what it takes fed, until a chest of it holds the product, or `minutes` of game time have passed (a test that calls this
+-- sets `async` to cover them). The belts the product could back up on are not drained, as `placed.assert_makes` does: what is in the chest came in by the
+-- inserters that were drawn for it.
+---@param result bpgen.Generated
+---@param chest string  the name of the chest entity the product goes into
+---@param product string
+---@param minutes number
+function placed.assert_fills_chest(result, chest, product, minutes)
+  assert(result.inputs, "the blueprint does not say what comes in")
+  local built = world.build(result, game.surfaces[1], game.forces.player)
+  local started = game.tick
+  after_ticks(2, function()
+    world.find_ends(built) -- now that the game knows what the inserters of the ring take from
+    on_tick(function()
+      world.keep_flowing(built, product)
+      for _, entity in pairs(built.placed) do
+        if entity.valid and entity.name == chest and entity.get_item_count(product) >= 1 then
+          log(string.format("the first %s was in the %s after %.1f minutes of game time", product, chest, (game.tick - started) / TICKS_A_MINUTE))
+          world.clear(built)
+          done()
+          return
+        end
+      end
+      local elapsed = game.tick - started
+      if elapsed > 0 and elapsed % (10 * TICKS_A_MINUTE) == 0 then -- Factorio Test stops a run that prints nothing for 300 seconds
+        log(string.format("%s: %d minutes of game time, none in the %s yet", product, elapsed / TICKS_A_MINUTE, chest))
+      end
+      if elapsed >= TICKS_A_MINUTE * minutes then
+        error(string.format("no %s was in the %s after %d minutes of game time (the blueprint stands from tile %d,%d)", product, chest, minutes, world.ORIGIN, world.ORIGIN))
+      end
+    end)
+  end)
+end
+
 return placed

@@ -1,8 +1,8 @@
 -- scripts/options.lua
 -- The options the window offers the player, and the policies of the generator (scripts/generator/policies.lua) each choice stands for. An option is either a
--- drop-down of choices, a list of things the player puts in order, or a row of checkboxes. To add one, add an entry to `options.list` and its words to
--- locale/en/blueprint-generation.cfg (`option-<id>`, and `option-<id>-<choice or thing>` for each): the window builds the element for every entry and gives the
--- generator the policies of what is chosen. Pure: no game access, so that the specs can check it.
+-- drop-down of choices, a list of things the player puts in order, a row of checkboxes, or a button that picks one item (or none). To add one, add an entry to
+-- `options.list` and its words to locale/en/blueprint-generation.cfg (`option-<id>`, and `option-<id>-<choice or thing>` for each): the window builds the
+-- element for every entry and gives the generator the policies of what is chosen. Pure: no game access, so that the specs can check it.
 
 local policies = require("scripts.generator.policies")
 
@@ -20,6 +20,9 @@ local options = {}
 ---@field ranking_policy? fun(order: string[]): bpgen.Policy|nil  of a list: the policy of an order, nil for the default order
 ---@field checks? string[]  of a row of checkboxes: its things, which are all checked by default and which the locale has words for
 ---@field checks_policy? fun(checked: string[]): bpgen.Policy|nil  of a row of checkboxes: the policy of the things that are checked (in the order of `checks`), nil when all are
+---@field elem? "item"  of a button that picks one thing, the kind of thing it picks: the player's pick is its name, and the button is empty (the default) when none is picked
+---@field elem_filters? table[]  of such a button: the filters of the things it offers (see `LuaGuiElement.elem_filters`)
+---@field elem_policy? fun(name: string|nil): bpgen.Policy|nil  of such a button: the policy of what is picked, nil for nothing picked
 
 -- The policy of the module tiers that the tiers checked allow (see `policies.module_tiers`); the things of the option are the numbers of the tiers.
 ---@param checked string[]
@@ -41,6 +44,12 @@ options.list = {
   -- The tiers of module the blueprint may use: all three give the best tier to the final step, the one below to the steps that make its ingredients and the
   -- first to the rest; a tier that is not checked is replaced by the next lowest that is, or the next highest when none is lower; none checked, no modules.
   {id = "module-tiers", area = "module_tier", checks = {"1", "2", "3"}, checks_policy = module_tiers_policy},
+  -- The chest the product goes into, when the player picks one of the storage items (a chest of any kind): the belt of product ends in it, or the one inserter
+  -- that makes the product drops into it; empty, the belt of product ends open.
+  {
+    id = "product-chest", area = "product_chest", elem = "item", elem_policy = policies.product_chest,
+    elem_filters = {{filter = "place-result", elem_filters = {{filter = "type", type = {"container", "logistic-container"}}}}},
+  },
 }
 
 -- The choice of a drop-down with that id, or the default (the first) when there is none or it is not one of its choices (a saved choice of a choice a later
@@ -132,6 +141,9 @@ local function policy_of(option, chosen)
   end
   if option.checks then
     return option.checks_policy(options.checked_of(option, chosen --[[@as string[]|nil]]))
+  end
+  if option.elem then
+    return option.elem_policy(chosen --[[@as string|nil]])
   end
   return options.choice_of(option, chosen --[[@as string|nil]]).policy
 end

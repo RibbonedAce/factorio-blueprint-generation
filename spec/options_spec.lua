@@ -41,9 +41,9 @@ describe("the options of the window", function()
     end
   end)
 
-  it("is each a drop-down, a list or a row of checkboxes, only one of them", function()
+  it("is each a drop-down, a list, a row of checkboxes or a button that picks an item, only one of them", function()
     for _, option in ipairs(options.list) do
-      assert.are.equal(1, (option.choices and 1 or 0) + (option.ranking and 1 or 0) + (option.checks and 1 or 0), option.id)
+      assert.are.equal(1, (option.choices and 1 or 0) + (option.ranking and 1 or 0) + (option.checks and 1 or 0) + (option.elem and 1 or 0), option.id)
     end
   end)
 
@@ -203,6 +203,30 @@ describe("the options of the window", function()
 
       assert.is_not_nil(set.module)
       assert.is_not_nil(set.module_tier)
+    end)
+  end)
+
+  describe("a button that picks an item", function()
+    local chest = option_named("product-chest")
+
+    it("picks an item, and offers the items that place a chest of any kind", function()
+      assert.are.equal("item", chest.elem)
+      assert.are.equal("product_chest", chest.area)
+      assert.are.same({{filter = "place-result", elem_filters = {{filter = "type", type = {"container", "logistic-container"}}}}}, chest.elem_filters)
+    end)
+
+    it("gives no policy for nothing picked, which is its default", function()
+      assert.is_nil(chest.elem_policy(nil))
+      assert.is_nil(options.policies_of({}))
+      assert.is_nil(options.policies_of({["product-chest"] = nil}))
+    end)
+
+    it("gives the policy of the item picked, by the area of the option", function()
+      local set = options.policies_of({["product-chest"] = "steel-chest"})
+
+      assert.is_not_nil(set)
+      assert.are.equal("steel-chest", set.product_chest.item)
+      assert.is_nil(set.belt)
     end)
   end)
 end)

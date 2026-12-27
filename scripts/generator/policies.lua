@@ -35,8 +35,9 @@ local TOLERANCE = 1e-9
 ---@field tier_for? fun(tier: integer): integer  of the module tier policy: the highest tier of module a row may take, for the tier its place in the tree gives it (0: none)
 ---@field rank? fun(kind: string): number  of the energy source policy: how a kind of energy source ranks ("electric", "burner", "heat" or "none")
 ---@field lead? fun(entry: table): number[]  of the energy source policy: criteria compared before every other one of a machine or a boiler
+---@field item? string|false  of the product chest policy: the item of the chest the product goes into; false for none, which leaves the belt of product open
 
----@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"module_tier"|"maker"|"leftover"|"energy_source"
+---@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"module_tier"|"maker"|"leftover"|"energy_source"|"product_chest"
 
 -- How the layouts rank the kinds of energy source: electric before burner before heat, and anything else (a fluid burner) at 0, which no layout draws.
 local SOURCE_RANKS = {electric = 3, burner = 2, heat = 1, none = 0}
@@ -257,6 +258,9 @@ policies.defaults = {
   -- the criteria `lead` puts before the others (a policy that prefers burner machines puts that first, ahead of speed). It never makes a source the
   -- layouts do not draw appear: what is drawn is decided by `parts.energy_source_rank`, which does not depend on the policy.
   energy_source = {id = "best", rank = function(kind) return SOURCE_RANKS[kind] end, lead = function() return {} end},
+  -- Where the product of the blueprint goes: nowhere (the belt of product ends open, for the player to go on with) unless the player picked a chest, whose item
+  -- the policy holds (`policies.product_chest`).
+  product_chest = {id = "none", item = false},
 }
 
 -- The policies the generator ships besides the defaults, by area and name, which the window of 0.3 will offer. A call of the generator takes one in its
@@ -344,6 +348,17 @@ function policies.module_tiers(checked)
   end
   table.sort(allowed)
   return {id = "tiers:" .. table.concat(allowed, ","), tier_for = function(tier) return nearest_allowed(allowed, tier) end}
+end
+
+-- The policy that puts the product of a blueprint into a chest of the item `item` (see scripts/generator/product_chest.lua). Nil for no item, which is the
+-- default policy: the belt of product ends open.
+---@param item string|nil
+---@return bpgen.Policy|nil
+function policies.product_chest(item)
+  if not item then
+    return nil
+  end
+  return {id = "chest:" .. item, item = item}
 end
 
 local active = {} ---@type table<bpgen.PolicyArea, bpgen.Policy>  the policies of the call that is running, over the defaults; empty when none is

@@ -10,6 +10,7 @@ local fake_gui = require("spec.support.fake_gui")
 local generator = require("scripts.generator")
 local gui = require("scripts.gui")
 local oil_game = require("spec.support.oil_game")
+local options = require("scripts.options")
 
 local a_recipe, fluid_of = builders.a_recipe, builders.fluid_of
 
@@ -376,6 +377,61 @@ describe("the window", function()
 
       assert.has_no.errors(function() gui.on_checked_state_changed({element = other, player_index = 1}) end)
       assert.are.same({true, true, true}, tier_states())
+    end)
+
+    -- The button that picks the chest of the product.
+    local function chest_button()
+      return frame["blueprint-generation-option-product-chest"]
+    end
+
+    -- An item of the game that places an entity of `width` x `width` tiles, as the fake game takes it.
+    local function placing(name, width)
+      _G.prototypes.item[name] = {name = name, fuel_categories = {}, place_result = {name = name, tile_width = width, tile_height = width}}
+    end
+
+    it("has a button that picks a chest, empty to start with, which offers the storage items", function()
+      local button = chest_button()
+
+      assert.are.same({"choose-elem-button", "item", nil}, {button.type, button.elem_type, button.elem_value})
+      assert.are.same(options.list[#options.list].elem_filters, button.elem_filters)
+    end)
+
+    it("gives the generator no policy for the chest while the button is empty", function()
+      assert.is_nil(options_given_on_generate().policies)
+    end)
+
+    it("gives the generator the policy of the chest once one is picked", function()
+      placing("iron-chest", 1)
+
+      picks(chest_button(), "iron-chest")
+
+      assert.are.equal("iron-chest", options_given_on_generate().policies.product_chest.item)
+    end)
+
+    it("keeps the chest picked for the next time the window is opened, and forgets it when the button is emptied", function()
+      placing("iron-chest", 1)
+      picks(chest_button(), "iron-chest")
+      reopens()
+      assert.are.equal("iron-chest", chest_button().elem_value)
+
+      picks(chest_button(), nil)
+      reopens()
+      assert.is_nil(chest_button().elem_value)
+    end)
+
+    it("shows the refusal under the rate field when the item picked places more than one tile", function()
+      placing("warehouse", 3)
+
+      picks(chest_button(), "warehouse")
+
+      assert.are.same(require("scripts.messages").product_chest_size("warehouse"), max_rate_line())
+    end)
+
+    it("leaves the buttons of other mods alone", function()
+      local other = {name = "some-other-button", parent = frame}
+
+      assert.has_no.errors(function() gui.on_elem_changed({element = other, player_index = 1}) end)
+      assert.is_nil(chest_button().elem_value)
     end)
   end)
 end)

@@ -97,13 +97,17 @@ local function saved_choices(player)
 end
 
 -- What the window shows as chosen in an option, from its element: the id of the choice of a drop-down, the order of a list (which its flow keeps in its tags),
--- the things checked of a row of checkboxes (in the order of the option; none checked is an empty list).
+-- the things checked of a row of checkboxes (in the order of the option; none checked is an empty list), the name of what a button has picked (nil when it
+-- has none).
 ---@param option bpgen.Option
----@param element LuaGuiElement  the drop-down, or the flow of the list or of the checkboxes
----@return string|string[]
+---@param element LuaGuiElement  the drop-down, the button, or the flow of the list or of the checkboxes
+---@return string|string[]|nil
 local function chosen_of(option, element)
   if option.ranking then
     return element.tags.order --[[@as string[] ]]
+  end
+  if option.elem then
+    return element.elem_value --[[@as string|nil]]
   end
   if option.checks then
     local checked = {}
@@ -117,7 +121,7 @@ local function chosen_of(option, element)
   return option.choices[element.selected_index].id
 end
 
--- What the window shows as chosen in each option, by the id of the option (see `chosen_of`).
+-- What the window shows as chosen in each option, by the id of the option (see `chosen_of`); an option with nothing picked is not in it.
 ---@param frame LuaGuiElement  our window
 ---@return table<string, string|string[]>
 local function chosen_in(frame)
@@ -192,6 +196,17 @@ local function add_checks(frame, option, saved)
   end
 end
 
+-- Add the button of an option that picks an item, with what the player left it at (empty the first time, and when what was picked is not in the game any more).
+---@param frame LuaGuiElement  our window
+---@param option bpgen.Option
+---@param saved string|nil
+local function add_picker(frame, option, saved)
+  local button = frame.add{type = "choose-elem-button", name = OPTION_PREFIX .. option.id, elem_type = option.elem, elem_filters = option.elem_filters}
+  if saved and prototypes[option.elem][saved] then
+    button.elem_value = saved
+  end
+end
+
 -- Add the element of each option, as the player left it.
 ---@param frame LuaGuiElement  our window
 ---@param player LuaPlayer
@@ -203,6 +218,8 @@ local function add_options(frame, player)
       add_ranking(frame, option, saved[option.id] --[[@as string[]|nil]])
     elseif option.checks then
       add_checks(frame, option, saved[option.id] --[[@as string[]|nil]])
+    elseif option.elem then
+      add_picker(frame, option, saved[option.id] --[[@as string|nil]])
     else
       add_dropdown(frame, option, saved[option.id] --[[@as string|nil]])
     end
@@ -453,28 +470,43 @@ local function window_of_picker(element)
   return parent and parent.name == FRAME_NAME and parent or nil
 end
 
--- The player picked another recipe or product, or cleared it: show the picker of the product that goes with the recipe, and the
--- maximum rate.
+-- Keep what the window shows as chosen in every option for the next time it opens (what is not chosen in an option, as with a button left empty, is kept as
+-- that), and show the maximum rate it gives.
+---@param player LuaPlayer
+---@param frame LuaGuiElement  our window
+local function keep_chosen(player, frame)
+  local saved, chosen = saved_choices(player), chosen_in(frame)
+  for _, option in ipairs(options.list) do
+    saved[option.id] = chosen[option.id]
+  end
+  update_max_rate(frame, player.force)
+end
+
+-- Our window, when the element is the button of an option that picks an item, which stands in it, else nil.
+---@param element LuaGuiElement
+---@return LuaGuiElement|nil
+local function window_of_option_button(element)
+  local frame = element.parent
+  local ours = frame and frame.name == FRAME_NAME and element.name:sub(1, #OPTION_PREFIX) == OPTION_PREFIX
+  return ours and frame or nil
+end
+
+-- The player picked another recipe or product, or cleared it: show the picker of the product that goes with the recipe, and the maximum rate. Or the player
+-- picked another item in the button of an option, or cleared it: keep it for the next time the window opens.
 ---@param event EventData.on_gui_elem_changed
 function gui.on_elem_changed(event)
-  local frame = window_of_picker(event.element) -- nil for some other mod's button
   local player = game.get_player(event.player_index)
+  local option_window = window_of_option_button(event.element)
+  if player and option_window then
+    keep_chosen(player, option_window)
+    return
+  end
+  local frame = window_of_picker(event.element) -- nil for some other mod's button
   if not (frame and player) then
     return
   end
   if event.element.name == RECIPE_BUTTON_NAME then
     show_product_picker(frame)
-  end
-  update_max_rate(frame, player.force)
-end
-
--- Keep what the window shows as chosen in every option for the next time it opens, and show the maximum rate it gives.
----@param player LuaPlayer
----@param frame LuaGuiElement  our window
-local function keep_chosen(player, frame)
-  local saved = saved_choices(player)
-  for option_id, chosen in pairs(chosen_in(frame)) do
-    saved[option_id] = chosen
   end
   update_max_rate(frame, player.force)
 end

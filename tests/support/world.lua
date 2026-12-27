@@ -215,6 +215,13 @@ function world.build(result, surface, force)
   }
 end
 
+-- Looks for the ends of belts again, which a test does a tick or two after the blueprint is placed: the game works out what each inserter takes from only then,
+-- and a belt that an inserter takes from (the ring of a chest) is not an end that the product is drained from.
+---@param built bpgen.World
+function world.find_ends(built)
+  built.ends = belt_ends(built.surface, built.area)
+end
+
 -- Takes a blueprint away again, with whatever was built on its ground.
 ---@param built bpgen.World
 function world.clear(built)

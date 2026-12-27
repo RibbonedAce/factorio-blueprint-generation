@@ -49,14 +49,19 @@ describe("policies", function()
       end
     end)
 
-    it("name no area that is not one of the eighteen", function()
+    it("name no area that is not one of the eighteen, or the chest of the product", function()
       local count = 0
       for _ in pairs(policies.defaults) do
         count = count + 1
       end
 
-      assert.are.equal(#AREAS, count)
+      assert.are.equal(#AREAS + 1, count)
       assert.has_error(function() policies.of("rocket") end)
+    end)
+
+    it("put the product in no chest, which leaves the belt of product open", function()
+      assert.are.equal(policies.defaults.product_chest, policies.of("product_chest"))
+      assert.is_false(policies.of("product_chest").item)
     end)
 
     it("use the best of the candidates, which come from the weakest to the best, and none for none", function()
@@ -164,6 +169,22 @@ describe("policies", function()
     it("refuses a tier that cannot be allowed, or one allowed twice", function()
       assert.has_error(function() policies.module_tiers({1, 4}) end)
       assert.has_error(function() policies.module_tiers({1, 1}) end)
+    end)
+
+    it("name the item of the chest the product goes into, and none for none", function()
+      local policy = assert(policies.product_chest("iron-chest"))
+
+      assert.are.equal("iron-chest", policy.item)
+      assert.is_nil(policies.product_chest(nil))
+      assert.are_not.equal(policies.defaults.product_chest.id, policy.id)
+      assert.are_not.equal(policies.product_chest("steel-chest").id, policy.id)
+    end)
+
+    it("runs a call with the chest in effect, and the default again after it", function()
+      local inside = policies.run({product_chest = policies.product_chest("iron-chest")}, function() return policies.of("product_chest").item end)
+
+      assert.are.equal("iron-chest", inside)
+      assert.is_false(policies.of("product_chest").item)
     end)
 
     it("offer every kind of module, but the productivity module for a machine that makes only a leftover", function()

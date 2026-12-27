@@ -8,8 +8,49 @@ local constants = require("scripts.constants")
 local inputs = require("scripts.inputs")
 local labels = require("scripts.labels")
 local lights = require("scripts.lights")
+local planner = require("scripts.planner")
+local product_chest = require("scripts.generator.product_chest")
 
 local finishing = {}
+
+-- The inserters that can take the product off a belt into the chest, the slowest first, each with what one moves a minute from a belt of the blueprint: the plain
+-- inserter, then the fast and the bulk one when the force has them and each moves more than the one before it.
+---@param job bpgen.Job
+---@return {name: string, per_minute: number}[]
+local function chest_inserters(job)
+  local found, slowest = {}, 0
+  for _, entry in ipairs({{job.names.inserter, job.inserter}, {job.names.fast_inserter, job.fast_inserter}, {job.names.bulk_inserter, job.bulk_inserter}}) do
+    local name, inserter = entry[1], entry[2]
+    local per_minute = name and inserter and planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
+    if per_minute and per_minute > slowest then
+      found[#found + 1] = {name = name, per_minute = per_minute}
+      slowest = per_minute
+    end
+  end
+  return found
+end
+
+-- Puts the product into the chest the player picked, when the job has one (see scripts/generator/product_chest.lua): in place of the open end of the belt of
+-- product, which is why it comes before the labels and the lamps, which keep clear of what stands there. When the inserters at the chest move less than the
+-- blueprint makes, the job's chest says so (`bpgen.Job.output_chest`), for the generator to warn of.
+---@param job bpgen.Job
+---@param entities bpgen.Entity[]
+---@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param rate number  of the product a minute
+function finishing.add_product_chest(job, entities, sizes, rate)
+  local chest = job.output_chest
+  if not chest then
+    return
+  end
+  local added = product_chest.add(entities, {
+    chest = chest.name, names = job.names, rate = rate, inserters = chest_inserters(job),
+    pole = job.names.pole, pole_wire_distance = job.names.pole_wire_distance,
+    size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
+  })
+  if added and added.capacity and added.capacity < rate - constants.EPSILON then
+    chest.capacity = added.capacity
+  end
+end
 
 -- Adds the sizes of the machines of a block made apart.
 ---@param sizes table<string, integer>

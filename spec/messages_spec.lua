@@ -84,6 +84,9 @@ local function every_message()
     ready_with_kept = messages.with_kept(messages.ready(10, "water", {{name = "iron-ore", amount = 10}}), {name = "barrel", amount = 0.2}),
     on_two_belts = messages.on_two_belts(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})),
     ready_with_oil_seed = messages.with_oil_seed(messages.ready(10, "petroleum-gas", {{name = "coal", amount = 10}}), "heavy-oil", 75),
+    product_chest_size = messages.product_chest_size("iron-chest"),
+    product_chest_locked = messages.product_chest_locked("steel-chest"),
+    ready_with_chest_shortfall = messages.with_chest_shortfall(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), 1120, 3000),
   }
   all.option_move_up, all.option_move_down = messages.option_move_up(), messages.option_move_down()
   for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/options.lua)
