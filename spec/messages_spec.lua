@@ -94,6 +94,9 @@ local function every_message()
     for place, thing in ipairs(option.ranking or {}) do
       all["option_" .. option.id .. "_" .. thing] = messages.option_place(option.id, thing, place)
     end
+    for _, thing in ipairs(option.checks or {}) do
+      all["option_" .. option.id .. "_" .. thing] = messages.option_choice(option.id, thing)
+    end
   end
   return all
 end

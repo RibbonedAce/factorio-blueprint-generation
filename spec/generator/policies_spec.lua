@@ -15,8 +15,8 @@ local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a
 local count_named, entities_named = builders.count_named, builders.entities_named
 
 local AREAS = {
-  "belt", "pole", "chest", "beacon", "lamp", "panel", "pipe", "pipe_to_ground", "pump", "inserter", "machine", "fuel", "boiler", "module", "maker", "leftover",
-  "energy_source",
+  "belt", "pole", "chest", "beacon", "lamp", "panel", "pipe", "pipe_to_ground", "pump", "inserter", "machine", "fuel", "boiler", "module", "module_tier", "maker",
+  "leftover", "energy_source",
 }
 
 -- The first of the candidates: a policy that prefers the weakest.
@@ -49,7 +49,7 @@ describe("policies", function()
       end
     end)
 
-    it("name no area that is not one of the seventeen", function()
+    it("name no area that is not one of the eighteen", function()
       local count = 0
       for _ in pairs(policies.defaults) do
         count = count + 1
@@ -113,6 +113,57 @@ describe("policies", function()
       assert.has_error(function() policies.module_ranking({"productivity", "speed", "energy"}) end)
       assert.has_error(function() policies.module_ranking({"productivity", "speed", "energy", "energy"}) end)
       assert.has_error(function() policies.module_ranking({"productivity", "speed", "energy", "quality"}) end)
+    end)
+
+    it("use the tier a row's place in the tree gives it, unchanged, by default", function()
+      local tier_for = policies.of("module_tier").tier_for
+
+      assert.are.same({3, 2, 1, 4}, {tier_for(3), tier_for(2), tier_for(1), tier_for(4)})
+    end)
+
+    -- The tier its place gives a row (3 for the final step, 2 for its ingredients, 1 for the rest) is put on an allowed tier: the same, else the next lowest that
+    -- is allowed, else, when none is lower, the next highest.
+    it("allow the tiers that are checked: the tier a row gets is the next lowest allowed when it is not, and the next highest when none is lower", function()
+      local function tiers_for(checked)
+        local policy = assert(policies.module_tiers(checked))
+        return {policy.tier_for(3), policy.tier_for(2), policy.tier_for(1)}
+      end
+
+      assert.are.same({3, 1, 1}, tiers_for({1, 3})) -- the 2s become 1s
+      assert.are.same({2, 2, 1}, tiers_for({1, 2})) -- the 3s become 2s
+      assert.are.same({3, 2, 2}, tiers_for({2, 3})) -- the 1s become 2s
+    end)
+
+    it("gives every row the one tier that is allowed when only one is, whichever tier its place gives it", function()
+      for _, only in ipairs({1, 2, 3}) do
+        local policy = assert(policies.module_tiers({only}))
+        assert.are.same({only, only, only}, {policy.tier_for(3), policy.tier_for(2), policy.tier_for(1)})
+      end
+    end)
+
+    it("gives no tier at all when none is allowed", function()
+      local policy = assert(policies.module_tiers({}))
+
+      assert.are.same({0, 0, 0}, {policy.tier_for(3), policy.tier_for(2), policy.tier_for(1)})
+    end)
+
+    it("puts a tier beyond the third (a game with more of them) on the next lowest that is allowed", function()
+      local policy = assert(policies.module_tiers({1, 2}))
+
+      assert.are.same({2, 2}, {policy.tier_for(4), policy.tier_for(5)})
+    end)
+
+    it("gives no policy when every tier is allowed, and an id of its own for each other set, whatever order it is given in", function()
+      assert.is_nil(policies.module_tiers({1, 2, 3}))
+      assert.is_nil(policies.module_tiers({3, 1, 2}))
+      assert.are.equal(policies.module_tiers({3, 1}).id, policies.module_tiers({1, 3}).id)
+      assert.are_not.equal(policies.module_tiers({1, 3}).id, policies.module_tiers({1, 2}).id)
+      assert.are_not.equal(policies.defaults.module_tier.id, policies.module_tiers({}).id)
+    end)
+
+    it("refuses a tier that cannot be allowed, or one allowed twice", function()
+      assert.has_error(function() policies.module_tiers({1, 4}) end)
+      assert.has_error(function() policies.module_tiers({1, 1}) end)
     end)
 
     it("offer every kind of module, but the productivity module for a machine that makes only a leftover", function()

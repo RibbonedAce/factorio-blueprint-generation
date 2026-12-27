@@ -32,10 +32,11 @@ local TOLERANCE = 1e-9
 ---@field better? fun(first: table, second: table, context?: table): boolean
 ---@field offered? fun(available: table<string, table>, context?: table): table<string, table>
 ---@field kind_order? string[]  of the module policy: the kinds of module ("productivity", "speed", "efficiency") from the one a machine takes first to the last
+---@field tier_for? fun(tier: integer): integer  of the module tier policy: the highest tier of module a row may take, for the tier its place in the tree gives it (0: none)
 ---@field rank? fun(kind: string): number  of the energy source policy: how a kind of energy source ranks ("electric", "burner", "heat" or "none")
 ---@field lead? fun(entry: table): number[]  of the energy source policy: criteria compared before every other one of a machine or a boiler
 
----@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"maker"|"leftover"|"energy_source"
+---@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"module_tier"|"maker"|"leftover"|"energy_source"
 
 -- How the layouts rank the kinds of energy source: electric before burner before heat, and anything else (a fluid burner) at 0, which no layout draws.
 local SOURCE_RANKS = {electric = 3, burner = 2, heat = 1, none = 0}
@@ -247,6 +248,9 @@ policies.defaults = {
   fuel = {id = "best", keys = function(fuel) return {fuel.raw and 1 or 0, fuel.stack_energy, fuel.fuel_value} end, choose = best},
   boiler = {id = "best", keys = function(boiler) return joined(joined(energy_lead(boiler), {-boiler.target}), energy_keys(boiler)) end, choose = best},
   module = {id = "best", keys = module_keys_in(MODULE_EFFECTS), choose = best, offered = offered_modules, kind_order = kinds_in(MODULE_EFFECTS)},
+  -- The tiers of module a row may take: the tier its depth in the tree gives it (the best tier for the final step, the one below it for the steps that make its
+  -- ingredients, the first below those: `scripts/generator/module_tiers.lua`) is used as it is.
+  module_tier = {id = "best", tier_for = function(tier) return tier end},
   maker = {id = "best", better = better_maker},
   leftover = {id = "best", better = better_leftover},
   -- The energy source of the machines and boilers, for the whole blueprint: how a kind ranks (electric, burner, heat, none) where it breaks a tie, and
@@ -298,6 +302,48 @@ function policies.module_ranking(order)
     return nil
   end
   return {id = "ranked:" .. table.concat(order, ","), keys = module_keys_in(order), kind_order = kinds_in(order)}
+end
+
+-- The tiers of module the player can allow one by one (the tiers of the base game): the policy of the tiers is made of the ones that are allowed.
+policies.MODULE_TIERS = {1, 2, 3}
+
+-- The tier among the allowed ones (from the lowest) that a row of `tier` takes: that tier if it is allowed, else the next lowest that is, and when none is lower,
+-- the next highest. 0 when none is allowed.
+---@param allowed integer[]  in ascending order
+---@param tier integer
+---@return integer
+local function nearest_allowed(allowed, tier)
+  local lower, higher
+  for _, candidate in ipairs(allowed) do
+    if candidate <= tier then
+      lower = candidate
+    elseif not higher then
+      higher = candidate
+    end
+  end
+  return lower or higher or 0
+end
+
+-- The policy of the module tiers that allows the tiers in `checked` (each of `policies.MODULE_TIERS` at most once) and no others: a row takes the tier its place
+-- in the tree gives it when that is allowed, else the next lowest allowed tier, and when none is lower the next highest, and none at all (no modules, and so
+-- no beacons) when no tier is allowed. Nil when every tier is allowed, which is the default policy.
+---@param checked integer[]
+---@return bpgen.Policy|nil
+function policies.module_tiers(checked)
+  local known, seen, allowed = {}, {}, {}
+  for _, tier in ipairs(policies.MODULE_TIERS) do
+    known[tier] = true
+  end
+  for _, tier in ipairs(checked) do
+    assert(known[tier] and not seen[tier], "policies: " .. tostring(tier) .. " is not a tier of module that can be allowed, or is allowed twice")
+    seen[tier] = true
+    allowed[#allowed + 1] = tier
+  end
+  if #allowed == #policies.MODULE_TIERS then
+    return nil
+  end
+  table.sort(allowed)
+  return {id = "tiers:" .. table.concat(allowed, ","), tier_for = function(tier) return nearest_allowed(allowed, tier) end}
 end
 
 local active = {} ---@type table<bpgen.PolicyArea, bpgen.Policy>  the policies of the call that is running, over the defaults; empty when none is

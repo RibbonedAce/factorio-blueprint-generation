@@ -1,6 +1,6 @@
 -- scripts/options.lua
 -- The options the window offers the player, and the policies of the generator (scripts/generator/policies.lua) each choice stands for. An option is either a
--- drop-down of choices, or a list of things the player puts in order. To add one, add an entry to `options.list` and its words to
+-- drop-down of choices, a list of things the player puts in order, or a row of checkboxes. To add one, add an entry to `options.list` and its words to
 -- locale/en/blueprint-generation.cfg (`option-<id>`, and `option-<id>-<choice or thing>` for each): the window builds the element for every entry and gives the
 -- generator the policies of what is chosen. Pure: no game access, so that the specs can check it.
 
@@ -18,6 +18,19 @@ local options = {}
 ---@field choices? bpgen.OptionChoice[]  of a drop-down: the first is the default
 ---@field ranking? string[]  of a list the player puts in order: its things, in the default order, which are also what the locale has words for
 ---@field ranking_policy? fun(order: string[]): bpgen.Policy|nil  of a list: the policy of an order, nil for the default order
+---@field checks? string[]  of a row of checkboxes: its things, which are all checked by default and which the locale has words for
+---@field checks_policy? fun(checked: string[]): bpgen.Policy|nil  of a row of checkboxes: the policy of the things that are checked (in the order of `checks`), nil when all are
+
+-- The policy of the module tiers that the tiers checked allow (see `policies.module_tiers`); the things of the option are the numbers of the tiers.
+---@param checked string[]
+---@return bpgen.Policy|nil
+local function module_tiers_policy(checked)
+  local tiers = {}
+  for index, thing in ipairs(checked) do
+    tiers[index] = tonumber(thing)
+  end
+  return policies.module_tiers(tiers)
+end
 
 ---@type bpgen.Option[]
 options.list = {
@@ -25,6 +38,9 @@ options.list = {
   {id = "belts", area = "belt", choices = {{id = "best"}, {id = "slowest", policy = policies.shipped.belt.slowest}}},
   -- The modules: which effect of a module matters most to the player, then which next, and so on.
   {id = "modules", area = "module", ranking = policies.MODULE_EFFECTS, ranking_policy = policies.module_ranking},
+  -- The tiers of module the blueprint may use: all three give the best tier to the final step, the one below to the steps that make its ingredients and the
+  -- first to the rest; a tier that is not checked is replaced by the next lowest that is, or the next highest when none is lower; none checked, no modules.
+  {id = "module-tiers", area = "module_tier", checks = {"1", "2", "3"}, checks_policy = module_tiers_policy},
 }
 
 -- The choice of a drop-down with that id, or the default (the first) when there is none or it is not one of its choices (a saved choice of a choice a later
@@ -84,7 +100,29 @@ function options.moved(order, index, offset)
   return moved
 end
 
--- The policy of an option for what is chosen in it: the policy of the choice of a drop-down, of the order of a list; nil for the default.
+-- The things of a row of checkboxes that are checked, in the order of the option: the things of `saved` that the option has, or all of them when nothing is
+-- saved. An empty list is saved when none is checked, and then none is.
+---@param option bpgen.Option
+---@param saved string[]|nil
+---@return string[]
+function options.checked_of(option, saved)
+  if not saved then
+    return {table.unpack(option.checks)}
+  end
+  local kept, checked = {}, {}
+  for _, thing in ipairs(saved) do
+    kept[thing] = true
+  end
+  for _, thing in ipairs(option.checks) do
+    if kept[thing] then
+      checked[#checked + 1] = thing
+    end
+  end
+  return checked
+end
+
+-- The policy of an option for what is chosen in it: the policy of the choice of a drop-down, of the order of a list, of the things checked of a row of
+-- checkboxes; nil for the default.
 ---@param option bpgen.Option
 ---@param chosen string|string[]|nil
 ---@return bpgen.Policy|nil
@@ -92,11 +130,14 @@ local function policy_of(option, chosen)
   if option.ranking then
     return option.ranking_policy(options.order_of(option, chosen --[[@as string[]|nil]]))
   end
+  if option.checks then
+    return option.checks_policy(options.checked_of(option, chosen --[[@as string[]|nil]]))
+  end
   return options.choice_of(option, chosen --[[@as string|nil]]).policy
 end
 
--- The policies the generator is given for what is chosen (the id of the choice of each drop-down, and the order of each list, by the id of the option; an
--- option not in it has its default): a table of policies by area, or nil when every one is a default.
+-- The policies the generator is given for what is chosen (the id of the choice of each drop-down, the order of each list and the things checked of each row of
+-- checkboxes, by the id of the option; an option not in it has its default): a table of policies by area, or nil when every one is a default.
 ---@param chosen table<string, string|string[]>|nil
 ---@return table<bpgen.PolicyArea, bpgen.Policy>|nil
 function options.policies_of(chosen)

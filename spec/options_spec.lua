@@ -4,8 +4,8 @@
 local options = require("scripts.options")
 local policies = require("scripts.generator.policies")
 
--- The options of one kind: those that are a drop-down, or those that are a list put in order.
----@param kind "choices"|"ranking"
+-- The options of one kind: those that are a drop-down, those that are a list put in order, or those that are a row of checkboxes.
+---@param kind "choices"|"ranking"|"checks"
 ---@return bpgen.Option[]
 local function of_kind(kind)
   local found = {}
@@ -41,16 +41,18 @@ describe("the options of the window", function()
     end
   end)
 
-  it("is each a drop-down or a list, not both", function()
+  it("is each a drop-down, a list or a row of checkboxes, only one of them", function()
     for _, option in ipairs(options.list) do
-      assert.are.equal(1, (option.choices and 1 or 0) + (option.ranking and 1 or 0), option.id)
+      assert.are.equal(1, (option.choices and 1 or 0) + (option.ranking and 1 or 0) + (option.checks and 1 or 0), option.id)
     end
   end)
 
   it("gives the generator no policies when every option has its default", function()
     assert.is_nil(options.policies_of(nil))
     assert.is_nil(options.policies_of({}))
-    assert.is_nil(options.policies_of({belts = "best", modules = {"productivity", "speed", "energy", "pollution"}}))
+    assert.is_nil(options.policies_of({
+      belts = "best", modules = {"productivity", "speed", "energy", "pollution"}, ["module-tiers"] = {"1", "2", "3"},
+    }))
   end)
 
   describe("a drop-down", function()
@@ -136,6 +138,71 @@ describe("the options of the window", function()
       assert.is_nil(options.policies_of({modules = {"gone"}}))
       assert.is_nil(options.policies_of({modules = {}}))
       assert.is_not_nil(options.policies_of({modules = {"pollution"}}))
+    end)
+  end)
+
+  describe("a row of checkboxes", function()
+    local tiers = option_named("module-tiers")
+
+    it("has every thing once, all of them checked by default, and a policy of the area of its option for anything else", function()
+      for _, option in ipairs(of_kind("checks")) do
+        local seen = {}
+        for _, thing in ipairs(option.checks) do
+          assert.is_nil(seen[thing])
+          seen[thing] = true
+        end
+        assert.are.same(option.checks, options.checked_of(option, nil))
+        assert.is_nil(option.checks_policy(option.checks), option.id .. " has a policy for all of its things checked")
+      end
+    end)
+
+    it("has the tiers of module for its things, the tiers the policy of the module tiers can allow", function()
+      assert.are.same({"1", "2", "3"}, tiers.checks)
+      assert.are.equal("module_tier", tiers.area)
+    end)
+
+    it("gives the policy of the tiers that are checked, by the area of the option", function()
+      local set = options.policies_of({["module-tiers"] = {"1", "3"}})
+
+      assert.is_not_nil(set)
+      assert.are.same({3, 1, 1}, {set.module_tier.tier_for(3), set.module_tier.tier_for(2), set.module_tier.tier_for(1)})
+    end)
+
+    it("gives a policy of no tier at all when none is checked, which is a choice and not a default", function()
+      local set = options.policies_of({["module-tiers"] = {}})
+
+      assert.is_not_nil(set)
+      assert.are.equal(0, set.module_tier.tier_for(3))
+    end)
+
+    it("gives no policy for what is checked in the option and nothing for the other options", function()
+      local set = options.policies_of({["module-tiers"] = {"2"}})
+
+      assert.is_nil(set.module)
+      assert.is_nil(set.belt)
+    end)
+
+    it("keeps the things saved that the option has, in the order of the option, and takes out the rest", function()
+      assert.are.same({"1", "3"}, options.checked_of(tiers, {"3", "gone", "1", "3"}))
+      assert.are.same({}, options.checked_of(tiers, {}))
+      assert.are.same({}, options.checked_of(tiers, {"gone"}))
+    end)
+
+    it("does not change the list it is given", function()
+      local saved = {"3", "1"}
+
+      options.checked_of(tiers, saved)
+      options.checked_of(tiers, nil)
+
+      assert.are.same({"3", "1"}, saved)
+      assert.are.same({"1", "2", "3"}, tiers.checks)
+    end)
+
+    it("is an option beside the list of module effects: both give a policy, of two different areas", function()
+      local set = options.policies_of({modules = {"speed", "productivity", "energy", "pollution"}, ["module-tiers"] = {"1"}})
+
+      assert.is_not_nil(set.module)
+      assert.is_not_nil(set.module_tier)
     end)
   end)
 end)

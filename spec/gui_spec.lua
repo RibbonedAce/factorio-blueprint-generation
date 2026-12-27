@@ -290,5 +290,92 @@ describe("the window", function()
 
       assert.has_no.errors(function() gui.on_selection_changed({element = other, player_index = 1}) end)
     end)
+
+    -- The checkbox of a tier of module, which stands in the row of the option.
+    local function tier_checkbox(tier)
+      return find(frame, "blueprint-generation-check-module-tiers/" .. tier)
+    end
+
+    -- The player checks or unchecks a tier, as the game does it: the state of the checkbox changes, and the handler of the change is called.
+    local function sets_tier(tier, state)
+      local box = tier_checkbox(tier)
+      box.state = state
+      gui.on_checked_state_changed({element = box, player_index = 1})
+    end
+
+    local function tier_states()
+      return {tier_checkbox("1").state, tier_checkbox("2").state, tier_checkbox("3").state}
+    end
+
+    local function reopens()
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes it
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+      frame = player.gui.screen["blueprint-generation-frame"]
+    end
+
+    it("has a checkbox for each tier of module, all of them checked, in a row of their own", function()
+      local row = frame["blueprint-generation-option-module-tiers"]
+
+      assert.are.same({"flow", "horizontal", 3}, {row.type, row.direction, #row.children})
+      assert.are.same({true, true, true}, tier_states())
+      assert.are.same({"checkbox", {"blueprint-generation.option-module-tiers-2"}}, {tier_checkbox("2").type, tier_checkbox("2").caption})
+    end)
+
+    it("gives the generator no policy of the tiers while all three are checked", function()
+      assert.is_nil(options_given_on_generate().policies)
+    end)
+
+    it("gives the generator the policy of the tiers that are checked: the 2s become 1s when the second is not", function()
+      sets_tier("2", false)
+
+      local policies = options_given_on_generate().policies
+      assert.are.same({3, 1, 1}, {policies.module_tier.tier_for(3), policies.module_tier.tier_for(2), policies.module_tier.tier_for(1)})
+      assert.is_nil(policies.module)
+    end)
+
+    it("gives the generator a policy of no tier at all when none is checked", function()
+      sets_tier("1", false)
+      sets_tier("2", false)
+      sets_tier("3", false)
+
+      assert.are.equal(0, options_given_on_generate().policies.module_tier.tier_for(3))
+    end)
+
+    it("shows the most the tiers checked give under the rate field", function()
+      sets_tier("2", false)
+
+      local options = {policies = {module_tier = require("scripts.generator.policies").module_tiers({1, 3})}}
+      assert.are.same(generator.max_rate_message("iron-plate", player.force, nil, options), max_rate_line())
+    end)
+
+    it("keeps what is checked for the next time the window is opened, even when none is", function()
+      sets_tier("3", false)
+      reopens()
+      assert.are.same({true, true, false}, tier_states())
+
+      sets_tier("1", false)
+      sets_tier("2", false)
+      reopens()
+      assert.are.same({false, false, false}, tier_states())
+    end)
+
+    it("keeps the order of the effects of a module and the tiers checked together, each for its own option", function()
+      presses("productivity", "down")
+      sets_tier("1", false)
+      reopens()
+
+      assert.are.same({"speed", "productivity", "energy", "pollution"}, module_order())
+      assert.are.same({false, true, true}, tier_states())
+      local policies = options_given_on_generate().policies
+      assert.is_not_nil(policies.module)
+      assert.is_not_nil(policies.module_tier)
+    end)
+
+    it("leaves the checkboxes of other mods alone", function()
+      local other = {name = "some-other-checkbox", parent = frame}
+
+      assert.has_no.errors(function() gui.on_checked_state_changed({element = other, player_index = 1}) end)
+      assert.are.same({true, true, true}, tier_states())
+    end)
   end)
 end)

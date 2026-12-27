@@ -11,6 +11,7 @@ local game_data = require("scripts.generator.game_data")
 local generator = require("scripts.generator")
 local module_data = require("scripts.generator.module_data")
 local module_tiers = require("scripts.generator.module_tiers")
+local policies = require("scripts.generator.policies")
 
 local a_recipe = builders.a_recipe
 local a_machine = builders.a_machine
@@ -105,8 +106,8 @@ describe("module tiers by the depth of a row", function()
       error("no machine makes " .. recipe)
     end
 
-    local function modules_by_step(force)
-      local result, message = generator.generate("pipe", 60, force)
+    local function modules_by_step(force, options)
+      local result, message = generator.generate("pipe", 60, force, nil, options)
       assert.is_nil(message)
       return {module_of(result, "pipe"), module_of(result, "gear"), module_of(result, "plate")}
     end
@@ -114,6 +115,43 @@ describe("module tiers by the depth of a row", function()
     local function productivity(tier)
       return builders.module_name("productivity", tier)
     end
+
+    -- The options of a call that allows only the tiers in `tiers` (the checkboxes of the window).
+    local function allowing(tiers)
+      return {policies = {module_tier = policies.module_tiers(tiers)}}
+    end
+
+    -- The tiers (the final step, its ingredients, the step below) each set of tiers allowed gives the machines, which the checkboxes of the window decide.
+    local ALLOWED = {
+      {{1, 2, 3}, {3, 2, 1}}, -- all three: the tier by the depth of the step
+      {{1, 3}, {3, 1, 1}}, -- the 2s become 1s
+      {{1, 2}, {2, 2, 1}}, -- the 3s become 2s
+      {{2, 3}, {3, 2, 2}}, -- the 1s become 2s
+      {{1}, {1, 1, 1}}, {{2}, {2, 2, 2}}, {{3}, {3, 3, 3}}, -- one tier: every machine takes it
+    }
+
+    it("gives each step the tier of the next allowed tiers when some are not allowed, and the one tier when only one is", function()
+      for _, case in ipairs(ALLOWED) do
+        local allowed, tiers = case[1], case[2]
+        local expected = {productivity(tiers[1]), productivity(tiers[2]), productivity(tiers[3])}
+
+        assert.are.same(expected, modules_by_step(fake_force{}, allowing(allowed)), table.concat(allowed, ","))
+      end
+    end)
+
+    it("takes the best tier the force has researched for a tier that is allowed and not researched", function()
+      local force = fake_force{locked = {productivity(3)}}
+
+      assert.are.same({productivity(2), productivity(2), productivity(2)}, modules_by_step(force, allowing({3})))
+    end)
+
+    it("gives no machine any module when no tier is allowed", function()
+      local result = generator.generate("pipe", 60, fake_force{}, nil, allowing({}))
+
+      for _, machine in ipairs(entities_named(result.entities, "assembling-machine-2")) do
+        assert.are.equal(0, #(machine.items or {}), machine.recipe)
+      end
+    end)
 
     it("gives the machines of the pipes tier 3, those of the gears tier 2 and those of the plates tier 1", function()
       assert.are.same({productivity(3), productivity(2), productivity(1)}, modules_by_step(fake_force{}))
@@ -150,6 +188,23 @@ describe("module tiers by the depth of a row", function()
     it("hold the speed modules of the tier of their row", function()
       assert.are.same({builders.module_name("speed", 3), builders.module_name("speed", 2), builders.module_name("speed", 1)},
         {beacon_module_at(0), beacon_module_at(1), beacon_module_at(2)})
+    end)
+
+    it("hold the tiers the player allows: the 2s become 1s when the second tier is not allowed", function()
+      local beacon = policies.run({module_tier = policies.module_tiers({1, 3})}, function()
+        return {beacon_module_at(0), beacon_module_at(1), beacon_module_at(2)}
+      end)
+
+      assert.are.same({builders.module_name("speed", 3), builders.module_name("speed", 1), builders.module_name("speed", 1)}, beacon)
+    end)
+
+    it("are none, and the machines have no modules, when no tier is allowed", function()
+      local modules, beacon = policies.run({module_tier = policies.module_tiers({})}, function()
+        return module_data.for_row(fake_force{}, game_data.row_context(row, nil, 0))
+      end)
+
+      assert.is_nil(modules)
+      assert.is_nil(beacon)
     end)
   end)
 end)

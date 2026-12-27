@@ -22,6 +22,9 @@ script.on_event(defines.events.on_gui_elem_changed, gui.on_elem_changed)
 -- The player chose another choice in a drop-down (the options of the window).
 script.on_event(defines.events.on_gui_selection_state_changed, gui.on_selection_changed)
 
+-- The player checked or unchecked a checkbox (the options of the window).
+script.on_event(defines.events.on_gui_checked_state_changed, gui.on_checked_state_changed)
+
 -- The player pressed Esc or E while our window was open.
 script.on_event(defines.events.on_gui_closed, gui.on_closed)
 

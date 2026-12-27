@@ -133,6 +133,57 @@ describe("the policies of the generator", function()
     assert(not furnaces["productivity-module-3"], "a furnace takes tier 3")
   end)
 
+  -- The module items asked of the machines of a blueprint, by what they make: the first request of each assembling machine by its recipe, and the set of those
+  -- of the electric furnaces (which have no recipe in the blueprint).
+  ---@param blueprint bpgen.Generated
+  ---@return table<string, string> by_recipe
+  ---@return table<string, true> furnaces
+  local function modules_asked(blueprint)
+    local by_recipe, furnaces = {}, {}
+    for _, entity in ipairs(blueprint.entities) do
+      local request = entity.items and entity.items[1]
+      if entity.name == "electric-furnace" and request then
+        furnaces[request.id.name] = true
+      elseif entity.recipe and request then
+        by_recipe[entity.recipe] = request.id.name
+      end
+    end
+    return by_recipe, furnaces
+  end
+
+  test("the tiers the player allows replace the others: with tiers 2 and 3 the 1s become 2s, with 1 and 3 the 2s become 1s", function()
+    local force = everything()
+
+    local by_recipe, furnaces = modules_asked(assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module_tier = policies.module_tiers({2, 3})}})))
+    assert(by_recipe["electronic-circuit"] == "productivity-module-3" and by_recipe["copper-cable"] == "productivity-module-2", "the machines of 2 and 3 take another tier")
+    assert(furnaces["productivity-module-2"] and not furnaces["productivity-module"], "a furnace takes tier 1 though only 2 and 3 are allowed")
+
+    by_recipe, furnaces = modules_asked(assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module_tier = policies.module_tiers({1, 3})}})))
+    assert(by_recipe["electronic-circuit"] == "productivity-module-3" and by_recipe["copper-cable"] == "productivity-module", "the cables do not take tier 1")
+    assert(furnaces["productivity-module"] and not furnaces["productivity-module-2"], "a furnace takes tier 2 though only 1 and 3 are allowed")
+  end)
+
+  test("a single tier allowed gives every machine that tier, and none gives no modules and no beacons", function()
+    local force = everything()
+
+    local by_recipe, furnaces = modules_asked(assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module_tier = policies.module_tiers({1})}})))
+    assert(by_recipe["electronic-circuit"] == "productivity-module" and by_recipe["copper-cable"] == "productivity-module", "tier 1 only is not in every assembling machine")
+    assert(furnaces["productivity-module"] and not furnaces["productivity-module-2"] and not furnaces["productivity-module-3"], "a furnace takes another tier than 1")
+
+    local none = assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module_tier = policies.module_tiers({})}}))
+    for _, entity in ipairs(none.entities) do
+      assert(entity.name ~= "beacon", "a beacon with no module tier allowed")
+      assert(not entity.items or #entity.items == 0, entity.name .. " has modules with no module tier allowed")
+    end
+  end)
+
+  test("a blueprint with the tiers 1 and 3 allowed is built in the real game: sound", function()
+    async(600)
+    local force = everything()
+
+    placed.assert_sound(assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module_tier = policies.module_tiers({1, 3})}})))
+  end)
+
   test("beacons of efficiency modules where machines with productivity modules use more energy than a beacon does, when energy is ranked before speed", function()
     local force = everything()
     local ranking = policies.module_ranking({"productivity", "energy", "speed", "pollution"})
