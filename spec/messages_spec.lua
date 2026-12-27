@@ -8,6 +8,7 @@
 
 local builders = require("spec.support.builders")
 local messages = require("scripts.messages")
+local options = require("scripts.options")
 
 local PREFIX = "blueprint-generation."
 local LOCALE_FILE = "locale/en/blueprint-generation.cfg"
@@ -28,7 +29,7 @@ end
 -- Every message of the mod, once for each key it can use.
 ---@return table<string, LocalisedString>
 local function every_message()
-  return {
+  local all = {
     window_title = messages.window_title(),
     recipe_label = messages.recipe_label(),
     rate_label = messages.rate_label(),
@@ -84,6 +85,13 @@ local function every_message()
     on_two_belts = messages.on_two_belts(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})),
     ready_with_oil_seed = messages.with_oil_seed(messages.ready(10, "petroleum-gas", {{name = "coal", amount = 10}}), "heavy-oil", 75),
   }
+  for _, option in ipairs(options.list) do -- the words of each option and of each of its choices (scripts/options.lua)
+    all["option_" .. option.id] = messages.option_label(option.id)
+    for _, choice in ipairs(option.choices) do
+      all["option_" .. option.id .. "_" .. choice.id] = messages.option_choice(option.id, choice.id)
+    end
+  end
+  return all
 end
 
 -- Every message of the mod inside a LocalisedString: {key, values...}, with the messages

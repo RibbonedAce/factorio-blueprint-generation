@@ -49,7 +49,7 @@ end
 ---@return table
 function fake_gui.player(force)
   local printed, cursor = {}, {}
-  local player = {force = force, printed = printed, cursor_stack = cursor, gui = {screen = fake_gui.element({name = "screen"})}}
+  local player = {index = 1, force = force, printed = printed, cursor_stack = cursor, gui = {screen = fake_gui.element({name = "screen"})}}
   function player.print(message)
     printed[#printed + 1] = message
   end

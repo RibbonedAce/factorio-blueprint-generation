@@ -74,6 +74,21 @@ function messages.product_label()
   return text("product-label")
 end
 
+-- Above the drop-down of an option (see scripts/options.lua); its words are `option-<id>` in the locale.
+---@param option_id string
+---@return LocalisedString
+function messages.option_label(option_id)
+  return text("option-" .. option_id)
+end
+
+-- One choice in the drop-down of an option; its words are `option-<id>-<choice>` in the locale.
+---@param option_id string
+---@param choice_id string
+---@return LocalisedString
+function messages.option_choice(option_id, choice_id)
+  return text("option-" .. option_id .. "-" .. choice_id)
+end
+
 ---@return LocalisedString
 function messages.close()
   return text("close")

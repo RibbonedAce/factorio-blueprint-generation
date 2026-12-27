@@ -27,12 +27,14 @@ describe("the window", function()
     _G.prototypes = oil_game.the_game{recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), {[ADVANCED] = advanced})}
     player = fake_gui.player(builders.fake_force{})
     _G.game = {get_player = function() return player end}
+    _G.storage = {}
     gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
     frame = player.gui.screen["blueprint-generation-frame"]
   end)
 
   after_each(function()
     _G.game = nil
+    _G.storage = nil
   end)
 
   local function product_row()
@@ -112,5 +114,67 @@ describe("the window", function()
     clicks_generate()
 
     assert.is_true(#player.cursor_stack.entities > 0)
+  end)
+
+  describe("its options", function()
+    local belts_dropdown = function()
+      return frame["blueprint-generation-option-belts"]
+    end
+
+    -- The player picks a choice in the drop-down of the belts, as the game does it: the selected index changes, and the handler of the change is called.
+    local function chooses_belts(index)
+      belts_dropdown().selected_index = index
+      gui.on_selection_changed({element = belts_dropdown(), player_index = 1})
+    end
+
+    -- The options the window gives the generator for the next blueprint.
+    local function options_given_on_generate()
+      local real, seen = generator.generate, {}
+      generator.generate = function(recipe_name, rate, force, product, options)
+        seen.options = options
+        return real(recipe_name, rate, force, product, options)
+      end
+      clicks_generate()
+      generator.generate = real
+      return seen.options
+    end
+
+    it("has a drop-down for each option, with the default choice selected", function()
+      assert.are.same({"drop-down", 2, 1}, {belts_dropdown().type, #belts_dropdown().items, belts_dropdown().selected_index})
+    end)
+
+    it("gives the generator no policy of its own while every option has its default", function()
+      assert.is_nil(options_given_on_generate().policies)
+    end)
+
+    it("gives the generator the policy of the choice made", function()
+      chooses_belts(2)
+
+      assert.are.equal(require("scripts.generator.policies").shipped.belt.slowest, options_given_on_generate().policies.belt)
+    end)
+
+    it("shows the most the choice made gives", function()
+      chooses_belts(2)
+
+      local options = {policies = {belt = require("scripts.generator.policies").shipped.belt.slowest}}
+      assert.are.same(generator.max_rate_message("iron-plate", player.force, nil, options), max_rate_line())
+    end)
+
+    it("keeps the choice for the next time the window is opened", function()
+      chooses_belts(2)
+
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes it
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+      frame = player.gui.screen["blueprint-generation-frame"]
+
+      assert.are.equal(2, belts_dropdown().selected_index)
+    end)
+
+    it("leaves the drop-downs of other mods alone", function()
+      chooses_belts(2)
+      local other = {name = "some-other-dropdown", parent = frame}
+
+      assert.has_no.errors(function() gui.on_selection_changed({element = other, player_index = 1}) end)
+    end)
   end)
 end)

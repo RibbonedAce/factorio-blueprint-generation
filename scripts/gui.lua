@@ -8,6 +8,7 @@
 local config = require("scripts.config")
 local generator = require("scripts.generator")
 local messages = require("scripts.messages")
+local options = require("scripts.options")
 local recipes = require("scripts.recipes")
 
 local gui = {}
@@ -24,6 +25,7 @@ local RATE_FIELD_NAME = "blueprint-generation-rate"
 local MAX_RATE_LABEL_NAME = "blueprint-generation-max-rate"
 local GENERATE_BUTTON_NAME = "blueprint-generation-generate"
 local CLOSE_BUTTON_NAME = "blueprint-generation-close"
+local OPTION_PREFIX = "blueprint-generation-option-" -- the drop-down of an option (scripts/options.lua) is named by it and the id of the option
 
 -- Remove our window if it is open. `player.gui.screen[FRAME_NAME]` looks up a
 -- direct child of the screen by name; it is nil when there is no such child.
@@ -82,9 +84,55 @@ local function show_product_picker(frame)
   button.elem_value = choice.default
 end
 
+-- What the player chose in each option, by the id of the option: the id of the choice. It is kept between openings of the window, for each player, in the saved
+-- game (`storage`), so that the options stay as they were left.
+---@param player LuaPlayer
+---@return table<string, string>
+local function saved_choices(player)
+  storage.option_choices = storage.option_choices or {}
+  storage.option_choices[player.index] = storage.option_choices[player.index] or {}
+  return storage.option_choices[player.index]
+end
+
+-- What the drop-downs of the window show as chosen, by the id of the option: the id of the choice.
+---@param frame LuaGuiElement  our window
+---@return table<string, string>
+local function chosen_in(frame)
+  local chosen = {}
+  for _, option in ipairs(options.list) do
+    local dropdown = frame[OPTION_PREFIX .. option.id]
+    chosen[option.id] = option.choices[dropdown.selected_index].id
+  end
+  return chosen
+end
+
+-- What the generator is given for what the window has chosen: the policies of the choices (see scripts/options.lua).
+---@param frame LuaGuiElement  our window
+---@return bpgen.GenerateOptions
+local function generator_options(frame)
+  return {policies = options.policies_of(chosen_in(frame))}
+end
+
+-- Add the drop-down of each option, with the choice the player left it at.
+---@param frame LuaGuiElement  our window
+---@param player LuaPlayer
+local function add_options(frame, player)
+  local saved = saved_choices(player)
+  for _, option in ipairs(options.list) do
+    frame.add{type = "label", caption = messages.option_label(option.id)}
+    local items = {}
+    for index, choice in ipairs(option.choices) do
+      items[index] = messages.option_choice(option.id, choice.id)
+    end
+    local _, selected = options.choice_of(option, saved[option.id])
+    frame.add{type = "drop-down", name = OPTION_PREFIX .. option.id, items = items, selected_index = selected}
+  end
+end
+
 -- Show, under the rate field, the most one blueprint of the picked recipe can make
 -- per minute (or why that cannot be made). The text is read from the game's
--- data each time, so it follows the belt, inserters and recipe in the current game.
+-- data each time, so it follows the belt, inserters and recipe in the current game,
+-- and the options chosen.
 ---@param frame LuaGuiElement  our window
 ---@param force LuaForce  the force of the player who has it open
 local function update_max_rate(frame, force)
@@ -95,14 +143,14 @@ local function update_max_rate(frame, force)
   elseif lacks_product(frame, recipe_name) then
     label.caption = messages.max_rate_no_product()
   else
-    label.caption = generator.max_rate_message(recipe_name, force, picked_product(frame))
+    label.caption = generator.max_rate_message(recipe_name, force, picked_product(frame), generator_options(frame))
   end
 end
 
 -- Build the window. Everything the player can type or pick is a child of
 -- `frame` (the picker of the product in a row of its own), so Generate can find it
--- again by name later. That means the GUI itself remembers its state and we never
--- need Factorio's `storage` table.
+-- again by name later. That means the GUI itself remembers its state while it is open;
+-- only the choices of the options are kept between openings, in `storage` (`saved_choices`).
 ---@param player LuaPlayer
 local function open_window(player)
   close_window(player) -- never end up with two windows
@@ -145,6 +193,7 @@ local function open_window(player)
     allow_decimal = true,
   }
 
+  add_options(frame, player)
   update_max_rate(frame, player.force)
 
   local buttons = frame.add{type = "flow", direction = "horizontal"}
@@ -180,7 +229,7 @@ local function generate_blueprint(player)
   end
 
   -- Generate first, so a failure leaves the player's cursor untouched.
-  local result, error_message = generator.generate(recipe_name, rate, player.force, picked_product(frame))
+  local result, error_message = generator.generate(recipe_name, rate, player.force, picked_product(frame), generator_options(frame))
   if not result then
     player.print(error_message)
     return
@@ -271,6 +320,22 @@ function gui.on_elem_changed(event)
     show_product_picker(frame)
   end
   update_max_rate(frame, player.force)
+end
+
+-- The player chose another choice in the drop-down of an option: keep it for the next time the window opens, and show the maximum rate it gives.
+---@param event EventData.on_gui_selection_state_changed
+function gui.on_selection_changed(event)
+  local element, player = event.element, game.get_player(event.player_index)
+  local frame = element.parent
+  local ours = frame and frame.name == FRAME_NAME and element.name:sub(1, #OPTION_PREFIX) == OPTION_PREFIX
+  if not (player and ours) then
+    return -- some other mod's drop-down
+  end
+  local saved = saved_choices(player)
+  for option_id, choice_id in pairs(chosen_in(frame --[[@as LuaGuiElement]])) do
+    saved[option_id] = choice_id
+  end
+  update_max_rate(frame --[[@as LuaGuiElement]], player.force)
 end
 
 -- The player pressed Esc or E while our window was open.
