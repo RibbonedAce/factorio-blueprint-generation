@@ -8,18 +8,22 @@
 
 local builders = require("spec.support.builders")
 local messages = require("scripts.messages")
+local messages_outputs = require("scripts.messages_outputs")
 local options = require("scripts.options")
 
 local PREFIX = "blueprint-generation."
 local LOCALE_FILE = "locale/en/blueprint-generation.cfg"
 
--- The text of the locale file by key (without the section name), read as the game reads it.
+-- The text of the locale file by key, within one section ("blueprint-generation" is the words of the mod's messages; the sections "mod-setting-name" and
+-- "mod-setting-description" are the words of its settings), read as the game reads it.
+---@param section? string  default "blueprint-generation"
 ---@return table<string, string>
-local function locale_texts()
-  local texts = {}
+local function locale_texts(section)
+  local texts, current = {}, nil
   for line in io.lines(LOCALE_FILE) do
+    current = line:match("^%[([%w%-]+)%]$") or current
     local key, text = line:match("^([%w%-]+)=(.*)$")
-    if key then
+    if key and current == (section or "blueprint-generation") then
       texts[key] = text
     end
   end
@@ -84,11 +88,12 @@ local function every_message()
     ready_with_kept = messages.with_kept(messages.ready(10, "water", {{name = "iron-ore", amount = 10}}), {name = "barrel", amount = 0.2}),
     on_two_belts = messages.on_two_belts(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})),
     ready_with_oil_seed = messages.with_oil_seed(messages.ready(10, "petroleum-gas", {{name = "coal", amount = 10}}), "heavy-oil", 75),
-    product_chest_size = messages.product_chest_size("iron-chest"),
-    product_chest_locked = messages.product_chest_locked("steel-chest"),
-    product_tank_shape = messages.product_tank_shape("storage-tank"),
-    product_tank_locked = messages.product_tank_locked("storage-tank"),
-    ready_with_chest_shortfall = messages.with_chest_shortfall(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), 1120, 3000),
+    product_chest_size = messages_outputs.product_chest_size("iron-chest"),
+    product_chest_locked = messages_outputs.product_chest_locked("steel-chest"),
+    product_tank_shape = messages_outputs.product_tank_shape("storage-tank"),
+    product_tank_locked = messages_outputs.product_tank_locked("storage-tank"),
+    ready_with_chest_shortfall = messages_outputs.with_chest_shortfall(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), 1120, 3000),
+    basics_missing = messages.basics_missing({"transport-belt", "inserter"}),
   }
   all.option_move_up, all.option_move_down = messages.option_move_up(), messages.option_move_down()
   for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/options.lua)
@@ -160,7 +165,7 @@ describe("messages", function()
       end
       collect_keys(messages.plan_problem("rate-too-high", 450), found)
       collect_keys(messages.plan_problem("anything else"), found)
-      local used = {["shortcut-name"] = true} -- data.lua uses this one
+      local used = {["shortcut-name"] = true, ["shortcut-description"] = true} -- data.lua uses these
       for _, use in ipairs(found) do
         used[use.key] = true
       end

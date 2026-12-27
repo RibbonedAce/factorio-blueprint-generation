@@ -1024,7 +1024,9 @@ end
 --   inserter_stack_size_bonus  what the force's research adds to the items an inserter moves in a swing, default 0;
 --            `false` makes the force not say
 --   bulk_inserter_capacity_bonus  the same for bulk inserters, default 0; `false` makes the force not say
----@param options? {locked?: string[], absent?: string[], inserter_stack_size_bonus?: number|false, bulk_inserter_capacity_bonus?: number|false}
+--   made     what the force has made, for the statistics a spec of the unlock policy of `policies.unlock_when_made` reads: `items` it has crafted and
+--            `entities` it has built, each as a list of names (nothing by default; the game has to have `surfaces` too)
+---@param options? {locked?: string[], absent?: string[], inserter_stack_size_bonus?: number|false, bulk_inserter_capacity_bonus?: number|false, made?: {items?: string[], entities?: string[]}}
 ---@return table  a stand-in for a LuaForce
 function builders.fake_force(options)
   options = options or {}
@@ -1049,7 +1051,20 @@ function builders.fake_force(options)
     end
     return {enabled = not locked[name]}
   end})
-  return {recipes = recipes, inserter_stack_size_bonus = bonus or nil, bulk_inserter_capacity_bonus = bulk_bonus or nil}
+  local made = options.made or {}
+  -- The statistics of the force on a surface: the total it counted in for a name, 1 for what it has made and 0 for the rest.
+  local function statistics_of(names)
+    local made_set = {}
+    for _, name in ipairs(names or {}) do
+      made_set[name] = true
+    end
+    return {get_input_count = function(name) return made_set[name] and 1 or 0 end}
+  end
+  return {
+    recipes = recipes, inserter_stack_size_bonus = bonus or nil, bulk_inserter_capacity_bonus = bulk_bonus or nil,
+    get_item_production_statistics = function() return statistics_of(made.items) end,
+    get_entity_build_count_statistics = function() return statistics_of(made.entities) end,
+  }
 end
 
 return builders

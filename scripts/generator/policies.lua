@@ -36,8 +36,9 @@ local TOLERANCE = 1e-9
 ---@field rank? fun(kind: string): number  of the energy source policy: how a kind of energy source ranks ("electric", "burner", "heat" or "none")
 ---@field lead? fun(entry: table): number[]  of the energy source policy: criteria compared before every other one of a machine or a boiler
 ---@field item? string|false  of the product chest and product tank policies: the item of the chest or the tank the product goes into; false for none, which leaves the belt or the pipe of product open
+---@field made? boolean  of the unlock policy: whether a part counts as unlocked once the force has made one (crafted or built it) and not once it has researched it
 
----@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"module_tier"|"maker"|"leftover"|"energy_source"|"product_chest"|"product_tank"
+---@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"module_tier"|"maker"|"leftover"|"energy_source"|"product_chest"|"product_tank"|"unlock"
 
 -- How the layouts rank the kinds of energy source: electric before burner before heat, and anything else (a fluid burner) at 0, which no layout draws.
 local SOURCE_RANKS = {electric = 3, burner = 2, heat = 1, none = 0}
@@ -263,6 +264,10 @@ policies.defaults = {
   product_chest = {id = "none", item = false},
   -- The same for a fluid: nowhere (the pipe of the product ends open) unless the player picked a storage tank, whose item the policy holds (`policies.product_tank`).
   product_tank = {id = "none", item = false},
+  -- What makes a part unlocked, which the blueprint is built from (the machines, belts, inserters, poles, pipes, chests, lamps, panels, modules and beacons): that the
+  -- force has researched it, or, with the policy of `policies.unlock_when_made`, that it has crafted or built at least one. Never the recipe picked or the recipes it
+  -- needs, which the blueprint makes.
+  unlock = {id = "researched", made = false},
 }
 
 -- The policies the generator ships besides the defaults, by area and name, which the window of 0.3 will offer. A call of the generator takes one in its
@@ -372,6 +377,17 @@ function policies.product_tank(item)
     return nil
   end
   return {id = "tank:" .. item, item = item}
+end
+
+-- The policy that counts a part as unlocked once the force has made one (see scripts/generator/production.lua). Nil when `made` is not true, which is the default
+-- policy: a part is unlocked when the force has researched it.
+---@param made boolean|nil
+---@return bpgen.Policy|nil
+function policies.unlock_when_made(made)
+  if made ~= true then
+    return nil
+  end
+  return {id = "made", made = true}
 end
 
 local active = {} ---@type table<bpgen.PolicyArea, bpgen.Policy>  the policies of the call that is running, over the defaults; empty when none is

@@ -11,6 +11,7 @@ local parts = require("scripts.generator.parts")
 local part_inserters = require("scripts.generator.part_inserters")
 local policies = require("scripts.generator.policies")
 local messages = require("scripts.messages")
+local messages_outputs = require("scripts.messages_outputs")
 
 local game_data = {}
 
@@ -425,10 +426,10 @@ function game_data.product_chest_of(job)
   end
   local entity = assert(prototypes.item[item], "generator: the game has no item " .. item .. ", which the player picked for the chest").place_result
   if not entity or entity.tile_width ~= 1 or entity.tile_height ~= 1 then
-    return nil, messages.product_chest_size(item)
+    return nil, messages_outputs.product_chest_size(item)
   end
   if not can_build(job.force, entity.name) then
-    return nil, messages.product_chest_locked(item)
+    return nil, messages_outputs.product_chest_locked(item)
   end
   return entity.name, nil
 end
@@ -466,10 +467,10 @@ function game_data.product_tank_of(job)
   local entity = assert(prototypes.item[item], "generator: the game has no item " .. item .. ", which the player picked for the tank").place_result
   local tank = entity and tank_of(entity)
   if not tank then
-    return nil, messages.product_tank_shape(item)
+    return nil, messages_outputs.product_tank_shape(item)
   end
   if not can_build(job.force, entity.name) then
-    return nil, messages.product_tank_locked(item)
+    return nil, messages_outputs.product_tank_locked(item)
   end
   return tank, nil
 end

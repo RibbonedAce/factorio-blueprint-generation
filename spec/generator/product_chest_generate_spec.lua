@@ -9,7 +9,7 @@
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
 local grid = require("scripts.grid")
-local messages = require("scripts.messages")
+local messages_outputs = require("scripts.messages_outputs")
 local policies = require("scripts.generator.policies")
 
 local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force
@@ -153,7 +153,7 @@ describe("the chest of the product", function()
     local generated, message = generator.generate("pipe", 30, fake_force{}, nil, with_chest())
 
     assert.is_nil(generated)
-    assert.are.same(messages.product_chest_size("iron-chest"), message)
+    assert.are.same(messages_outputs.product_chest_size("iron-chest"), message)
   end)
 
   it("is refused with the reason when the force has not unlocked it", function()
@@ -162,7 +162,7 @@ describe("the chest of the product", function()
     local generated, message = generator.generate("pipe", 30, fake_force{locked = {"iron-chest"}}, nil, with_chest())
 
     assert.is_nil(generated)
-    assert.are.same(messages.product_chest_locked("iron-chest"), message)
+    assert.are.same(messages_outputs.product_chest_locked("iron-chest"), message)
   end)
 
   it("shows the refusal as the most the blueprint makes does, under the rate field", function()
@@ -170,6 +170,6 @@ describe("the chest of the product", function()
 
     local line = generator.max_rate_message("pipe", fake_force{locked = {"iron-chest"}}, nil, with_chest())
 
-    assert.are.same(messages.product_chest_locked("iron-chest"), line)
+    assert.are.same(messages_outputs.product_chest_locked("iron-chest"), line)
   end)
 end)

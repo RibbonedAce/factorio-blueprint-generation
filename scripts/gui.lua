@@ -10,13 +10,14 @@ local generator = require("scripts.generator")
 local messages = require("scripts.messages")
 local options = require("scripts.options")
 local recipes = require("scripts.recipes")
+local shortcut = require("scripts.shortcut")
 
 local gui = {}
 
 -- Names of the things we create, written once so a typo can't hide in a string.
 -- They never change while the game runs, so file-level `local` constants like
 -- these are safe (only variables that CHANGE at runtime cause multiplayer desyncs).
-local SHORTCUT_NAME = "blueprint-generation-open"
+local SHORTCUT_NAME = shortcut.NAME
 local FRAME_NAME = "blueprint-generation-frame"
 local RECIPE_BUTTON_NAME = "blueprint-generation-recipe"
 local PRODUCT_ROW_NAME = "blueprint-generation-product-row" -- under the recipe: the picker of the product, for a recipe that makes several
@@ -133,11 +134,14 @@ local function chosen_in(frame)
   return chosen
 end
 
--- What the generator is given for what the window has chosen: the policies of the choices (see scripts/options.lua).
+-- What the generator is given for what the window has chosen and for the mod settings of the player: the policies of the choices and of the settings (see
+-- scripts/options.lua).
 ---@param frame LuaGuiElement  our window
+---@param player LuaPlayer  whose mod settings are read
 ---@return bpgen.GenerateOptions
-local function generator_options(frame)
-  return {policies = options.policies_of(chosen_in(frame))}
+local function generator_options(frame, player)
+  local player_settings = settings.get_player_settings(player)
+  return {policies = options.all_policies(chosen_in(frame), function(name) return player_settings[name].value end)}
 end
 
 -- Put in the flow of a list one row for each thing, in `order`: its place, its words, and the buttons that move it up and down (the first has none to go up, the
@@ -244,10 +248,10 @@ end
 -- Show, under the rate field, the most one blueprint of the picked recipe can make
 -- per minute (or why that cannot be made). The text is read from the game's
 -- data each time, so it follows the belt, inserters and recipe in the current game,
--- and the options chosen.
+-- and the options chosen and the mod settings of the player.
 ---@param frame LuaGuiElement  our window
----@param force LuaForce  the force of the player who has it open
-local function update_max_rate(frame, force)
+---@param player LuaPlayer  who has it open: the force it is for, and the settings it is read with
+local function update_max_rate(frame, player)
   local recipe_name = picked_name(frame) -- nil if nothing picked
   local label = frame[MAX_RATE_LABEL_NAME]
   if not recipe_name then
@@ -255,7 +259,7 @@ local function update_max_rate(frame, force)
   elseif lacks_product(frame, recipe_name) then
     label.caption = messages.max_rate_no_product()
   else
-    label.caption = generator.max_rate_message(recipe_name, force, picked_product(frame), generator_options(frame))
+    label.caption = generator.max_rate_message(recipe_name, player.force, picked_product(frame), generator_options(frame, player))
   end
 end
 
@@ -307,7 +311,7 @@ local function open_window(player)
 
   add_options(frame, player)
   show_options_for(frame)
-  update_max_rate(frame, player.force)
+  update_max_rate(frame, player)
 
   local buttons = frame.add{type = "flow", direction = "horizontal"}
   buttons.add{type = "button", name = CLOSE_BUTTON_NAME, caption = messages.close()}
@@ -342,7 +346,7 @@ local function generate_blueprint(player)
   end
 
   -- Generate first, so a failure leaves the player's cursor untouched.
-  local result, error_message = generator.generate(recipe_name, rate, player.force, picked_product(frame), generator_options(frame))
+  local result, error_message = generator.generate(recipe_name, rate, player.force, picked_product(frame), generator_options(frame, player))
   if not result then
     player.print(error_message)
     return
@@ -386,9 +390,14 @@ function gui.on_shortcut(event)
 
   if player.gui.screen[FRAME_NAME] then
     close_window(player)
-  else
-    open_window(player)
+    return
   end
+  local missing = shortcut.missing_for(player) -- the game greys the shortcut out when something is missing; this is for the second before it does
+  if #missing > 0 then
+    player.print(messages.basics_missing(missing))
+    return
+  end
+  open_window(player)
 end
 
 -- The option that is a list and has that id, or nil.
@@ -452,7 +461,7 @@ local function move_in_ranking(player, button)
   end
   show_ranking(flow, option, order)
   saved_choices(player)[option.id] = order
-  update_max_rate(frame, player.force)
+  update_max_rate(frame, player)
 end
 
 -- Any GUI button anywhere was clicked. Only react to our own buttons.
@@ -495,7 +504,7 @@ local function keep_chosen(player, frame)
   for _, option in ipairs(options.list) do
     saved[option.id] = chosen[option.id]
   end
-  update_max_rate(frame, player.force)
+  update_max_rate(frame, player)
 end
 
 -- Our window, when the element is the button of an option that picks an item, which stands in it, else nil.
@@ -525,7 +534,7 @@ function gui.on_elem_changed(event)
     show_product_picker(frame)
     show_options_for(frame)
   end
-  update_max_rate(frame, player.force)
+  update_max_rate(frame, player)
 end
 
 -- The player chose another choice in the drop-down of an option: keep it for the next time the window opens, and show the maximum rate it gives.

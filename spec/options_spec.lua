@@ -229,4 +229,37 @@ describe("the options of the window", function()
       assert.is_nil(set.belt)
     end)
   end)
+
+  describe("the mod settings of the player", function()
+    -- The value of a setting, from a table by name.
+    local function values(by_name)
+      return function(name) return by_name[name] end
+    end
+
+    it("give no policy while the setting that asks for what is made is off, which is its default", function()
+      assert.is_nil(options.setting_policies(values({[options.UNLOCK_SETTING] = false})))
+      assert.is_nil(options.all_policies(nil, values({[options.UNLOCK_SETTING] = false})))
+    end)
+
+    it("give the policy of what is made while it is on, by the area of what is unlocked", function()
+      local set = options.setting_policies(values({[options.UNLOCK_SETTING] = true}))
+
+      assert.is_not_nil(set)
+      assert.is_true(set.unlock.made)
+      assert.is_nil(set.belt)
+    end)
+
+    it("are put together with the choices of the window, each by its own area", function()
+      local set = options.all_policies({["product-chest"] = "steel-chest"}, values({[options.UNLOCK_SETTING] = true}))
+
+      assert.are.equal("steel-chest", set.product_chest.item)
+      assert.is_true(set.unlock.made)
+    end)
+
+    it("leave the choices of the window as they were when the setting is off", function()
+      local chosen = {["product-chest"] = "steel-chest"}
+
+      assert.are.same(options.policies_of(chosen), options.all_policies(chosen, values({[options.UNLOCK_SETTING] = false})))
+    end)
+  end)
 end)

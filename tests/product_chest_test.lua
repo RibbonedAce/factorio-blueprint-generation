@@ -5,7 +5,7 @@
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local messages = require("scripts.messages")
+local messages_outputs = require("scripts.messages_outputs")
 local options = require("scripts.options")
 local policies = require("scripts.generator.policies")
 local placed = require("tests.support.placed")
@@ -190,7 +190,7 @@ describe("the chest of the product", function()
     force.recipes["steel-chest"].enabled = true
 
     assert(result == nil, "the blueprint was made")
-    assert(serpent.line(problem) == serpent.line(messages.product_chest_locked("steel-chest")), "the reason is " .. serpent.line(problem, {comment = false}))
+    assert(serpent.line(problem) == serpent.line(messages_outputs.product_chest_locked("steel-chest")), "the reason is " .. serpent.line(problem, {comment = false}))
     assert(serpent.line(line) == serpent.line(problem), "the line under the rate field is " .. serpent.line(line, {comment = false}))
   end)
 end)

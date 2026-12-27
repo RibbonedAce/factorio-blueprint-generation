@@ -6,11 +6,17 @@ Status: early development.
 
 ## How to use it
 
-1. Click the "Generate blueprint" button in the shortcut bar.
+1. Click the "Generate blueprint" button in the shortcut bar. It is greyed out until your force can build the weakest belt, electric inserter and electric pole (researched, or, with the mod setting below, made), which is the weakest part every blueprint is built of: in a new game that is after the Electronics research.
 2. Choose a recipe in the game's own picker, which offers the recipes you have unlocked, and enter a rate: items per minute, or units of the fluid per minute. For a recipe that makes several things (advanced oil processing), a second picker under it chooses which one you want, and the rate is of that one.
 3. Click Generate. The blueprint appears on your cursor. It is temporary, like a blueprint taken from the library: it takes no inventory space, and it disappears if you put it away without placing it. Place it, put the raw items on the input belts (and connect the pipes for any fluid), and connect its poles to your power network.
 
 The message tells you what the blueprint makes a minute and how much of each raw item it uses. With the splitter and the underground belt researched, it also names the belts to bring in, from the top of the blueprint down.
+
+### Mod settings
+
+In Settings > Mod settings > Per player:
+
+- **Count only what you have made as unlocked** (off by default). Off, a part a blueprint is built of (a machine, belt, inserter, pole, pipe, chest, lamp, display panel, module or beacon) counts as unlocked once it is researched. On, it counts only once your force has crafted or built at least one, on any surface, so a blueprint is built of parts you can already make. The numbers are your force's, from the game's production and build statistics, so everyone on the force is held to the same; the setting is yours alone. The weakest part of each kind (the small electric pole, the pipe, the first machine of a category) is still used when you have made none, as it is when you have researched none, but the shortcut is not available until you have made the weakest belt, electric inserter and electric pole. The recipe you pick and the recipes it needs are not held to it.
 
 ## Recipes
 

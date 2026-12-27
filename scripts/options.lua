@@ -166,4 +166,30 @@ function options.policies_of(chosen)
   return next(set) and set or nil
 end
 
+-- The name of the mod setting of the player (settings.lua) that makes a part count as unlocked only once the force has made one.
+options.UNLOCK_SETTING = "blueprint-generation-unlock-by-making"
+
+-- The policies the mod settings of a player stand for, by area, or nil when every one is a default. `value_of` gives the value of a setting by its name (for the
+-- player of the window, `settings.get_player_settings(player)[name].value`).
+---@param value_of fun(name: string): any
+---@return table<bpgen.PolicyArea, bpgen.Policy>|nil
+function options.setting_policies(value_of)
+  local set = {unlock = policies.unlock_when_made(value_of(options.UNLOCK_SETTING))}
+  return next(set) and set or nil
+end
+
+-- The policies of the window's choices and those of the player's mod settings together: a table of policies by area, or nil when every one is a default.
+---@param chosen table<string, string|string[]>|nil
+---@param value_of fun(name: string): any
+---@return table<bpgen.PolicyArea, bpgen.Policy>|nil
+function options.all_policies(chosen, value_of)
+  local set = {}
+  for _, from in ipairs({options.policies_of(chosen) or {}, options.setting_policies(value_of) or {}}) do
+    for area, policy in pairs(from) do
+      set[area] = policy
+    end
+  end
+  return next(set) and set or nil
+end
+
 return options

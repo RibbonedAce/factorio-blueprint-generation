@@ -22,13 +22,16 @@ describe("the window", function()
     products = {fluid_of(25, "heavy-oil"), fluid_of(45, "light-oil"), fluid_of(55, "petroleum-gas")}, category = "oil-processing",
   }
   local player, frame
+  local unlock_by_making = false -- the value of the mod setting of the player that asks for what the force has made; a spec sets it before it opens the window
 
   before_each(function()
+    unlock_by_making = false
     -- With the crackings: they make the gas the product to start with.
     _G.prototypes = oil_game.the_game{recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), {[ADVANCED] = advanced})}
     player = fake_gui.player(builders.fake_force{})
     _G.game = {get_player = function() return player end}
     _G.storage = {}
+    _G.settings = {get_player_settings = function() return {[options.UNLOCK_SETTING] = {value = unlock_by_making}} end}
     gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
     frame = player.gui.screen["blueprint-generation-frame"]
   end)
@@ -36,6 +39,7 @@ describe("the window", function()
   after_each(function()
     _G.game = nil
     _G.storage = nil
+    _G.settings = nil
   end)
 
   local function product_row()
@@ -62,6 +66,16 @@ describe("the window", function()
   local function max_rate_line()
     return frame["blueprint-generation-max-rate"].caption
   end
+
+  it("does not open for a force that cannot build a basic part yet, and says which, in the second before the game greys the shortcut out", function()
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes the window the spec opened
+    player.force = builders.fake_force{locked = {"inserter"}}
+
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+
+    assert.is_nil(player.gui.screen["blueprint-generation-frame"])
+    assert.are.same({require("scripts.messages").basics_missing({"inserter"})}, player.printed)
+  end)
 
   it("has no picker of a product for the recipe it starts with, which makes one thing", function()
     assert.are.same({false, nil}, {product_row().visible, product_picker()})
@@ -469,7 +483,31 @@ describe("the window", function()
 
       picks(chest_button(), "warehouse")
 
-      assert.are.same(require("scripts.messages").product_chest_size("warehouse"), max_rate_line())
+      assert.are.same(require("scripts.messages_outputs").product_chest_size("warehouse"), max_rate_line())
+    end)
+
+    it("gives the generator no policy of what is unlocked while the mod setting of the player is off, which is its default", function()
+      assert.is_nil(options_given_on_generate().policies)
+    end)
+
+    it("gives the generator the policy of what is made while the mod setting is on, read when the blueprint is asked for and not when the window opened", function()
+      unlock_by_making = true -- the window opened with it off
+      _G.game.surfaces = {nauvis = {}} -- what the statistics of the force are counted over
+
+      local policies = options_given_on_generate().policies
+
+      assert.is_true(policies.unlock.made)
+    end)
+
+    it("shows the most the blueprint makes with the setting on, for the force that has made nothing", function()
+      unlock_by_making = true
+      _G.game.surfaces = {nauvis = {}}
+      picks_recipe("iron-plate")
+
+      local policies = require("scripts.generator.policies")
+      local expected = generator.max_rate_message("iron-plate", player.force, nil, {policies = {unlock = policies.unlock_when_made(true)}})
+
+      assert.are.same(expected, max_rate_line())
     end)
 
     -- Whether the button of an option and its words are shown, for each of the ids.

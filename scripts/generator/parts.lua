@@ -9,6 +9,7 @@
 -- used, is for the policy of each part (scripts/generator/policies.lua), the best by default.
 
 local policies = require("scripts.generator.policies")
+local production = require("scripts.generator.production")
 
 local parts = {}
 
@@ -156,10 +157,33 @@ local function unlocked_recipe_makes(force, item_name)
   return false
 end
 
-parts.item_unlocked = unlocked_recipe_makes -- whether the force can make the item: some recipe that makes it is enabled
+-- Whether the force can make the item: some recipe that makes it is enabled, or, with the unlock policy of `policies.unlock_when_made`, the force has crafted one.
+---@param force LuaForce
+---@param item_name string
+---@return boolean
+function parts.item_unlocked(force, item_name)
+  if policies.of("unlock").made then
+    return production.crafted(force, item_name)
+  end
+  return unlocked_recipe_makes(force, item_name)
+end
+
+-- Whether some item that places the entity is unlocked for the force (see `parts.item_unlocked`).
+---@param force LuaForce
+---@param prototype LuaEntityPrototype
+---@return boolean
+local function placed_by_unlocked_item(force, prototype)
+  for _, stack in ipairs(prototype.items_to_place_this or {}) do
+    if parts.item_unlocked(force, stack.name) then
+      return true
+    end
+  end
+  return false
+end
 
 -- Whether the force can build an entity: some item places it, and some recipe that makes that item is enabled. The names of the entity, the item
--- and the recipe need not be alike. Without a force (nothing is known to be researched) or without a name, nothing can be built.
+-- and the recipe need not be alike. With the unlock policy of `policies.unlock_when_made` it is whether the force has crafted such an item or built the entity.
+-- Without a force (nothing is known to be researched) or without a name, nothing can be built.
 ---@param force LuaForce|nil
 ---@param entity_name string|nil
 ---@return boolean
@@ -168,12 +192,8 @@ function parts.can_build(force, entity_name)
   if not prototype then
     return false
   end
-  for _, stack in ipairs(prototype.items_to_place_this or {}) do
-    if unlocked_recipe_makes(force --[[@as LuaForce]], stack.name) then
-      return true
-    end
-  end
-  return false
+  local built = policies.of("unlock").made and production.built(force --[[@as LuaForce]], entity_name)
+  return built or placed_by_unlocked_item(force --[[@as LuaForce]], prototype)
 end
 
 -- The part of a ranked list (weakest first) that the policy of the area chooses among those the force can build, by name, or nil when it can build none

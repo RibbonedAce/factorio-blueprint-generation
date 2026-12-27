@@ -425,6 +425,24 @@ local function amounts_list(raws)
   return comma_list(amounts)
 end
 
+-- The localised name of an entity of the game, or its own name when the game has no such entity.
+---@param entity_name string
+---@return LocalisedString
+local function entity_text(entity_name)
+  return prototypes.entity[entity_name] and prototypes.entity[entity_name].localised_name or entity_name
+end
+
+-- Why the window does not open: the weakest parts every blueprint is built of that the force cannot build yet, named, with a comma between them.
+---@param part_names string[]  the entities
+---@return LocalisedString
+function messages.basics_missing(part_names)
+  local names = {}
+  for index, name in ipairs(part_names) do
+    names[index] = entity_text(name)
+  end
+  return text("basics-missing", comma_list(names))
+end
+
 -- The message after a blueprint is made: how much of the product it makes a minute and
 -- how much of each raw item it uses a minute. For the design that brings in one belt of each
 -- material it also names the items of those belts, from the top of the blueprint down, so the
@@ -472,44 +490,6 @@ end
 ---@return LocalisedString
 function messages.with_kept(message, kept)
   return {"", message, "\n", text("kept-into-chests", amounts_list({kept}))}
-end
-
--- Why the chest the player picked for the product cannot be used: what it places is larger than one tile, which the blueprint draws no chest for.
----@param item_name string  the item of the chest
----@return LocalisedString
-function messages.product_chest_size(item_name)
-  return text("error-product-chest-size", messages.item(item_name))
-end
-
--- Why the same cannot be used: the force has not unlocked it.
----@param item_name string  the item of the chest
----@return LocalisedString
-function messages.product_chest_locked(item_name)
-  return text("error-product-chest-locked", messages.item(item_name))
-end
-
--- Why the storage tank the player picked for the fluid cannot be used: it is not a square one with its pipe connections at the edge of its body, as the base game's is.
----@param item_name string  the item of the tank
----@return LocalisedString
-function messages.product_tank_shape(item_name)
-  return text("error-product-tank-shape", messages.item(item_name))
-end
-
--- Why the same cannot be used: the force has not unlocked it.
----@param item_name string  the item of the tank
----@return LocalisedString
-function messages.product_tank_locked(item_name)
-  return text("error-product-tank-locked", messages.item(item_name))
-end
-
--- The message of a blueprint that is ready, with a warning that the inserters at its chest move less than the blueprint makes, so that its belt backs up
--- (four inserters, one for each side of the chest, are the most the ring has).
----@param message LocalisedString
----@param takes number  what the inserters move a minute
----@param makes number  what the blueprint makes a minute
----@return LocalisedString
-function messages.with_chest_shortfall(message, takes, makes)
-  return {"", message, "\n", text("chest-too-slow", messages.number(takes), messages.number(makes))}
 end
 
 -- The message after a blueprint is made that makes an item besides its product, from what is left of the fluids (solid fuel besides

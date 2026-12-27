@@ -19,6 +19,7 @@ data:extend({
     -- A LocalisedString: a list whose first entry is "section.key" in a locale
     -- file. The text itself lives in locale/en/blueprint-generation.cfg.
     localised_name = {"blueprint-generation.shortcut-name"},
+    localised_description = {"blueprint-generation.shortcut-description"},
 
     -- "__blueprint-generation__" stands for this mod's own folder.
     -- icon_size / small_icon_size are the height of ONE icon in the image

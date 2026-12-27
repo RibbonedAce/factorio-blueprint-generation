@@ -49,19 +49,28 @@ describe("policies", function()
       end
     end)
 
-    it("name no area that is not one of the eighteen, or the chest and the tank of the product", function()
+    it("name no area that is not one of the eighteen, or the chest and the tank of the product, or what is unlocked", function()
       local count = 0
       for _ in pairs(policies.defaults) do
         count = count + 1
       end
 
-      assert.are.equal(#AREAS + 2, count)
+      assert.are.equal(#AREAS + 3, count)
       assert.has_error(function() policies.of("rocket") end)
     end)
 
     it("put the product in no chest, which leaves the belt of product open", function()
       assert.are.equal(policies.defaults.product_chest, policies.of("product_chest"))
       assert.is_false(policies.of("product_chest").item)
+    end)
+
+    it("count a part as unlocked when it is researched, and only with the policy of what is made, when the force has made one", function()
+      assert.are.equal(policies.defaults.unlock, policies.of("unlock"))
+      assert.is_false(policies.of("unlock").made)
+      assert.is_nil(policies.unlock_when_made(false))
+      assert.is_nil(policies.unlock_when_made(nil))
+      assert.is_true(assert(policies.unlock_when_made(true)).made)
+      assert.are_not.equal(policies.defaults.unlock.id, policies.unlock_when_made(true).id)
     end)
 
     it("put the fluid in no tank, which leaves the pipe of the product open", function()

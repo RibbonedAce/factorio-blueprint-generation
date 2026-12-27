@@ -9,9 +9,17 @@
 -- dot instead of a slash) and gives back whatever that file `return`s. It may
 -- only be called here at the top of the file, never inside a handler.
 local gui = require("scripts.gui")
+local shortcut = require("scripts.shortcut")
 
 -- The shortcut-bar button was clicked.
 script.on_event(defines.events.on_lua_shortcut, gui.on_shortcut)
+
+-- Whether the shortcut is available to a player depends on what their force can build (scripts/shortcut.lua): asked again every second, which the statistics
+-- of what a force has made need since they raise no event, and when a player is created or comes in or changes their mod setting.
+script.on_nth_tick(60, shortcut.on_second)
+script.on_event(defines.events.on_player_created, shortcut.on_player)
+script.on_event(defines.events.on_player_joined_game, shortcut.on_player)
+script.on_event(defines.events.on_runtime_mod_setting_changed, shortcut.on_setting_changed)
 
 -- Any GUI button anywhere was clicked.
 script.on_event(defines.events.on_gui_click, gui.on_click)
@@ -35,7 +43,7 @@ script.on_event(defines.events.on_gui_closed, gui.on_closed)
 -- would find a file with no tests, and the cases of the golden file are those of the base game. Each fixture has the tests that say what it shows, and
 -- the sweep of every recipe (tests/fixture_sweep_test.lua) is listed when any of them is.
 if script.active_mods["factorio-test"] then
-  local test_files = {"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.flow_test", "tests.picker_test", "tests.parts_test", "tests.recipe_graph_test", "tests.recipe_roles_test", "tests.recipe_makers_test", "tests.recipe_choices_test", "tests.policies_test", "tests.belt_tiers_test", "tests.product_chest_test", "tests.product_tank_test"}
+  local test_files = {"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.flow_test", "tests.picker_test", "tests.parts_test", "tests.recipe_graph_test", "tests.recipe_roles_test", "tests.recipe_makers_test", "tests.recipe_choices_test", "tests.policies_test", "tests.belt_tiers_test", "tests.product_chest_test", "tests.product_tank_test", "tests.made_unlock_test", "tests.basics_test"}
   local fixture_tests = {
     ["bpgen-fixture-big-furnace"] = "tests.big_furnace_test", ["bpgen-fixture-big-assembler"] = "tests.big_assembler_test",
     ["bpgen-fixture-no-long-inserter"] = false, ["bpgen-fixture-no-oil"] = false, ["bpgen-fixture-no-uranium"] = false,
