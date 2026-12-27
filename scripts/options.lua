@@ -24,6 +24,7 @@ local options = {}
 ---@field elem_filters? table[]  of such a button: the filters of the things it offers (see `LuaGuiElement.elem_filters`)
 ---@field elem_policy? fun(name: string|nil): bpgen.Policy|nil  of such a button: the policy of what is picked, nil for nothing picked
 ---@field product? "item"|"fluid"  the window shows the option only for a recipe whose product is of this kind (the chest for an item, the tank for a fluid); nil: for every recipe
+---@field section? string  the id of the section of the window the option stands in, which the player opens and closes with a button of its own (its words are `section-<id>` in the locale); nil: in the window itself. The options of a section follow one another in `options.list`
 
 -- The policy of the module tiers that the tiers checked allow (see `policies.module_tiers`); the things of the option are the numbers of the tiers.
 ---@param checked string[]
@@ -41,10 +42,10 @@ options.list = {
   -- The belts of a blueprint: the best the force has everywhere, or, for each place, the slowest that carries what the place carries.
   {id = "belts", area = "belt", choices = {{id = "best"}, {id = "slowest", policy = policies.shipped.belt.slowest}}},
   -- The modules: which effect of a module matters most to the player, then which next, and so on.
-  {id = "modules", area = "module", ranking = policies.MODULE_EFFECTS, ranking_policy = policies.module_ranking},
+  {id = "modules", area = "module", ranking = policies.MODULE_EFFECTS, ranking_policy = policies.module_ranking, section = "modules"},
   -- The tiers of module the blueprint may use: all three give the best tier to the final step, the one below to the steps that make its ingredients and the
   -- first to the rest; a tier that is not checked is replaced by the next lowest that is, or the next highest when none is lower; none checked, no modules.
-  {id = "module-tiers", area = "module_tier", checks = {"1", "2", "3"}, checks_policy = module_tiers_policy},
+  {id = "module-tiers", area = "module_tier", checks = {"1", "2", "3"}, checks_policy = module_tiers_policy, section = "modules"},
   -- The chest the product goes into, when the player picks one of the storage items (a chest of any kind): the belt of product ends in it, or the one inserter
   -- that makes the product drops into it; empty, the belt of product ends open.
   {

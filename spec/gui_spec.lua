@@ -223,7 +223,7 @@ describe("the window", function()
     end
 
     local function modules_flow()
-      return frame["blueprint-generation-option-modules"]
+      return find(frame, "blueprint-generation-option-modules")
     end
 
     local function module_button(thing, way)
@@ -329,6 +329,19 @@ describe("the window", function()
       assert.has_no.errors(function() gui.on_selection_changed({element = other, player_index = 1}) end)
     end)
 
+    -- The section of the modules: its button, and the flow that holds the options of the modules.
+    local function modules_button()
+      return frame["blueprint-generation-toggle-modules"]
+    end
+
+    local function modules_section()
+      return frame["blueprint-generation-section-modules"]
+    end
+
+    local function presses_modules_button()
+      gui.on_click({element = modules_button(), player_index = 1})
+    end
+
     -- The checkbox of a tier of module, which stands in the row of the option.
     local function tier_checkbox(tier)
       return find(frame, "blueprint-generation-check-module-tiers/" .. tier)
@@ -351,8 +364,57 @@ describe("the window", function()
       frame = player.gui.screen["blueprint-generation-frame"]
     end
 
+    it("puts the options of the modules in a section of their own, closed to start with, with a button that says so", function()
+      assert.are.same({"button", {"blueprint-generation.section-toggle-closed", {"blueprint-generation.section-modules"}}},
+        {modules_button().type, modules_button().caption})
+      assert.are.same({"flow", false}, {modules_section().type, modules_section().visible})
+      assert.are.equal(modules_flow(), modules_section()["blueprint-generation-option-modules"])
+      assert.are.equal(find(frame, "blueprint-generation-option-module-tiers"), modules_section()["blueprint-generation-option-module-tiers"])
+    end)
+
+    it("leaves the other options in the window itself, outside the section", function()
+      assert.is_not_nil(frame["blueprint-generation-option-belts"])
+      assert.is_nil(modules_section()["blueprint-generation-option-belts"])
+    end)
+
+    it("shows the options of the modules when its button is pressed, and hides them when it is pressed again, with the sign on the button to match", function()
+      presses_modules_button()
+      assert.are.same({true, {"blueprint-generation.section-toggle-open", {"blueprint-generation.section-modules"}}},
+        {modules_section().visible, modules_button().caption})
+
+      presses_modules_button()
+      assert.are.same({false, {"blueprint-generation.section-toggle-closed", {"blueprint-generation.section-modules"}}},
+        {modules_section().visible, modules_button().caption})
+    end)
+
+    it("keeps what is chosen in a closed section, and gives it to the generator, as it does when the section is open", function()
+      presses_modules_button()
+      sets_tier("2", false)
+      presses_modules_button() -- closes it again
+
+      local policies = options_given_on_generate().policies
+      assert.are.same({3, 1, 1}, {policies.module_tier.tier_for(3), policies.module_tier.tier_for(2), policies.module_tier.tier_for(1)})
+    end)
+
+    it("is closed again when the window is opened again, with the choices as they were left", function()
+      presses_modules_button()
+      sets_tier("2", false)
+
+      reopens()
+
+      assert.are.equal(false, modules_section().visible)
+      assert.are.same({true, false, true}, tier_states())
+    end)
+
+    it("leaves the buttons of other mods alone", function()
+      local other = {name = "blueprint-generation-toggle-modules", parent = {name = "some-other-frame"}}
+
+      assert.has_no.errors(function() gui.on_click({element = other, player_index = 1}) end)
+      assert.are.equal(false, modules_section().visible)
+    end)
+
     it("has a checkbox for each tier of module, all of them checked, in a row of their own", function()
-      local row = frame["blueprint-generation-option-module-tiers"]
+      local row = find(frame, "blueprint-generation-option-module-tiers")
 
       assert.are.same({"flow", "horizontal", 3}, {row.type, row.direction, #row.children})
       assert.are.same({true, true, true}, tier_states())
@@ -537,7 +599,7 @@ describe("the window", function()
     local function shown(...)
       local states = {}
       for _, id in ipairs({...}) do
-        states[#states + 1] = frame["blueprint-generation-option-" .. id].visible and frame["blueprint-generation-caption-" .. id].visible
+        states[#states + 1] = find(frame, "blueprint-generation-option-" .. id).visible and find(frame, "blueprint-generation-caption-" .. id).visible
       end
       return states
     end

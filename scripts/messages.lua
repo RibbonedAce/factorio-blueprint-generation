@@ -81,6 +81,15 @@ function messages.option_label(option_id)
   return text("option-" .. option_id)
 end
 
+-- The button that opens and closes a section of the window (see `bpgen.Option.section`): the words of the section (`section-<id>` in the locale) with a sign
+-- before them that says what pressing it does, "[+]" to open it and "[-]" to close it.
+---@param section_id string
+---@param open boolean  whether the section is open now
+---@return LocalisedString
+function messages.section_toggle(section_id, open)
+  return text(open and "section-toggle-open" or "section-toggle-closed", text("section-" .. section_id))
+end
+
 -- One thing of a list the player puts in order (see scripts/options.lua), with its place in it: "2. Most speed"; its words are those of `messages.option_choice`.
 ---@param option_id string
 ---@param thing_id string

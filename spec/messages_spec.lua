@@ -98,6 +98,10 @@ local function every_message()
   }
   all.option_move_up, all.option_move_down = messages.option_move_up(), messages.option_move_down()
   for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/options.lua)
+    if option.section then
+      all["section_" .. option.section .. "_closed"] = messages.section_toggle(option.section, false)
+      all["section_" .. option.section .. "_open"] = messages.section_toggle(option.section, true)
+    end
     all["option_" .. option.id] = messages.option_label(option.id)
     for _, choice in ipairs(option.choices or {}) do
       all["option_" .. option.id .. "_" .. choice.id] = messages.option_choice(option.id, choice.id)

@@ -1,0 +1,200 @@
+-- scripts/gui_options.lua
+-- The options of the window (scripts/options.lua): building the element of each, reading what the player chose in them, keeping the choices between openings of
+-- the window, showing the ones that go with the kind of product the recipe picked makes, and opening and closing the sections that hold some of them. Split from
+-- scripts/gui.lua, which keeps the window and its events. Everything here runs in event handlers, never while control.lua is first loading.
+
+local messages = require("scripts.messages")
+local options = require("scripts.options")
+
+local gui_options = {}
+
+-- Names of the elements of the options, written once so a typo can't hide in a string (see scripts/gui.lua for the others).
+local OPTION_PREFIX = "blueprint-generation-option-" -- the drop-down of an option (scripts/options.lua), or the list or the row of checkboxes of one, is named by it and the id of the option
+local CAPTION_PREFIX = "blueprint-generation-caption-" -- the words above an option: this and the id of the option, so that they can be hidden with it
+local CHECK_PREFIX = "blueprint-generation-check-" -- a checkbox of a row of them: this, the id of the option and the thing, with "/" between
+local RANK_PREFIX = "blueprint-generation-rank-" -- a button that moves a thing of a list: this, the id of the option, the thing and "up" or "down", with "/" between
+local TOGGLE_PREFIX = "blueprint-generation-toggle-" -- the button that opens and closes a section of options (see `bpgen.Option.section`): this and the id of the section
+local SECTION_PREFIX = "blueprint-generation-section-" -- the flow of the options of a section, which its button shows and hides: this and the id of the section
+
+gui_options.OPTION_PREFIX, gui_options.CHECK_PREFIX, gui_options.RANK_PREFIX = OPTION_PREFIX, CHECK_PREFIX, RANK_PREFIX
+gui_options.TOGGLE_PREFIX, gui_options.SECTION_PREFIX = TOGGLE_PREFIX, SECTION_PREFIX
+
+-- What the player chose in each option, by the id of the option: the id of the choice of a drop-down, the order of the things of a list. It is kept between
+-- openings of the window, for each player, in the saved game (`storage`), so that the options stay as they were left.
+---@param player LuaPlayer
+---@return table<string, string|string[]>
+function gui_options.saved_choices(player)
+  storage.option_choices = storage.option_choices or {}
+  storage.option_choices[player.index] = storage.option_choices[player.index] or {}
+  return storage.option_choices[player.index]
+end
+
+-- What the window shows as chosen in an option, from its element: the id of the choice of a drop-down, the order of a list (which its flow keeps in its tags),
+-- the things checked of a row of checkboxes (in the order of the option; none checked is an empty list), the name of what a button has picked (nil when it
+-- has none).
+---@param option bpgen.Option
+---@param element LuaGuiElement  the drop-down, the button, or the flow of the list or of the checkboxes
+---@return string|string[]|nil
+local function chosen_of(option, element)
+  if option.ranking then
+    return element.tags.order --[[@as string[] ]]
+  end
+  if option.elem then
+    return element.elem_value --[[@as string|nil]]
+  end
+  if option.checks then
+    local checked = {}
+    for _, thing in ipairs(option.checks) do
+      if element[CHECK_PREFIX .. option.id .. "/" .. thing].state then
+        checked[#checked + 1] = thing
+      end
+    end
+    return checked
+  end
+  return option.choices[element.selected_index].id
+end
+
+-- The element that the elements of an option stand in: the flow of its section, or the window itself for an option that is in no section.
+---@param frame LuaGuiElement  our window
+---@param option bpgen.Option
+---@return LuaGuiElement
+local function holder_of(frame, option)
+  return option.section and frame[SECTION_PREFIX .. option.section] or frame
+end
+
+-- What the window shows as chosen in each option, by the id of the option (see `chosen_of`); an option with nothing picked is not in it.
+---@param frame LuaGuiElement  our window
+---@return table<string, string|string[]>
+function gui_options.chosen_in(frame)
+  local chosen = {}
+  for _, option in ipairs(options.list) do
+    chosen[option.id] = chosen_of(option, holder_of(frame, option)[OPTION_PREFIX .. option.id])
+  end
+  return chosen
+end
+
+-- Put in the flow of a list one row for each thing, in `order`: its place, its words, and the buttons that move it up and down (the first has none to go up, the
+-- last none to go down). The rows are those of a table of three columns, so that the words, the Up buttons and the Down buttons each stand in a column of their
+-- own, which does not change width when the order does. The order is kept in the tags of the flow.
+---@param flow LuaGuiElement  the flow of the list, named by the option
+---@param option bpgen.Option
+---@param order string[]
+function gui_options.show_ranking(flow, option, order)
+  flow.clear()
+  flow.tags = {order = order}
+  local rows = flow.add{type = "table", column_count = 3}
+  for index, thing in ipairs(order) do
+    rows.add{type = "label", caption = messages.option_place(option.id, thing, index)}
+    local stem = RANK_PREFIX .. option.id .. "/" .. thing .. "/"
+    rows.add{type = "button", name = stem .. "up", caption = messages.option_move_up(), enabled = index > 1}
+    rows.add{type = "button", name = stem .. "down", caption = messages.option_move_down(), enabled = index < #order}
+  end
+end
+
+-- Add the drop-down of an option, with the choice the player left it at.
+---@param holder LuaGuiElement  the window, or the flow of the section of the option
+---@param option bpgen.Option
+---@param saved string|nil
+local function add_dropdown(holder, option, saved)
+  local items = {}
+  for index, choice in ipairs(option.choices) do
+    items[index] = messages.option_choice(option.id, choice.id)
+  end
+  local _, selected = options.choice_of(option, saved)
+  holder.add{type = "drop-down", name = OPTION_PREFIX .. option.id, items = items, selected_index = selected}
+end
+
+-- Add the list of an option, in the order the player left it in.
+---@param holder LuaGuiElement  the window, or the flow of the section of the option
+---@param option bpgen.Option
+---@param saved string[]|nil
+local function add_ranking(holder, option, saved)
+  local flow = holder.add{type = "flow", name = OPTION_PREFIX .. option.id, direction = "vertical"}
+  gui_options.show_ranking(flow, option, options.order_of(option, saved))
+end
+
+-- Add the row of checkboxes of an option, with the ones the player left checked (all of them the first time).
+---@param holder LuaGuiElement  the window, or the flow of the section of the option
+---@param option bpgen.Option
+---@param saved string[]|nil
+local function add_checks(holder, option, saved)
+  local flow = holder.add{type = "flow", name = OPTION_PREFIX .. option.id, direction = "horizontal"}
+  local checked = {}
+  for _, thing in ipairs(options.checked_of(option, saved)) do
+    checked[thing] = true
+  end
+  for _, thing in ipairs(option.checks) do
+    flow.add{
+      type = "checkbox", name = CHECK_PREFIX .. option.id .. "/" .. thing, caption = messages.option_choice(option.id, thing), state = checked[thing] == true,
+    }
+  end
+end
+
+-- Add the button of an option that picks an item, with what the player left it at (empty the first time, and when what was picked is not in the game any more).
+---@param holder LuaGuiElement  the window, or the flow of the section of the option
+---@param option bpgen.Option
+---@param saved string|nil
+local function add_picker(holder, option, saved)
+  local button = holder.add{type = "choose-elem-button", name = OPTION_PREFIX .. option.id, elem_type = option.elem, elem_filters = option.elem_filters}
+  if saved and prototypes[option.elem][saved] then
+    button.elem_value = saved
+  end
+end
+
+-- The flow of a section of options, with its button added before it the first time it is asked for: the button shows the words of the section, and the flow holds
+-- its options, out of sight until the button is pressed.
+---@param frame LuaGuiElement  our window
+---@param section_id string
+---@return LuaGuiElement
+local function section_flow(frame, section_id)
+  local flow = frame[SECTION_PREFIX .. section_id]
+  if flow then
+    return flow
+  end
+  frame.add{type = "button", name = TOGGLE_PREFIX .. section_id, caption = messages.section_toggle(section_id, false)}
+  return frame.add{type = "flow", name = SECTION_PREFIX .. section_id, direction = "vertical", visible = false}
+end
+
+-- Add the element of each option, as the player left it, each in the flow of its section when it has one.
+---@param frame LuaGuiElement  our window
+---@param player LuaPlayer
+function gui_options.add_all(frame, player)
+  local saved = gui_options.saved_choices(player)
+  for _, option in ipairs(options.list) do
+    local holder = option.section and section_flow(frame, option.section) or frame
+    holder.add{type = "label", name = CAPTION_PREFIX .. option.id, caption = messages.option_label(option.id)}
+    if option.ranking then
+      add_ranking(holder, option, saved[option.id] --[[@as string[]|nil]])
+    elseif option.checks then
+      add_checks(holder, option, saved[option.id] --[[@as string[]|nil]])
+    elseif option.elem then
+      add_picker(holder, option, saved[option.id] --[[@as string|nil]])
+    else
+      add_dropdown(holder, option, saved[option.id] --[[@as string|nil]])
+    end
+  end
+end
+
+-- Show the options that go with the kind of product the picked recipe makes (an item or a fluid: the chest for an item, the tank for a fluid) and hide the ones
+-- that go with the other kind, with their words. An option for every kind is always shown; with no recipe picked (`kind` is nil) the others are hidden. What a
+-- hidden option holds is kept, and ignored by a blueprint of the other kind.
+---@param frame LuaGuiElement  our window
+---@param kind "item"|"fluid"|nil  of the product of the recipe picked
+function gui_options.show_for(frame, kind)
+  for _, option in ipairs(options.list) do
+    local shown, holder = option.product == nil or option.product == kind, holder_of(frame, option)
+    holder[CAPTION_PREFIX .. option.id].visible = shown
+    holder[OPTION_PREFIX .. option.id].visible = shown
+  end
+end
+
+-- Show the options of a section if they are out of sight and hide them if they are shown, with the sign on its button to match.
+---@param frame LuaGuiElement  our window
+---@param section_id string
+function gui_options.toggle_section(frame, section_id)
+  local flow = frame[SECTION_PREFIX .. section_id]
+  flow.visible = not flow.visible
+  frame[TOGGLE_PREFIX .. section_id].caption = messages.section_toggle(section_id, flow.visible)
+end
+
+return gui_options
