@@ -514,6 +514,74 @@ function recipe_tree.read_supplier(fluid_name, force, depth)
   return read_maker_of(recipe_name, fluid_name, force, depth)
 end
 
+-- The names of the machines of a step, the weakest first.
+---@param machines bpgen.MachineDescriptor[]
+---@return string[]
+local function names_of(machines)
+  local names = {}
+  for index, machine in ipairs(machines) do
+    names[index] = machine.name
+  end
+  return names
+end
+
+-- The recipe that makes a fluid a recipe takes, for the machine it is made in: the weakest of the recipes of `recipe_choices.fluid_supply` (a row of machines
+-- has the machine of every one of its recipes in the basic recipe). False for a fluid no recipe makes (water, crude oil).
+---@param fluid_name string
+---@return LuaRecipePrototype|false
+local function fluid_maker_prototype(fluid_name)
+  local supply = recipe_choices.fluid_supply(fluid_name)
+  local name = supply and (supply.tiers and supply.tiers[1] or supply.recipe)
+  return name and prototypes.recipe[name] or false
+end
+
+-- The recipe that makes an ingredient of a recipe as the generator takes it: the one `maker_of` gives for an item, `fluid_maker_prototype` for a fluid. Nil for
+-- a raw item or a fluid no recipe makes. Found once for each ingredient for the game's prototypes, since every recipe that takes it asks.
+---@param ingredient Ingredient
+---@return LuaRecipePrototype|nil
+local function maker_of_ingredient(ingredient)
+  local found = parts.memo("maker of " .. ingredient.type .. " " .. ingredient.name, function()
+    if ingredient.type ~= "item" then
+      return fluid_maker_prototype(ingredient.name)
+    end
+    local candidate = maker_of(ingredient.name)
+    return candidate and candidate.prototype or false
+  end)
+  return found or nil
+end
+
+-- Adds the machines of a recipe, and of the recipes that make what it takes, to `lists`, each recipe once.
+---@param prototype LuaRecipePrototype
+---@param lists string[][]
+---@param seen table<string, true>
+local function add_machine_lists(prototype, lists, seen)
+  if seen[prototype.name] then
+    return
+  end
+  seen[prototype.name] = true
+  local machines = machine_choice(prototype)
+  if machines then
+    lists[#lists + 1] = names_of(machines)
+  end
+  for _, ingredient in ipairs(prototype.ingredients) do
+    local maker = maker_of_ingredient(ingredient)
+    if maker then
+      add_machine_lists(maker, lists, seen)
+    end
+  end
+end
+
+-- The machines that each step of the tree of a recipe is made in, one list of names for each step, the weakest first: the machines of the recipe's own
+-- category, and those of the recipes that make what it takes down to the raw items, as the generator finds them (`maker_of`), the recipes that make the fluids
+-- it takes included. A step can be built when the force can build any machine of its list. A recipe with no machine in the game has no list.
+---@param prototype LuaRecipePrototype
+---@return string[][]
+function recipe_tree.machine_lists(prototype)
+  local lists = {}
+  add_machine_lists(prototype, lists, {})
+  return lists
+end
+
 -- The machine's size in tiles. `dispatch.problem` has already refused a machine
 -- that has none, so it is there by the time anything asks.
 ---@param stage bpgen.StageData

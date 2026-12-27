@@ -1,7 +1,8 @@
 -- tests/basics_test.lua
 -- The weakest part of each kind that every blueprint is built of (scripts/generator/basics.lua) on the game's own prototypes and research: which they are, that a force
 -- that has researched nothing cannot build the inserter and the pole, and that with the policy of what is made a force has to have made each (scripts/shortcut.lua opens
--- the window only when none is missing).---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
+-- the window only when none is missing). The machines are not among them: a recipe is held to its own (tests/picker_test.lua).
+---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
 local basics = require("scripts.generator.basics")

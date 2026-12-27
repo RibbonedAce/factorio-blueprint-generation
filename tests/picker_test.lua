@@ -4,6 +4,9 @@
 -- `choose-elem-button` of recipes).
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
+local generator = require("scripts.generator")
+local messages = require("scripts.messages")
+local policies = require("scripts.generator.policies")
 local recipes = require("scripts.recipes")
 
 ---@param list string[]
@@ -80,6 +83,96 @@ describe("the recipes on offer", function()
 
     assert(not names["iron-gear-wheel"], "a locked recipe is on offer")
     assert(names["inserter"] and names["iron-plate"], "the recipes of what is made from the gear are not on offer")
+  end)
+end)
+
+-- The names of the recipes the picker of the window shows for a force: those of what it can build the machines of.
+---@param force LuaForce
+---@return table<string, true>
+local function shown_on_offer(force)
+  local shown = {}
+  for name in pairs(prototypes.get_recipe_filtered(generator.picker_filters(force))) do
+    shown[name] = true
+  end
+  return shown
+end
+
+describe("the recipes on offer to a force that cannot build the machines of some", function()
+  local force
+
+  before_each(function()
+    force = game.forces.player
+    force.reset()
+  end)
+
+  after_each(function()
+    force.research_all_technologies()
+  end)
+
+  test("a force at the start of the game is offered what its furnaces make, and not what is made in the assembling machine, which Automation unlocks", function()
+    local on_offer = set_of(generator.recipes_on_offer(force))
+
+    assert(on_offer["iron-plate"] and on_offer["copper-plate"], "a recipe made in a furnace is not on offer")
+    assert(not on_offer["iron-gear-wheel"], "the gear is on offer, though the force cannot build the assembling machine 1")
+    assert(not on_offer["electronic-circuit"], "the circuit is on offer, though the force cannot build the assembling machine 1")
+  end)
+
+  test("the picker shows the same: the recipes made in the furnace, and not what the assembling machine makes", function()
+    local shown = shown_on_offer(force)
+
+    assert(shown["iron-plate"], "the picker does not show the recipe of the iron plate")
+    assert(not shown["iron-gear-wheel"], "the picker shows the gear, though the force cannot build the assembling machine 1")
+  end)
+
+  test("the recipes made in the assembling machine are on offer once the force researches it, and so is the recipe of what they make", function()
+    force.technologies["automation"].researched = true
+
+    local on_offer = set_of(generator.recipes_on_offer(force))
+    local shown = shown_on_offer(force)
+
+    assert(on_offer["iron-gear-wheel"] and shown["iron-gear-wheel"], "the gear is not on offer after Automation")
+  end)
+
+  test("the generator refuses a recipe made in a machine the force cannot build, naming the machine, and the line under the rate field says it", function()
+    local result, message = generator.generate("iron-gear-wheel", 60, force)
+    local line = generator.max_rate_message("iron-gear-wheel", force)
+
+    assert(result == nil, "a blueprint was made")
+    assert(serpent.line(message) == serpent.line(messages.machine_locked("assembling-machine-1")), "the reason is " .. serpent.line(message, {comment = false}))
+    assert(serpent.line(line) == serpent.line(message), "the line under the rate field is " .. serpent.line(line, {comment = false}))
+  end)
+
+  test("a recipe whose own machine the force can build is refused for a machine further down its tree, naming that machine", function()
+    force.technologies["automation"].researched = true
+    force.recipes["stone-furnace"].enabled = false
+
+    local result, message = generator.generate("iron-gear-wheel", 60, force)
+
+    assert(result == nil, "a blueprint was made")
+    assert(serpent.line(message) == serpent.line(messages.machine_locked("stone-furnace")), "the reason is " .. serpent.line(message, {comment = false}))
+  end)
+
+  test("with every machine researched, the recipes on offer are all that the force has unlocked, as before", function()
+    force.research_all_technologies()
+
+    assert(table.concat(generator.recipes_on_offer(force), ",") == table.concat(recipes.unlocked(force), ","), "some recipe is left out")
+  end)
+
+  test("with the policy of what is made, the recipes on offer are those of the machines the force has made", function()
+    force.research_all_technologies()
+    local when_made = {policies = {unlock = policies.unlock_when_made(true)}}
+    for _, surface in pairs(game.surfaces) do
+      force.get_item_production_statistics(surface).clear()
+      force.get_entity_build_count_statistics(surface).clear()
+    end
+
+    local before = set_of(generator.recipes_on_offer(force, when_made))
+    force.get_item_production_statistics(game.surfaces[1]).set_input_count("stone-furnace", 1)
+    local after = set_of(generator.recipes_on_offer(force, when_made))
+
+    assert(not before["iron-plate"], "a recipe is on offer though the force has made no furnace")
+    assert(after["iron-plate"], "the recipe of the iron plate is not on offer, though the force has made a furnace")
+    assert(not after["iron-gear-wheel"], "the gear is on offer though the force has made no assembling machine")
   end)
 end)
 

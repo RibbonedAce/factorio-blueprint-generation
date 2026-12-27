@@ -11,6 +11,7 @@ local job_reader = require("scripts.generator.job_reader")
 local basics = require("scripts.generator.basics")
 local belt_tiers = require("scripts.generator.belt_tiers")
 local dispatch = require("scripts.generator.dispatch")
+local machine_gate = require("scripts.generator.machine_gate")
 local pump_limit = require("scripts.generator.pump_limit")
 local policies = require("scripts.generator.policies")
 
@@ -57,6 +58,10 @@ local function read_buildable_job(recipe_name, rate_per_minute, force, product_n
   if locked then
     return nil, messages.locked(locked)
   end
+  local machine = force and machine_gate.locked_machine(recipe_name, force)
+  if machine then
+    return nil, messages.machine_locked(machine)
+  end
   problem = dispatch.problem(job)
   if problem then
     return nil, problem
@@ -90,6 +95,29 @@ end
 ---@return bpgen.BasicPart[]
 function generator.missing_basics(force, options)
   return policies.run(options and options.policies, function() return basics.missing(force) end)
+end
+
+-- Whether the force can build the machines of a recipe and of every step of its tree, by what the unlock policy in effect says of the machines.
+---@param force LuaForce
+---@return fun(recipe_name: string): boolean
+local function can_build_machines(force)
+  return function(recipe_name) return machine_gate.locked_machine(recipe_name, force) == nil end
+end
+
+-- The recipes the window offers to a force: the ones it has unlocked and can build the machines of, which a player may pick (see `recipes.unlocked`).
+---@param force LuaForce
+---@param options? bpgen.GenerateOptions
+---@return string[] names  sorted
+function generator.recipes_on_offer(force, options)
+  return policies.run(options and options.policies, function() return recipes.unlocked(force, can_build_machines(force)) end)
+end
+
+-- The filters of the picker of recipes of the window: for what the recipes on offer make (see `recipes.picker_filters`).
+---@param force LuaForce
+---@param options? bpgen.GenerateOptions
+---@return RecipePrototypeFilter[]
+function generator.picker_filters(force, options)
+  return policies.run(options and options.policies, function() return recipes.picker_filters(force, can_build_machines(force)) end)
 end
 
 -- The line the window shows under the rate field: the most one blueprint of

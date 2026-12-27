@@ -19,13 +19,15 @@ end
 
 -- The recipes of the game that the force has unlocked, but the hidden ones (the recycling of an item, say) and the ones that make nothing (the
 -- placeholders of blueprint parameters): the picker offers what they make, and the window starts with one. A recipe that cannot be made for
--- another reason stays in the list, so choosing it still shows the message that says why.
+-- another reason stays in the list, so choosing it still shows the message that says why. With `can_make`, the recipes it says no to are left out too: the
+-- generator says no to a recipe whose machines the force cannot build (see `generator.recipes_on_offer`).
 ---@param force LuaForce
+---@param can_make? fun(recipe_name: string): boolean
 ---@return string[] names  sorted
-function recipes.unlocked(force)
+function recipes.unlocked(force, can_make)
   local names = {}
   for name, prototype in pairs(prototypes.recipe) do
-    if not prototype.hidden and #prototype.products > 0 and not recipes.is_locked(name, force) then
+    if not prototype.hidden and #prototype.products > 0 and not recipes.is_locked(name, force) and (not can_make or can_make(name)) then
       names[#names + 1] = name
     end
   end
@@ -182,11 +184,12 @@ end
 -- The items and the fluids that the recipes on offer make (the main product of each: the first, or the fluid of a recipe that empties a barrel), as sets.
 -- The recipe that makes more of an item from its own excess is not on offer, so what it makes does not count.
 ---@param force LuaForce
+---@param can_make? fun(recipe_name: string): boolean
 ---@return table<string, true> items
 ---@return table<string, true> fluids
-local function made_on_offer(force)
+local function made_on_offer(force, can_make)
   local items, fluids = {}, {}
-  for _, name in ipairs(recipes.unlocked(force)) do
+  for _, name in ipairs(recipes.unlocked(force, can_make)) do
     local prototype = prototypes.recipe[name]
     local product = prototype and not is_enrichment(name) and (recipes.emptied_fluid(prototype) or prototype.products[1])
     if product then
@@ -222,9 +225,10 @@ end
 -- recipe makes too has that recipe in the picker as well; choosing it is answered with a message under the rate field, except for the
 -- recipe that makes more of an item for the recipes that take it (the Kovarex process), which the filters leave out (see `ways_to_lack`).
 ---@param force LuaForce
+---@param can_make? fun(recipe_name: string): boolean  the recipes it says no to are not offered (see `recipes.unlocked`)
 ---@return RecipePrototypeFilter[]
-function recipes.picker_filters(force)
-  local items, fluids = made_on_offer(force)
+function recipes.picker_filters(force, can_make)
+  local items, fluids = made_on_offer(force, can_make)
   local filters, item_names = {}, sorted_names(items)
   for index, lacks in ipairs(ways_to_lack(enriched_among(items))) do
     for _, filter in ipairs(item_group(item_names, lacks, index > 1 and "or" or nil)) do

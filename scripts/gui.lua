@@ -283,15 +283,19 @@ local function open_window(player)
   -- recipes that make what the recipes the force has unlocked make (the list is read each time the window opens, so new
   -- research shows up the next time); a filter cannot name a recipe, so the picker also has other recipes of the same products,
   -- which are answered with the message under the rate field, as is a recipe that cannot be made for another reason.
+  -- The recipes whose machines the force cannot build are left out too, by what the player's mod setting says is unlocked (the window's other options do
+  -- not change which machines a force can build, and are not in the window yet).
+  local player_settings = settings.get_player_settings(player)
+  local on_offer = {policies = options.setting_policies(function(name) return player_settings[name].value end)}
   frame.add{type = "label", caption = messages.recipe_label()}
   local recipe_button = frame.add{
     type = "choose-elem-button",
     name = RECIPE_BUTTON_NAME,
     elem_type = "recipe",
-    elem_filters = recipes.picker_filters(player.force),
+    elem_filters = generator.picker_filters(player.force, on_offer),
   }
   -- The player can still change or clear it. The default only shows when it is on offer.
-  for _, name in ipairs(recipes.unlocked(player.force)) do
+  for _, name in ipairs(generator.recipes_on_offer(player.force, on_offer)) do
     if name == config.default_recipe then
       recipe_button.elem_value = name
     end

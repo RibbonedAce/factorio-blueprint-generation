@@ -6,6 +6,7 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
+local messages = require("scripts.messages")
 local oil_game = require("spec.support.oil_game")
 
 local fake_prototypes = builders.fake_prototypes
@@ -154,12 +155,22 @@ describe("generator", function()
       assert.is_not_nil(result)
     end)
 
-    it("does not look at the recipes of the crafting machines, which the game unlocks first", function()
+    it("refuses the recipe, naming the machine, when the force has not unlocked the machine it is made in", function()
       _G.prototypes = game()
 
-      local result = generator.generate("inserter", 36, fake_force{locked = {"assembling-machine-1", "stone-furnace"}})
+      local result, message = generator.generate("inserter", 36, fake_force{locked = {"assembling-machine-1"}})
 
-      assert.is_not_nil(result)
+      assert.is_nil(result)
+      assert.are.same(messages.machine_locked("assembling-machine-1"), message)
+    end)
+
+    it("refuses the recipe when the machine of a step down its tree is not unlocked, naming that machine", function()
+      _G.prototypes = game()
+
+      local result, message = generator.generate("inserter", 36, fake_force{locked = {"stone-furnace"}})
+
+      assert.is_nil(result)
+      assert.are.same(messages.machine_locked("stone-furnace"), message)
     end)
 
     it("does not look at the long-handed inserter, even for an item with three ingredients", function()

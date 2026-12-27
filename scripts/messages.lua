@@ -443,6 +443,13 @@ function messages.basics_missing(part_names)
   return text("basics-missing", comma_list(names))
 end
 
+-- Why a recipe cannot be made: a machine that it, or a recipe it needs, is made in has not been unlocked.
+---@param machine_name string  the entity
+---@return LocalisedString
+function messages.machine_locked(machine_name)
+  return text("error-machine-locked", entity_text(machine_name))
+end
+
 -- The message after a blueprint is made: how much of the product it makes a minute and
 -- how much of each raw item it uses a minute. For the design that brings in one belt of each
 -- material it also names the items of those belts, from the top of the blueprint down, so the

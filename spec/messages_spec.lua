@@ -94,6 +94,7 @@ local function every_message()
     product_tank_locked = messages_outputs.product_tank_locked("storage-tank"),
     ready_with_chest_shortfall = messages_outputs.with_chest_shortfall(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), 1120, 3000),
     basics_missing = messages.basics_missing({"transport-belt", "inserter"}),
+    machine_locked = messages.machine_locked("assembling-machine-1"),
   }
   all.option_move_up, all.option_move_down = messages.option_move_up(), messages.option_move_down()
   for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/options.lua)

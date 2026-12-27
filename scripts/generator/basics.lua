@@ -2,7 +2,9 @@
 -- The weakest part of each kind that every blueprint is built of whatever it makes: the belt, the electric inserter and the pole. A blueprint falls back on
 -- them when a force has unlocked no better part (see `parts.chosen_or_weakest`), whether or not the force can build them itself, so this says which of them it
 -- cannot yet: the window is not offered until it can build all three (see scripts/shortcut.lua). What "can build" means is the unlock policy in effect
--- (`parts.can_build`): researched, or made. Nothing here names a part: each is found in the game. Part of the generator (scripts/generator.lua).
+-- (`parts.can_build`): researched, or made. The machines are not here: which a recipe needs is its own business (scripts/generator/machine_gate.lua), so a
+-- recipe is left out of the picker until its machines can be built and the window opens for the recipes that need none yet. Nothing here names a part: each is
+-- found in the game. Part of the generator (scripts/generator.lua).
 
 local parts = require("scripts.generator.parts")
 local part_inserters = require("scripts.generator.part_inserters")

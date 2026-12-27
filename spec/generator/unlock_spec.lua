@@ -7,6 +7,7 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
+local messages = require("scripts.messages")
 local parts = require("scripts.generator.parts")
 local policies = require("scripts.generator.policies")
 
@@ -122,12 +123,18 @@ describe("what counts as unlocked", function()
       assert.are.same(by_default.entities, by_making.entities)
     end)
 
-    it("falls back to the weakest machine and belt when the force has made none, as with nothing researched", function()
-      local result = assert(pipes(fake_force{made = {}}, WHEN_MADE))
+    it("falls back to the weakest belt when the force has made none, as with nothing researched", function()
+      local result = assert(pipes(fake_force{made = {items = {"assembling-machine-1"}}}, WHEN_MADE))
 
-      assert.is_true(count_named(result.entities, "assembling-machine-1") > 0)
       assert.are.equal(0, count_named(result.entities, "fast-transport-belt"))
       assert.are.equal(0, count_named(result.entities, "assembling-machine-2"))
+    end)
+
+    it("refuses the recipe, naming the machine, when the force has made none of the machines it is made in", function()
+      local result, message = pipes(fake_force{made = {}}, WHEN_MADE)
+
+      assert.is_nil(result)
+      assert.are.same(messages.machine_locked("assembling-machine-1"), message)
     end)
   end)
 end)

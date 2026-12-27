@@ -1,6 +1,7 @@
 -- spec/generator/basics_spec.lua
 -- The weakest part of each kind that every blueprint is built of (scripts/generator/basics.lua), found in the stand-in game without naming them, and which of them a
--- force cannot build yet, researched or, with the unlock policy of `policies.unlock_when_made`, made.---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
+-- force cannot build yet, researched or, with the unlock policy of `policies.unlock_when_made`, made. The machines are not among them (spec/generator/machine_gate_spec.lua).
+---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
 
 local builders = require("spec.support.builders")
@@ -58,7 +59,7 @@ describe("the basic parts", function()
       assert.are.equal(2, #missing)
     end)
 
-    it("are not the machines a force has not unlocked", function()
+    it("are not the machines a force has not unlocked, which a recipe is held to and not the window", function()
       assert.are.same({}, basics.missing(fake_force{locked = {"assembling-machine-1", "assembling-machine-2"}}))
     end)
 
