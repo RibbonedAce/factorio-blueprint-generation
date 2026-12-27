@@ -199,7 +199,7 @@ local function block_maker(job)
     maker_fluid = job.made_fluid,
     maker_most = assert(dispatch.max_rate_of(part), "generator: the oil blueprint says no most that it makes"),
     maker_supply = function(fluid_per_minute)
-      local block = dispatch.plan_block(job_reader.part_of(part, {rate_per_minute = fluid_per_minute}))
+      local block = dispatch.plan_whole_block(job_reader.part_of(part, {rate_per_minute = fluid_per_minute}))
       return {output = block.output, block = block}
     end,
   }
@@ -397,11 +397,16 @@ function fluid_plant_kind.fluids_of(things)
   return by_key, names
 end
 
--- Plants that make an item from a fluid and an item (plastic bar), with the machines that make the fluid, planned for the rate of the job.
+-- Plants that make an item from a fluid and an item (plastic bar), with the machines that make the fluid, planned for the rate of the job. Nil when the
+-- plants cannot make the rate with the belts of a tier of their own that the job has (a slower belt makes the inserters slower).
 ---@param job bpgen.Job
----@return bpgen.PlannedBlock
+---@return bpgen.PlannedBlock|nil
 local function plan_fluid_plant_block(job)
-  local plan = assert(fluid_plant_kind.plan(job), "generator: the plants cannot make what the recipe asks of them, though the most they make said they can")
+  local plan = fluid_plant_kind.plan(job)
+  if not plan then
+    assert(job.tiered, "generator: the plants cannot make what the recipe asks of them, though the most they make said they can")
+    return nil
+  end
   local item = plan.items[1]
   local by_key, names = fluid_plant_kind.fluids_of({
     input = {name = fluid_plant_kind.maker_input(job), type = "fluid"}, supplied = plan.supplied[1] and {name = plan.supplied[1].name, type = "fluid"},
@@ -422,6 +427,14 @@ end
 ---@return bpgen.PlanReason|nil reason
 function fluid_plant_kind.max_rate(job)
   return planner.max_fluid_plant_rate(fluid_plant_kind.fluid_plant_request(job))
+end
+
+-- The most items a minute on a belt of the blueprint: what the plants make and the item they take, or nil when they cannot make the rate (`bpgen.Kind.belt_flow`).
+---@param job bpgen.Job
+---@return number|nil
+function fluid_plant_kind.belt_flow(job)
+  local block = plan_fluid_plant_block(job)
+  return block and dispatch.block_belt_flow(block) or nil
 end
 
 fluid_plant_kind.problem = fluid_plant_kind.fluid_plant_problem

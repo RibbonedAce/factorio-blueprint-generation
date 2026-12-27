@@ -3,22 +3,23 @@
 -- design of the belts sends its product out and takes its raw items in, which are the belts that run south at its two ends, and the block of a
 -- raw item that has no machines, only the belt that comes in. Pure, like scripts/generator/accounting.lua.
 
+local belt_names = require("scripts.belt_names")
 local entity_list = require("scripts.entity_list")
 local grid = require("scripts.grid")
 
 local belts_blocks = {}
 
-local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
+local south = defines.direction.south
 
--- The tiles of the belts of the entities, as a set of `grid.key`s, and the tiles of those that run south, as a list.
+-- The tiles of the belts of the entities, as a set of `grid.key`s, and the tiles of those that run south, as a list. A belt is one of any tier the names list.
 ---@param entities bpgen.Entity[]
----@param belt string  the prototype name of the belt
+---@param names bpgen.SharedNames
 ---@return table<string, true> all
 ---@return {x: number, y: number}[] runs_south
-local function belt_tiles(entities, belt)
+local function belt_tiles(entities, names)
   local all, runs_south = {}, {}
   for _, entity in ipairs(entities) do
-    if entity.name == belt then
+    if belt_names.is_belt(names, entity.name) then
       local tile = grid.top_left_tile(entity.position)
       all[grid.key(tile.x, tile.y)] = true
       if entity.direction == south then
@@ -32,10 +33,10 @@ end
 -- The last tile of the belt of product of a block of the belts layout: the tile of a belt that runs south with no belt in front of it, furthest
 -- east (the belts of raw items end further west) and, in that column, the lowest.
 ---@param entities bpgen.Entity[]
----@param belt string  the prototype name of the belt
+---@param names bpgen.SharedNames
 ---@return {column: integer, last_row: integer}
-function belts_blocks.product_end(entities, belt)
-  local all, runs_south = belt_tiles(entities, belt)
+function belts_blocks.product_end(entities, names)
+  local all, runs_south = belt_tiles(entities, names)
   local ends = {}
   for _, tile in ipairs(runs_south) do
     if not all[grid.key(tile.x, tile.y + 1)] then
@@ -55,10 +56,10 @@ end
 -- The first tile of the belt of raw items of the original design, which comes in at the top of the block, running south: the tile of a
 -- belt that runs south with no belt behind it, furthest west and, in that column, the highest.
 ---@param entities bpgen.Entity[]
----@param belt string  the prototype name of the belt
+---@param names bpgen.SharedNames
 ---@return {x: integer, y: integer}
-function belts_blocks.raw_start(entities, belt)
-  local all, runs_south = belt_tiles(entities, belt)
+function belts_blocks.raw_start(entities, names)
+  local all, runs_south = belt_tiles(entities, names)
   local starts = {}
   for _, tile in ipairs(runs_south) do
     if not all[grid.key(tile.x, tile.y - 1)] then

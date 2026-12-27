@@ -10,8 +10,9 @@ local weave_belt_a = {}
 ---@param row integer
 ---@param kind "belt"|"entrance"|"exit"|"splitter"
 ---@param way "flow"|"east"
-local function tile(tiles, column, row, kind, way)
-  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way, belt = "a"}
+---@param pair_row? integer  of an exit: the row of its entrance
+local function tile(tiles, column, row, kind, way, pair_row)
+  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way, belt = "a", pair_row = pair_row}
 end
 
 -- The hops of belt a under the rows of the others: from the entrance to the exit, with a leading one from row -1 when the
@@ -46,7 +47,7 @@ end
 
 -- What belt a has in a row that shows it: the exit of a hop, the entrance of one, or plain belt.
 ---@param entrances table<integer, true>  the rows where a hop starts
----@param exits table<integer, true>  the rows where a hop ends
+---@param exits table<integer, integer>  the rows where a hop ends, with the row where it starts
 ---@param row integer
 ---@return "exit"|"entrance"|"belt"
 local function kind_of_tile(entrances, exits, row)
@@ -65,10 +66,11 @@ end
 ---@param row integer
 ---@param kind "exit"|"entrance"|"belt"
 ---@param is_last boolean  the last row that shows belt a, where it turns east
-local function add_tile_of_belt_a(tiles, rows, row_count, inner, row, kind, is_last)
+---@param entrance_row? integer  for an exit, the row of the entrance of its hop
+local function add_tile_of_belt_a(tiles, rows, row_count, inner, row, kind, is_last, entrance_row)
   if kind == "exit" then
     assert(row == row_count - 1 or rows[row + 1] == "a", "weave: an exit of belt a would feed a tile of another belt")
-    tile(tiles, inner, row, "exit", "flow")
+    tile(tiles, inner, row, "exit", "flow", entrance_row)
   elseif kind == "entrance" then
     tile(tiles, inner, row, "entrance", "flow")
   else
@@ -88,13 +90,13 @@ function weave_belt_a.add(tiles, rows, row_count, inner, reach)
   local hops, shown = hops_of(rows, row_count, reach)
   local entrances, exits = {}, {}
   for _, hop in ipairs(hops) do
-    entrances[hop.from], exits[hop.to] = true, true
+    entrances[hop.from], exits[hop.to] = true, hop.from
   end
   if hops[1] and hops[1].from < 0 then
     tile(tiles, inner, -1, "entrance", "flow")
   end
   for index, row in ipairs(shown) do
-    add_tile_of_belt_a(tiles, rows, row_count, inner, row, kind_of_tile(entrances, exits, row), index == #shown)
+    add_tile_of_belt_a(tiles, rows, row_count, inner, row, kind_of_tile(entrances, exits, row), index == #shown, exits[row])
   end
 end
 

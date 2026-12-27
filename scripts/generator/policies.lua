@@ -173,8 +173,10 @@ end
 ---@type table<bpgen.PolicyArea, bpgen.Policy>  the policy each area has when the player picks none
 policies.defaults = {
   -- Belts: the underground belt that reaches farthest of those at one speed; the tier used is the best the force has unlocked (the first tier counts as
-  -- unlocked, so that every blueprint has belts). `context.rate_per_minute` is the rate asked for, the place for a policy that takes the slowest tier that
-  -- carries it; the belts between machines are not yet drawn in tiers of their own, which is what `context.expected_rate` will be for.
+  -- unlocked, so that every blueprint has belts). `context.rate_per_minute` is the rate asked for. For each place of a recipe on belts (`context.place`:
+  -- the output belt of a step or a stretch of it, an input belt, a belt of the band) the candidates are the tiers whose lane carries `context.expected_rate`,
+  -- the busiest lane's flow a minute there, so that a policy that takes the weakest of them (`policies.shipped.belt.slowest`) draws the belt with the slowest
+  -- tier that carries it; the default takes the best, so that every place has the blueprint's tier.
   belt = {id = "best", keys = function(candidate) return {candidate.reach} end, choose = best},
   pole = {id = "best", keys = function(pole) return {pole.supply_distance, pole.wire_distance} end, choose = best},
   chest = {id = "best", keys = function(chest) return {chest.class, chest.slots} end, choose = best},
@@ -214,6 +216,22 @@ policies.defaults = {
   -- the criteria `lead` puts before the others (a policy that prefers burner machines puts that first, ahead of speed). It never makes a source the
   -- layouts do not draw appear: what is drawn is decided by `parts.energy_source_rank`, which does not depend on the policy.
   energy_source = {id = "best", rank = function(kind) return SOURCE_RANKS[kind] end, lead = function() return {} end},
+}
+
+-- The policies the generator ships besides the defaults, by area and name, which the window of 0.3 will offer. A call of the generator takes one in its
+-- `options.policies` as it takes any other.
+---@type table<bpgen.PolicyArea, table<string, bpgen.Policy>>
+policies.shipped = {
+  -- The slowest belts that carry what each belt carries: for each place of a recipe on belts (`context.place`) the weakest of the tiers whose lane carries
+  -- the flow there, and for the rest of the blueprint (no place) the best, as the default does.
+  belt = {
+    slowest = {
+      id = "slowest-that-carries",
+      choose = function(candidates, context)
+        return context and context.place and candidates[1] or candidates[#candidates]
+      end,
+    },
+  },
 }
 
 -- How a kind of energy source ranks for the layouts, which draw a burner and an electric machine and no other: what the default policy of the energy

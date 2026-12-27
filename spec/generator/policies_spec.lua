@@ -25,6 +25,22 @@ local function weakest(candidates)
 end
 
 describe("policies", function()
+  describe("the shipped policies", function()
+    local slowest = policies.shipped.belt.slowest
+    local TIERS = {{speed = 1}, {speed = 2}, {speed = 3}} -- weakest first, as the candidates come
+
+    it("have an id of their own, which the default of their area has not, so that a call can take one", function()
+      assert.are_not.equal(policies.defaults.belt.id, slowest.id)
+    end)
+
+    it("take the weakest tier of those that carry the flow for a place of a recipe on belts, and the best for the rest of the blueprint", function()
+      assert.are.equal(TIERS[1], slowest.choose(TIERS, {place = "output"}))
+      assert.are.equal(TIERS[1], slowest.choose(TIERS, {place = "band"}))
+      assert.are.equal(TIERS[3], slowest.choose(TIERS, {}))
+      assert.are.equal(TIERS[3], slowest.choose(TIERS))
+    end)
+  end)
+
   describe("the defaults", function()
     it("have a policy for every area, which is what the generator does when the player picks none", function()
       for _, area in ipairs(AREAS) do
@@ -368,9 +384,7 @@ describe("policies", function()
     end)
 
     -- The best belts for the blueprint, and the slowest that carries what a place has to carry for the belts of the places.
-    local function slowest_that_carries(candidates, context)
-      return context.place and candidates[1] or candidates[#candidates]
-    end
+    local slowest_that_carries = policies.shipped.belt.slowest.choose
 
     it("draws the output belt of a step with the tier the policy chooses for that place, and the rest of the blueprint with the best", function()
       game()
@@ -414,7 +428,8 @@ describe("policies", function()
       assert.is_true(count_named(low.entities, "transport-belt") > 0)
       assert.are.equal(0, count_named(low.entities, "fast-transport-belt")) -- nothing at 100 a minute needs more than the basic belt
       assert.is_true(count_named(middle.entities, "fast-transport-belt") > 0)
-      assert.is_true(count_named(middle.entities, "transport-belt") < count_named(low.entities, "transport-belt")) -- only what carries little is left basic
+      assert.is_true(count_named(middle.entities, "transport-belt") > 0) -- the coal, and the first machines' stretch of the belt of plates, which carries little
+      assert.are.equal(0, count_named(middle.entities, "express-transport-belt"))
       assert.is_true(count_named(high.entities, "express-transport-belt") > count_named(middle.entities, "express-transport-belt"))
     end)
 

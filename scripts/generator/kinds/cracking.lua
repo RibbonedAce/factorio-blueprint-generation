@@ -22,6 +22,7 @@ local plants_block = require("scripts.plants_block")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
+local dispatch = require("scripts.generator.dispatch")
 local recipe_tree = require("scripts.generator.recipe_tree")
 local module_data = require("scripts.generator.module_data")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
@@ -411,6 +412,27 @@ end
 function cracking_kind.raws(job)
   local plan = assert(planner.plan_cracking(request_of(job)), "generator: the cracking cannot make what is asked of it, though the most it makes said it can")
   return plan.taken
+end
+
+-- The most items a minute on a belt of the blueprint: the coal that coal liquefaction takes, what the leftover's plants make for the chests, and the item of the
+-- consumer's plants (the item the recipe picked makes, when it makes one). Nil when the blueprint cannot be planned (`bpgen.Kind.belt_flow`).
+---@param job bpgen.Job
+---@return number|nil
+function cracking_kind.belt_flow(job)
+  local plan = planner.plan_cracking(request_of(job))
+  if not plan then
+    return nil
+  end
+  local coal, most = brought_by(job).items, plan.leftover and plan.leftover.per_minute or 0
+  for _, taken in ipairs(plan.taken) do
+    if taken.name == coal then
+      most = math.max(most, taken.amount)
+    end
+  end
+  if job.consumer and job.consumer.recipe.products[1].type ~= "fluid" then
+    most = math.max(most, plan.output_per_minute)
+  end
+  return most
 end
 
 -- The blueprint of the job, or nil and the message for the player when it cannot be planned.

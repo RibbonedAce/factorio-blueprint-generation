@@ -262,13 +262,27 @@ local function planned_tree(stage, plans)
   return {stage = stage, plan = plans.plan, suppliers = suppliers}
 end
 
--- Plans the part of every step made in plants for what the rate asks of it: its load is the share of what it makes at the most.
+-- The part of a step made in plants, planned for what the rate asks of it: its load is the share of what it makes at the most. A step whose belts the policy of
+-- the belts gave a tier of their own has its plants planned with it; when they cannot make that with it, the step goes back to the blueprint's belts.
+---@param planned_stage bpgen.PlannedStage  with `stage.plants`
+---@return bpgen.PlannedBlock
+local function plan_block_of(planned_stage)
+  local stage = planned_stage.stage
+  local part = job_reader.part_of(stage.plants.job, {rate_per_minute = planned_stage.plan.load * plants_max(stage)})
+  local block = dispatch.plan_block(belt_tiers.block_job(part, stage))
+  if block then
+    return block
+  end
+  stage.belt_tier = nil
+  return dispatch.plan_whole_block(part)
+end
+
+-- Plans the part of every step made in plants.
 ---@param planned bpgen.PlannedStage
 local function plan_blocks(planned)
   for _, planned_stage in ipairs(in_order(planned, {})) do
-    local plants = planned_stage.stage.plants
-    if plants then
-      planned_stage.block = dispatch.plan_block(job_reader.part_of(plants.job, {rate_per_minute = planned_stage.plan.load * plants_max(planned_stage.stage)}))
+    if planned_stage.stage.plants then
+      planned_stage.block = plan_block_of(planned_stage)
     end
   end
 end
@@ -282,7 +296,7 @@ local function plan_fluid_blocks(planned, rate_per_minute)
   local supplier = stage.fluid_supplier
   if supplier then
     local crafts = rate_per_minute / planner.amount_made(stage.recipe, stage.item)
-    planned.fluid_block = dispatch.plan_block(job_reader.part_of(supplier.job, {rate_per_minute = crafts * supplier.amount}))
+    planned.fluid_block = dispatch.plan_whole_block(job_reader.part_of(supplier.job, {rate_per_minute = crafts * supplier.amount}))
   end
   for _, below in ipairs(planned.suppliers) do
     plan_fluid_blocks(below, rate_per_minute * planner.taken_per_product(stage.recipe, stage.item, below.stage.item))
@@ -455,7 +469,8 @@ end
 ---@return bpgen.StageLayout
 function layout_stage(planned, lane, pole_reach)
   if planned.block then
-    return {plants = planned.block.build()}
+    local tier = planned.stage.belt_tier
+    return {plants = planned.block.build(), belt_tiers = tier and {out = tier} or nil}
   end
   local suppliers = layout_suppliers(planned, lane, pole_reach)
   local feed, second_feed, fuel_feed = feeds_of(planned, lane)
@@ -464,6 +479,7 @@ function layout_stage(planned, lane, pole_reach)
     load = planned.plan.load,
     machine = planned.stage.machine,
     belt_tiers = belt_tiers_of(planned),
+    belt_stretches = planned.stage.belt_stretches,
     inserter_names = planned.stage.inserters and planned.stage.inserters.names,
     recipe = recipe_to_set(planned.stage),
     shape = shape_of(planned, pole_reach),

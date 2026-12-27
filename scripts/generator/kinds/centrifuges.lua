@@ -11,6 +11,7 @@ local kovarex = require("scripts.kovarex")
 local plants_block = require("scripts.plants_block")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
+local dispatch = require("scripts.generator.dispatch")
 local module_data = require("scripts.generator.module_data")
 local finishing = require("scripts.generator.finishing")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
@@ -300,9 +301,13 @@ end
 -- the pairs get what it leaves, with no chests (what they do not take stays on the belt and the ore machines slow down); the pairs have to be
 -- started by hand, which the block says (`bpgen.PlannedBlock.enriched`).
 ---@param job bpgen.Job
----@return bpgen.PlannedBlock
+---@return bpgen.PlannedBlock|nil  nil for a job with belts of a tier of its own (`bpgen.Job.tiered`) that the machines cannot make the rate with
 local function plan_centrifuge_block(job)
-  local plan = assert(centrifuges_kind.plan(job), "generator: the machines cannot make what the part asks of them, though the most they make said they can")
+  local plan = centrifuges_kind.plan(job)
+  if not plan then
+    assert(job.tiered, "generator: the machines cannot make what the part asks of them, though the most they make said they can")
+    return nil
+  end
   local build, raws = build_of(job, plan, not job.root.coproducts), raws_of(job, plan) -- the step that takes from the column asks for one item of the two
   local sizes = sizes_of(build)
   local feeds = {ore = {items = {{name = raws[1].name, amount = raws[1].amount}}}}
@@ -313,6 +318,15 @@ local function plan_centrifuge_block(job)
     enriched = plan.pairs and {pairs = plan.pairs, item = build.product, seed = plan.seed, stock = plan.stock} or nil,
     build = function() return plants_block.of_centrifuges(centrifuges.build_block(build), feeds, sizes, row_below) end,
   }
+end
+
+-- The most items a minute on a belt of the blueprint: the ore, what it makes of both items and what it has in excess, or nil when the machines cannot make the
+-- rate (`bpgen.Kind.belt_flow`).
+---@param job bpgen.Job
+---@return number|nil
+function centrifuges_kind.belt_flow(job)
+  local block = plan_centrifuge_block(job)
+  return block and dispatch.block_belt_flow(block) or nil
 end
 
 centrifuges_kind.generate = generate_centrifuges

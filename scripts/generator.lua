@@ -7,6 +7,7 @@
 local messages = require("scripts.messages")
 local recipes = require("scripts.recipes")
 local job_reader = require("scripts.generator.job_reader")
+local belt_tiers = require("scripts.generator.belt_tiers")
 local dispatch = require("scripts.generator.dispatch")
 local pump_limit = require("scripts.generator.pump_limit")
 local policies = require("scripts.generator.policies")
@@ -111,7 +112,7 @@ function generator.generate(recipe_name, rate_per_minute, force, product_name, o
     if pumped and rate_per_minute > pumped then
       return nil, messages.rate_over_pump(pumped)
     end
-    return dispatch.kinds[job.kind].generate(job)
+    return dispatch.kinds[job.kind].generate(belt_tiers.for_root(job))
   end)
 end
 

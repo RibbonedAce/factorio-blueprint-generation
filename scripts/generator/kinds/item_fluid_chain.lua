@@ -12,6 +12,8 @@ local item_fluid_chain = require("scripts.item_fluid_chain")
 local item_fluid_plants = require("scripts.item_fluid_plants")
 local plants_block = require("scripts.plants_block")
 local accounting = require("scripts.generator.accounting")
+local belt_stretches = require("scripts.generator.belt_stretches")
+local belt_tiers = require("scripts.generator.belt_tiers")
 local belts_blocks = require("scripts.generator.belts_blocks")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
@@ -101,6 +103,41 @@ function item_fluid_chain_kind.item_fluid_request(job, fit)
     plants_that_fit = fit, lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed), output_inserters_max = fluid_plant_kind.output_inserters_max(stage),
     boosted_speed = stage.boosted_speed, beaconed_that_fit = fluid_row_kind.beaconed_that_fit(stage, fluid_row_kind.CHAIN_RUN_SPARE_TILES),
   }
+end
+
+-- The most items a minute on a belt of the final plants of a chain: each item they take (the item they make too, when it is one), all on one lane.
+---@param job bpgen.Job
+---@param plan bpgen.ItemFluidPlantsPlan
+---@return number
+local function final_belt_flow(job, plan)
+  local most = job.root.recipe.products[1].type ~= "fluid" and plan.output_per_minute or 0
+  for _, item in ipairs(plan.items) do
+    most = math.max(most, item.amount)
+  end
+  return most
+end
+
+-- The plan of the final plants of a chain for `fit` plants at most, and the job it was made with: the belts the final plants draw (the item belts they take from
+-- and the one they drop on) have the tier of belts the policy of the belts gives the most loaded of them, for all of them, when the plants can make the rate with
+-- it, else the blueprint's. The part that makes each item has its own (see `belt_tiers.refine`).
+---@param job bpgen.Job
+---@param fit integer
+---@return bpgen.ItemFluidPlantsPlan|nil plan
+---@return bpgen.PlanReason|nil reason
+---@return number|nil max_rate  given with "rate-too-high"
+---@return bpgen.Job final_job
+function item_fluid_chain_kind.plan_final(job, fit)
+  local plan, reason, max_rate = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(job, fit))
+  local tier = plan and belt_stretches.tier_for(job, final_belt_flow(job, plan), job.root.item, "input")
+  if not tier then
+    return plan, reason, max_rate, job
+  end
+  local tiered = belt_tiers.tiered_part(job, tier)
+  local again = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(tiered, fit))
+  if again then
+    return again, nil, nil, tiered
+  end
+  return plan, nil, nil, job
 end
 
 -- How much of an item the plants of a plan take a minute.
@@ -198,6 +235,7 @@ end
 
 ---@class bpgen.ItemFluidChainPlans
 ---@field final bpgen.ItemFluidPlantsPlan  the final plants, which make the fluid
+---@field final_job bpgen.Job  the job they were planned with and are drawn by: the chain's, or a tiered one (see `item_fluid_chain_kind.plan_final`)
 ---@field plants bpgen.FluidPlantPlan  the plants that make the item made in plants, with the machines that make their fluid
 ---@field plants_job bpgen.Job
 ---@field belts? bpgen.PlannedStage  the steps that make the item made on belts; nil when that item is raw
@@ -215,6 +253,9 @@ local function plan_parts(job)
   local plants_job, belts_job = parts_jobs(job, taken(parts.plants.item), taken(belts_item_of(parts)))
   local plants, belts = fluid_plant_kind.plan(plants_job), belts_job and belts_kind.make_plans(belts_job)
   assert(plants and (belts or not belts_job), "generator: the parts of a chain cannot make what the plants of the fluid take, though the most they make said they can")
+  if belts_job and belts then
+    belts = belt_tiers.refine(belts_job, belts, belts_kind.make_plans) -- the steps on belts have the belts the policy of the belts chooses for each place
+  end
   return {plants = plants, plants_job = plants_job, belts = belts, belts_job = belts_job}
 end
 
@@ -244,12 +285,13 @@ function item_fluid_chain_kind.plan_item_fluid_chain(job)
   if job.rate_per_minute > limit.most + constants.EPSILON then
     return nil, "rate-too-high", limit.most
   end
-  local final, why, max_rate = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(job, limit.plants))
+  local final, why, max_rate, final_job = item_fluid_chain_kind.plan_final(job, limit.plants)
   if not final then
     return nil, why, max_rate
   end
   local plans = plan_parts(job)
   plans.final = planner.held_to(final, most_from_parts(job, plans))
+  plans.final_job = final_job
   return plans
 end
 
@@ -301,9 +343,9 @@ function item_fluid_chain_kind.belts_block(job, planned)
       poles[#poles + 1] = entity
     end
   end
-  local start = belts_blocks.raw_start(entities, job.names.belt)
+  local start = belts_blocks.raw_start(entities, job.names)
   local feed = job.input_options and assert(raw_stages[1].feed, "generator: the step fed raw items has no feed") or nil
-  return {entities = entities, poles = poles, product = belts_blocks.product_end(entities, job.names.belt), raw = {{key = "belt", x = start.x, y = start.y, feed = feed}}}, root
+  return {entities = entities, poles = poles, product = belts_blocks.product_end(entities, job.names), raw = {{key = "belt", x = start.x, y = start.y, feed = feed}}}, root
 end
 
 -- The block of the part of a chain that makes the second item, with what it takes a minute (as `raw_amounts` gives it) and the layout of its
@@ -422,7 +464,7 @@ end
 ---@return bpgen.ItemFluidChainBuild
 function item_fluid_chain_kind.chain_request(job, plans, block, sizes)
   return {
-    plants_part = fluid_plant_kind.fluid_plant_build(plans.plants_job, plans.plants), belts_part = block, final_plants = item_fluid_chain_kind.item_fluid_plants_request(job, plans.final),
+    plants_part = fluid_plant_kind.fluid_plant_build(plans.plants_job, plans.plants), belts_part = block, final_plants = item_fluid_chain_kind.item_fluid_plants_request(plans.final_job, plans.final),
     shared_fluid = shares_fluid(job, plans), band = item_fluid_chain_kind.band_of(job), pump = job.names.pump, size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
   }
 end

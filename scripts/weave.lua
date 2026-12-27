@@ -240,8 +240,9 @@ end
 ---@param row integer
 ---@param kind "belt"|"entrance"|"exit"|"splitter"
 ---@param way "flow"|"east"
-local function tile(tiles, belt, column, row, kind, way)
-  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way, belt = belt}
+---@param pair_row? integer  of an exit that comes up in the column of its entrance: the row of the entrance
+local function tile(tiles, belt, column, row, kind, way, pair_row)
+  tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way, belt = belt, pair_row = pair_row}
 end
 
 -- The rows that show `belt` and are not preceded by one that does: the rows where a run of rows of it starts, with how
@@ -306,7 +307,7 @@ local function add_rest_of_c(tiles, first, next_first)
   local exit = math.min(next_first - 3, first - 1 + weave.REACH)
   assert(exit > first, "weave: belt c does not reach the splitter of its next run under the tap")
   tile(tiles, "c", weave.UNDER_C, first - 1, "entrance", "flow")
-  tile(tiles, "c", weave.UNDER_C, exit, "exit", "flow")
+  tile(tiles, "c", weave.UNDER_C, exit, "exit", "flow", first - 1)
   for row = exit + 1, next_first - 3 do
     tile(tiles, "c", weave.UNDER_C, row, "belt", "flow")
   end

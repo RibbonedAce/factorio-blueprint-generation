@@ -255,13 +255,8 @@ describe("the policies of the generator", function()
     assert(result == nil and message ~= nil, "the recipe was not refused")
   end)
 
-  -- The best belts for the blueprint, and the slowest tier that carries what a place has to carry for the belts of each place.
-  ---@param candidates bpgen.BeltTier[]
-  ---@param context table
-  ---@return bpgen.BeltTier
-  local function slowest_that_carries(candidates, context)
-    return context.place and candidates[1] or candidates[#candidates]
-  end
+  -- The best belts for the blueprint, and the slowest tier that carries what a place has to carry for the belts of each place: the policy the generator ships.
+  local slowest_that_carries = policies.shipped.belt.slowest.choose
 
   test("the belts between the steps of a blueprint are of the slowest tier that carries them where the policy of the belts says so, and the rest of the blueprint keeps the best", function()
     local force = everything()

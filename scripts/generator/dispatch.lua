@@ -6,8 +6,9 @@
 ---@field problem fun(job: bpgen.Job): LocalisedString|nil  why its machines cannot be built with, as a message for the player, or nil
 ---@field max_rate fun(job: bpgen.Job): number|nil, bpgen.PlanReason|nil  the most one blueprint of it makes a minute, or nil and why not
 ---@field generate fun(job: bpgen.Job): bpgen.Generated|nil, LocalisedString|nil  its blueprint, or nil and the message for the player
----@field plan_block? fun(job: bpgen.Job): bpgen.PlannedBlock  plans it as a part of another blueprint; the belts are never a part
+---@field plan_block? fun(job: bpgen.Job): bpgen.PlannedBlock|nil  plans it as a part of another blueprint; the belts are never a part. Nil only for a `tiered` job (belts of a tier of its own) whose machines cannot make what it is asked with those belts
 ---@field raws? fun(job: bpgen.Job): bpgen.RawAmount[]  what a kind that is never a part takes a minute at the rate of the job
+---@field belt_flow? fun(job: bpgen.Job): number|nil  of a kind whose blueprint can have one tier of belts for all its belts: the most items a minute on a belt of a blueprint of the job, at its rate, or nil when the job cannot make it
 
 -- The pairs of machines of a part that make more of its item from what else it makes (the Kovarex process), which the player starts by hand.
 ---@class bpgen.PairsToSeed
@@ -57,11 +58,41 @@ end
 -- A part of a recipe on belts, planned for the rate of the job: the part made in plants (whichever of the three ways to make an item in plants it is, or
 -- the column of centrifuges that makes two items from one) or the part that makes the fluid a step takes (a row of machines or a chain).
 ---@param job bpgen.Job
----@return bpgen.PlannedBlock
+---@return bpgen.PlannedBlock|nil  nil only for a `tiered` job whose machines cannot make its rate with its belts
 function dispatch.plan_block(job)
   local plan_block = dispatch.kinds[job.kind].plan_block
   assert(plan_block, "generator: a part of a recipe is neither a row, plants, a chain, a nested chain nor a column of centrifuges")
   return plan_block(job)
+end
+
+-- A part that has no belt of a tier of its own, planned for the rate of the job (see `dispatch.plan_block`).
+---@param job bpgen.Job
+---@return bpgen.PlannedBlock
+function dispatch.plan_whole_block(job)
+  return assert(dispatch.plan_block(job), "generator: a part with the blueprint's belts cannot make what it is asked, though the most it makes said it can")
+end
+
+-- The most items a minute that ride a belt of a part made in plants: what it makes, if that is an item, what it has in excess, and the items it takes in. Each is
+-- taken as all on one lane of a belt, which no belt carries more than.
+---@param block bpgen.PlannedBlock
+---@return number
+function dispatch.block_belt_flow(block)
+  local most = block.excess and block.excess.amount or 0
+  for _, raw in ipairs(block.raws) do
+    if not block.fluids[raw.name] then
+      most = math.max(most, raw.amount)
+    end
+  end
+  return math.max(most, block.output)
+end
+
+-- The most items a minute on a belt of a blueprint of the job, or nil for a kind that has none that can have a tier of its own, or when the job cannot make it
+-- (see `bpgen.Kind.belt_flow`).
+---@param job bpgen.Job
+---@return number|nil
+function dispatch.belt_flow_of(job)
+  local belt_flow = dispatch.kinds[job.kind].belt_flow
+  return belt_flow and belt_flow(job) or nil
 end
 
 -- What a blueprint of the job takes a minute at the job's rate, which is no more than the most it makes: its raw items and fluids.
@@ -72,7 +103,7 @@ function dispatch.raws_of(job)
   if raws then
     return raws(job)
   end
-  return dispatch.plan_block(job).raws
+  return dispatch.plan_whole_block(job).raws
 end
 
 return dispatch

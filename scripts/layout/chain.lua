@@ -118,9 +118,25 @@ end
 ---@param before bpgen.Builder
 ---@param builder bpgen.Builder
 local function join_to(before, builder)
-  builder.before = before
+  builder.before, before.after = before, builder
   local join = before.geometry.output_split and link_two_belts or share_belt
   join(before, builder)
+end
+
+-- The names one column of a chain builds with: the shared ones, with the inserters chosen for its row and the tiers of its belts.
+---@param stage bpgen.StageLayout
+---@param names bpgen.SharedNames
+---@return bpgen.SharedNames
+local function names_of(stage, names)
+  local own = stage.inserter_names or names -- the inserters chosen for the row of the column, else the blueprint's
+  return {
+    machine = stage.machine, recipe = stage.recipe, belt = names.belt, inserter = own.inserter,
+    long_inserter = own.long_inserter, fast_inserter = own.fast_inserter, bulk_inserter = own.bulk_inserter, underground = names.underground, splitter = names.splitter,
+    pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
+    pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
+    tiers = names.tiers, tier_of = stage.belt_tiers, -- the tiers of belts the blueprint is drawn with, and those of the belts of this column
+    stretch_of = stage.belt_stretches, -- and the stretches of its belts that have a tier of their own
+  }
 end
 
 -- One builder per column of a chain, left to right, each starting where the previous
@@ -135,14 +151,7 @@ local function columns_of(stages, names, entities, options)
   local origin = 0
   local first_row = chain_first_row(stages)
   for index, stage in ipairs(stages) do
-    local own = stage.inserter_names or names -- the inserters chosen for the row of the column, else the blueprint's
-    local stage_names = {
-      machine = stage.machine, recipe = stage.recipe, belt = names.belt, inserter = own.inserter,
-      long_inserter = own.long_inserter, fast_inserter = own.fast_inserter, bulk_inserter = own.bulk_inserter, underground = names.underground, splitter = names.splitter,
-      pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
-      pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
-      tiers = names.tiers, tier_of = stage.belt_tiers, -- the tiers of belts the blueprint is drawn with, and those of the belts of this column
-    }
+    local stage_names = names_of(stage, names)
     local place = place_of(stage, index, #stages, origin, first_row, options)
     local builder = Builder.new(stage.machine_count, stage_names, stage.shape, entities, place)
     builders[index] = builder

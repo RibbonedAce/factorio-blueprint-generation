@@ -57,13 +57,23 @@ function arcs.add_across(entities, names, first_column, last_column, row, tier)
   end
 end
 
+-- The last step of a column that makes an item: the last of its machines' steps, or the step a block made apart stands for; nil for a belt of a raw item.
+---@param column bpgen.Column
+---@return bpgen.StageLayout|nil
+local function last_stage(column)
+  local stages = column.stages
+  if stages then
+    return stages[#stages]
+  end
+  return column.kind == "plants" and column.fed or nil
+end
+
 -- The tier of the belt of a column's product, which the policy of the belts gave its last step (`bpgen.StageLayout.belt_tiers`): nil for the blueprint's, and for a
--- column that has no step of its own (a belt of a raw item, a block made apart).
+-- column that has no step of its own (a belt of a raw item).
 ---@param column bpgen.Column
 ---@return bpgen.BeltTier|nil
 local function product_tier(column)
-  local stages = column.stages
-  local stage = stages and stages[#stages]
+  local stage = last_stage(column)
   return stage and stage.belt_tiers and stage.belt_tiers.out or nil
 end
 

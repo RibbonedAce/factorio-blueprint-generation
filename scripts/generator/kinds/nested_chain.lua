@@ -8,6 +8,7 @@ local inputs = require("scripts.inputs")
 local item_fluid_chain = require("scripts.item_fluid_chain")
 local plants_block = require("scripts.plants_block")
 local accounting = require("scripts.generator.accounting")
+local belt_tiers = require("scripts.generator.belt_tiers")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
 local job_reader = require("scripts.generator.job_reader")
@@ -92,6 +93,7 @@ end
 
 ---@class bpgen.NestedChainPlans
 ---@field final bpgen.ItemFluidPlantsPlan  the plants of the recipe
+---@field final_job bpgen.Job  the job they were planned with and are drawn by: the nested chain's, or a tiered one (see `item_fluid_chain_kind.plan_final`)
 ---@field first bpgen.PlannedStage  the steps that make the first item
 ---@field second bpgen.PlannedStage
 ---@field chain bpgen.ItemFluidChainPlans  the chain that makes the fluid
@@ -103,8 +105,9 @@ end
 -- recipe could take), and the plans of those plants held to what the parts supply.
 ---@param job bpgen.Job
 ---@param final bpgen.ItemFluidPlantsPlan  the plants of the recipe, planned for the rate
+---@param final_job bpgen.Job  the job they were planned with
 ---@return bpgen.NestedChainPlans
-local function with_parts(job, final)
+local function with_parts(job, final, final_job)
   local nested, fluid = job.nested --[[@as bpgen.NestedParts]], job.root.recipe.fluids[1].name
   local function taken(name)
     return job.rate_per_minute * planner.taken_per_product(job.root.recipe, job.root.item, name)
@@ -112,10 +115,15 @@ local function with_parts(job, final)
   local first_job, second_job, chain_job = nested_jobs(job, {first = taken(nested.first.item), second = taken(nested.second.item), fluid = taken(fluid)})
   local first, second, chain = belts_kind.make_plans(first_job), belts_kind.make_plans(second_job), item_fluid_chain_kind.plan_item_fluid_chain(chain_job)
   assert(first and second and chain, "generator: the parts of a nested chain cannot make what its plants take, though the most they make said they can")
+  first = belt_tiers.refine(first_job, first, belts_kind.make_plans) -- the steps on belts of each part have the belts the policy of the belts chooses
+  second = belt_tiers.refine(second_job, second, belts_kind.make_plans)
   local most = planner.most_from(job.root.recipe, job.root.item, {
     [nested.first.item] = first.plan.output_per_minute, [nested.second.item] = second.plan.output_per_minute, [fluid] = chain.final.output_per_minute,
   })
-  return {final = planner.held_to(final, most), first = first, second = second, chain = chain, first_job = first_job, second_job = second_job, chain_job = chain_job}
+  return {
+    final = planner.held_to(final, most), final_job = final_job, first = first, second = second, chain = chain,
+    first_job = first_job, second_job = second_job, chain_job = chain_job,
+  }
 end
 
 -- The plans of the parts of a nested chain for the rate asked for, or nil, the reason and the most it can make.
@@ -131,11 +139,11 @@ local function plan_nested_chain(job)
   if job.rate_per_minute > limit.most + constants.EPSILON then
     return nil, "rate-too-high", limit.most
   end
-  local final, why, max_rate = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(job, limit.plants))
+  local final, why, max_rate, final_job = item_fluid_chain_kind.plan_final(job, limit.plants)
   if not final then
     return nil, why, max_rate
   end
-  return with_parts(job, final)
+  return with_parts(job, final, final_job)
 end
 
 -- The most a nested chain makes a minute (see `most_nested_plants`), or nil and why not.
@@ -221,7 +229,7 @@ end
 local function nested_request(job, plans, parts, sizes)
   return {
     first_part = parts.first.block --[[@as bpgen.BeltsBlock]], second_part = parts.second.block --[[@as bpgen.BeltsBlock]],
-    fluid_chain = parts.chain.block --[[@as bpgen.ItemFluidChainBlock]], final_plants = item_fluid_chain_kind.item_fluid_plants_request(job, plans.final), band = item_fluid_chain_kind.band_of(job),
+    fluid_chain = parts.chain.block --[[@as bpgen.ItemFluidChainBlock]], final_plants = item_fluid_chain_kind.item_fluid_plants_request(plans.final_job, plans.final), band = item_fluid_chain_kind.band_of(job),
     pump = job.names.pump, size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
   }
 end

@@ -7,6 +7,19 @@ local belt_names = {}
 
 ---@alias bpgen.BeltTierNames {belt: string, underground?: string, splitter?: string}
 
+-- A stretch of one belt that has a tier apart from the rest of it. The machines are counted along the flow of the belt, 1 for the first (the top one for a
+-- belt that runs south, the bottom one for one that runs north); the stretch covers machines `first` to `last` of them, and, when `first` is 1, the tiles
+-- before the first machine (at the head) or after the last (at the tail) too. It never covers all the machines.
+--   * At the head (`tail` nil), of the machines of the column whose output belt it is: the belt carries what those machines and the ones before them have put on
+--     it, which the tier has to carry.
+--   * At the tail (`tail` true), counted from the end of the flow, of the machines of the column that takes from the belt (its input belt, or the output belt
+--     of the column before it): the belt carries what those machines and the ones after them will take.
+---@class bpgen.BeltStretch
+---@field first integer
+---@field last integer
+---@field tail? boolean
+---@field tier bpgen.BeltTierNames
+
 -- The tiers a blueprint is drawn with: those `names.tiers` lists, else the shared names' own.
 ---@param names bpgen.SharedNames
 ---@return bpgen.BeltTierNames[]
