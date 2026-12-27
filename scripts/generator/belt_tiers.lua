@@ -7,6 +7,8 @@
 
 local accounting = require("scripts.generator.accounting")
 local band_flows = require("scripts.band_flows")
+local belt_flow = require("scripts.generator.belt_flow")
+local belt_names = require("scripts.belt_names")
 local belt_stretches = require("scripts.generator.belt_stretches")
 local dispatch = require("scripts.generator.dispatch")
 local game_data = require("scripts.generator.game_data")
@@ -33,15 +35,12 @@ local function fuel_of(planned)
   return total
 end
 
--- The kinds of part made in plants whose belts all have flows that are known (what they make, what they have in excess, what they take in: `bpgen.Kind.belt_flow`),
--- and so can have one tier for all of them: plants that make an item from a fluid, a column of centrifuges, and the oil blueprint with its leftover and its coal.
-local KINDS_WITH_ONE_TIER = {fluid_plant = true, centrifuges = true, cracking = true}
-
--- Whether a step made in plants gives its block belts of a tier of its own (see `belt_tiers.tiered_part`).
+-- Whether a step made in plants has one tier for all its belts (see `belt_tiers.tiered_part`): its kind says it can, by saying the most items a minute on a belt of
+-- its blueprint (`bpgen.Kind.belt_flow`).
 ---@param stage bpgen.StageData
 ---@return boolean
 local function plants_take_a_tier(stage)
-  return stage.plants ~= nil and KINDS_WITH_ONE_TIER[stage.plants.job.kind] == true
+  return stage.plants ~= nil and dispatch.has_one_tier(stage.plants.job.kind)
 end
 
 -- Whether a step's output belt may have a tier of its own. A step that gives a fluid besides the item on its belt (`bpgen.StageData.output_item`) is planned by
@@ -53,24 +52,12 @@ local function may_have_tier(planned)
   return planned.plan.output_per_minute > 0
 end
 
--- What a step makes a minute: what its machines make, or, for a step made in plants, what its plants make (the plan counts them as one machine that makes a whole
--- lane at most, which is more than the rate asks of them).
----@param planned bpgen.PlannedStage
----@return number
-local function made_by(planned)
-  return planned.block and planned.block.output or planned.plan.output_per_minute
-end
-
--- What the output belt of a step has to carry on its busiest lane: what the step makes, which is on one lane when it is all there is (the machines drop on the
--- far lane, or wind it onto both), and at least the fuel the step after it takes from the free lane of that belt, side-loaded at its head. A step made in plants of
--- a kind that has one tier for all its belts has the most any of them carries (`dispatch.block_belt_flow`).
+-- What the output belt of a step has to carry on its busiest lane (see `belt_flow.of_output`).
 ---@param planned bpgen.PlannedStage
 ---@param fuel number  the fuel the step that takes this one's product takes a minute from the same belt
 ---@return number
 local function output_flow(planned, fuel)
-  local one_tier = planned.block and plants_take_a_tier(planned.stage)
-  local made = one_tier and dispatch.block_belt_flow(planned.block --[[@as bpgen.PlannedBlock]]) or made_by(planned)
-  return math.max(made, fuel)
+  return belt_flow.of_output(planned, fuel, plants_take_a_tier(planned.stage))
 end
 
 -- What one input belt that brings in `feed` carries on its busiest lane; nil when there is no belt or it carries none of an item.
@@ -96,7 +83,7 @@ belt_tiers.INPUT_BELTS = INPUT_BELTS
 local function ingredient_flow(planned, item)
   for _, supplier in ipairs(planned.suppliers) do
     if supplier.stage.item == item then
-      return made_by(supplier)
+      return belt_flow.made_by(supplier)
     end
   end
   for _, entry in ipairs(planned.demand or {}) do
@@ -323,23 +310,6 @@ local function drop_those_that_do_not_fit(job, planned, fuel, consumer)
   return belt_stretches.drop(planned, stretch_request(job, planned, fuel, consumer)) or dropped
 end
 
--- The names of a tier as the layout draws and looks them up (see scripts/belt_names.lua): the entry of `names.tiers` for it, which is added when the
--- tier is not there yet. The list is the blueprint's own tier and each tier a place was given, and is one table for the whole blueprint, since the
--- layout of every column holds the same list.
----@param names bpgen.SharedNames
----@param tier bpgen.BeltTier
----@return bpgen.BeltTierNames
-local function known(names, tier)
-  for _, entry in ipairs(names.tiers) do
-    if entry.belt == tier.belt then
-      return entry
-    end
-  end
-  local entry = {belt = tier.belt, underground = tier.underground, splitter = tier.splitter}
-  names.tiers[#names.tiers + 1] = entry
-  return entry
-end
-
 -- The tiers of the belts of a step that a policy gave one of their own, in a list.
 ---@param stage bpgen.StageData
 ---@return bpgen.BeltTier[]
@@ -361,7 +331,7 @@ end
 local function note_tiers(job, root)
   for _, stage in ipairs(accounting.in_order(root, {})) do
     for _, tier in ipairs(tiers_of(stage)) do
-      known(job.names, tier)
+      belt_names.entry_of(job.names, tier)
     end
   end
 end
@@ -374,7 +344,7 @@ local function band_chooser(job)
   return function(per_lane, item)
     local context = {recipe_name = job.root.recipe.name, rate_per_minute = job.rate_per_minute, item_name = item, place = "band", expected_rate = per_lane}
     local tier = game_data.belt_tier_for(job, per_lane, context)
-    return tier and tier.speed < job.belt_speed and known(job.names, tier) or nil
+    return tier and tier.speed < job.belt_speed and belt_names.entry_of(job.names, tier) or nil
   end
 end
 
@@ -429,7 +399,7 @@ local function prepare(job)
     names.tiers = nil
     return false
   end
-  names.tiers = names.tiers or {{belt = names.belt, underground = names.underground, splitter = names.splitter}}
+  belt_names.ensure_tiers(names)
   if options then
     options.tier_for = band_chooser(job)
   end
@@ -462,19 +432,35 @@ function belt_tiers.refine(job, planned, replan)
   return replan(job) or planned
 end
 
--- The job of a part made in plants (or of a blueprint of one of the kinds that are one) with the belts of `tier` for all its belts: its names have that tier's belt,
--- underground belt and splitter, and its belt speed is the tier's, so that it counts its inserters with the belts as they are drawn. The tier is added to the list
--- of the tiers the layout looks belts up by (the list is the blueprint's, which the job reads through its names). It is `tiered`: it may not be able to make what
--- the blueprint's own belts can.
+-- The job of a part made in plants (or of a blueprint of one of the kinds that are one, or the final plants of a chain) with the belts of `tier` for all its belts:
+-- its names are drawn with that tier (`belt_names.drawn_with`) and its belt speed is the tier's, so that it counts its inserters with the belts as they are drawn.
+-- It is `tiered`: it may not be able to make what the blueprint's own belts can.
 ---@param job bpgen.Job  not a tiered one
 ---@param tier bpgen.BeltTier
 ---@return bpgen.Job
 function belt_tiers.tiered_part(job, tier)
-  local names = job.names
-  names.tiers = names.tiers or {{belt = names.belt, underground = names.underground, splitter = names.splitter}}
-  local entry = known(names, tier)
-  local own = setmetatable({belt = entry.belt, underground = entry.underground, splitter = entry.splitter}, {__index = names})
-  return job_reader.part_of(job, {names = own, belt_speed = tier.speed, tiered = true})
+  return job_reader.part_of(job, {names = belt_names.drawn_with(job.names, tier), belt_speed = tier.speed, tiered = true})
+end
+
+-- What `plan_with` makes of a part with the tier the policy of the belts gives it for `flow` (the most items a minute on a belt of the part, or nil when it is not
+-- known), when it works: `plan_with` is given the tiered job and the tier, and says nothing (nil or false) when the part cannot be made with those belts. Gives the
+-- result and the job it is of; nil and the job itself when the policy gives no tier or the part does not work with it, so that the caller makes it with its own.
+---@generic T
+---@param job bpgen.Job  not a tiered one
+---@param flow number|nil
+---@param item string  the item of the part, for the policy
+---@param place string  what the belts are for, for the policy
+---@param plan_with fun(tiered: bpgen.Job, tier: bpgen.BeltTier): T|nil|false
+---@return T|nil result
+---@return bpgen.Job used
+function belt_tiers.with_tier_that_works(job, flow, item, place, plan_with)
+  local tier = flow and tier_for(job, flow, item, place)
+  local tiered = tier and belt_tiers.tiered_part(job, tier)
+  local result = tiered and plan_with(tiered, tier --[[@as bpgen.BeltTier]])
+  if result then
+    return result, tiered --[[@as bpgen.Job]]
+  end
+  return nil, job
 end
 
 -- Whether a blueprint of the job made with the belts of `tier` for all of them is as good as one with the blueprint's: the machines can still make the rate, the
@@ -499,18 +485,17 @@ function belt_tiers.block_job(part, stage)
   return part
 end
 
--- The job to make a blueprint of a kind with one tier for all its belts (`KINDS_WITH_ONE_TIER`) from: with the policy of the belts' tier for the most any belt
--- carries, when the policy gives one and a blueprint made with it fits, else the job itself.
+-- The job to make a blueprint of a kind that has one tier for all its belts from (a kind that says the most items a minute on a belt of its blueprint, see
+-- `bpgen.Kind.belt_flow`): with the policy of the belts' tier for the most any belt carries, when the policy gives one and a blueprint made with it fits, else the
+-- job itself.
 ---@param job bpgen.Job
 ---@return bpgen.Job
 function belt_tiers.for_root(job)
-  if not KINDS_WITH_ONE_TIER[job.kind] or policies.of("belt") == policies.defaults.belt then
+  if not dispatch.has_one_tier(job.kind) or policies.of("belt") == policies.defaults.belt then
     return job
   end
-  local flow = dispatch.belt_flow_of(job)
-  local tier = flow and tier_for(job, flow, job.item_name, "output")
-  local tiered = tier and belt_tiers.tiered_part(job, tier)
-  return tiered and tier_fits(tiered, tier --[[@as bpgen.BeltTier]]) and tiered or job
+  local _, used = belt_tiers.with_tier_that_works(job, dispatch.belt_flow_of(job), job.item_name, "output", tier_fits)
+  return used
 end
 
 return belt_tiers

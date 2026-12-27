@@ -12,7 +12,7 @@ local item_fluid_chain = require("scripts.item_fluid_chain")
 local item_fluid_plants = require("scripts.item_fluid_plants")
 local plants_block = require("scripts.plants_block")
 local accounting = require("scripts.generator.accounting")
-local belt_stretches = require("scripts.generator.belt_stretches")
+local belt_flow = require("scripts.generator.belt_flow")
 local belt_tiers = require("scripts.generator.belt_tiers")
 local belts_blocks = require("scripts.generator.belts_blocks")
 local finishing = require("scripts.generator.finishing")
@@ -105,18 +105,6 @@ function item_fluid_chain_kind.item_fluid_request(job, fit)
   }
 end
 
--- The most items a minute on a belt of the final plants of a chain: each item they take (the item they make too, when it is one), all on one lane.
----@param job bpgen.Job
----@param plan bpgen.ItemFluidPlantsPlan
----@return number
-local function final_belt_flow(job, plan)
-  local most = job.root.recipe.products[1].type ~= "fluid" and plan.output_per_minute or 0
-  for _, item in ipairs(plan.items) do
-    most = math.max(most, item.amount)
-  end
-  return most
-end
-
 -- The plan of the final plants of a chain for `fit` plants at most, and the job it was made with: the belts the final plants draw (the item belts they take from
 -- and the one they drop on) have the tier of belts the policy of the belts gives the most loaded of them, for all of them, when the plants can make the rate with
 -- it, else the blueprint's. The part that makes each item has its own (see `belt_tiers.refine`).
@@ -128,16 +116,13 @@ end
 ---@return bpgen.Job final_job
 function item_fluid_chain_kind.plan_final(job, fit)
   local plan, reason, max_rate = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(job, fit))
-  local tier = plan and belt_stretches.tier_for(job, final_belt_flow(job, plan), job.root.item, "input")
-  if not tier then
-    return plan, reason, max_rate, job
+  if not plan then
+    return nil, reason, max_rate, job
   end
-  local tiered = belt_tiers.tiered_part(job, tier)
-  local again = planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(tiered, fit))
-  if again then
-    return again, nil, nil, tiered
-  end
-  return plan, nil, nil, job
+  local tiered, used = belt_tiers.with_tier_that_works(job, belt_flow.of_final_plants(job, plan), job.root.item, "input", function(part)
+    return planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(part, fit))
+  end)
+  return tiered or plan, nil, nil, used
 end
 
 -- How much of an item the plants of a plan take a minute.

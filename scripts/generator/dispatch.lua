@@ -72,18 +72,11 @@ function dispatch.plan_whole_block(job)
   return assert(dispatch.plan_block(job), "generator: a part with the blueprint's belts cannot make what it is asked, though the most it makes said it can")
 end
 
--- The most items a minute that ride a belt of a part made in plants: what it makes, if that is an item, what it has in excess, and the items it takes in. Each is
--- taken as all on one lane of a belt, which no belt carries more than.
----@param block bpgen.PlannedBlock
----@return number
-function dispatch.block_belt_flow(block)
-  local most = block.excess and block.excess.amount or 0
-  for _, raw in ipairs(block.raws) do
-    if not block.fluids[raw.name] then
-      most = math.max(most, raw.amount)
-    end
-  end
-  return math.max(most, block.output)
+-- Whether a kind has one tier of belts for all the belts of a blueprint of it: it says the most items a minute on one of them (`bpgen.Kind.belt_flow`).
+---@param kind string
+---@return boolean
+function dispatch.has_one_tier(kind)
+  return dispatch.kinds[kind].belt_flow ~= nil
 end
 
 -- The most items a minute on a belt of a blueprint of the job, or nil for a kind that has none that can have a tier of its own, or when the job cannot make it

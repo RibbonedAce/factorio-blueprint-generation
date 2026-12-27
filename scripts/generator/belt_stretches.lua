@@ -101,54 +101,94 @@ local function add_to(stretches, machines, tier, tail)
   end
 end
 
--- The stretches of a belt for what `flow_of(machines)` says it carries, from one machine up to one fewer than `count` (a stretch never covers all the
--- machines): as many as the policy gives a tier slower than `rest`, the speed of the rest of the belt.
----@param job bpgen.Job
----@param request {item: string, place: string, count: integer, rest: number, tail: boolean}
----@param flow_of fun(machines: integer): number
----@return bpgen.StretchOfStage[]
-local function grouped(job, request, flow_of)
-  local stretches = {}
-  for machines = 1, request.count - 1 do
-    local tier = belt_stretches.tier_for(job, flow_of(machines), request.item, request.place)
-    if not (tier and tier.speed < request.rest) then
-      break
-    end
-    add_to(stretches, machines, tier, request.tail)
+-- A belt of a step that can have stretches: which one, whether they are counted from the end of its flow, how many machines they are counted along, the tier
+-- of the rest of the belt, and what the belt carries on its busiest lane after `machines` machines. There are three kinds, and everything that chooses or checks
+-- stretches goes through them: the head of an output belt, the tail of an output belt (for the column that takes from it), and the tail of an input belt.
+---@class bpgen.BeltSpec
+---@field belt string  "out", or the letter of an input belt
+---@field tail boolean
+---@field count integer
+---@field rest_tier bpgen.BeltTier|nil
+---@field item string
+---@field place "output"|"input"
+---@field flow_of fun(machines: integer): number
+
+-- What the choosing and the checking of stretches are told about a step.
+---@class bpgen.StretchRequest
+---@field out boolean  whether its output belt may have stretches
+---@field consumer bpgen.PlannedStage|nil  the step whose column takes from its output belt
+---@field fuel number  the fuel the step after this one takes from its output belt
+---@field input_flows table<string, number>|nil  what each input belt that may have stretches carries on its busiest lane
+---@field input_tiers table<string, bpgen.BeltTier>|nil  the tier of the whole of each of them
+
+-- The specs of the output belt of a step (nothing for a belt the step splits on two, which run in underground belts a stretch could cut).
+---@param planned bpgen.PlannedStage
+---@param request bpgen.StretchRequest
+---@return bpgen.BeltSpec[]
+local function output_specs(planned, request)
+  local stage, consumer, fuel = planned.stage, request.consumer, request.fuel
+  local specs = {}
+  if not request.out or planned.plan.split then
+    return specs
   end
-  return stretches
-end
-
--- The stretches at the tail of the output belt of a step, when a column after it takes from the belt (`consumer`).
----@param job bpgen.Job
----@param planned bpgen.PlannedStage
----@param consumer bpgen.PlannedStage
----@param fuel number  the fuel the step after this one takes from its output belt
----@return bpgen.StretchOfStage[]
-local function tail_of_output(job, planned, consumer, fuel)
-  local request = {item = planned.stage.item, place = "output", count = consumer.plan.machines, rest = belt_stretches.speed_of(planned.stage.belt_tier, job), tail = true}
-  return grouped(job, request, function(machines)
-    return tail_flow(planned, consumer, fuel, machines)
-  end)
-end
-
--- The stretches of the output belt of a step: its head, and its tail when a column after it takes from the belt (`consumer`).
----@param job bpgen.Job
----@param planned bpgen.PlannedStage
----@param consumer bpgen.PlannedStage|nil
----@param fuel number  the fuel the step after this one takes from its output belt
----@return bpgen.StretchOfStage[]
-local function output_stretches(job, planned, consumer, fuel)
-  local request = {item = planned.stage.item, place = "output", count = planned.plan.machines, rest = belt_stretches.speed_of(planned.stage.belt_tier, job), tail = false}
-  local found = grouped(job, request, function(machines)
+  local function spec(tail, count, flow_of)
+    return {belt = "out", tail = tail, count = count, rest_tier = stage.belt_tier, item = stage.item, place = "output", flow_of = flow_of}
+  end
+  specs[1] = spec(false, planned.plan.machines, function(machines)
     return head_flow(planned, fuel, machines)
   end)
   if consumer then
-    for _, stretch in ipairs(tail_of_output(job, planned, consumer, fuel)) do
-      found[#found + 1] = stretch
-    end
+    specs[2] = spec(true, consumer.plan.machines, function(machines)
+      return tail_flow(planned, consumer, fuel, machines)
+    end)
   end
-  return found
+  return specs
+end
+
+-- The specs of the input belts of a step that its column draws itself and whose flow is known.
+---@param planned bpgen.PlannedStage
+---@param request bpgen.StretchRequest
+---@return bpgen.BeltSpec[]
+local function input_specs(planned, request)
+  local specs = {}
+  for belt, flow in pairs(request.input_flows or {}) do
+    specs[#specs + 1] = {
+      belt = belt, tail = true, count = planned.plan.machines, rest_tier = request.input_tiers and request.input_tiers[belt], item = planned.stage.item, place = "input",
+      flow_of = function(machines)
+        return input_flow(planned, flow, machines)
+      end,
+    }
+  end
+  return specs
+end
+
+-- Every belt of a step that can have stretches, as the plan is now.
+---@param planned bpgen.PlannedStage
+---@param request bpgen.StretchRequest
+---@return bpgen.BeltSpec[]
+local function specs_of(planned, request)
+  local specs = output_specs(planned, request)
+  for _, spec in ipairs(input_specs(planned, request)) do
+    specs[#specs + 1] = spec
+  end
+  return specs
+end
+
+-- The stretches of a belt for what its spec says it carries, from one machine up to one fewer than the spec's `count` (a stretch never covers all the machines):
+-- as many as the policy gives a tier slower than the rest of the belt.
+---@param job bpgen.Job
+---@param spec bpgen.BeltSpec
+---@return bpgen.StretchOfStage[]
+local function grouped(job, spec)
+  local stretches, rest = {}, belt_stretches.speed_of(spec.rest_tier, job)
+  for machines = 1, spec.count - 1 do
+    local tier = belt_stretches.tier_for(job, spec.flow_of(machines), spec.item, spec.place)
+    if not (tier and tier.speed < rest) then
+      break
+    end
+    add_to(stretches, machines, tier, spec.tail)
+  end
+  return stretches
 end
 
 -- The belts of `found` that have stretches, or nil when none has.
@@ -164,65 +204,47 @@ local function nonempty(found)
   return next(kept) and kept or nil
 end
 
--- The stretches at the tail of an input belt of a step that its column draws itself (the first input belt of a step fed raw items, drawn plain, or one of the
--- woven belts), which carries `flow` on its busiest lane, the whole belt having `rest_tier`.
+-- The stretches that the policy gives the belts of a step that has a tier of its own for what they carry, by belt: "out", its output belt, and the input belts
+-- it draws itself whose flow is known (`input_flows`, by belt: "a" drawn plain, or "a" to "d" woven), each with the tier of the whole belt in `input_tiers`.
 ---@param job bpgen.Job
 ---@param planned bpgen.PlannedStage
----@param flow number
----@param rest_tier bpgen.BeltTier|nil
----@return bpgen.StretchOfStage[]
-local function input_stretches(job, planned, flow, rest_tier)
-  local rest = belt_stretches.speed_of(rest_tier, job)
-  return grouped(job, {item = planned.stage.item, place = "input", count = planned.plan.machines, rest = rest, tail = true}, function(machines)
-    return input_flow(planned, flow, machines)
-  end)
-end
-
--- The stretches that the policy gives the belts of a step that has a tier of its own for what they carry, by belt: "out", its output belt (nothing for a belt
--- the step splits on two, which run in underground belts a stretch could cut), and the input belts it draws itself whose flow is known (`input_flows`, by
--- belt: "a" drawn plain, or "a" to "d" woven), each with the tier of the whole belt in `input_tiers`.
----@param job bpgen.Job
----@param planned bpgen.PlannedStage
----@param request {out: boolean, consumer: bpgen.PlannedStage|nil, fuel: number, input_flows: table<string, number>|nil, input_tiers: table<string, bpgen.BeltTier>|nil}
+---@param request bpgen.StretchRequest
 ---@return table<string, bpgen.StretchOfStage[]>|nil
 function belt_stretches.choose(job, planned, request)
   local found = {}
-  if request.out and not planned.plan.split then
-    found.out = output_stretches(job, planned, request.consumer, request.fuel)
-  end
-  for belt, flow in pairs(request.input_flows or {}) do
-    found[belt] = input_stretches(job, planned, flow, request.input_tiers and request.input_tiers[belt])
+  for _, spec in ipairs(specs_of(planned, request)) do
+    found[spec.belt] = found[spec.belt] or {}
+    for _, stretch in ipairs(grouped(job, spec)) do
+      found[spec.belt][#found[spec.belt] + 1] = stretch
+    end
   end
   return nonempty(found)
 end
 
--- What a stretch of a belt of a step carries, with the plan as it is now (math.huge when what it depends on is gone, which no tier carries).
----@param planned bpgen.PlannedStage
----@param belt string  "out", or the letter of an input belt
+-- What a stretch of a belt of a step carries, with the plan as it is now: what the spec of its belt says for the machines it ends at (math.huge when there
+-- is no such spec any more, which no tier carries).
+---@param specs bpgen.BeltSpec[]
+---@param belt string
 ---@param stretch bpgen.StretchOfStage
----@param request {consumer: bpgen.PlannedStage|nil, fuel: number, input_flows: table<string, number>|nil}
 ---@return number
-local function flow_of(planned, belt, stretch, request)
-  if belt ~= "out" then
-    local flow = request.input_flows and request.input_flows[belt]
-    return flow and input_flow(planned, flow, stretch.last) or math.huge
+local function flow_of(specs, belt, stretch)
+  for _, spec in ipairs(specs) do
+    if spec.belt == belt and spec.tail == (stretch.tail == true) then
+      return spec.flow_of(stretch.last)
+    end
   end
-  if stretch.tail then
-    return request.consumer and tail_flow(planned, request.consumer, request.fuel, stretch.last) or math.huge
-  end
-  return head_flow(planned, request.fuel, stretch.last)
+  return math.huge
 end
 
 -- The stretches of one belt of a step whose tier carries what the plan now puts on them.
----@param planned bpgen.PlannedStage
+---@param specs bpgen.BeltSpec[]
 ---@param belt string
 ---@param list bpgen.StretchOfStage[]
----@param request {consumer: bpgen.PlannedStage|nil, fuel: number, input_flows: table<string, number>|nil}
 ---@return bpgen.StretchOfStage[]
-local function those_that_carry(planned, belt, list, request)
+local function those_that_carry(specs, belt, list)
   local kept = {}
   for _, stretch in ipairs(list) do
-    if belt_stretches.carries(stretch.tier, flow_of(planned, belt, stretch, request)) then
+    if belt_stretches.carries(stretch.tier, flow_of(specs, belt, stretch)) then
       kept[#kept + 1] = stretch
     end
   end
@@ -232,12 +254,12 @@ end
 -- Drops the stretches of a step whose tier cannot carry what the plan now puts on them (the stretch is then drawn with the tier of the rest of its belt),
 -- and says whether any was.
 ---@param planned bpgen.PlannedStage
----@param request {consumer: bpgen.PlannedStage|nil, fuel: number, input_flows: table<string, number>|nil}
+---@param request bpgen.StretchRequest
 ---@return boolean dropped
 function belt_stretches.drop(planned, request)
-  local kept, dropped = {}, false
+  local specs, kept, dropped = specs_of(planned, request), {}, false
   for belt, list in pairs(planned.stage.belt_stretches or {}) do
-    local carried = those_that_carry(planned, belt, list, request)
+    local carried = those_that_carry(specs, belt, list)
     dropped = dropped or #carried < #list
     kept[belt] = #carried > 0 and carried or nil
   end

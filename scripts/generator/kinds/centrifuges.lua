@@ -11,7 +11,7 @@ local kovarex = require("scripts.kovarex")
 local plants_block = require("scripts.plants_block")
 local messages = require("scripts.messages")
 local game_data = require("scripts.generator.game_data")
-local dispatch = require("scripts.generator.dispatch")
+local belt_flow = require("scripts.generator.belt_flow")
 local module_data = require("scripts.generator.module_data")
 local finishing = require("scripts.generator.finishing")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
@@ -326,7 +326,7 @@ end
 ---@return number|nil
 function centrifuges_kind.belt_flow(job)
   local block = plan_centrifuge_block(job)
-  return block and dispatch.block_belt_flow(block) or nil
+  return block and belt_flow.of_block(block) or nil
 end
 
 centrifuges_kind.generate = generate_centrifuges

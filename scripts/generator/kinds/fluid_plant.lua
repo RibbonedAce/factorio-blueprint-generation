@@ -10,6 +10,7 @@ local fluid_row = require("scripts.fluid_row")
 local fluid_plant = require("scripts.fluid_plant")
 local plants_block = require("scripts.plants_block")
 local accounting = require("scripts.generator.accounting")
+local belt_flow = require("scripts.generator.belt_flow")
 local dispatch = require("scripts.generator.dispatch")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
@@ -434,7 +435,7 @@ end
 ---@return number|nil
 function fluid_plant_kind.belt_flow(job)
   local block = plan_fluid_plant_block(job)
-  return block and dispatch.block_belt_flow(block) or nil
+  return block and belt_flow.of_block(block) or nil
 end
 
 fluid_plant_kind.problem = fluid_plant_kind.fluid_plant_problem
