@@ -247,7 +247,7 @@ end
 ---@return {job: bpgen.Job, fluid: string, amount: number}|nil
 ---@return LocalisedString|nil error_message
 local function fluid_supplier_of(job, stage, fluid, force)
-  local root, problem = recipe_tree.read_supplier(fluid.name, force)
+  local root, problem = recipe_tree.read_supplier(fluid.name, force, stage.depth + 1)
   if not root then
     return nil, problem
   end

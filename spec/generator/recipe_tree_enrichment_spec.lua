@@ -15,7 +15,7 @@ local KOVAREX = "kovarex-enrichment-process"
 
 -- The step of uranium processing whose rate is of `item`, as much of it as the reading of the enrichment looks at.
 local function step_of(item)
-  return {recipe = {name = "uranium-processing"}, item = item}
+  return {recipe = {name = "uranium-processing"}, item = item, depth = 0}
 end
 
 describe("recipe tree", function()

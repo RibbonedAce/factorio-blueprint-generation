@@ -7,6 +7,7 @@ local constants = require("scripts.constants")
 local planner = require("scripts.planner")
 local game_data = require("scripts.generator.game_data")
 local parts = require("scripts.generator.parts")
+local module_tiers = require("scripts.generator.module_tiers")
 local part_modules = require("scripts.generator.part_modules")
 local policies = require("scripts.generator.policies")
 
@@ -96,22 +97,24 @@ local function told_with(context, kind)
   return told
 end
 
--- The module of a kind that the policy of the modules chooses (the best, by default) among those the force has researched (see `part_modules.kinds`), or nil.
+-- The module of a kind that the policy of the modules chooses (the best, by default) among those the force has researched (see `part_modules.kinds`) and the row
+-- takes by its place in the tree (`module_tiers`), or nil.
 ---@param force LuaForce
 ---@param modules bpgen.ModulePart[]  from the weakest to the best
 ---@param kind "productivity"|"speed"|"efficiency"
----@param context bpgen.RowContext|nil
+---@param context bpgen.RowContext
 ---@return string|nil
 local function chosen_researched(force, modules, kind, context)
-  local researched = researched_of(force, modules)
+  local researched = module_tiers.allowed(researched_of(force, modules), modules, context.depth)
   local chosen = #researched > 0 and policies.of("module").choose(researched, told_with(context, kind)) or nil
   return chosen and chosen.name or nil
 end
 
 -- The modules the force has researched, nil when none (nothing is known without a force), of the kinds the policy of the modules offers for the row
--- in `context`: all of them, by default; for a row with `leftover`, all but the productivity module, for machines that are not to take it.
+-- in `context`: all of them, by default; for a row with `leftover`, all but the productivity module, for machines that are not to take it. Of each kind, the row
+-- takes the tiers its depth in the tree allows (`module_tiers`).
 ---@param force LuaForce|nil
----@param context? bpgen.RowContext
+---@param context bpgen.RowContext
 ---@return bpgen.AvailableModules|nil
 function module_data.available(force, context)
   if not force then
@@ -122,7 +125,7 @@ function module_data.available(force, context)
     local name = chosen_researched(force, modules, kind, context)
     available[kind] = name and read_module(kind, name) or nil
   end
-  available = policies.of("module").offered(available, context or {})
+  available = policies.of("module").offered(available, context)
   return next(available) and available or nil
 end
 
@@ -204,12 +207,10 @@ end
 -- The modules the force has researched for a row of the tree, which change the numbers of the step that takes them, and the beacon the force can build,
 -- which gives its machines more speed. Each row asks the policies of the modules and the beacons for its own, told which row it is.
 ---@param force LuaForce|nil
----@param row {item: string, recipe: {name: string}, machine: string}  the step of the row
----@param leftover boolean|nil  whether the machines take no productivity modules
+---@param context bpgen.RowContext  the row: what it makes, its machine, whether its machines take no productivity modules, and how far it is from the final product
 ---@return bpgen.AvailableModules|nil
 ---@return bpgen.BeaconData|nil
-function module_data.for_row(force, row, leftover)
-  local context = game_data.row_context(row, leftover)
+function module_data.for_row(force, context)
   local available = module_data.available(force, context)
   return available, module_data.beacon(force, available, context)
 end

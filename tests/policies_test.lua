@@ -115,6 +115,24 @@ describe("the policies of the generator", function()
     assert(not machine_modules_in(energy)["productivity-module-3"], "energy first asks for a productivity module")
   end)
 
+  test("the tier of the modules follows the depth of the step: the final step takes tier 3, its ingredients tier 2 and the steps below tier 1", function()
+    local result = assert(generator.generate("electronic-circuit", 600, everything()))
+
+    local names, furnaces = {}, {}
+    for _, entity in ipairs(result.entities) do
+      local request = entity.items and entity.items[1]
+      if entity.name == "electric-furnace" and request then
+        furnaces[request.id.name] = true
+      elseif entity.recipe and request then
+        names[entity.recipe] = request.id.name
+      end
+    end
+    assert(names["electronic-circuit"] == "productivity-module-3", "the circuits take " .. tostring(names["electronic-circuit"]))
+    assert(names["copper-cable"] == "productivity-module-2", "the cables take " .. tostring(names["copper-cable"]))
+    assert(furnaces["productivity-module-2"] and furnaces["productivity-module"], "the iron plates take tier 2 and the copper plates tier 1")
+    assert(not furnaces["productivity-module-3"], "a furnace takes tier 3")
+  end)
+
   test("beacons of efficiency modules where machines with productivity modules use more energy than a beacon does, when energy is ranked before speed", function()
     local force = everything()
     local ranking = policies.module_ranking({"productivity", "energy", "speed", "pollution"})
@@ -242,7 +260,8 @@ describe("the policies of the generator", function()
     assert(default.modules.productivity and row_of(default, "copper-cable").modules.productivity, "the default gives no productivity modules to both rows")
     assert(changed.modules.productivity, "the row of the circuit lost its productivity modules")
     local cable = row_of(changed, "copper-cable").modules
-    assert(cable.productivity == nil and cable.efficiency == "efficiency-module-3", "the cable row has " .. serpent.line(cable))
+    -- the cables make what the circuit takes, so they take the tier below the best (see `module_tiers`)
+    assert(cable.productivity == nil and cable.efficiency == "efficiency-module-2", "the cable row has " .. serpent.line(cable))
   end)
 
   test("one row has no beacon when the policy of the beacons gives it none, and the others keep theirs", function()

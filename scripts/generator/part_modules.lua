@@ -17,6 +17,7 @@ local BENEFIT = {productivity = 1, speed = 1, consumption = -1, pollution = -1}
 ---@class bpgen.ModulePart
 ---@field name string
 ---@field health number  always 0: an item has none, the field is for the ranking
+---@field tier integer  of the module inside its category, as the game says (1, 2 and 3 in the base game), which `module_tiers` limits by the row's place in the tree
 ---@field productivity number
 ---@field speed number
 ---@field consumption number
@@ -52,7 +53,8 @@ end
 local function describe(name, item)
   local effects = item.module_effects
   return {
-    name = name, health = 0, productivity = effects.productivity or 0, speed = effects.speed or 0,
+    name = name, health = 0, tier = assert(item.tier, "generator: the game does not give the tier of " .. name),
+    productivity = effects.productivity or 0, speed = effects.speed or 0,
     consumption = effects.consumption or 0, pollution = effects.pollution or 0,
   }
 end

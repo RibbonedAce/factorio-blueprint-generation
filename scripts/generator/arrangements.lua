@@ -153,14 +153,15 @@ end
 ---@param name string
 ---@param force LuaForce|nil
 ---@param kept string|nil
+---@param depth integer  of the step: one more than that of the step it serves
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
-local function named_step(name, force, kept)
+local function named_step(name, force, kept, depth)
   local prototype = prototypes.recipe[name]
   if not prototype then
     return nil, messages.missing_prototype()
   end
-  return recipe_tree.read_root(prototype, force, nil, kept ~= nil and not makes(prototype, kept))
+  return recipe_tree.read_root(prototype, force, nil, kept ~= nil and not makes(prototype, kept), depth)
 end
 
 -- The fluid a recipe takes that boilers make (coal liquefaction takes steam), as the recipe says it, or nil: a boiler of the game makes it at a
@@ -206,14 +207,14 @@ local function read_cracking_layout(root, force)
   end
   local kept = recipes.leftover and root.item -- nil without a leftover: then every step makes the blueprint's fluid
   for index, name in ipairs(recipes.crack) do
-    local stage, problem = named_step(name, force, kept)
+    local stage, problem = named_step(name, force, kept, root.depth + 1)
     if not stage then
       return nil, problem
     end
     arrangement.cracking[index] = stage
   end
   if recipes.leftover then
-    local stage, problem = named_step(recipes.leftover, force, kept)
+    local stage, problem = named_step(recipes.leftover, force, kept, root.depth + 1)
     if not stage then
       return nil, problem
     end
@@ -240,7 +241,7 @@ local function read_made_fluid(stage, force)
   if not fluid then
     return nil, messages.fluid_row_recipe(stage.item)
   end
-  local maker, problem = recipe_tree.read_maker(fluid, force)
+  local maker, problem = recipe_tree.read_maker(fluid, force, stage.depth + 1)
   if not maker then
     return nil, problem
   end
@@ -394,7 +395,7 @@ local function read_consumer_layout(root, force)
   if not (prototype and makes(prototype, fluid)) then
     return nil, messages.missing_prototype()
   end
-  local source, problem = recipe_tree.read_root(prototype, force, fluid)
+  local source, problem = recipe_tree.read_root(prototype, force, fluid, nil, root.depth + 1)
   if not source then
     return nil, problem
   end

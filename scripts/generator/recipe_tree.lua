@@ -11,7 +11,7 @@ local parts = require("scripts.generator.parts")
 local part_fuels = require("scripts.generator.part_fuels")
 local part_machines = require("scripts.generator.part_machines")
 local recipe_choices = require("scripts.generator.recipe_choices")
-local recipes = require("scripts.recipes")
+local recipe_product = require("scripts.generator.recipe_product")
 
 local recipe_tree = {}
 
@@ -250,6 +250,7 @@ end
 ---@field energy_beacon? boolean  whether the beacon of this step holds efficiency modules and is for the energy: its machines' `boosted_speed` is the speed they have without it, and the planner builds it in a column of more than three machines whatever the number of machines (see `module_data.add_beacon`)
 ---@field boosted_speed? number  of machines a beacon may reach: their speed with their own modules and the beacon's (see `module_data.apply`); nil when none can have one, or the force has no beacon
 ---@field beacon? bpgen.BeaconData  the beacon that gives the machines that speed
+---@field depth integer  how far the step is from the final product: 0 for the step of the recipe picked, one more for each step down, and one more than the step it serves for a step that makes its fluid or cracks what else that makes (see `module_tiers`)
 ---@field inserters? bpgen.RowInserters  the inserters the policy of the inserters chose for this row; nil only when the game has no plain inserter (the blueprint is then refused)
 ---@field belt_tier? bpgen.BeltTier  the tier the policy of the belts gave the output belt of this step, when it is not the blueprint's (see scripts/generator/belt_tiers.lua)
 ---@field belt_speed? number  the speed of the slowest belt the step takes from or drops on, when it is slower than the blueprint's; its inserters are counted with it
@@ -305,8 +306,9 @@ end
 ---@param stage bpgen.ChainStage
 ---@param force LuaForce|nil  whose research decides the modules and the beacons of every row
 ---@param leftover boolean|nil  whether the machines take no productivity modules (see `module_data.available`)
+---@param depth integer  how far the step is from the final product (see `bpgen.RowContext.depth`)
 ---@return bpgen.StageData|nil
-local function read_stage(stage, force, leftover)
+local function read_stage(stage, force, leftover, depth)
   local machine = prototypes.entity[stage.machine]
   local machine_speed = machine and machine.get_crafting_speed()
   if not (machine and machine_speed) then
@@ -314,95 +316,17 @@ local function read_stage(stage, force, leftover)
   end
   local suppliers = {}
   for index, supplier in ipairs(stage.suppliers) do
-    suppliers[index] = read_stage(supplier, force, leftover)
+    suppliers[index] = read_stage(supplier, force, leftover, depth + 1)
     if not suppliers[index] then
       return nil
     end
     check_can_feed(stage, suppliers[index])
   end
   local read = describe_stage(stage, machine, machine_speed, suppliers)
-  read.inserters = game_data.row_inserters(force, game_data.row_context(stage, leftover))
-  local modules, beacon = module_data.for_row(force, stage, leftover)
-  module_data.apply(read, machine, modules, beacon)
+  local context = game_data.row_context(stage, leftover, depth)
+  read.depth, read.inserters = depth, game_data.row_inserters(force, context)
+  module_data.apply(read, machine, module_data.for_row(force, context))
   return read
-end
-
--- Whether a product of the recipe comes only some of the time: its chance is below one.
----@param prototype LuaRecipePrototype
----@return boolean
-local function has_chance_product(prototype)
-  for _, product in ipairs(prototype.products) do
-    if product.probability and product.probability < 1 then
-      return true
-    end
-  end
-  return false
-end
-
--- The product of a recipe that makes several, which a rate is of when nothing says which: its first (for the recipe that empties a barrel, its fluid,
--- which the game may list after the barrel), but for a recipe whose products come by
--- chance the one it makes least of in a craft (the first of equals), so that the rate is of the scarce one. For uranium processing that is the
--- uranium-235, and the common uranium-238 is what the machines have in excess. Nil for a recipe that makes nothing.
----@param prototype LuaRecipePrototype
----@return Product|nil
-local function default_product(prototype)
-  local emptied = recipes.emptied_fluid(prototype)
-  if emptied then
-    return emptied
-  end
-  if not has_chance_product(prototype) then
-    return prototype.products[1]
-  end
-  local least, least_amount
-  for index, product in ipairs(prototype.products) do
-    local amount = prototype.get_product_amount(index)
-    if not least or amount < least_amount then
-      least, least_amount = product, amount
-    end
-  end
-  return least
-end
-
--- The product of a recipe that is asked for: the one named, which the recipe has to make, or else the one picked at the start for a
--- recipe whose product the player picks (see `recipes.product_choice`), or else the one that `default_product` gives (the only one of most
--- recipes). Nil for a recipe that makes nothing.
----@param prototype LuaRecipePrototype
----@param product_name string|nil
----@return Product|nil
-local function product_of(prototype, product_name)
-  local choice = recipes.product_choice(prototype.name)
-  local wanted = product_name or (choice and choice.default)
-  if not wanted then
-    return default_product(prototype)
-  end
-  for _, product in ipairs(prototype.products) do
-    if product.name == wanted then
-      return product
-    end
-  end
-  error("generator: the recipe " .. prototype.name .. " does not make " .. wanted)
-end
-
--- The item a recipe makes besides its product when the product is a fluid and the recipe takes items and no fluid (the recipe that empties a barrel
--- makes the barrel back), which rides the output belt of its machines. Nil for any other recipe.
----@param prototype LuaRecipePrototype
----@param product Product  the product asked for
----@return string|nil
-local function output_item_of(prototype, product)
-  if product.type ~= "fluid" or #prototype.ingredients == 0 then
-    return nil
-  end
-  for _, ingredient in ipairs(prototype.ingredients) do
-    if ingredient.type == "fluid" then
-      return nil
-    end
-  end
-  for _, made in ipairs(prototype.products) do
-    if made.type == "item" then
-      return made.name
-    end
-  end
-  return nil
 end
 
 -- The steps for the recipe the player picked with the data of their machines: the step that makes its product, with the steps that
@@ -410,12 +334,13 @@ end
 -- machine.
 ---@param prototype LuaRecipePrototype  the recipe picked
 ---@param force LuaForce|nil  whose research decides the machines
----@param product_name? string  the product asked for, of a recipe that makes several (see `product_of`)
+---@param product_name? string  the product asked for, of a recipe that makes several (see `recipe_product.of`)
 ---@param no_productivity? boolean  whether the machines take no productivity modules (see `module_data.available`)
+---@param depth? integer  how far the step is from the final product, when it makes something another step takes (0, the default: it is the final product)
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
-function recipe_tree.read_root(prototype, force, product_name, no_productivity)
-  local product = product_of(prototype, product_name)
+function recipe_tree.read_root(prototype, force, product_name, no_productivity, depth)
+  local product = recipe_product.of(prototype, product_name)
   if not product then
     return nil, messages.unsupported_recipe()
   end
@@ -430,11 +355,11 @@ function recipe_tree.read_root(prototype, force, product_name, no_productivity)
     ---@cast culprit string
     return nil, messages.chain_problem(reason, culprit)
   end
-  local root = read_stage(stage, force, no_productivity)
+  local root = read_stage(stage, force, no_productivity, depth or 0)
   if not root then
     return nil, messages.missing_prototype()
   end
-  root.output_item = output_item_of(prototype, product)
+  root.output_item = recipe_product.output_item(prototype, product)
   return root, nil
 end
 
@@ -482,7 +407,7 @@ function recipe_tree.read_enrichment(stage, force)
   end
   local step = production_of({prototype = prototype, machines = machines}, force, stage.item) --[[@as bpgen.ChainStage]]
   step.item, step.suppliers = stage.item, {}
-  local read = read_stage(step, force)
+  local read = read_stage(step, force, nil, stage.depth)
   if not read then
     return nil, messages.missing_prototype()
   end
@@ -546,24 +471,26 @@ end
 ---@param recipe_name string|nil
 ---@param fluid_name string
 ---@param force LuaForce|nil
+---@param depth integer  of the step: one more than that of the step that takes the fluid
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
-local function read_maker_of(recipe_name, fluid_name, force)
+local function read_maker_of(recipe_name, fluid_name, force, depth)
   local prototype = recipe_name and prototypes.recipe[recipe_name]
   if not prototype then
     return nil, messages.chain_problem("no-recipe", fluid_name)
   end
-  return recipe_tree.read_root(prototype, force, #prototype.products > 1 and fluid_name or nil)
+  return recipe_tree.read_root(prototype, force, #prototype.products > 1 and fluid_name or nil, nil, depth)
 end
 
 -- The step that makes a fluid that a recipe takes: the recipe `fluid_maker` gives for it with its machines. Nil and the message for the player
 -- when no row of machines makes the fluid, or the game does not have the recipe.
 ---@param fluid_name string
 ---@param force LuaForce|nil
+---@param depth integer  of the step: one more than that of the step that takes the fluid
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
-function recipe_tree.read_maker(fluid_name, force)
-  return read_maker_of(recipe_tree.fluid_maker(fluid_name, force), fluid_name, force)
+function recipe_tree.read_maker(fluid_name, force, depth)
+  return read_maker_of(recipe_tree.fluid_maker(fluid_name, force), fluid_name, force, depth)
 end
 
 -- Whether some recipe makes, beside the column of a step of a recipe on belts, a fluid the step takes: a chain, a row of machines or an oil
@@ -578,12 +505,13 @@ end
 -- game lacks the recipe, or it cannot be read.
 ---@param fluid_name string  one that `has_supplier` says yes to
 ---@param force LuaForce|nil
+---@param depth integer  of the step: one more than that of the step that takes the fluid
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
-function recipe_tree.read_supplier(fluid_name, force)
+function recipe_tree.read_supplier(fluid_name, force, depth)
   local supply = recipe_choices.fluid_supply(fluid_name)
   local recipe_name = supply and (supply.kind == "row" and recipe_tree.fluid_maker(fluid_name, force) or supply.recipe)
-  return read_maker_of(recipe_name, fluid_name, force)
+  return read_maker_of(recipe_name, fluid_name, force, depth)
 end
 
 -- The machine's size in tiles. `dispatch.problem` has already refused a machine

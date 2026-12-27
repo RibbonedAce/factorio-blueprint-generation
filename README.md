@@ -90,8 +90,9 @@ What has to hold true in the game for the mod to work properly. Only the base ga
 ### Modules
 
 - The modules are found by their effects (read): the best one the force has researched of those that raise productivity, those that raise speed and those that lower consumption goes in every slot of a machine, ranked by productivity, then speed, then the lowest consumption and pollution. A machine takes a module when it allows every effect of it that helps, and a recipe takes the productivity it allows (a recipe that allows none is built without).
+- The tier of the modules depends on where the step is in the blueprint, since the best tier is expensive: the machines that make what you asked for take the best tier the force has researched, the steps that make its ingredients take the tier below it, and every step below those takes the first tier (tiers 3, 2 and 1 in the base game). The tiers are the game's own (`tier` of a module).
 - Productivity modules go in the machines of a step whose recipe allows them; a machine that only makes a byproduct (the runoff of an oil blueprint) gets speed and efficiency instead.
-- The beacon is 3 x 3 with a supply area that reaches three tiles, a distribution effectivity and a number of slots that are read, and the first number of its profile is 1 (one beacon gives a machine its whole effect). It holds the best speed module in every slot. The beacon is placed between two machines of a pair, which it reaches and no others. A game whose beacon differs is stopped with a message.
+- The beacon is 3 x 3 with a supply area that reaches three tiles, a distribution effectivity and a number of slots that are read, and the first number of its profile is 1 (one beacon gives a machine its whole effect). It holds the best speed module its step takes (see the tiers above) in every slot. The beacon is placed between two machines of a pair, which it reaches and no others. A game whose beacon differs is stopped with a message.
 
 ### Storage
 

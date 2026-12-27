@@ -899,6 +899,7 @@ function builders.fake_prototypes(options)
       local name = builders.module_name(kind, tier)
       items[name] = item(name)
       items[name].type, items[name].category, items[name].module_effects = "module", kind, tiers[tier]
+      items[name].tier = tier
     end
   end
   local fluids = {}

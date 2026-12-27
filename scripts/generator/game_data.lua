@@ -352,13 +352,16 @@ end
 ---@field recipe_name? string  the recipe of the row
 ---@field machine? string  the machine of the row
 ---@field leftover? boolean  whether the row's machines take no productivity modules (they make only a leftover)
+---@field depth integer  how far the row is from the final product: 0 for the step of the recipe picked, 1 for the steps that make what it takes, and so on down (see `module_tiers`)
 
--- What the policies are told of a row of the tree: the item it makes, its recipe and machine, and whether its machines take no productivity modules.
+-- What the policies are told of a row of the tree: the item it makes, its recipe and machine, whether its machines take no productivity modules, and how far
+-- it is from the final product.
 ---@param row {item: string, recipe: {name: string}, machine: string}  the step of the row
 ---@param leftover boolean|nil
+---@param depth integer
 ---@return bpgen.RowContext
-function game_data.row_context(row, leftover)
-  return {item_name = row.item, recipe_name = row.recipe.name, machine = row.machine, leftover = leftover}
+function game_data.row_context(row, leftover, depth)
+  return {item_name = row.item, recipe_name = row.recipe.name, machine = row.machine, leftover = leftover, depth = depth}
 end
 
 ---@class bpgen.RowInserters  the inserters of one row of the tree, which the policy of the inserters chose for that row
