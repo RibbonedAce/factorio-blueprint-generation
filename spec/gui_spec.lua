@@ -23,15 +23,19 @@ describe("the window", function()
   }
   local player, frame
   local unlock_by_making = false -- the value of the mod setting of the player that asks for what the force has made; a spec sets it before it opens the window
+  local print_log = true -- the value of the mod setting that asks for the message after a blueprint is made, which is on to start with, as the game gives it
 
   before_each(function()
     unlock_by_making = false
+    print_log = true
     -- With the crackings: they make the gas the product to start with.
     _G.prototypes = oil_game.the_game{recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), {[ADVANCED] = advanced})}
     player = fake_gui.player(builders.fake_force{})
     _G.game = {get_player = function() return player end}
     _G.storage = {}
-    _G.settings = {get_player_settings = function() return {[options.UNLOCK_SETTING] = {value = unlock_by_making}} end}
+    _G.settings = {get_player_settings = function()
+      return {[options.UNLOCK_SETTING] = {value = unlock_by_making}, [options.LOG_SETTING] = {value = print_log}}
+    end}
     gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
     frame = player.gui.screen["blueprint-generation-frame"]
   end)
@@ -115,6 +119,25 @@ describe("the window", function()
 
     local message = player.printed[1]
     assert.are.same({"blueprint-generation.generated-with-leftover", {"fluid-name.heavy-oil"}}, {message[1], message[3]})
+  end)
+
+  it("prints nothing after a blueprint is made while the mod setting that asks for the log is off, and still puts the blueprint on the cursor", function()
+    print_log = false -- read when the blueprint is made, and not when the window opened
+
+    clicks_generate()
+
+    assert.are.same({}, player.printed)
+    assert.is_true(#player.cursor_stack.entities > 0)
+  end)
+
+  it("prints the refusals whatever the mod setting of the log says", function()
+    print_log = false
+    picks_recipe(ADVANCED)
+
+    picks(product_picker(), nil)
+    clicks_generate()
+
+    assert.are.same({{"blueprint-generation.error-no-product"}}, player.printed)
   end)
 
   it("empties the row again when a recipe that makes one thing is picked", function()

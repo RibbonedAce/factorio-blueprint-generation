@@ -378,7 +378,9 @@ local function generate_blueprint(player)
   cursor.blueprint_description = result.description
 
   close_window(player)
-  player.print(result.message)
+  if settings.get_player_settings(player)[options.LOG_SETTING].value then
+    player.print(result.message)
+  end
 end
 
 -- The shortcut-bar button was clicked: open the window, or close it if open.

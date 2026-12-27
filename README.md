@@ -17,6 +17,7 @@ The message tells you what the blueprint makes a minute and how much of each raw
 In Settings > Mod settings > Per player:
 
 - **Count only what you have made as unlocked** (off by default). Off, a part a blueprint is built of (a machine, belt, inserter, pole, pipe, chest, lamp, display panel, module or beacon) counts as unlocked once it is researched. On, it counts only once your force has crafted or built at least one, on any surface, so a blueprint is built of parts you can already make. The numbers are your force's, from the game's production and build statistics, so everyone on the force is held to the same; the setting is yours alone. The weakest part of each kind (the small electric pole, the pipe) is still used when you have made none, as it is when you have researched none, but the shortcut is not available until you have made the weakest belt, electric inserter and electric pole, and a recipe is offered only once you have made a machine for it and for every recipe it needs (a furnace, say, before a recipe made in one). The recipe you pick and the recipes it needs are not held to it.
+- **Print the log after a blueprint is made** (on by default). On, the message after a blueprint is made is printed: how much it makes a minute, the raw items it uses and the belts to bring in. Off, nothing is printed after a blueprint is made, so the message is a log for those who want it; a message that says why a blueprint could not be made is still shown.
 
 ## Recipes
 

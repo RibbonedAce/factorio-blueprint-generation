@@ -12,4 +12,13 @@ data:extend({
     default_value = false,
     order = "a",
   },
+  -- Whether the message after a blueprint is made (what it makes a minute, the raw items it uses, the belts to bring in) is printed to the player: the log of what
+  -- the generator did. Off prints nothing after a blueprint is made; the refusals and the other messages of the window still do.
+  {
+    type = "bool-setting",
+    name = "blueprint-generation-print-log",
+    setting_type = "runtime-per-user",
+    default_value = true,
+    order = "b",
+  },
 })

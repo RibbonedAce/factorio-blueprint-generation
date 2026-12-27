@@ -66,4 +66,14 @@ describe("the mod settings", function()
     assert.is_truthy(found)
     assert.are.same({"bool-setting", false}, {found.type, found.default_value})
   end)
+
+  it("hold the one that asks for the log after a blueprint is made, on to start with, as it was before there was a setting", function()
+    local found
+    for _, setting in ipairs(declared()) do
+      found = found or (setting.name == options.LOG_SETTING and setting)
+    end
+
+    assert.is_truthy(found)
+    assert.are.same({"bool-setting", true}, {found.type, found.default_value})
+  end)
 end)

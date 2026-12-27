@@ -169,6 +169,9 @@ end
 -- The name of the mod setting of the player (settings.lua) that makes a part count as unlocked only once the force has made one.
 options.UNLOCK_SETTING = "blueprint-generation-unlock-by-making"
 
+-- The name of the mod setting of the player (settings.lua) that asks for the message after a blueprint is made to be printed, the log of what the generator did.
+options.LOG_SETTING = "blueprint-generation-print-log"
+
 -- The policies the mod settings of a player stand for, by area, or nil when every one is a default. `value_of` gives the value of a setting by its name (for the
 -- player of the window, `settings.get_player_settings(player)[name].value`).
 ---@param value_of fun(name: string): any
