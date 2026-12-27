@@ -174,7 +174,7 @@ end
 policies.defaults = {
   -- Belts: the underground belt that reaches farthest of those at one speed; the tier used is the best the force has unlocked (the first tier counts as
   -- unlocked, so that every blueprint has belts). `context.rate_per_minute` is the rate asked for. For each place of a recipe on belts (`context.place`:
-  -- the output belt of a step or a stretch of it, an input belt, a belt of the band) the candidates are the tiers whose lane carries `context.expected_rate`,
+  -- the output belt of a step, an input belt, a belt of the band) the candidates are the tiers whose lane carries `context.expected_rate`,
   -- the busiest lane's flow a minute there, so that a policy that takes the weakest of them (`policies.shipped.belt.slowest`) draws the belt with the slowest
   -- tier that carries it; the default takes the best, so that every place has the blueprint's tier.
   belt = {id = "best", keys = function(candidate) return {candidate.reach} end, choose = best},

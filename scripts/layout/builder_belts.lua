@@ -12,95 +12,14 @@ local north, east, south, west = defines.direction.north, defines.direction.east
 
 ---@alias bpgen.BeltWhich "out"|"a"|"b"|"c"|"d"|"fuel"  which belt of a column a tile belongs to: its output belt, one of its input belts (see `bpgen.Belts`), or its belt of fuel
 
--- The tile rows the machines `from` to `to` of this column stand in, counted from where the flow of a belt that runs by them starts (from the top for a belt that
--- runs south, from the bottom for one that runs north), from `low` up to but not including `high`; the end of the flow beyond the last machine, and the start of
--- it before the first, are open (`-math.huge` and `math.huge`). The tiles of a belt are drawn in order of their rows along its flow, so every tile of the rows before
--- `high` comes before every tile of the rows from it (the winding belt too: its seams go down the rows, never back up them).
----@param from integer
----@param to integer
----@param north boolean  whether the belt runs north
----@return number low
----@return number high
-function Builder:rows_along(from, to, north)
-  local before, after = self:flow_boundary(from - 1, north), self:flow_boundary(to, north)
-  if north then
-    return after, before
-  end
-  return before, after
-end
-
--- The tile row at which the flow of a belt that runs by this column has passed `passed` of its machines: the rows before it (above it for a belt that runs south,
--- below it for one that runs north) are the ones the flow has been through. Open (`-math.huge` for the top, `math.huge` for the bottom) before the first machine
--- and after the last.
----@param passed integer
----@param north boolean  whether the belt runs north
----@return number
-function Builder:flow_boundary(passed, north)
-  local count = self.machine_count
-  local start = north and math.huge or -math.huge -- the open end where the flow starts
-  if passed <= 0 then
-    return start
-  elseif passed >= count then
-    return -start
-  end
-  return self:machine_top(north and count - passed or passed)
-end
-
--- Whether the belt `which` of this column runs north: the output belt when the next column takes it north, and the woven input belts, which come up from the
--- arcs of the columns that make what the machines eat; the other input belts run south.
----@param which bpgen.BeltWhich
----@return boolean
-function Builder:belt_runs_north(which)
-  if which == "out" then
-    return self:output_runs_north()
-  end
-  return self.weave ~= nil
-end
-
--- The tile rows a stretch of the belt `which` covers, from `low` up to but not including `high`. A stretch at the head of a belt (see `bpgen.BeltStretch`)
--- is of the first machines of this column along the flow, when the belt is its output belt: the belt carries only what those machines have put on it. A stretch at
--- the tail is of the last machines of the column that takes from the belt, counted from the end of the flow: the belt carries only what they will take. That is this
--- column for its input belt, and the column after it for its output belt, which is that column's input belt.
----@param which bpgen.BeltWhich
----@param stretch bpgen.BeltStretch
----@return number low
----@return number high
-function Builder:stretch_rows(which, stretch)
-  local north = self:belt_runs_north(which)
-  if not stretch.tail then
-    return self:rows_along(stretch.first, stretch.last, north)
-  end
-  local consumer = which == "out" and assert(self.after, "layout: a stretch at the tail of an output belt needs the column that takes from it") or self
-  local count = consumer.machine_count
-  return consumer:rows_along(count - stretch.last + 1, count - stretch.first + 1, north)
-end
-
--- The tier of the stretch of the belt `which` that a tile in `row` is in, or nil when it is in none. A tile that two stretches cover (one at the head, put
--- there by what the machines before it make, and one at the tail, by what the machines after it take) carries no more than either says, so either tier does.
----@param which bpgen.BeltWhich
----@param row integer
----@return bpgen.BeltTierNames|nil
-function Builder:stretch_names(which, row)
-  local stretches = self.names.stretch_of and self.names.stretch_of[which] or {}
-  for _, stretch in ipairs(stretches) do
-    local low, high = self:stretch_rows(which, stretch)
-    if low <= row and row < high then
-      return stretch.tier
-    end
-  end
-  return nil
-end
-
--- The names a tile of a belt of this column is drawn with: those of the stretch of the belt it is in, when that has a tier of its own
--- (`bpgen.SharedNames.stretch_of`); else those of the tier the column was given for that belt (`bpgen.SharedNames.tier_of`); else the names every belt
--- of the blueprint has. A belt a policy gives no tier of its own is drawn with the shared ones.
+-- The names a tile of a belt of this column is drawn with: those of the tier the column was given for that belt (`bpgen.SharedNames.tier_of`), else the names
+-- every belt of the blueprint has. A belt a policy gives no tier of its own is drawn with the shared ones, and a belt has one tier from end to end: it changes
+-- only where another belt joins it (the belts between two columns, and the band that brings in the raw items, are belts of their own).
 ---@param which? bpgen.BeltWhich  nil for a belt that has no tier of its own
----@param row? integer  the tile row, for a belt that has stretches
 ---@return bpgen.BeltTierNames
-function Builder:belt_names(which, row)
+function Builder:belt_names(which)
   local names = self.names
-  local stretch = which and row and self:stretch_names(which, row)
-  return stretch or which and names.tier_of and names.tier_of[which] or names
+  return which and names.tier_of and names.tier_of[which] or names
 end
 
 ---@param column integer  tile column
@@ -108,7 +27,7 @@ end
 ---@param direction defines.direction  the way the belt runs
 ---@param which? bpgen.BeltWhich  the belt the tile belongs to
 function Builder:add_belt(column, row, direction, which)
-  self:add({name = self:belt_names(which, row).belt, position = grid.position(column, row), direction = direction})
+  self:add({name = self:belt_names(which).belt, position = grid.position(column, row), direction = direction})
 end
 
 -- A run of belt tiles down one column of the layout, all running the same way.
@@ -335,8 +254,8 @@ function Builder:add_input_weave()
   for _, entry in ipairs(self.weave.tiles) do
     local column, row = geometry.input_belt_column + entry.column, self:weave_row(entry.row)
     local way = ({east = east, west = west})[entry.way] or north
-    -- every tile of a belt, its splitters and its undergrounds too, has the tier of that belt where the tile is, and an exit the tier of its entrance
-    local tier = self:belt_names(entry.belt, self:weave_row(entry.pair_row or entry.row))
+    -- every tile of a belt, its splitters and its undergrounds too, has the tier of that belt
+    local tier = self:belt_names(entry.belt)
     if entry.kind == "belt" then
       self:add_belt(column, row, way, entry.belt)
     elseif entry.kind == "splitter" then

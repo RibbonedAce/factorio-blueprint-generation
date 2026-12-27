@@ -7,7 +7,6 @@
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local belt_stretches = require("scripts.generator.belt_stretches")
 local belt_tiers = require("scripts.generator.belt_tiers")
 local policies = require("scripts.generator.policies")
 local placed = require("tests.support.placed")
@@ -76,9 +75,10 @@ describe("the belts of each place", function()
     end)
   end
 
-  -- The head of the output belt of a step carries what its first machines make (see `choose_stretches` in scripts/generator/belt_tiers.lua), so a policy is asked
-  -- for it with that flow, for as many machines as it gives a slower tier than the rest of the belt: a recipe with many machines makes it ask for a great many.
-  test("asks the policy, for the output belt of a step, also for what its first machines put on it, and builds the blueprint with the stretches it gives", function()
+  -- A belt has one tier from end to end, the one that carries the most it carries (it changes only where another belt joins it), so a policy is asked for the
+  -- output belt of a step once, with the whole of its flow, and not for what the first machines put on it or the last take: a recipe with many machines,
+  -- which is where a belt that filled up along its length would show, asks for one flow of each.
+  test("asks the policy once, with the whole flow, for the output belt of each step, and builds the blueprint with the tier it gives", function()
     async(600)
     local force = game.forces.player
     unlock.apply(force, unlock.STATES.everything)
@@ -92,21 +92,9 @@ describe("the belts of each place", function()
       return slowest_that_carries(candidates, context)
     end}}}
 
-    local chooser, seen = belt_stretches.choose, {}
-    belt_stretches.choose = function(job, planned, request)
-      local found = chooser(job, planned, request)
-      for belt, list in pairs(found or {}) do
-        seen[belt] = (seen[belt] or 0) + #list
-      end
-      return found
-    end
-    local ok, result, problem = pcall(generator.generate, "advanced-circuit", 600, force, nil, recording)
-    belt_stretches.choose = chooser
+    local result, problem = generator.generate("advanced-circuit", 600, force, nil, recording)
 
-    assert(ok, tostring(result))
     assert(result, "refused: " .. serpent.line(problem, {comment = false}))
-    -- the head and the tail of the output belts, the tail of the first input belt of the steps fed raw items, and the tail of a woven belt
-    assert(seen.out and seen.a and seen.b, "stretches were chosen for " .. serpent.line(seen, {comment = false}))
     local most = 0
     for _, rates in pairs(asked) do
       local count = 0
@@ -115,7 +103,8 @@ describe("the belts of each place", function()
       end
       most = math.max(most, count)
     end
-    assert(most > 3, string.format("the policy was asked for at most %d different flows of the output belt of one step", most))
+    assert(next(asked), "the policy was not asked for an output belt")
+    assert(most <= 2, string.format("the policy was asked for %d different flows of the output belt of one step", most))
     placed.assert_sound(result)
   end)
 

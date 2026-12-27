@@ -428,7 +428,7 @@ describe("policies", function()
       assert.is_true(count_named(low.entities, "transport-belt") > 0)
       assert.are.equal(0, count_named(low.entities, "fast-transport-belt")) -- nothing at 100 a minute needs more than the basic belt
       assert.is_true(count_named(middle.entities, "fast-transport-belt") > 0)
-      assert.is_true(count_named(middle.entities, "transport-belt") > 0) -- the coal, and the first machines' stretch of the belt of plates, which carries little
+      assert.is_true(count_named(middle.entities, "transport-belt") > 0) -- the coal, which carries little
       assert.are.equal(0, count_named(middle.entities, "express-transport-belt"))
       assert.is_true(count_named(high.entities, "express-transport-belt") > count_named(middle.entities, "express-transport-belt"))
     end)

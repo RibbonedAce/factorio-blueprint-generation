@@ -479,7 +479,6 @@ function layout_stage(planned, lane, pole_reach)
     load = planned.plan.load,
     machine = planned.stage.machine,
     belt_tiers = belt_tiers_of(planned),
-    belt_stretches = planned.stage.belt_stretches,
     inserter_names = planned.stage.inserters and planned.stage.inserters.names,
     recipe = recipe_to_set(planned.stage),
     shape = shape_of(planned, pole_reach),

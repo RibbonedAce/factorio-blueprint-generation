@@ -222,7 +222,6 @@ end
 ---@field winding_mirror? integer  while the winding belt that runs north is drawn: the sum of the rows a tile and its reflection are in (see `Builder:add_winding_tile`)
 ---@field pole_plan? {input: table<integer, integer>, output: table<integer, integer>}  the rows of the poles beside the machines, by machine number, once the machines are added (see `Builder:side_pole_plan`)
 ---@field before? bpgen.Builder  the column before this one in its chain, whose output belt this column's input belt is
----@field after? bpgen.Builder  the column after this one in its chain, which takes from this column's output belt (see `Builder:stretch_rows`)
 ---@field weave? bpgen.WeavePlan  of a column that takes from woven belts: the pattern for its machines (see scripts/weave.lua)
 ---@field weave_pole_rows? integer[]  of such a column, the rows of the pattern where the poles beside the belts stand
 ---@field fluid_pole_rows? integer[]  of a column with a fluid and one input belt, the tile rows where the poles of the input side stand, in the tunnel column

@@ -118,7 +118,7 @@ end
 ---@param before bpgen.Builder
 ---@param builder bpgen.Builder
 local function join_to(before, builder)
-  builder.before, before.after = before, builder
+  builder.before = before
   local join = before.geometry.output_split and link_two_belts or share_belt
   join(before, builder)
 end
@@ -135,7 +135,6 @@ local function names_of(stage, names)
     pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
     pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
     tiers = names.tiers, tier_of = stage.belt_tiers, -- the tiers of belts the blueprint is drawn with, and those of the belts of this column
-    stretch_of = stage.belt_stretches, -- and the stretches of its belts that have a tier of their own
   }
 end
 

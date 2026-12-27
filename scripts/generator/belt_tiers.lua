@@ -9,7 +9,6 @@ local accounting = require("scripts.generator.accounting")
 local band_flows = require("scripts.band_flows")
 local belt_flow = require("scripts.generator.belt_flow")
 local belt_names = require("scripts.belt_names")
-local belt_stretches = require("scripts.generator.belt_stretches")
 local dispatch = require("scripts.generator.dispatch")
 local game_data = require("scripts.generator.game_data")
 local job_reader = require("scripts.generator.job_reader")
@@ -22,7 +21,36 @@ local belt_tiers = {}
 -- How many times the plan is made again: a tier that the new plan does not fit is dropped each time, so a few passes always end.
 local MAX_PASSES = 6
 
-local tier_for, speed_of, carries = belt_stretches.tier_for, belt_stretches.speed_of, belt_stretches.carries
+-- A lane that is exactly full can add up to a hair more than it carries; that is not over.
+local EPSILON = 1e-9
+
+-- The tier the policy gives a belt that carries `flow` a minute on its busiest lane, or nil for the blueprint's.
+---@param job bpgen.Job
+---@param flow number
+---@param item string
+---@param place string  "output" or "input": where the belt is
+---@return bpgen.BeltTier|nil
+local function tier_for(job, flow, item, place)
+  local context = {recipe_name = job.root.recipe.name, rate_per_minute = job.rate_per_minute, item_name = item, place = place, expected_rate = flow}
+  local tier = game_data.belt_tier_for(job, flow, context)
+  return tier and tier.speed < job.belt_speed and tier or nil
+end
+
+-- The speed of a belt of a tier, or the blueprint's when it has none of its own.
+---@param tier bpgen.BeltTier|nil
+---@param job bpgen.Job
+---@return number
+local function speed_of(tier, job)
+  return tier and tier.speed or job.belt_speed
+end
+
+-- Whether a belt of a tier carries what the plan puts on it.
+---@param tier bpgen.BeltTier|nil
+---@param flow number|nil
+---@return boolean
+local function carries(tier, flow)
+  return tier == nil or flow == nil or flow <= planner.lane_items_per_minute(tier.speed) + EPSILON
+end
 
 -- How much fuel a step takes a minute, from its `demand` (see `accounting.raw_amounts`); a step that burns none takes none.
 ---@param planned bpgen.PlannedStage
@@ -144,53 +172,10 @@ local function input_flows(job, planned)
   return {a = lane_of_feed(feed), b = lane_of_feed(second)}
 end
 
--- What the input belts of a step that its column draws itself carry on their busiest lane, when the machines take from them along their length and the layout
--- can draw a stretch of them: each woven belt of a step that takes from several (the belts that come up from below, a second belt and a belt of fuel are drawn
--- another way), and the first input belt of a step fed raw items, when it is drawn plain and has no second belt. Nil for any other step.
----@param job bpgen.Job
----@param planned bpgen.PlannedStage  with its `demand`
----@return table<string, number>|nil
-local function stretchable_input_flows(job, planned)
-  local flows = input_flows(job, planned)
-  if not flows or planned.plan.two_in then
-    return nil
-  end
-  if planned.plan.belt_inserters then
-    return flows
-  end
-  if #planned.suppliers > 0 or stage_feeds.belts_of_wide(planned) or not flows.a then
-    return nil
-  end
-  return {a = flows.a}
-end
-
--- Whether the output belt of `supplier` is the belt the next column of a chain takes from, which is `consumer`'s: it takes only that, the supplier is not
--- a block made apart and does not split its output on two belts, and the consumer takes no fluid (see `starts_final_column` in scripts/layout/rows/column_tree.lua).
----@param consumer bpgen.PlannedStage|nil
----@param supplier bpgen.PlannedStage
----@return boolean
-local function feeds_next_column(consumer, supplier)
-  return consumer ~= nil and #consumer.suppliers == 1 and not consumer.stage.raw_item and not supplier.block
-    and #consumer.stage.recipe.fluids == 0 and not supplier.plan.split
-end
-
--- What the stretches of a step's belts are chosen and checked with.
----@param job bpgen.Job
----@param planned bpgen.PlannedStage  with its `demand`
----@param fuel number  the fuel the step after this one takes from its output belt
----@param consumer bpgen.PlannedStage|nil  the step that takes what this one makes
----@return {out: boolean, consumer: bpgen.PlannedStage|nil, fuel: number, input_flows: table<string, number>|nil, input_tiers: table<string, bpgen.BeltTier>|nil}
-local function stretch_request(job, planned, fuel, consumer)
-  return {
-    out = may_have_tier(planned) and not planned.stage.plants, consumer = feeds_next_column(consumer, planned) and consumer or nil, fuel = fuel,
-    input_flows = stretchable_input_flows(job, planned), input_tiers = planned.stage.input_tiers,
-  }
-end
-
 -- Forgets every tier chosen for the steps of a tree.
 ---@param stage bpgen.StageData
 local function clear(stage)
-  stage.belt_tier, stage.belt_speed, stage.input_tiers, stage.belt_stretches = nil, nil, nil, nil
+  stage.belt_tier, stage.belt_speed, stage.input_tiers = nil, nil, nil
   for _, supplier in ipairs(stage.suppliers) do
     clear(supplier)
   end
@@ -219,44 +204,26 @@ end
 ---@param job bpgen.Job
 ---@param planned bpgen.PlannedStage  with its `demand`
 ---@param fuel number  the fuel the step after this one takes from its output belt
----@param consumer? bpgen.PlannedStage  the step that takes what this one makes
-local function choose(job, planned, fuel, consumer)
+local function choose(job, planned, fuel)
   for _, supplier in ipairs(planned.suppliers) do
-    choose(job, supplier, fuel_of(planned), planned)
+    choose(job, supplier, fuel_of(planned))
   end
   choose_inputs(job, planned)
   local stage = planned.stage
   if may_have_tier(planned) then
     stage.belt_tier = tier_for(job, output_flow(planned, fuel), stage.item, "output")
   end
-  stage.belt_stretches = belt_stretches.choose(job, planned, stretch_request(job, planned, fuel, consumer))
 end
 
--- The speed of the slowest part of the output belt of a step: the belt itself and the stretches of it, or the blueprint's.
----@param stage bpgen.StageData
----@param job bpgen.Job
----@return number
-local function output_speed(stage, job)
-  local speed = speed_of(stage.belt_tier, job)
-  for _, stretch in ipairs(belt_stretches.of(stage, "out")) do
-    speed = math.min(speed, stretch.tier.speed)
-  end
-  return speed
-end
-
--- The speed of the slowest belt a step's own column draws: its output belt, with the stretches of it, and its input belts, with the stretches of the first,
--- or the blueprint's.
+-- The speed of the slowest belt a step's own column draws: its output belt and its input belts, or the blueprint's.
 ---@param stage bpgen.StageData
 ---@param job bpgen.Job
 ---@return number
 local function own_speed(stage, job)
   local own = stage.input_tiers or {}
-  local speed = output_speed(stage, job)
+  local speed = speed_of(stage.belt_tier, job)
   for _, belt in ipairs(INPUT_BELTS) do
     speed = math.min(speed, speed_of(own[belt], job))
-  end
-  for _, stretch in ipairs(belt_stretches.of_inputs(stage)) do
-    speed = math.min(speed, stretch.tier.speed)
   end
   return speed
 end
@@ -270,7 +237,7 @@ local function set_speeds(job, planned)
   local speed = own_speed(stage, job)
   for _, supplier in ipairs(planned.suppliers) do
     set_speeds(job, supplier)
-    speed = math.min(speed, output_speed(supplier.stage, job))
+    speed = math.min(speed, speed_of(supplier.stage.belt_tier, job))
   end
   stage.belt_speed = speed < job.belt_speed and speed or nil
 end
@@ -297,17 +264,16 @@ end
 ---@param job bpgen.Job
 ---@param planned bpgen.PlannedStage  with its `demand`
 ---@param fuel number  the fuel the step after this one takes from its output belt
----@param consumer? bpgen.PlannedStage  the step that takes what this one makes
 ---@return boolean dropped
-local function drop_those_that_do_not_fit(job, planned, fuel, consumer)
+local function drop_those_that_do_not_fit(job, planned, fuel)
   local dropped = drop_inputs_that_do_not_fit(job, planned)
   for _, supplier in ipairs(planned.suppliers) do
-    dropped = drop_those_that_do_not_fit(job, supplier, fuel_of(planned), planned) or dropped
+    dropped = drop_those_that_do_not_fit(job, supplier, fuel_of(planned)) or dropped
   end
   if not carries(planned.stage.belt_tier, output_flow(planned, fuel)) then
     planned.stage.belt_tier, dropped = nil, true
   end
-  return belt_stretches.drop(planned, stretch_request(job, planned, fuel, consumer)) or dropped
+  return dropped
 end
 
 -- The tiers of the belts of a step that a policy gave one of their own, in a list.
@@ -318,9 +284,6 @@ local function tiers_of(stage)
   found[1] = stage.belt_tier
   for _, belt in ipairs(INPUT_BELTS) do
     found[#found + 1] = own[belt]
-  end
-  for _, stretch in ipairs(belt_stretches.all(stage)) do
-    found[#found + 1] = stretch.tier
   end
   return found
 end
@@ -353,7 +316,7 @@ end
 ---@return boolean
 local function any_tier(root)
   for _, stage in ipairs(accounting.in_order(root, {})) do
-    if stage.belt_tier or stage.input_tiers or stage.belt_stretches then
+    if stage.belt_tier or stage.input_tiers then
       return true
     end
   end
