@@ -10,6 +10,7 @@ local labels = require("scripts.labels")
 local lights = require("scripts.lights")
 local planner = require("scripts.planner")
 local product_chest = require("scripts.generator.product_chest")
+local product_tank = require("scripts.generator.product_tank")
 
 local finishing = {}
 
@@ -50,6 +51,22 @@ function finishing.add_product_chest(job, entities, sizes, rate)
   if added and added.capacity and added.capacity < rate - constants.EPSILON then
     chest.capacity = added.capacity
   end
+end
+
+-- Puts the fluid the blueprint makes into the storage tank the player picked, when the job has one (see scripts/generator/product_tank.lua): at the open end of the
+-- pipe the fluid leaves by, before the labels and the lamps, which keep clear of what stands there.
+---@param job bpgen.Job
+---@param entities bpgen.Entity[]
+---@param sizes table<string, integer>  the tiles on a side of each machine, by name
+function finishing.add_product_tank(job, entities, sizes)
+  local tank = job.output_tank
+  if not tank then
+    return
+  end
+  product_tank.add(entities, {
+    tank = tank.name, size = tank.size, connections = tank.connections, pipe = job.names.pipe,
+    size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
+  })
 end
 
 -- Adds the sizes of the machines of a block made apart.

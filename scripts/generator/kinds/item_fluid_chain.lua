@@ -506,6 +506,7 @@ local function generate_item_fluid_chain(job)
   local built = item_fluid_chain.build(item_fluid_chain_kind.chain_request(job, plans, block, sizes))
   local things = item_fluid_chain_kind.entry_things(job, built.inlets, item_fluid_chain_kind.chain_things(job, plans))
   finishing.add_product_chest(job, built.entities, sizes, plans.final.output_per_minute)
+  finishing.add_product_tank(job, built.entities, sizes)
   local supplies = finishing.add_inlet_labels(job, built.entities, built.inlets, things, sizes)
   finishing.add_row_lights(job, built.entities, built.inlets, sizes)
   return {

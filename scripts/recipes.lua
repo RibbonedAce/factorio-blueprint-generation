@@ -53,6 +53,24 @@ function recipes.product_choice(recipe_name)
   return {type = kind, names = names, default = default}
 end
 
+-- The kind of product a recipe makes, as the generator takes it: "fluid" or "item". For a recipe that makes several things the kind of the ones the player picks
+-- among (they are all of one kind), else that of the recipe's main product: the fluid of a recipe that empties a barrel, else its first. Nil for a recipe the game does
+-- not have.
+---@param recipe_name string
+---@return "item"|"fluid"|nil
+function recipes.product_kind(recipe_name)
+  local prototype = prototypes.recipe[recipe_name]
+  if not prototype then
+    return nil
+  end
+  local choice = recipes.product_choice(recipe_name)
+  if choice then
+    return choice.type
+  end
+  local product = recipes.emptied_fluid(prototype) or prototype.products[1]
+  return product and product.type or nil
+end
+
 -- The names in a set, sorted.
 ---@param set table<string, true>
 ---@return string[]

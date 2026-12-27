@@ -97,4 +97,37 @@ function placed.assert_fills_chest(result, chest, product, minutes)
   end)
 end
 
+-- Places the blueprint and runs it, with what it takes fed, until a storage tank of it holds the fluid, or `minutes` of game time have passed (a test that calls
+-- this sets `async` to cover them). The fluid of the product has no belt to drain: what is in the tank came in by the pipe drawn for it.
+---@param result bpgen.Generated
+---@param tank string  the name of the tank entity the fluid goes into
+---@param fluid string
+---@param minutes number
+function placed.assert_fills_tank(result, tank, fluid, minutes)
+  assert(result.inputs, "the blueprint does not say what comes in")
+  local built = world.build(result, game.surfaces[1], game.forces.player)
+  local started = game.tick
+  after_ticks(2, function()
+    world.find_ends(built)
+    on_tick(function()
+      world.keep_flowing(built, fluid)
+      for _, entity in pairs(built.placed) do
+        if entity.valid and entity.name == tank and entity.get_fluid_count(fluid) > 0 then
+          log(string.format("the first %s was in the %s after %.1f minutes of game time", fluid, tank, (game.tick - started) / TICKS_A_MINUTE))
+          world.clear(built)
+          done()
+          return
+        end
+      end
+      local elapsed = game.tick - started
+      if elapsed > 0 and elapsed % (10 * TICKS_A_MINUTE) == 0 then -- Factorio Test stops a run that prints nothing for 300 seconds
+        log(string.format("%s: %d minutes of game time, none in the %s yet", fluid, elapsed / TICKS_A_MINUTE, tank))
+      end
+      if elapsed >= TICKS_A_MINUTE * minutes then
+        error(string.format("no %s was in the %s after %d minutes of game time (the blueprint stands from tile %d,%d)", fluid, tank, minutes, world.ORIGIN, world.ORIGIN))
+      end
+    end)
+  end)
+end
+
 return placed

@@ -66,7 +66,13 @@ end
 
 describe("the chest of the product", function()
   test("the button that picks it offers the chests of the game, whichever kind", function()
-    local items = prototypes.get_item_filtered(options.list[#options.list].elem_filters)
+    local chest_option
+    for _, option in ipairs(options.list) do
+      if option.id == "product-chest" then
+        chest_option = option
+      end
+    end
+    local items = prototypes.get_item_filtered(assert(chest_option, "no option product-chest").elem_filters)
 
     for _, name in ipairs({"wooden-chest", "iron-chest", "steel-chest", "passive-provider-chest", "storage-chest"}) do
       assert(items[name], name .. " is not offered")

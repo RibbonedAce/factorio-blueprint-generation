@@ -389,11 +389,56 @@ describe("the window", function()
       _G.prototypes.item[name] = {name = name, fuel_categories = {}, place_result = {name = name, tile_width = width, tile_height = width}}
     end
 
+    -- The option of the list with the id.
+    local function option_of(id)
+      for _, option in ipairs(options.list) do
+        if option.id == id then
+          return option
+        end
+      end
+      error("no option " .. id)
+    end
+
     it("has a button that picks a chest, empty to start with, which offers the storage items", function()
       local button = chest_button()
 
       assert.are.same({"choose-elem-button", "item", nil}, {button.type, button.elem_type, button.elem_value})
-      assert.are.same(options.list[#options.list].elem_filters, button.elem_filters)
+      assert.are.same(option_of("product-chest").elem_filters, button.elem_filters)
+    end)
+
+    -- The button that picks the tank of the fluid product.
+    local function tank_button()
+      return frame["blueprint-generation-option-product-tank"]
+    end
+
+    it("has a button that picks a tank, empty to start with, which offers the storage tanks", function()
+      local button = tank_button()
+
+      assert.are.same({"choose-elem-button", "item", nil}, {button.type, button.elem_type, button.elem_value})
+      assert.are.same(option_of("product-tank").elem_filters, button.elem_filters)
+    end)
+
+    it("gives the generator the policy of the tank once one is picked, and the chest none", function()
+      placing("storage-tank", 3)
+
+      picks(tank_button(), "storage-tank")
+
+      local policies = options_given_on_generate().policies
+      assert.are.equal("storage-tank", policies.product_tank.item)
+      assert.is_nil(policies.product_chest)
+    end)
+
+    it("keeps the tank picked for the next time the window is opened, apart from the chest, and forgets it when the button is emptied", function()
+      placing("storage-tank", 3)
+      placing("iron-chest", 1)
+      picks(tank_button(), "storage-tank")
+      picks(chest_button(), "iron-chest")
+      reopens()
+      assert.are.same({"storage-tank", "iron-chest"}, {tank_button().elem_value, chest_button().elem_value})
+
+      picks(tank_button(), nil)
+      reopens()
+      assert.are.same({nil, "iron-chest"}, {tank_button().elem_value, chest_button().elem_value})
     end)
 
     it("gives the generator no policy for the chest while the button is empty", function()
@@ -425,6 +470,47 @@ describe("the window", function()
       picks(chest_button(), "warehouse")
 
       assert.are.same(require("scripts.messages").product_chest_size("warehouse"), max_rate_line())
+    end)
+
+    -- Whether the button of an option and its words are shown, for each of the ids.
+    local function shown(...)
+      local states = {}
+      for _, id in ipairs({...}) do
+        states[#states + 1] = frame["blueprint-generation-option-" .. id].visible and frame["blueprint-generation-caption-" .. id].visible
+      end
+      return states
+    end
+
+    it("shows the chest and not the tank for a recipe that makes an item, as the one it starts with does", function()
+      assert.are.same({true, false}, shown("product-chest", "product-tank"))
+    end)
+
+    it("shows the tank and not the chest once a recipe that makes a fluid is picked", function()
+      picks_recipe(ADVANCED)
+
+      assert.are.same({false, true}, shown("product-chest", "product-tank"))
+    end)
+
+    it("shows the chest again when a recipe that makes an item is picked after it", function()
+      picks_recipe(ADVANCED)
+      picks_recipe("iron-plate")
+
+      assert.are.same({true, false}, shown("product-chest", "product-tank"))
+    end)
+
+    it("shows neither while no recipe is picked, and always the options that are for every product", function()
+      picks_recipe(nil)
+
+      assert.are.same({false, false, true, true, true}, shown("product-chest", "product-tank", "belts", "modules", "module-tiers"))
+    end)
+
+    it("keeps what a hidden button holds, and a hidden chest asks nothing of a blueprint of a fluid", function()
+      placing("warehouse", 3)
+      picks(chest_button(), "warehouse") -- a chest of three tiles, which a blueprint with a belt of product refuses
+      picks_recipe(ADVANCED)
+
+      assert.are.equal("warehouse", chest_button().elem_value)
+      assert.are.same(generator.max_rate_message(ADVANCED, player.force, "petroleum-gas"), max_rate_line())
     end)
 
     it("leaves the buttons of other mods alone", function()

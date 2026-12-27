@@ -513,6 +513,13 @@
 -- A row of machines that make a fluid from a fluid (scripts/fluid_row.lua) --------------
 
 -- One fluid box of a machine, as plain data: where its pipes connect, for the machine facing north.
+-- The storage tank a fluid product goes into: the entity, the tiles on a side it covers and the tiles of its pipe connections as it faces north (from its top-left
+-- tile, outside its body, as `bpgen.FluidBox` has them).
+---@class bpgen.OutputTank
+---@field name string
+---@field size integer
+---@field connections {x: integer, y: integer}[]
+
 ---@class bpgen.FluidBox
 ---@field production_type "input"|"output"|"input-output"
 ---@field tiles {x: integer, y: integer}[]  the tiles of its pipe connections, from the top-left tile of the machine (a tile outside the machine has x or y below 0 or from its size on)

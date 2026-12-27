@@ -524,6 +524,7 @@ local function assemble(job, planned)
   local raws = accounting.raw_amounts(planned) -- also notes what each step takes, which the layout needs
   local entities, belts, root, supplies = build_entities(job, planned)
   finishing.add_product_chest(job, entities, finishing.machine_sizes_of(root, {}), planned.plan.output_per_minute)
+  finishing.add_product_tank(job, entities, finishing.machine_sizes_of(root, {}))
   finishing.add_labels(job, entities, root, supplies)
   finishing.add_lights(job, entities, root, supplies)
   local ready = messages.ready(planned.plan.output_per_minute, planned.stage.item, raws, belts)

@@ -49,19 +49,24 @@ describe("policies", function()
       end
     end)
 
-    it("name no area that is not one of the eighteen, or the chest of the product", function()
+    it("name no area that is not one of the eighteen, or the chest and the tank of the product", function()
       local count = 0
       for _ in pairs(policies.defaults) do
         count = count + 1
       end
 
-      assert.are.equal(#AREAS + 1, count)
+      assert.are.equal(#AREAS + 2, count)
       assert.has_error(function() policies.of("rocket") end)
     end)
 
     it("put the product in no chest, which leaves the belt of product open", function()
       assert.are.equal(policies.defaults.product_chest, policies.of("product_chest"))
       assert.is_false(policies.of("product_chest").item)
+    end)
+
+    it("put the fluid in no tank, which leaves the pipe of the product open", function()
+      assert.are.equal(policies.defaults.product_tank, policies.of("product_tank"))
+      assert.is_false(policies.of("product_tank").item)
     end)
 
     it("use the best of the candidates, which come from the weakest to the best, and none for none", function()
@@ -178,6 +183,16 @@ describe("policies", function()
       assert.is_nil(policies.product_chest(nil))
       assert.are_not.equal(policies.defaults.product_chest.id, policy.id)
       assert.are_not.equal(policies.product_chest("steel-chest").id, policy.id)
+    end)
+
+    it("name the item of the tank the fluid goes into, and none for none", function()
+      local policy = assert(policies.product_tank("storage-tank"))
+
+      assert.are.equal("storage-tank", policy.item)
+      assert.is_nil(policies.product_tank(nil))
+      assert.are_not.equal(policies.defaults.product_tank.id, policy.id)
+      assert.are_not.equal(policies.product_tank("tank-of-another-kind").id, policy.id)
+      assert.are_not.equal(policies.product_chest("storage-tank").id, policy.id)
     end)
 
     it("runs a call with the chest in effect, and the default again after it", function()

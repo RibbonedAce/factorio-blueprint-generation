@@ -488,6 +488,20 @@ function messages.product_chest_locked(item_name)
   return text("error-product-chest-locked", messages.item(item_name))
 end
 
+-- Why the storage tank the player picked for the fluid cannot be used: it is not a square one with its pipe connections at the edge of its body, as the base game's is.
+---@param item_name string  the item of the tank
+---@return LocalisedString
+function messages.product_tank_shape(item_name)
+  return text("error-product-tank-shape", messages.item(item_name))
+end
+
+-- Why the same cannot be used: the force has not unlocked it.
+---@param item_name string  the item of the tank
+---@return LocalisedString
+function messages.product_tank_locked(item_name)
+  return text("error-product-tank-locked", messages.item(item_name))
+end
+
 -- The message of a blueprint that is ready, with a warning that the inserters at its chest move less than the blueprint makes, so that its belt backs up
 -- (four inserters, one for each side of the chest, are the most the ring has).
 ---@param message LocalisedString

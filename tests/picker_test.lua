@@ -152,3 +152,25 @@ describe("the products a player picks one of", function()
     assert(recipes.product_choice("not-a-recipe") == nil, "a recipe the game does not have has a choice")
   end)
 end)
+
+describe("the kind of product of a recipe, which says whether the window shows the chest or the tank", function()
+  test("an item for the recipes that make items, the ones that make two of them and the one that fills a barrel", function()
+    for _, name in ipairs({"iron-plate", "electronic-circuit", "uranium-processing", "solid-fuel-from-light-oil", "water-barrel", "plastic-bar"}) do
+      assert(recipes.product_kind(name) == "item", name .. " is " .. tostring(recipes.product_kind(name)))
+    end
+  end)
+
+  test("a fluid for the recipes that make fluids, the ones that make several of them and the ones that empty a barrel", function()
+    for _, name in ipairs({"basic-oil-processing", "advanced-oil-processing", "light-oil-cracking", "sulfuric-acid", "lubricant", "empty-water-barrel", "empty-crude-oil-barrel"}) do
+      assert(recipes.product_kind(name) == "fluid", name .. " is " .. tostring(recipes.product_kind(name)))
+    end
+  end)
+
+  test("none for a recipe the game does not have, and a kind for every recipe on offer once everything is researched", function()
+    assert(recipes.product_kind("not-a-recipe") == nil, "a recipe the game does not have has a kind")
+    for name in pairs(shown_to(game.forces.player)) do
+      local kind = recipes.product_kind(name)
+      assert(kind == "item" or kind == "fluid", name .. " is " .. tostring(kind))
+    end
+  end)
+end)

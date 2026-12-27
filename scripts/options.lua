@@ -23,6 +23,7 @@ local options = {}
 ---@field elem? "item"  of a button that picks one thing, the kind of thing it picks: the player's pick is its name, and the button is empty (the default) when none is picked
 ---@field elem_filters? table[]  of such a button: the filters of the things it offers (see `LuaGuiElement.elem_filters`)
 ---@field elem_policy? fun(name: string|nil): bpgen.Policy|nil  of such a button: the policy of what is picked, nil for nothing picked
+---@field product? "item"|"fluid"  the window shows the option only for a recipe whose product is of this kind (the chest for an item, the tank for a fluid); nil: for every recipe
 
 -- The policy of the module tiers that the tiers checked allow (see `policies.module_tiers`); the things of the option are the numbers of the tiers.
 ---@param checked string[]
@@ -47,8 +48,13 @@ options.list = {
   -- The chest the product goes into, when the player picks one of the storage items (a chest of any kind): the belt of product ends in it, or the one inserter
   -- that makes the product drops into it; empty, the belt of product ends open.
   {
-    id = "product-chest", area = "product_chest", elem = "item", elem_policy = policies.product_chest,
+    id = "product-chest", area = "product_chest", elem = "item", elem_policy = policies.product_chest, product = "item",
     elem_filters = {{filter = "place-result", elem_filters = {{filter = "type", type = {"container", "logistic-container"}}}}},
+  },
+  -- The storage tank the fluid goes into, for a recipe that makes a fluid: the pipe of the product ends in it; empty, the pipe ends open.
+  {
+    id = "product-tank", area = "product_tank", elem = "item", elem_policy = policies.product_tank, product = "fluid",
+    elem_filters = {{filter = "place-result", elem_filters = {{filter = "type", type = "storage-tank"}}}},
   },
 }
 

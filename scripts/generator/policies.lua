@@ -35,9 +35,9 @@ local TOLERANCE = 1e-9
 ---@field tier_for? fun(tier: integer): integer  of the module tier policy: the highest tier of module a row may take, for the tier its place in the tree gives it (0: none)
 ---@field rank? fun(kind: string): number  of the energy source policy: how a kind of energy source ranks ("electric", "burner", "heat" or "none")
 ---@field lead? fun(entry: table): number[]  of the energy source policy: criteria compared before every other one of a machine or a boiler
----@field item? string|false  of the product chest policy: the item of the chest the product goes into; false for none, which leaves the belt of product open
+---@field item? string|false  of the product chest and product tank policies: the item of the chest or the tank the product goes into; false for none, which leaves the belt or the pipe of product open
 
----@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"module_tier"|"maker"|"leftover"|"energy_source"|"product_chest"
+---@alias bpgen.PolicyArea "belt"|"pole"|"chest"|"beacon"|"lamp"|"panel"|"pipe"|"pipe_to_ground"|"pump"|"inserter"|"machine"|"fuel"|"boiler"|"module"|"module_tier"|"maker"|"leftover"|"energy_source"|"product_chest"|"product_tank"
 
 -- How the layouts rank the kinds of energy source: electric before burner before heat, and anything else (a fluid burner) at 0, which no layout draws.
 local SOURCE_RANKS = {electric = 3, burner = 2, heat = 1, none = 0}
@@ -261,6 +261,8 @@ policies.defaults = {
   -- Where the product of the blueprint goes: nowhere (the belt of product ends open, for the player to go on with) unless the player picked a chest, whose item
   -- the policy holds (`policies.product_chest`).
   product_chest = {id = "none", item = false},
+  -- The same for a fluid: nowhere (the pipe of the product ends open) unless the player picked a storage tank, whose item the policy holds (`policies.product_tank`).
+  product_tank = {id = "none", item = false},
 }
 
 -- The policies the generator ships besides the defaults, by area and name, which the window of 0.3 will offer. A call of the generator takes one in its
@@ -359,6 +361,17 @@ function policies.product_chest(item)
     return nil
   end
   return {id = "chest:" .. item, item = item}
+end
+
+-- The policy that puts the fluid a blueprint makes into a storage tank of the item `item` (see scripts/generator/product_tank.lua). Nil for no item, which is the
+-- default policy: the pipe of the product ends open.
+---@param item string|nil
+---@return bpgen.Policy|nil
+function policies.product_tank(item)
+  if not item then
+    return nil
+  end
+  return {id = "tank:" .. item, item = item}
 end
 
 local active = {} ---@type table<bpgen.PolicyArea, bpgen.Policy>  the policies of the call that is running, over the defaults; empty when none is

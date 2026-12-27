@@ -50,6 +50,7 @@ local in_order = accounting.in_order
 ---@field inputs? bpgen.InputOptions  asks for the design that brings in one belt of each material (see scripts/inputs.lua); nil for the original design, a belt of raw items for every chain
 ---@field one_product_belt? boolean  set on the job of a part whose item goes on to another part of the blueprint: it leaves on one belt, never split over two (see scripts/split_belts.lua)
 ---@field output_chest? {name: string, capacity?: number}  the chest the product goes into, when the player picked one and the blueprint has a belt of product (see `game_data.product_chest_of`): the entity to build, and, once the blueprint is made, what its inserters move a minute when that is less than the blueprint makes (the generator warns of it). The table is shared by the jobs made from this one (`job_reader.part_of`), which write to it
+---@field output_tank? bpgen.OutputTank  the storage tank the fluid product goes into, when the player picked one and the product leaves by a pipe (see `game_data.product_tank_of`)
 ---@field tiered? boolean  set on the job of a part made in plants (or of a blueprint of the kinds that are one) that has the belts of a tier of its own, one for all of them (see `belt_tiers.tiered_part`): its `names` and `belt_speed` are that tier's, and it may not be able to make what the blueprint's own belts can
 
 -- A job for one part of a blueprint that is made of several (see scripts/item_fluid_chain.lua): this job with the fields given instead, such as another
@@ -305,6 +306,20 @@ local function arranged_job(job, prototype, rate_per_minute, force, product_name
   return not problem and arranged_one or nil, problem
 end
 
+-- Gives the job the chest and the storage tank the player picked for its product (`output_chest`, `output_tank`), each only if the product is of the kind it takes.
+-- The message for the player when what was picked cannot be built.
+---@param job bpgen.Job  with the force it is for
+---@return LocalisedString|nil problem
+local function add_outputs(job)
+  local chest, problem = game_data.product_chest_of(job)
+  if problem then
+    return problem
+  end
+  job.output_chest = chest and {name = chest} or nil
+  job.output_tank, problem = game_data.product_tank_of(job)
+  return problem
+end
+
 -- The job for this request, or nil and the message for the player when the recipe is
 -- not supported or something it needs is missing from the game. The rate is of the
 -- product of the recipe, or of the one picked of a recipe that makes several.
@@ -329,13 +344,8 @@ function read_job(recipe_name, rate_per_minute, force, product_name)
     return nil, problem
   end
   game_data.add_unlocked(job, force) -- adds what the force has unlocked
-  local chest
-  chest, problem = game_data.product_chest_of(job)
-  if problem then
-    return nil, problem
-  end
-  job.output_chest = chest and {name = chest} or nil
-  return job
+  problem = add_outputs(job)
+  return not problem and job or nil, problem
 end
 
 job_reader.read_job = read_job -- the modules after this one ask it too

@@ -86,6 +86,8 @@ local function every_message()
     ready_with_oil_seed = messages.with_oil_seed(messages.ready(10, "petroleum-gas", {{name = "coal", amount = 10}}), "heavy-oil", 75),
     product_chest_size = messages.product_chest_size("iron-chest"),
     product_chest_locked = messages.product_chest_locked("steel-chest"),
+    product_tank_shape = messages.product_tank_shape("storage-tank"),
+    product_tank_locked = messages.product_tank_locked("storage-tank"),
     ready_with_chest_shortfall = messages.with_chest_shortfall(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}}), 1120, 3000),
   }
   all.option_move_up, all.option_move_down = messages.option_move_up(), messages.option_move_down()

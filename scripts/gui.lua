@@ -26,6 +26,7 @@ local MAX_RATE_LABEL_NAME = "blueprint-generation-max-rate"
 local GENERATE_BUTTON_NAME = "blueprint-generation-generate"
 local CLOSE_BUTTON_NAME = "blueprint-generation-close"
 local OPTION_PREFIX = "blueprint-generation-option-" -- the drop-down of an option (scripts/options.lua), or the list or the row of checkboxes of one, is named by it and the id of the option
+local CAPTION_PREFIX = "blueprint-generation-caption-" -- the words above an option: this and the id of the option, so that they can be hidden with it
 local CHECK_PREFIX = "blueprint-generation-check-" -- a checkbox of a row of them: this, the id of the option and the thing, with "/" between
 local RANK_PREFIX = "blueprint-generation-rank-" -- a button that moves a thing of a list: this, the id of the option, the thing and "up" or "down", with "/" between
 
@@ -213,7 +214,7 @@ end
 local function add_options(frame, player)
   local saved = saved_choices(player)
   for _, option in ipairs(options.list) do
-    frame.add{type = "label", caption = messages.option_label(option.id)}
+    frame.add{type = "label", name = CAPTION_PREFIX .. option.id, caption = messages.option_label(option.id)}
     if option.ranking then
       add_ranking(frame, option, saved[option.id] --[[@as string[]|nil]])
     elseif option.checks then
@@ -223,6 +224,20 @@ local function add_options(frame, player)
     else
       add_dropdown(frame, option, saved[option.id] --[[@as string|nil]])
     end
+  end
+end
+
+-- Show the options that go with the kind of product the picked recipe makes (an item or a fluid: the chest for an item, the tank for a fluid) and hide the ones
+-- that go with the other kind, with their words. An option for every kind is always shown; with no recipe picked the others are hidden. What a hidden option
+-- holds is kept, and ignored by a blueprint of the other kind.
+---@param frame LuaGuiElement  our window
+local function show_options_for(frame)
+  local recipe_name = picked_name(frame)
+  local kind = recipe_name and recipes.product_kind(recipe_name)
+  for _, option in ipairs(options.list) do
+    local shown = option.product == nil or option.product == kind
+    frame[CAPTION_PREFIX .. option.id].visible = shown
+    frame[OPTION_PREFIX .. option.id].visible = shown
   end
 end
 
@@ -291,6 +306,7 @@ local function open_window(player)
   }
 
   add_options(frame, player)
+  show_options_for(frame)
   update_max_rate(frame, player.force)
 
   local buttons = frame.add{type = "flow", direction = "horizontal"}
@@ -507,6 +523,7 @@ function gui.on_elem_changed(event)
   end
   if event.element.name == RECIPE_BUTTON_NAME then
     show_product_picker(frame)
+    show_options_for(frame)
   end
   update_max_rate(frame, player.force)
 end

@@ -433,6 +433,47 @@ function game_data.product_chest_of(job)
   return entity.name, nil
 end
 
+-- Whether the product of a blueprint of the job is a fluid, which leaves by a pipe: the recipe makes a fluid (the oils, the acid, the lubricant, the gas) or gives
+-- one back besides the barrels it empties.
+---@param job bpgen.Job
+---@return boolean
+local function has_pipe_of_product(job)
+  return prototypes.item[job.item_name] == nil and prototypes.fluid[job.item_name] ~= nil
+end
+
+-- The entity as a tank the layout can put at the end of a pipe: a square one with one fluid box, whose connections are outside its body. Nil for any other.
+---@param entity LuaEntityPrototype
+---@return bpgen.OutputTank|nil
+local function tank_of(entity)
+  local size = game_data.square_size(entity)
+  if not size or #entity.fluidbox_prototypes ~= 1 then
+    return nil
+  end
+  return {name = entity.name, size = size, connections = fluid_boxes.read(entity, size)[1].tiles}
+end
+
+-- The storage tank the player picked for the fluid (see `policies.product_tank`): what its entity is, the tiles on a side it covers and the tiles of its pipe
+-- connections as it faces north, for a blueprint whose product leaves by a pipe. Nil and no message when the player picked none or the product is no fluid; nil
+-- and the message for the player when the item places no square entity with the connections of a storage tank, or the force cannot build it.
+---@param job bpgen.Job  with the force it is for
+---@return bpgen.OutputTank|nil
+---@return LocalisedString|nil problem
+function game_data.product_tank_of(job)
+  local item = policies.of("product_tank").item
+  if not item or not has_pipe_of_product(job) then
+    return nil, nil
+  end
+  local entity = assert(prototypes.item[item], "generator: the game has no item " .. item .. ", which the player picked for the tank").place_result
+  local tank = entity and tank_of(entity)
+  if not tank then
+    return nil, messages.product_tank_shape(item)
+  end
+  if not can_build(job.force, entity.name) then
+    return nil, messages.product_tank_locked(item)
+  end
+  return tank, nil
+end
+
 -- Adds to a job what the force has unlocked: the fast and the bulk inserter, the lamp, the design with one belt of each
 -- material and the display panel for its belts, and whether it can build the splitter and the underground belt. The job keeps the force, which the chest
 -- for an item is chosen from (`game_data.chest_for`).
