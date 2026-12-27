@@ -142,7 +142,7 @@ How the blueprints are laid out and what limits each recipe: [DEVELOPMENT.md](DE
 - [X] Make tests work with [Factorio Test](https://github.com/GlassBricks/FactorioTest/blob/main/docs/README.md)
 
 ### 0.3: GUI and Options
-- [ ] Add specific options tied to belt, inserter, machine, modules, etc. used in blueprint
+- [X] Add specific options tied to belt, inserter, machine, modules, etc. used in blueprint
 - [ ] Liven up shortcut button and GUI layout
 - [ ] Add visual preview of blueprint in GUI
 
