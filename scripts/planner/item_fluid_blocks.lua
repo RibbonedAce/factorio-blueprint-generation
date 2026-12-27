@@ -272,7 +272,8 @@ function item_fluid_blocks.beaconed_plan(request, plan)
   while plants_able(count, share) < load - EPSILON do
     count = count + 1
   end
-  if count >= plan.plants or count > assert(request.beaconed_that_fit, "planner: plants that may have beacons say no number that fit with them") then
+  local fit = assert(request.beaconed_that_fit, "planner: plants that may have beacons say no number that fit with them")
+  if (count >= plan.plants and not request.energy_beacon) or count > fit then
     return nil
   end
   local beaconed = item_fluid_plan(boosted, count, share)

@@ -115,6 +115,36 @@ describe("the policies of the generator", function()
     assert(not machine_modules_in(energy)["productivity-module-3"], "energy first asks for a productivity module")
   end)
 
+  test("beacons of efficiency modules where machines with productivity modules use more energy than a beacon does, when energy is ranked before speed", function()
+    local force = everything()
+    local ranking = policies.module_ranking({"productivity", "energy", "speed", "pollution"})
+
+    local default = assert(generator.generate("electronic-circuit", 600, force))
+    local result = assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module = ranking}}))
+
+    local function beacon_modules(blueprint)
+      local names = {}
+      for _, entity in ipairs(blueprint.entities) do
+        for _, request in ipairs(entity.name == "beacon" and entity.items or {}) do
+          names[request.id.name] = true
+        end
+      end
+      return names
+    end
+    assert(beacon_modules(default)["speed-module-3"], "the default beacons hold no speed module")
+    assert(beacon_modules(result)["efficiency-module-3"], "the beacons hold no efficiency module")
+    assert(not beacon_modules(result)["speed-module-3"], "the beacons hold a speed module")
+    assert(machine_modules_in(result)["productivity-module-3"], "the machines take no productivity module")
+  end)
+
+  test("a blueprint with beacons of efficiency modules is built in the real game: sound", function()
+    async(600)
+    local force = everything()
+    local ranking = policies.module_ranking({"productivity", "energy", "speed", "pollution"})
+
+    placed.assert_sound(assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module = ranking}})))
+  end)
+
   test("a blueprint with the modules ranked another way is built in the real game: sound, with the modules in the machines", function()
     async(600)
     local force = everything()

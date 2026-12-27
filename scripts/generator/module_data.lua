@@ -1,7 +1,7 @@
 -- scripts/generator/module_data.lua
 -- What the game says of modules: those the force has researched, what the machines of a step may take of them and what that
 -- changes in the numbers of the step, the request a blueprint makes for the modules of a machine, and the beacon that adds its speed to
--- the machines it reaches. Part of the generator (scripts/generator.lua).
+-- the machines it reaches (or, with efficiency modules, takes from their energy: see `add_energy_beacon`). Part of the generator (scripts/generator.lua).
 
 local constants = require("scripts.constants")
 local planner = require("scripts.planner")
@@ -15,6 +15,9 @@ local module_data = {}
 -- The game lets no module effect take a machine below a fifth of its speed.
 local LOWEST_SPEED = 0.2
 
+-- The game lets no module effect take the energy a machine uses below a fifth either.
+local LOWEST_ENERGY = 0.2
+
 -- The game counts a module effect to four decimals (a speed bonus of 0.2 can arrive as 0.20000000298).
 local DECIMALS = 10000
 
@@ -23,22 +26,26 @@ local DECIMALS = 10000
 ---@field category string
 ---@field speed? number  what a speed module adds to the speed of a machine, and what a productivity module takes (negative)
 ---@field productivity? number  what a productivity module adds to what a craft makes
+---@field consumption? number  of an efficiency module: what it adds to the energy a machine uses (negative: takes)
 
 ---@class bpgen.AvailableModules  the best researched module of each kind there is one of
 ---@field speed? bpgen.Module
 ---@field efficiency? bpgen.Module
 ---@field productivity? bpgen.Module
 
----@class bpgen.BeaconData  the beacon a force can build, filled with the best speed module it has researched
+---@class bpgen.BeaconData  the beacon a force can build, filled with the best speed module it has researched (or the best efficiency module, when the policy of the modules takes those before speed modules)
 ---@field name string  the prototype name
----@field module string  the name of the speed module in every slot
+---@field kind "speed"|"efficiency"  which kind of module is in every slot
+---@field module string  the name of the module in every slot
 ---@field slots integer  how many modules it holds
----@field bonus number  the speed it adds to a machine that no other beacon reaches, as a share of the speed of the machine without modules (1.5 is +150 %): its effectivity times the speed of its modules
+---@field bonus number  the speed it adds to a machine that no other beacon reaches, as a share of the speed of the machine without modules (1.5 is +150 %): its effectivity times the speed of its modules; 0 for a beacon of efficiency modules
+---@field consumption number  what it adds to the energy a machine that no other beacon reaches uses, as a share of what the machine uses without modules (-0.5 is half): its effectivity times the consumption of its modules; 0 for a beacon of speed modules, which is not counted
+---@field usage number  the energy the beacon itself uses, in the unit of `get_max_energy_usage` (which a machine's use is in too)
 
 -- An effect of a module. A module that does not say what it is for is a bug, not a case to fall back from.
 ---@param prototype LuaItemPrototype
 ---@param name string
----@param effect "speed"|"productivity"
+---@param effect "speed"|"productivity"|"consumption"
 ---@return number
 local function effect_of(prototype, name, effect)
   local value = prototype.module_effects and prototype.module_effects[effect]
@@ -54,6 +61,8 @@ local function read_module(kind, name)
   local module = {name = name, category = assert(prototype.category, "generator: the game does not give the category of " .. name)}
   if kind ~= "efficiency" then
     module.speed = effect_of(prototype, name, "speed")
+  else
+    module.consumption = effect_of(prototype, name, "consumption")
   end
   if kind == "productivity" then
     module.productivity = effect_of(prototype, name, "productivity")
@@ -126,24 +135,39 @@ local function allows(holder, module)
   return part_modules.takes(holder, prototypes.item[module.name])
 end
 
--- The beacon the force can build, with the best speed module it has researched in every slot, or nil: without a force, without the beacon,
--- without a speed module (the beacons of a blueprint always hold them), or with a beacon that takes no speed module. The beacon has to be the
--- one the layout draws, 3 x 3 with an area that reaches 3 tiles past it, and a machine that one beacon reaches has to get all of its effect (the
--- first number of its profile is 1): a game that says otherwise is a bug, not a case to fall back from.
----@param force LuaForce|nil
+-- Whether the policy of the modules takes efficiency modules before speed modules, which the default policy does not.
+---@return boolean
+local function efficiency_before_speed()
+  for _, kind in ipairs(policies.of("module").kind_order) do
+    if kind ~= "productivity" then
+      return kind == "efficiency"
+    end
+  end
+  return false
+end
+
+-- The kind of module the beacons of a row hold and the module: the best efficiency module when the policy of the modules takes efficiency modules before
+-- speed modules and the force has one, else the best speed module; nil when the force has neither.
 ---@param available bpgen.AvailableModules|nil
----@param context? bpgen.RowContext  the row the beacon is for, which the policy of the beacons is told
----@return bpgen.BeaconData|nil
-function module_data.beacon(force, available, context)
+---@return "speed"|"efficiency"|nil kind
+---@return bpgen.Module|nil module
+local function beacon_module(available)
+  if available and available.efficiency and efficiency_before_speed() then
+    return "efficiency", available.efficiency
+  end
   local speed = available and available.speed
-  local name = speed and parts.chosen("beacon", force, parts.beacons(), context)
-  if not name then
-    return nil
-  end
-  local prototype = prototypes.entity[name]
-  if not allows(prototype, speed) then
-    return nil
-  end
+  return speed and "speed" or nil, speed
+end
+
+-- What a beacon of this prototype does to a machine that no other beacon reaches with `module` in every slot, and what it uses itself. The beacon has to be
+-- the one the layout draws, 3 x 3 with an area that reaches 3 tiles past it, and a machine that one beacon reaches has to get all of its effect (the first
+-- number of its profile is 1): a game that says otherwise is a bug, not a case to fall back from.
+---@param name string  of the beacon
+---@param prototype LuaEntityPrototype
+---@param kind "speed"|"efficiency"
+---@param module bpgen.Module
+---@return bpgen.BeaconData
+local function beacon_data(name, prototype, kind, module)
   local size, reach = constants.BEACON_SIZE, constants.BEACON_REACH
   assert(game_data.square_size(prototype) == size and prototype.get_supply_area_distance() == reach,
     "generator: the layout draws a beacon of " .. size .. " x " .. size .. " whose area reaches " .. reach .. " tiles, which " .. name .. " is not")
@@ -151,7 +175,30 @@ function module_data.beacon(force, available, context)
     "generator: a machine that one " .. name .. " reaches does not get all of its effect")
   local slots = assert(prototype.module_inventory_size, "generator: the game does not give the module slots of " .. name)
   local effectivity = assert(prototype.distribution_effectivity, "generator: the game does not give the distribution effectivity of " .. name)
-  return {name = name, module = speed.name, slots = slots, bonus = effectivity * slots * speed.speed}
+  local share = effectivity * slots
+  return {
+    name = name, kind = kind, module = module.name, slots = slots, usage = prototype.get_max_energy_usage(),
+    bonus = kind == "speed" and share * module.speed or 0, consumption = kind == "efficiency" and share * module.consumption or 0,
+  }
+end
+
+-- The beacon the force can build, with the best module of the kind the row's beacons hold (`beacon_module`) in every slot, or nil: without a force,
+-- without the beacon, without such a module (the beacons of a blueprint always hold them), or with a beacon that takes no such module.
+---@param force LuaForce|nil
+---@param available bpgen.AvailableModules|nil
+---@param context? bpgen.RowContext  the row the beacon is for, which the policy of the beacons is told
+---@return bpgen.BeaconData|nil
+function module_data.beacon(force, available, context)
+  local kind, module = beacon_module(available)
+  local name = module and parts.chosen("beacon", force, parts.beacons(), context)
+  if not (name and kind and module) then
+    return nil
+  end
+  local prototype = prototypes.entity[name]
+  if not allows(prototype, module) then
+    return nil
+  end
+  return beacon_data(name, prototype, kind, module)
 end
 
 -- The modules the force has researched for a row of the tree, which change the numbers of the step that takes them, and the beacon the force can build,
@@ -270,17 +317,6 @@ local function first_kind(taken)
   return nil
 end
 
--- Whether the policy of the modules takes efficiency modules before speed modules, which the default policy does not.
----@return boolean
-local function efficiency_before_speed()
-  for _, kind in ipairs(policies.of("module").kind_order) do
-    if kind ~= "productivity" then
-      return kind == "efficiency"
-    end
-  end
-  return false
-end
-
 -- The researched module of each kind that both the machine and the recipe let in.
 ---@param available bpgen.AvailableModules
 ---@param machine LuaEntityPrototype
@@ -294,27 +330,82 @@ local function let_in(available, machine, recipe)
   return taken
 end
 
--- Whether a machine or a recipe lets the speed effect in, which a beacon's modules have (no category of module to ask for).
+-- Whether a machine or a recipe lets an effect in, which a beacon's modules have (no category of module to ask for).
 ---@param holder LuaEntityPrototype|LuaRecipePrototype
+---@param effect "speed"|"consumption"
 ---@return boolean
-local function allows_speed(holder)
-  return holder.allowed_effects ~= nil and holder.allowed_effects.speed == true
+local function allows_effect(holder, effect)
+  return holder.allowed_effects ~= nil and holder.allowed_effects[effect] == true
+end
+
+-- What the modules of a step's machines add to the energy they use, as a share of what they use without modules (negative: take). A machine of a column of
+-- several takes one kind of module in every slot: productivity modules, else the efficiency modules a policy that ranks energy before speed gives it, else
+-- speed modules.
+---@param stage bpgen.StageData
+---@return number
+local function own_consumption(stage)
+  local modules = stage.modules
+  local name = modules and (modules.productivity or modules.efficiency_only and modules.efficiency or modules.speed)
+  if not name then
+    return 0
+  end
+  return modules.slots * effect_of(prototypes.item[name], name, "consumption")
+end
+
+-- What a machine uses with effects of `consumption` on its energy, as a share of what it uses without: the game does not let them take it under a fifth.
+---@param consumption number
+---@return number
+local function energy_factor(consumption)
+  return math.max(LOWEST_ENERGY, 1 + consumption)
+end
+
+-- Whether a beacon of efficiency modules between the two machines of a pair uses less energy together with them than the two machines use without it: the
+-- beacon's own use and that of the two machines with its effect on them, against that of the two machines with their own modules only.
+---@param stage bpgen.StageData
+---@param machine LuaEntityPrototype
+---@param beacon bpgen.BeaconData
+---@return boolean
+local function pays_by_energy(stage, machine, beacon)
+  local own, power = own_consumption(stage), machine.get_max_energy_usage()
+  local without = 2 * power * energy_factor(own)
+  return beacon.usage + 2 * power * energy_factor(own + beacon.consumption) < without - constants.EPSILON
+end
+
+-- Gives a step whose machines a beacon of efficiency modules may reach, and whose beacons use less energy than they save, the beacon, at the speed its machines
+-- have without it (an efficiency module gives none), and says its beacons are for the energy (`bpgen.StageData.energy_beacon`): the planner builds them in a
+-- column of more than three machines, without changing how many there are. The machine and the recipe have to allow the consumption effect.
+---@param stage bpgen.StageData
+---@param machine LuaEntityPrototype  with module slots
+---@param recipe LuaRecipePrototype
+---@param speeds {base: number, own: number}
+---@param beacon bpgen.BeaconData
+local function add_energy_beacon(stage, machine, recipe, speeds, beacon)
+  if not (allows_effect(machine, "consumption") and allows_effect(recipe, "consumption") and pays_by_energy(stage, machine, beacon)) then
+    return
+  end
+  stage.boosted_speed = speed_with(speeds.base, 1, speeds.own)
+  stage.beacon, stage.energy_beacon = beacon, true
 end
 
 -- Gives a step whose machines a beacon may reach the speed they then have: the speed effects of their own modules and of the beacon add up
 -- (the productivity modules take from the beacon's), as one bonus on the speed of the machine without modules, which the game does not let
--- fall under a fifth. The machine and the recipe have to allow the speed effect.
+-- fall under a fifth. The machine and the recipe have to allow the speed effect. A beacon of efficiency modules is for the energy instead
+-- (`add_energy_beacon`).
 ---@param stage bpgen.StageData
 ---@param machine LuaEntityPrototype  with module slots
 ---@param recipe LuaRecipePrototype
 ---@param speeds {base: number, own: number}  the speed of a machine without modules, and what its own modules add to it
 ---@param beacon bpgen.BeaconData|nil
 local function add_beacon(stage, machine, recipe, speeds, beacon)
-  if not (beacon and allows_speed(machine) and allows_speed(recipe)) then
+  if not beacon then
     return
   end
-  stage.boosted_speed = speed_with(speeds.base, 1, speeds.own + beacon.bonus)
-  stage.beacon = beacon
+  if beacon.kind == "efficiency" then
+    add_energy_beacon(stage, machine, recipe, speeds, beacon)
+  elseif allows_effect(machine, "speed") and allows_effect(recipe, "speed") then
+    stage.boosted_speed = speed_with(speeds.base, 1, speeds.own + beacon.bonus)
+    stage.beacon = beacon
+  end
 end
 
 -- Gives a step the modules its machines may take, and what they change in its numbers: with productivity modules, what a

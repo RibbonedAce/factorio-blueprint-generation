@@ -131,6 +131,7 @@
 ---@field machine_speed number  the machine's crafting speed, with its modules (a speed module in every slot, when it takes them)
 ---@field slower_speeds? number[]  of machines that take speed modules: their speeds with fewer of them than they have slots, from none up, which a machine that stands alone may do with (see scripts/planner/modules.lua)
 ---@field boosted_speed? number  of machines a beacon may reach: their crafting speed when one does, with their own modules and the beacon's added up. The planner builds the column with beacons (between the two machines of each pair) when it needs more than three machines without them and fewer with them (see scripts/planner/beacons.lua); nil for machines that cannot, or a force without the beacon
+---@field energy_beacon? boolean  whether those beacons hold efficiency modules and are for the energy: `boosted_speed` is then the speed the machines have without them, and the planner builds them in a column of more than three machines whatever the number of machines (see `bpgen.StageData.energy_beacon`)
 ---@field fuel? string  item the machine burns; it takes one of the two input lanes (a stage fed raw items, or one that eats one made ingredient)
 ---@field inserters? bpgen.InserterLimits  nil means no limit: one inserter a side, full speed
 ---@field block? bpgen.BlockRequest  the stage is a block made apart (see `bpgen.PlantsBlock`), not a column of machines: it makes at most `max_output` of its product a minute, as many as are asked for up to that, and what it takes it brings in itself, so it has no suppliers in the tree and takes no inserters or belts of it
@@ -530,6 +531,7 @@
 ---@field machines_that_fit integer  how many machines stand one under the other in the length a run of pipes may have
 ---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
 ---@field boosted_speed? number  the speed of a machine that a beacon reaches (see `bpgen.StageRequest.boosted_speed`); nil when no beacon may be built
+---@field energy_beacon? boolean  see `bpgen.StageRequest.energy_beacon`
 ---@field beaconed_that_fit? integer  how many machines stand one under the other in the length a run of pipes may have, with a beacon between the two of each pair; given with `boosted_speed`
 
 -- What `planner.plan_fluid_plant` is asked for: machines that make an item from one fluid, and the row of machines that make that fluid.
@@ -553,8 +555,10 @@
 ---@field slower_speeds? number[]  of the plants: see `bpgen.StageRequest.slower_speeds`
 ---@field maker_slower_speeds? number[]  the same for the machines that make the fluid
 ---@field boosted_speed? number  of the plants: the speed of a plant that a beacon reaches (see `bpgen.StageRequest.boosted_speed`); nil when no beacon may be built
+---@field energy_beacon? boolean  see `bpgen.StageRequest.energy_beacon`
 ---@field beaconed_that_fit? integer  how many plants stand one under the other in the length a run of pipes may have, with a beacon between the two of each pair; given with `boosted_speed`
 ---@field maker_boosted_speed? number  the same for the machines that make the fluid
+---@field maker_energy_beacon? boolean  the same for the machines that make the fluid
 ---@field makers_beaconed_that_fit? integer  how many of those stand in that length with beacons; given with `maker_boosted_speed`
 ---@field faster_inserters? {fast?: number, bulk?: number}  what a fast and a bulk inserter move a minute, of those the force has researched; the plants choose their inserters as the assembling machines do
 
@@ -598,6 +602,7 @@
 ---@field slower_speeds? number[]  see `bpgen.StageRequest.slower_speeds`
 ---@field faster_inserters? bpgen.HandInserter[]  the faster inserters the force has researched, slowest first, which the plants may take
 ---@field boosted_speed? number  the speed of the plants with a beacon reaching them, when the force has one (see `bpgen.FluidRowRequest.boosted_speed`)
+---@field energy_beacon? boolean  see `bpgen.StageRequest.energy_beacon`
 ---@field beaconed_that_fit? integer  how many machines stand one under the other in that length with a beacon between each pair; given with `boosted_speed`
 
 ---@class bpgen.HandInserter : bpgen.InserterData  an inserter of a tier
@@ -638,6 +643,7 @@
 ---@field product string  the item the rate is of: the one the recipe makes less of
 ---@field machine_speed number  with the modules of the machines
 ---@field boosted_speed? number  of a machine that a beacon reaches, when the column may have beacons (see `bpgen.StageRequest.boosted_speed`)
+---@field energy_beacon? boolean  see `bpgen.StageRequest.energy_beacon`
 ---@field rate_per_minute number  of the product
 ---@field other_rate_per_minute? number  of the other item, when the blueprint is asked for some of it too (the machines are then as many as the larger rate needs)
 ---@field other_taken_per_product? number  how many of the other item the step that takes the product takes for each one of it (the 19 uranium-238 of a fuel cell for its uranium-235), which it takes before the pairs of machines do; nil: no such step
@@ -652,11 +658,14 @@
 ---@field recipe bpgen.Recipe  two items in and the same two out, one of them in a larger amount (the product), with the amounts the modules of the machines make of them
 ---@field machine_speed number  of the machines of the pairs, with their modules
 ---@field boosted_speed? number  of a machine of a pair that a beacon reaches, when the pairs may have beacons
+---@field energy_beacon? boolean  see `bpgen.StageRequest.energy_beacon`
 
 -- What one machine does a minute when a beacon reaches it, for each kind of machine of a column with pairs that enrich the excess, of the kinds that have beacons.
 ---@class bpgen.BoostedRates
 ---@field ore? bpgen.CentrifugeRates  of an ore machine
 ---@field pair? bpgen.PairRates  of a machine of a pair
+---@field ore_energy? boolean  whether the beacons of the ore machines are for the energy (see `bpgen.StageRequest.energy_beacon`): they have them though they take no fewer machines
+---@field pair_energy? boolean  the same for the machines of the pairs
 
 ---@class bpgen.PairRates  what ONE machine of a pair does a minute, and what a pair keeps
 ---@field gain number  of the product: what it makes more than it takes, which leaves the pair
@@ -692,6 +701,7 @@
 ---@field machines_that_fit integer  how many of its machines stand one under the other in the length a run of pipes may have
 ---@field crafts_fed? number  of the source that takes an item: the most crafts a minute the inserter that brings the item to a machine lets it make; nil for a column with no such inserter
 ---@field boosted_speed? number  the speed of a machine that a beacon reaches, for a column that may have beacons (see `bpgen.StageRequest.boosted_speed`)
+---@field energy_beacon? boolean  see `bpgen.StageRequest.energy_beacon`
 ---@field beaconed_that_fit? integer  how many of its machines stand one under the other in that length with a beacon between the two of each pair; given with `boosted_speed`
 
 -- The boilers that make a fluid the source takes (the steam of coal liquefaction), as the planner counts them.

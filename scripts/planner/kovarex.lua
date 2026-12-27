@@ -162,12 +162,13 @@ end
 ---@param without integer
 ---@param rates {ore: bpgen.CentrifugeRates, pair: bpgen.PairRates, taken: number}  of a plain machine of each kind
 ---@param boosted? bpgen.CentrifugeRates  of an ore machine a beacon reaches
+---@param energy? boolean  whether the beacons are for the energy: the ore machines then keep their number
 ---@return integer|nil
-local function beaconed_machines(rate, without, rates, boosted)
+local function beaconed_machines(rate, without, rates, boosted, energy)
   if not boosted or without <= beacons.MOST_WITHOUT then
     return nil
   end
-  return beacons.fewest(without, function(count) return ore_made(count, rates, boosted) >= rate - EPSILON end)
+  return beacons.fewest(without, function(count) return ore_made(count, rates, boosted) >= rate - EPSILON end, energy)
 end
 
 -- The pairs that make `rate` with a beacon between one pair and the next, when that takes fewer than the `without` they take without; nil when it
@@ -176,12 +177,14 @@ end
 ---@param without integer
 ---@param rates {ore: bpgen.CentrifugeRates, pair: bpgen.PairRates, taken: number}  of a plain machine of each kind
 ---@param boosted? bpgen.PairRates  of a machine of a pair a beacon reaches
+---@param energy? boolean  whether the beacons are for the energy: the pairs then keep their number, when a beacon stands between two of them
 ---@return integer|nil
-local function beaconed_pairs(rate, without, rates, boosted)
+local function beaconed_pairs(rate, without, rates, boosted, energy)
   if not boosted then
     return nil
   end
-  return beacons.fewest(without, function(count) return pairs_made(count, rates, boosted) >= rate - EPSILON end)
+  local reached = beacons.between_pairs(without)
+  return beacons.fewest(without, function(count) return pairs_made(count, rates, boosted) >= rate - EPSILON end, energy and reached > 0)
 end
 
 -- The counts `found` without beacons, with the fewer that beacons allow, and which kinds of machine have them.
@@ -191,8 +194,8 @@ end
 ---@param offered bpgen.BoostedRates
 ---@return {machines: integer, pairs: integer, boosted: bpgen.BoostedRates}
 local function with_beacons(found, rate, rates, offered)
-  local machines = beaconed_machines(rate, found.machines, rates, offered.ore)
-  local pair_count = beaconed_pairs(rate, found.pairs, rates, offered.pair)
+  local machines = beaconed_machines(rate, found.machines, rates, offered.ore, offered.ore_energy)
+  local pair_count = beaconed_pairs(rate, found.pairs, rates, offered.pair, offered.pair_energy)
   found.boosted = {ore = machines and offered.ore, pair = pair_count and offered.pair}
   found.machines, found.pairs = machines or found.machines, pair_count or found.pairs
   return found

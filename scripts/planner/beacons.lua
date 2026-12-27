@@ -1,6 +1,7 @@
 -- scripts/planner/beacons.lua
 -- A column of machines with beacons. A stage whose machines a beacon may reach (`bpgen.StageRequest.boosted_speed`) that needs more than three
--- machines without beacons is worked out again at the speed a beacon gives them, and is built so when that takes fewer machines. A beacon
+-- machines without beacons is worked out again at the speed a beacon gives them, and is built so when that takes fewer machines (or, when the beacons
+-- hold efficiency modules and use less energy than they save, `bpgen.StageRequest.energy_beacon`, with the same number of machines). A beacon
 -- stands between the two machines of each pair (the first and the second, the third and the fourth, ...), so each machine of a pair has one
 -- beacon and gets all its effect. The last machine of an odd number has no partner and so no beacon: it is counted at its plain speed. The
 -- most a blueprint makes is not changed, since the belts set it (owner, 2026-12-19). The columns of centrifuges count their machines with the
@@ -74,17 +75,20 @@ function beacons.capacity(count, split, plain, better)
   return reached * better + others * plain
 end
 
--- The fewest machines, below the `without` it takes without beacons, of which `enough` says they do what is asked, or nil when none is below.
+-- The fewest machines, below the `without` it takes without beacons, of which `enough` says they do what is asked, or nil when none is below. When the
+-- beacons are for the energy (`energy`: they use less energy than they save, see `bpgen.StageRequest.energy_beacon`) they take no machine from the column,
+-- so it keeps its `without` machines, with beacons.
 ---@param without integer
 ---@param enough fun(count: integer): boolean
+---@param energy? boolean
 ---@return integer|nil
-function beacons.fewest(without, enough)
+function beacons.fewest(without, enough, energy)
   for count = 1, without - 1 do
     if enough(count) then
       return count
     end
   end
-  return nil
+  return energy and without or nil
 end
 
 -- The fewest machines of a column of `without` machines (what it needs without beacons) that, with a beacon between the two machines of each
@@ -96,14 +100,15 @@ end
 ---@param plain number
 ---@param better number
 ---@param most integer
+---@param energy? boolean  whether the beacons are for the energy: the column then keeps its machines if they fit with beacons in that length
 ---@return integer|nil
-function beacons.fewest_for(without, wanted, plain, better, most)
+function beacons.fewest_for(without, wanted, plain, better, most, energy)
   if without <= MOST_WITHOUT then
     return nil
   end
   return beacons.fewest(without, function(count)
     return count <= most and beacons.capacity(count, beacons.in_pairs, plain, better) + constants.EPSILON >= wanted
-  end)
+  end, energy and without <= most)
 end
 
 -- How many machines of `size` tiles stand one under the other, with a beacon's width between the two machines of each pair, in `length` tiles.
@@ -150,7 +155,7 @@ function beacons.add(stage, wanted, sizes)
   local with = boosted(stage)
   local load = wanted / with.per_machine.output
   local machines = belt_lanes.machines_for(with, load)
-  if machines >= sizes.machines[stage] then
+  if machines >= sizes.machines[stage] and not stage.request.energy_beacon then
     return
   end
   stage.request, stage.per_machine, stage.machines_worth, stage.plain_share = with.request, with.per_machine, with.machines_worth, with.plain_share

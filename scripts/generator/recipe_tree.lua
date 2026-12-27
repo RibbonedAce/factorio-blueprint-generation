@@ -247,6 +247,7 @@ end
 ---@field machine_speed number  with the modules the machines take: every productivity module, or a speed module in every slot
 ---@field slower_speeds? number[]  of machines that take speed modules: their speeds with fewer of them than they have slots, from none up
 ---@field modules? bpgen.StepModules  the modules the machines may take; nil when none
+---@field energy_beacon? boolean  whether the beacon of this step holds efficiency modules and is for the energy: its machines' `boosted_speed` is the speed they have without it, and the planner builds it in a column of more than three machines whatever the number of machines (see `module_data.add_beacon`)
 ---@field boosted_speed? number  of machines a beacon may reach: their speed with their own modules and the beacon's (see `module_data.apply`); nil when none can have one, or the force has no beacon
 ---@field beacon? bpgen.BeaconData  the beacon that gives the machines that speed
 ---@field inserters? bpgen.RowInserters  the inserters the policy of the inserters chose for this row; nil only when the game has no plain inserter (the blueprint is then refused)

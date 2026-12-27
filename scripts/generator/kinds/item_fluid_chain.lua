@@ -102,6 +102,7 @@ function item_fluid_chain_kind.item_fluid_request(job, fit)
     inserter_rotation_speed = inserter.rotation_speed, inserter_stack_size = inserter.stack_size, belt_speed = job.belt_speed,
     plants_that_fit = fit, lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed), output_inserters_max = fluid_plant_kind.output_inserters_max(stage),
     boosted_speed = stage.boosted_speed, beaconed_that_fit = fluid_row_kind.beaconed_that_fit(stage, fluid_row_kind.CHAIN_RUN_SPARE_TILES),
+    energy_beacon = stage.energy_beacon,
   }
 end
 

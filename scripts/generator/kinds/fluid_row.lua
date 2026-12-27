@@ -109,7 +109,7 @@ local function fluid_row_request(job)
   return {
     product = stage.item, recipe = stage.recipe, machine_speed = stage.machine_speed, slower_speeds = stage.slower_speeds,
     rate_per_minute = job.rate_per_minute, machines_that_fit = fluid_row_kind.machines_that_fit(stage), boosted_speed = stage.boosted_speed,
-    beaconed_that_fit = fluid_row_kind.beaconed_that_fit(stage),
+    beaconed_that_fit = fluid_row_kind.beaconed_that_fit(stage), energy_beacon = stage.energy_beacon,
   }
 end
 

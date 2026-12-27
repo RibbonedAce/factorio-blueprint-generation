@@ -140,4 +140,119 @@ describe("generator", function()
       assert.are.same({}, validator.validate(result.entities, catalog))
     end)
   end)
+
+  describe("beacons that are for the energy, when the player ranks energy before speed", function()
+    -- An assembling machine 2 (speed 0.75, two slots) makes 90 pipes a minute. With the efficiency modules of tier 1 in both slots (-30 % each) it uses 0.4 of
+    -- its energy. A beacon of two of them, with the effectivity 1.5, takes 90 % more from each machine of a pair, which the game does not let go under 0.2:
+    -- 0.2 of its energy. The beacon itself uses 8,000 (joules a tick). So a pair of machines that use `energy_usage` each saves 2 x 0.2 x `energy_usage`.
+    local recipes = {
+      ["pipe"] = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "pipe")}},
+      ["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"},
+    }
+    local energy_first = require("scripts.generator.policies").module_ranking({"energy", "speed", "productivity", "pollution"})
+
+    local function game(energy_usage)
+      _G.prototypes = builders.fake_prototypes{
+        module_tiers = 1, beacon = true,
+        machines = {
+          ["assembling-machine-1"] = a_machine{crafting_speed = 0.5, size = 3},
+          ["assembling-machine-2"] = a_machine{crafting_speed = 0.75, size = 3, module_slots = 2, energy_usage = energy_usage},
+        },
+        recipes = recipes,
+      }
+    end
+
+    local function generate(rate, policy)
+      local result, message = generator.generate("pipe", rate, fake_force{}, nil, policy and {policies = {module = policy}} or nil)
+      assert.is_nil(message)
+      return result
+    end
+
+    -- 700 pipes a minute take 8 machines of 90 a minute, which efficiency modules do not speed up.
+    it("builds beacons of efficiency modules, and the machines it needs without them, when the pair saves more energy than the beacon uses", function()
+      game(30000) -- 0.4 x 30,000 = 12,000 saved by a pair, against 8,000 used by the beacon
+
+      local result = generate(700, energy_first)
+
+      assert.are.same({8, 4}, {count_named(result.entities, "assembling-machine-2"), count_named(result.entities, "beacon")})
+    end)
+
+    it("fills the beacons and the machines with the efficiency module", function()
+      game(30000)
+
+      local result = generate(700, energy_first)
+
+      local beacon, machine = entities_named(result.entities, "beacon")[1], entities_named(result.entities, "assembling-machine-2")[1]
+      assert.are.same({{id = {name = "efficiency-module"}, items = {in_inventory = {
+        {inventory = "beacon_modules", stack = 0}, {inventory = "beacon_modules", stack = 1},
+      }}}}, beacon.items)
+      assert.are.same({{id = {name = "efficiency-module"}, items = {in_inventory = {
+        {inventory = "crafter_modules", stack = 0}, {inventory = "crafter_modules", stack = 1},
+      }}}}, machine.items)
+    end)
+
+    it("builds no beacons when the pair saves less energy than the beacon uses", function()
+      game(10000) -- 0.4 x 10,000 = 4,000 saved by a pair, against 8,000
+
+      local result = generate(700, energy_first)
+
+      assert.are.same({8, 0}, {count_named(result.entities, "assembling-machine-2"), count_named(result.entities, "beacon")})
+    end)
+
+    it("builds no beacons for a column of three machines or fewer, which have none whatever they save", function()
+      game(30000)
+
+      local result = generate(250, energy_first) -- 3 machines
+
+      assert.are.same({3, 0}, {count_named(result.entities, "assembling-machine-2"), count_named(result.entities, "beacon")})
+    end)
+
+    -- A machine with productivity modules of tier 1 (+40 % energy each) uses 1.8 of its energy; the beacon takes 90 % of it away, to 0.9, which a pair saves
+    -- 2 x 0.9 x `energy_usage` by.
+    local productivity_then_energy = require("scripts.generator.policies").module_ranking({"productivity", "energy", "speed", "pollution"})
+
+    local function gear_wheels(energy_usage)
+      recipes["iron-gear-wheel"] = a_recipe{
+        energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "iron-gear-wheel")}, productivity = true,
+      }
+      game(energy_usage)
+      local result, message = generator.generate("iron-gear-wheel", 700, fake_force{}, nil, {policies = {module = productivity_then_energy}})
+      assert.is_nil(message)
+      return result
+    end
+
+    it("builds beacons of efficiency modules for machines that hold productivity modules, which use more energy for them to take away", function()
+      local result = gear_wheels(6000) -- 1.8 x 6,000 = 10,800 saved by a pair, against 8,000
+
+      local machines = entities_named(result.entities, "assembling-machine-2")
+      assert.is_true(#machines > 3)
+      assert.are.equal(math.floor(#machines / 2), count_named(result.entities, "beacon"))
+      assert.are.equal("productivity-module", machines[1].items[1].id.name)
+      assert.are.equal("efficiency-module", entities_named(result.entities, "beacon")[1].items[1].id.name)
+    end)
+
+    it("builds none for them when the pair saves less than the beacon uses", function()
+      local result = gear_wheels(4000) -- 1.8 x 4,000 = 7,200 saved by a pair, against 8,000
+
+      assert.are.equal(0, count_named(result.entities, "beacon"))
+    end)
+
+    it("builds the beacons of speed modules, which take fewer machines, by default", function()
+      game(30000)
+
+      local result = generate(700)
+
+      assert.are.equal("speed-module", entities_named(result.entities, "beacon")[1].items[1].id.name)
+    end)
+
+    it("builds a blueprint with beacons of efficiency modules that passes the validator", function()
+      game(30000)
+      local catalog = builders.a_catalog{machine_size = 2, machine_needs_power = false}
+      catalog["assembling-machine-2"] = {kind = "machine", width = 3, height = 3, needs_power = true}
+
+      local result = generate(700, energy_first)
+
+      assert.are.same({}, validator.validate(result.entities, catalog))
+    end)
+  end)
 end)

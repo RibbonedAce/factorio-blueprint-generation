@@ -207,7 +207,10 @@ end
 ---@return bpgen.BoostedRates
 local function offered_rates(request)
   local speed = request.enrichment.boosted_speed
-  return {ore = boosted_rates(request), pair = speed and enriched_pair(request, speed) or nil}
+  return {
+    ore = boosted_rates(request), pair = speed and enriched_pair(request, speed) or nil,
+    ore_energy = request.energy_beacon, pair_energy = request.enrichment.energy_beacon,
+  }
 end
 
 -- How much of the other item the step that takes the product takes for each one of it (the 19 uranium-238 of a fuel cell for its uranium-235),
@@ -289,7 +292,7 @@ local function beaconed(request, rates, machines)
   if not boosted or machines <= beacons.MOST_WITHOUT then
     return nil, nil
   end
-  local fewer = beacons.fewest(machines, function(count) return make_enough(request, rates, boosted, count) end)
+  local fewer = beacons.fewest(machines, function(count) return make_enough(request, rates, boosted, count) end, request.energy_beacon)
   return fewer and boosted or nil, fewer
 end
 

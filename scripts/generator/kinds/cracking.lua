@@ -88,6 +88,7 @@ local function column_request(stage, beaconed)
   }
   if beaconed and stage.boosted_speed then
     request.boosted_speed, request.beaconed_that_fit = stage.boosted_speed, planner.machines_that_fit_with_beacons(length, size)
+    request.energy_beacon = stage.energy_beacon
   end
   return request
 end

@@ -131,12 +131,13 @@ function centrifuges_kind.request(job)
   local stage, step = job.root, job.enrichment
   local unloader = assert(game_data.unloader_of(job, other_item(stage)), "generator: the excess of the machines has no inserter to put it into a chest")
   return {
-    recipe = stage.recipe, product = stage.item, machine_speed = stage.machine_speed, boosted_speed = stage.boosted_speed, rate_per_minute = job.rate_per_minute,
+    recipe = stage.recipe, product = stage.item, machine_speed = stage.machine_speed, boosted_speed = stage.boosted_speed, energy_beacon = stage.energy_beacon,
+    rate_per_minute = job.rate_per_minute,
     other_taken_per_product = job.other_taken_per_product, product_per_final = job.product_per_final,
     lane_items_per_minute = planner.lane_items_per_minute(job.belt_speed),
     inserters = game_data.rates_of(inserters_of(job), job.belt_speed),
     filtering = game_data.rates_of(filtering_inserters(job), job.belt_speed), unload_items_per_minute = unloader.rate,
-    enrichment = step and {recipe = step.recipe, machine_speed = step.machine_speed, boosted_speed = step.boosted_speed} or nil,
+    enrichment = step and {recipe = step.recipe, machine_speed = step.machine_speed, boosted_speed = step.boosted_speed, energy_beacon = step.energy_beacon} or nil,
   }
 end
 

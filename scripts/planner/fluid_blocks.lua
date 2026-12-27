@@ -88,7 +88,7 @@ function fluid_blocks.with_beacons(request, speed_field, makes, without)
   end
   local plain, better = makes(request), makes(modules.at_speed(request, speed_field, request.boosted_speed))
   local most = assert(request.beaconed_that_fit, "planner: a column that may have beacons says no number of machines that fit with them")
-  local fewer = beacons.fewest_for(without, request.rate_per_minute, plain, better, most)
+  local fewer = beacons.fewest_for(without, request.rate_per_minute, plain, better, most, request.energy_beacon)
   if not fewer then
     return nil, nil
   end
@@ -351,7 +351,7 @@ local function fed_by_makers(request, made)
   local each = items_per_maker(fed)
   local makers = throughput.whole_machines(request.rate_per_minute / each)
   local view = modules.at_speed(fed, "boosted_speed", fed.maker_boosted_speed) -- the fields that `with_beacons` reads, of the makers
-  view.beaconed_that_fit = fed.makers_beaconed_that_fit
+  view.beaconed_that_fit, view.energy_beacon = fed.makers_beaconed_that_fit, fed.maker_energy_beacon
   local fewer, beaconed_output = fluid_blocks.with_beacons(view, "maker_speed", items_per_maker, makers)
   return fewer or makers, math.min(made, beaconed_output or makers * each), speed_modules, fewer ~= nil
 end
@@ -456,7 +456,8 @@ function fluid_blocks.beaconed_plants(request, wanted, plants)
   while plants_able(count, share) < load - EPSILON do
     count = count + 1
   end
-  if count >= plants or count > assert(request.beaconed_that_fit, "planner: plants that may have beacons say no number that fit with them") then
+  local fit = assert(request.beaconed_that_fit, "planner: plants that may have beacons say no number that fit with them")
+  if (count >= plants and not request.energy_beacon) or count > fit then
     return nil, nil, nil
   end
   return count, math.min(fluid_blocks.plants_on_belt(boosted, count), plants_able(count, share)) * each, boosted

@@ -149,7 +149,7 @@ local function stage_request(job, stage)
     product = stage.output_item or stage.item,
     recipe = stage.recipe,
     machine_speed = stage.machine_speed,
-    slower_speeds = stage.slower_speeds, boosted_speed = stage.boosted_speed,
+    slower_speeds = stage.slower_speeds, boosted_speed = stage.boosted_speed, energy_beacon = stage.energy_beacon,
     fuel = stage.fuel,
     inserters = inserters_of(job, stage, machine_size),
     wide = may_be_wide(job, stage, machine_size),

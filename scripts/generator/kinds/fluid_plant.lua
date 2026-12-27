@@ -214,9 +214,11 @@ local function add_beacons(job, request)
   local stage, maker = job.root, job.maker
   if stage.boosted_speed then
     request.boosted_speed, request.beaconed_that_fit = stage.boosted_speed, fluid_row_kind.beaconed_that_fit(stage)
+    request.energy_beacon = stage.energy_beacon
   end
   if maker.boosted_speed and not job.maker_part then
     request.maker_boosted_speed, request.makers_beaconed_that_fit = maker.boosted_speed, fluid_row_kind.beaconed_that_fit(maker)
+    request.maker_energy_beacon = maker.energy_beacon
   end
 end
 
