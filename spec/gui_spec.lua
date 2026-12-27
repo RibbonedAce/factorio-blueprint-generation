@@ -170,6 +170,120 @@ describe("the window", function()
       assert.are.equal(2, belts_dropdown().selected_index)
     end)
 
+    -- The element of that name anywhere under the window, looking through the children of each.
+    local function find(element, name)
+      if rawget(element, "name") == name then
+        return element
+      end
+      for _, child in ipairs(element.children) do
+        local found = find(child, name)
+        if found then
+          return found
+        end
+      end
+      return nil
+    end
+
+    local function modules_flow()
+      return frame["blueprint-generation-option-modules"]
+    end
+
+    local function module_button(thing, way)
+      return find(frame, "blueprint-generation-rank-modules/" .. thing .. "/" .. way)
+    end
+
+    -- The player presses the button that moves a thing of the list of the modules, as the game does it: the handler of the click is called with the button.
+    local function presses(thing, way)
+      gui.on_click({element = module_button(thing, way), player_index = 1})
+    end
+
+    local function module_order()
+      return modules_flow().tags.order
+    end
+
+    -- The cells of the table of the list, three for each effect: its words, its Up button and its Down button, so that each kind stands in a column of its own.
+    local function cells()
+      local rows = modules_flow().children[1]
+      assert.are.equal("table", rows.type)
+      assert.are.equal(3, rows.column_count)
+      return rows.children
+    end
+
+    it("has a list of the effects of a module in the default order, the first with nothing above it and the last with nothing below it", function()
+      assert.are.same({"productivity", "speed", "energy", "pollution"}, module_order())
+      assert.are.equal(12, #cells())
+      assert.is_false(module_button("productivity", "up").enabled)
+      assert.is_true(module_button("productivity", "down").enabled)
+      assert.is_true(module_button("pollution", "up").enabled)
+      assert.is_false(module_button("pollution", "down").enabled)
+    end)
+
+    it("shows each effect with its place in the list", function()
+      assert.are.same({"", "2. ", {"blueprint-generation.option-modules-speed"}}, cells()[4].caption)
+    end)
+
+    it("keeps the words, the Up buttons and the Down buttons in the same three columns whatever the order, so that they do not move when one is pressed", function()
+      local function kinds()
+        local found = {}
+        for _, cell in ipairs(cells()) do
+          found[#found + 1] = cell.type
+        end
+        return found
+      end
+      local before = kinds()
+
+      presses("productivity", "down")
+
+      assert.are.same(before, kinds())
+      assert.are.same({"label", "button", "button", "label", "button", "button", "label", "button", "button", "label", "button", "button"}, kinds())
+    end)
+
+    it("moves an effect down one place, and shows the list again in the new order with the buttons of each place", function()
+      presses("productivity", "down")
+
+      assert.are.same({"speed", "productivity", "energy", "pollution"}, module_order())
+      assert.are.equal(12, #cells())
+      assert.is_false(module_button("speed", "up").enabled)
+      assert.is_true(module_button("productivity", "up").enabled)
+    end)
+
+    it("moves an effect up one place", function()
+      presses("energy", "up")
+
+      assert.are.same({"productivity", "energy", "speed", "pollution"}, module_order())
+    end)
+
+    it("gives the generator the policy of the modules of the order the player has put the effects in", function()
+      presses("productivity", "down")
+
+      local policy = options_given_on_generate().policies.module
+      assert.are.same({"speed", "productivity", "efficiency"}, policy.kind_order)
+    end)
+
+    it("shows the most the order gives under the rate field", function()
+      presses("productivity", "down")
+
+      local options = {policies = {module = require("scripts.generator.policies").module_ranking({"speed", "productivity", "energy", "pollution"})}}
+      assert.are.same(generator.max_rate_message("iron-plate", player.force, nil, options), max_rate_line())
+    end)
+
+    it("keeps the order for the next time the window is opened", function()
+      presses("pollution", "up")
+
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes it
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+      frame = player.gui.screen["blueprint-generation-frame"]
+
+      assert.are.same({"productivity", "speed", "pollution", "energy"}, module_order())
+    end)
+
+    it("leaves the buttons of other mods alone", function()
+      local other = {name = "some-other-button", parent = frame}
+
+      assert.has_no.errors(function() gui.on_click({element = other, player_index = 1}) end)
+      assert.are.same({"productivity", "speed", "energy", "pollution"}, module_order())
+    end)
+
     it("leaves the drop-downs of other mods alone", function()
       chooses_belts(2)
       local other = {name = "some-other-dropdown", parent = frame}

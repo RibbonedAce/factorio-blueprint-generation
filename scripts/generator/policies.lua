@@ -31,6 +31,7 @@ local TOLERANCE = 1e-9
 ---@field choose? fun(candidates: table[], context?: table): table|nil
 ---@field better? fun(first: table, second: table, context?: table): boolean
 ---@field offered? fun(available: table<string, table>, context?: table): table<string, table>
+---@field kind_order? string[]  of the module policy: the kinds of module ("productivity", "speed", "efficiency") from the one a machine takes first to the last
 ---@field rank? fun(kind: string): number  of the energy source policy: how a kind of energy source ranks ("electric", "burner", "heat" or "none")
 ---@field lead? fun(entry: table): number[]  of the energy source policy: criteria compared before every other one of a machine or a boiler
 
@@ -134,14 +135,50 @@ local function better_leftover(first, second, _context)
   return first.recipe < second.recipe
 end
 
--- The criteria of a module: the highest productivity, then the highest speed, then the lowest consumption, then the lowest pollution. For a machine that
--- makes only a leftover (`context.leftover`) the productivity is reversed, so that a module with none comes before a productivity module.
----@param module {productivity: number, speed: number, consumption: number, pollution: number}
----@param context? {leftover?: boolean}
----@return number[]
-local function module_keys(module, context)
-  local sign = context and context.leftover and -1 or 1
-  return {sign * module.productivity, module.speed, -module.consumption, -module.pollution}
+-- The effects a module is ranked by, from the most preferred to the least in the default policy of the modules: the highest productivity, then the highest
+-- speed, then the lowest energy consumption, then the lowest pollution. The policy of a player is these in another order (`policies.module_ranking`).
+local MODULE_EFFECTS = {"productivity", "speed", "energy", "pollution"}
+
+-- The criterion of each effect, higher being better; `sign` reverses productivity for a machine that makes only a leftover (`context.leftover`), so that a
+-- module with none comes before a productivity module.
+---@type table<string, fun(module: {productivity: number, speed: number, consumption: number, pollution: number}, sign: number): number>
+local MODULE_KEY = {
+  productivity = function(module, sign) return sign * module.productivity end,
+  speed = function(module) return module.speed end,
+  energy = function(module) return -module.consumption end,
+  pollution = function(module) return -module.pollution end,
+}
+
+-- The kind of module (see `part_modules.kinds`) that each effect is the reason for: a module that lowers consumption or pollution is an efficiency module.
+local KIND_OF_EFFECT = {productivity = "productivity", speed = "speed", energy = "efficiency", pollution = "efficiency"}
+
+-- The criteria of a module, compared in the order of `effects`.
+---@param effects string[]
+---@return fun(module: table, context?: {leftover?: boolean}): number[]
+local function module_keys_in(effects)
+  return function(module, context)
+    local sign = context and context.leftover and -1 or 1
+    local keys = {}
+    for index, effect in ipairs(effects) do
+      keys[index] = MODULE_KEY[effect](module, sign)
+    end
+    return keys
+  end
+end
+
+-- The kinds of module from the one a machine takes first to the one it takes last: each kind where the first effect that is the reason for it comes.
+---@param effects string[]
+---@return string[]
+local function kinds_in(effects)
+  local kinds, seen = {}, {}
+  for _, effect in ipairs(effects) do
+    local kind = KIND_OF_EFFECT[effect]
+    if not seen[kind] then
+      seen[kind] = true
+      kinds[#kinds + 1] = kind
+    end
+  end
+  return kinds
 end
 
 -- The modules a force has researched that are used: all the kinds, but the productivity module for a machine that makes only a leftover.
@@ -209,7 +246,7 @@ policies.defaults = {
   },
   fuel = {id = "best", keys = function(fuel) return {fuel.raw and 1 or 0, fuel.stack_energy, fuel.fuel_value} end, choose = best},
   boiler = {id = "best", keys = function(boiler) return joined(joined(energy_lead(boiler), {-boiler.target}), energy_keys(boiler)) end, choose = best},
-  module = {id = "best", keys = module_keys, choose = best, offered = offered_modules},
+  module = {id = "best", keys = module_keys_in(MODULE_EFFECTS), choose = best, offered = offered_modules, kind_order = kinds_in(MODULE_EFFECTS)},
   maker = {id = "best", better = better_maker},
   leftover = {id = "best", better = better_leftover},
   -- The energy source of the machines and boilers, for the whole blueprint: how a kind ranks (electric, burner, heat, none) where it breaks a tie, and
@@ -240,6 +277,27 @@ policies.shipped = {
 ---@return integer
 function policies.drawn_rank(kind)
   return SOURCE_RANKS[kind]
+end
+
+-- The effects a module is ranked by, in the order of the default policy of the modules: the player's order is one of these in another order.
+policies.MODULE_EFFECTS = MODULE_EFFECTS
+
+-- The policy of the modules that ranks them by the effects in `order` (every one of `policies.MODULE_EFFECTS` once, the most preferred first): the module
+-- with the most of the first effect, then of the second, and so on, and each machine takes the kind of module of the first effect it can take (productivity or
+-- speed modules, or efficiency modules for the effects of energy and pollution). Nil for the order of the default policy, which is already in effect then.
+---@param order string[]
+---@return bpgen.Policy|nil
+function policies.module_ranking(order)
+  local seen = {}
+  for _, effect in ipairs(order) do
+    assert(MODULE_KEY[effect] and not seen[effect], "policies: " .. tostring(effect) .. " is not an effect a module is ranked by, or is twice in the order")
+    seen[effect] = true
+  end
+  assert(#order == #MODULE_EFFECTS, "policies: the order of the effects of a module has to have every effect once")
+  if table.concat(order, ",") == table.concat(MODULE_EFFECTS, ",") then
+    return nil
+  end
+  return {id = "ranked:" .. table.concat(order, ","), keys = module_keys_in(order), kind_order = kinds_in(order)}
 end
 
 local active = {} ---@type table<bpgen.PolicyArea, bpgen.Policy>  the policies of the call that is running, over the defaults; empty when none is

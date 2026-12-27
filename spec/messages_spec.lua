@@ -85,10 +85,14 @@ local function every_message()
     on_two_belts = messages.on_two_belts(messages.ready(10, "iron-plate", {{name = "iron-ore", amount = 10}})),
     ready_with_oil_seed = messages.with_oil_seed(messages.ready(10, "petroleum-gas", {{name = "coal", amount = 10}}), "heavy-oil", 75),
   }
-  for _, option in ipairs(options.list) do -- the words of each option and of each of its choices (scripts/options.lua)
+  all.option_move_up, all.option_move_down = messages.option_move_up(), messages.option_move_down()
+  for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/options.lua)
     all["option_" .. option.id] = messages.option_label(option.id)
-    for _, choice in ipairs(option.choices) do
+    for _, choice in ipairs(option.choices or {}) do
       all["option_" .. option.id .. "_" .. choice.id] = messages.option_choice(option.id, choice.id)
+    end
+    for place, thing in ipairs(option.ranking or {}) do
+      all["option_" .. option.id .. "_" .. thing] = messages.option_place(option.id, thing, place)
     end
   end
   return all

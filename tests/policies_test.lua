@@ -40,6 +40,19 @@ local function modules_in(result)
   return names
 end
 
+-- The names of the modules the machines of the blueprint ask for (not the beacons, which hold speed modules whatever the machines take), each once.
+---@param result bpgen.Generated
+---@return table<string, true>
+local function machine_modules_in(result)
+  local names = {}
+  for _, entity in ipairs(result.entities) do
+    for _, request in ipairs(entity.name ~= "beacon" and entity.items or {}) do
+      names[request.id.name] = true
+    end
+  end
+  return names
+end
+
 -- The force with everything researched.
 ---@return LuaForce
 local function everything()
@@ -83,6 +96,32 @@ describe("the policies of the generator", function()
     assert(modules_in(changed)["efficiency-module-3"], "the policy asks for no efficiency module")
     assert(not modules_in(changed)["productivity-module-3"], "the policy asks for a productivity module")
     assert(not modules_in(changed)["speed-module-3"], "the policy asks for a speed module")
+  end)
+
+  test("speed modules in the machines that take several when the player ranks speed before productivity, and efficiency modules in every machine when energy comes first", function()
+    local force = everything()
+    local speed_first = policies.module_ranking({"speed", "productivity", "energy", "pollution"})
+    local energy_first = policies.module_ranking({"energy", "speed", "productivity", "pollution"})
+
+    local default = assert(generator.generate("electronic-circuit", 600, force))
+    local speed = assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module = speed_first}}))
+    local energy = assert(generator.generate("electronic-circuit", 600, force, nil, {policies = {module = energy_first}}))
+
+    assert(machine_modules_in(default)["productivity-module-3"], "the default asks for no productivity module")
+    assert(machine_modules_in(speed)["speed-module-3"], "speed first asks for no speed module")
+    assert(not machine_modules_in(speed)["productivity-module-3"], "speed first asks for a productivity module")
+    assert(machine_modules_in(energy)["efficiency-module-3"], "energy first asks for no efficiency module")
+    assert(not machine_modules_in(energy)["speed-module-3"], "energy first asks for a speed module in a machine")
+    assert(not machine_modules_in(energy)["productivity-module-3"], "energy first asks for a productivity module")
+  end)
+
+  test("a blueprint with the modules ranked another way is built in the real game: sound, with the modules in the machines", function()
+    async(600)
+    local force = everything()
+    local result = assert(generator.generate("electronic-circuit", 600, force, nil,
+      {policies = {module = policies.module_ranking({"energy", "speed", "productivity", "pollution"})}}))
+
+    placed.assert_sound(result)
   end)
 
   test("the recipe that makes solid fuel by the rule of the funnel by default, and the first by name when the policy of the makers says so", function()

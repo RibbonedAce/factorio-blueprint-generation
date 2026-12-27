@@ -25,7 +25,8 @@ local RATE_FIELD_NAME = "blueprint-generation-rate"
 local MAX_RATE_LABEL_NAME = "blueprint-generation-max-rate"
 local GENERATE_BUTTON_NAME = "blueprint-generation-generate"
 local CLOSE_BUTTON_NAME = "blueprint-generation-close"
-local OPTION_PREFIX = "blueprint-generation-option-" -- the drop-down of an option (scripts/options.lua) is named by it and the id of the option
+local OPTION_PREFIX = "blueprint-generation-option-" -- the drop-down of an option (scripts/options.lua), or the list of one, is named by it and the id of the option
+local RANK_PREFIX = "blueprint-generation-rank-" -- a button that moves a thing of a list: this, the id of the option, the thing and "up" or "down", with "/" between
 
 -- Remove our window if it is open. `player.gui.screen[FRAME_NAME]` looks up a
 -- direct child of the screen by name; it is nil when there is no such child.
@@ -84,24 +85,24 @@ local function show_product_picker(frame)
   button.elem_value = choice.default
 end
 
--- What the player chose in each option, by the id of the option: the id of the choice. It is kept between openings of the window, for each player, in the saved
--- game (`storage`), so that the options stay as they were left.
+-- What the player chose in each option, by the id of the option: the id of the choice of a drop-down, the order of the things of a list. It is kept between
+-- openings of the window, for each player, in the saved game (`storage`), so that the options stay as they were left.
 ---@param player LuaPlayer
----@return table<string, string>
+---@return table<string, string|string[]>
 local function saved_choices(player)
   storage.option_choices = storage.option_choices or {}
   storage.option_choices[player.index] = storage.option_choices[player.index] or {}
   return storage.option_choices[player.index]
 end
 
--- What the drop-downs of the window show as chosen, by the id of the option: the id of the choice.
+-- What the window shows as chosen in each option, by the id of the option: the id of the choice of a drop-down, the order of a list (which its flow keeps in its tags).
 ---@param frame LuaGuiElement  our window
----@return table<string, string>
+---@return table<string, string|string[]>
 local function chosen_in(frame)
   local chosen = {}
   for _, option in ipairs(options.list) do
-    local dropdown = frame[OPTION_PREFIX .. option.id]
-    chosen[option.id] = option.choices[dropdown.selected_index].id
+    local element = frame[OPTION_PREFIX .. option.id]
+    chosen[option.id] = option.ranking and element.tags.order or option.choices[element.selected_index].id
   end
   return chosen
 end
@@ -113,19 +114,58 @@ local function generator_options(frame)
   return {policies = options.policies_of(chosen_in(frame))}
 end
 
--- Add the drop-down of each option, with the choice the player left it at.
+-- Put in the flow of a list one row for each thing, in `order`: its place, its words, and the buttons that move it up and down (the first has none to go up, the
+-- last none to go down). The rows are those of a table of three columns, so that the words, the Up buttons and the Down buttons each stand in a column of their
+-- own, which does not change width when the order does. The order is kept in the tags of the flow.
+---@param flow LuaGuiElement  the flow of the list, named by the option
+---@param option bpgen.Option
+---@param order string[]
+local function show_ranking(flow, option, order)
+  flow.clear()
+  flow.tags = {order = order}
+  local rows = flow.add{type = "table", column_count = 3}
+  for index, thing in ipairs(order) do
+    rows.add{type = "label", caption = messages.option_place(option.id, thing, index)}
+    local stem = RANK_PREFIX .. option.id .. "/" .. thing .. "/"
+    rows.add{type = "button", name = stem .. "up", caption = messages.option_move_up(), enabled = index > 1}
+    rows.add{type = "button", name = stem .. "down", caption = messages.option_move_down(), enabled = index < #order}
+  end
+end
+
+-- Add the drop-down of an option, with the choice the player left it at.
+---@param frame LuaGuiElement  our window
+---@param option bpgen.Option
+---@param saved string|nil
+local function add_dropdown(frame, option, saved)
+  local items = {}
+  for index, choice in ipairs(option.choices) do
+    items[index] = messages.option_choice(option.id, choice.id)
+  end
+  local _, selected = options.choice_of(option, saved)
+  frame.add{type = "drop-down", name = OPTION_PREFIX .. option.id, items = items, selected_index = selected}
+end
+
+-- Add the list of an option, in the order the player left it in.
+---@param frame LuaGuiElement  our window
+---@param option bpgen.Option
+---@param saved string[]|nil
+local function add_ranking(frame, option, saved)
+  local flow = frame.add{type = "flow", name = OPTION_PREFIX .. option.id, direction = "vertical"}
+  show_ranking(flow, option, options.order_of(option, saved))
+end
+
+-- Add the element of each option, as the player left it.
 ---@param frame LuaGuiElement  our window
 ---@param player LuaPlayer
 local function add_options(frame, player)
   local saved = saved_choices(player)
   for _, option in ipairs(options.list) do
     frame.add{type = "label", caption = messages.option_label(option.id)}
-    local items = {}
-    for index, choice in ipairs(option.choices) do
-      items[index] = messages.option_choice(option.id, choice.id)
+    if option.ranking then
+      add_ranking(frame, option, saved[option.id] --[[@as string[]|nil]])
+    else
+      add_dropdown(frame, option, saved[option.id] --[[@as string|nil]])
     end
-    local _, selected = options.choice_of(option, saved[option.id])
-    frame.add{type = "drop-down", name = OPTION_PREFIX .. option.id, items = items, selected_index = selected}
   end
 end
 
@@ -278,7 +318,71 @@ function gui.on_shortcut(event)
   end
 end
 
--- Any GUI button anywhere was clicked. Only react to our two buttons.
+-- The option that is a list and has that id, or nil.
+---@param id string
+---@return bpgen.Option|nil
+local function ranked_option(id)
+  for _, option in ipairs(options.list) do
+    if option.id == id and option.ranking then
+      return option
+    end
+  end
+  return nil
+end
+
+-- The flow of the list a button is in (the button stands in the table of its rows) and our window that holds it, or nil for a button that is not in our window.
+---@param button LuaGuiElement
+---@return LuaGuiElement|nil flow
+---@return LuaGuiElement|nil frame
+local function ranking_flow_of(button)
+  local flow = button.parent and button.parent.parent
+  local frame = flow and flow.parent
+  if frame and frame.name == FRAME_NAME then
+    return flow, frame
+  end
+  return nil
+end
+
+-- What a button that moves a thing of a list is for: the option, the thing, which way (-1 up, 1 down), the flow of the list and our window; nil for any other
+-- button. The button stands in the table of the rows of the list, in the flow of the list, which stands in the window.
+---@param button LuaGuiElement
+---@return bpgen.Option|nil option
+---@return string|nil thing
+---@return integer|nil offset
+---@return LuaGuiElement|nil flow
+---@return LuaGuiElement|nil frame
+local function ranking_move_of(button)
+  local option_id, thing, way = button.name:sub(#RANK_PREFIX + 1):match("^([^/]+)/([^/]+)/(%a+)$")
+  local option = option_id and ranked_option(option_id)
+  local flow, frame = ranking_flow_of(button)
+  if not (option and flow) then
+    return nil
+  end
+  return option, thing, way == "up" and -1 or 1, flow, frame
+end
+
+-- The player pressed a button that moves a thing of a list up or down: put it one place on in the list, keep the order for the next time the window opens, and
+-- show the maximum rate it gives.
+---@param player LuaPlayer
+---@param button LuaGuiElement
+local function move_in_ranking(player, button)
+  local option, thing, offset, flow, frame = ranking_move_of(button)
+  if not (option and flow and frame) then
+    return -- some other mod's button
+  end
+  local order = flow.tags.order --[[@as string[] ]]
+  for index, name in ipairs(order) do
+    if name == thing then
+      order = options.moved(order, index, offset --[[@as integer]])
+      break
+    end
+  end
+  show_ranking(flow, option, order)
+  saved_choices(player)[option.id] = order
+  update_max_rate(frame, player.force)
+end
+
+-- Any GUI button anywhere was clicked. Only react to our own buttons.
 ---@param event EventData.on_gui_click
 function gui.on_click(event)
   local name = event.element.name
@@ -291,6 +395,8 @@ function gui.on_click(event)
     generate_blueprint(player)
   elseif name == CLOSE_BUTTON_NAME then
     close_window(player)
+  elseif name:sub(1, #RANK_PREFIX) == RANK_PREFIX then
+    move_in_ranking(player, event.element)
   end
 end
 

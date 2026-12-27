@@ -16,13 +16,16 @@ function fake_gui.element(params, parent)
     element[key] = value
   end
   element.parent = parent
+  element.children = children -- the real element's `children`: its child elements, in order
   function element.add(child_params)
     local child = fake_gui.element(child_params, element)
     children[#children + 1] = child
     return child
   end
   function element.clear()
-    children = {}
+    for index = #children, 1, -1 do
+      children[index] = nil
+    end
   end
   function element.remove_child(child)
     for index = #children, 1, -1 do

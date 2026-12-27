@@ -4,7 +4,8 @@
 --
 -- The rules are the owner's (2026-11-29). A step that takes productivity modules gets them in every slot. Any other takes
 -- speed modules in every slot, except when one machine is enough: that machine takes as few speed modules as meet the
--- rate, and efficiency modules in the slots left.
+-- rate, and efficiency modules in the slots left. A step whose policy of the modules ranks energy or pollution before speed (the player's choice, see
+-- scripts/options.lua) takes efficiency modules in every slot.
 
 local constants = require("scripts.constants")
 
@@ -17,6 +18,7 @@ local EPSILON = constants.EPSILON
 ---@field productivity? string  the name of the module
 ---@field speed? string
 ---@field efficiency? string
+---@field efficiency_only? boolean  the machines take efficiency modules in every slot and no other (a policy of the modules that ranks energy or pollution before speed)
 
 ---@class bpgen.FilledModules  so many modules of one name in a machine
 ---@field name string
@@ -86,8 +88,8 @@ function modules.fill(step, machines, speed_modules)
   if not step then
     return nil
   end
-  if step.productivity then
-    return {{name = step.productivity, count = step.slots}}
+  if step.productivity or step.efficiency_only then
+    return {{name = step.productivity or step.efficiency, count = step.slots}}
   end
   local filled = {}
   local speed = speed_count(step, machines, speed_modules)

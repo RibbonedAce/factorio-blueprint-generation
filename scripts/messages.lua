@@ -81,7 +81,27 @@ function messages.option_label(option_id)
   return text("option-" .. option_id)
 end
 
--- One choice in the drop-down of an option; its words are `option-<id>-<choice>` in the locale.
+-- One thing of a list the player puts in order (see scripts/options.lua), with its place in it: "2. Most speed"; its words are those of `messages.option_choice`.
+---@param option_id string
+---@param thing_id string
+---@param place integer
+---@return LocalisedString
+function messages.option_place(option_id, thing_id, place)
+  return {"", place .. ". ", text("option-" .. option_id .. "-" .. thing_id)} --[[@as LocalisedString]]
+end
+
+-- The buttons that move a thing of a list the player puts in order (see scripts/options.lua) up and down.
+---@return LocalisedString
+function messages.option_move_up()
+  return text("option-move-up")
+end
+
+---@return LocalisedString
+function messages.option_move_down()
+  return text("option-move-down")
+end
+
+-- One choice in the drop-down of an option, or one thing of its list; its words are `option-<id>-<choice>` in the locale.
 ---@param option_id string
 ---@param choice_id string
 ---@return LocalisedString

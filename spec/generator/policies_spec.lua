@@ -83,6 +83,38 @@ describe("policies", function()
       assert.are.same({-0.1, -0.05, -0.4, -0.1}, keys(module, {leftover = true}))
     end)
 
+    it("take the kinds of module in the order productivity, speed, efficiency by default", function()
+      assert.are.same({"productivity", "speed", "efficiency"}, policies.of("module").kind_order)
+    end)
+
+    it("rank a module by the effects in the order the player gives, and take the kinds in the order of the first effect of each", function()
+      local ranked = assert(policies.module_ranking({"energy", "speed", "pollution", "productivity"}))
+      local module = {productivity = 0.1, speed = -0.05, consumption = 0.4, pollution = 0.2}
+
+      assert.are.same({-0.4, -0.05, -0.2, 0.1}, ranked.keys(module))
+      assert.are.same({-0.4, -0.05, -0.2, -0.1}, ranked.keys(module, {leftover = true})) -- productivity is still reversed for a leftover
+      assert.are.same({"efficiency", "speed", "productivity"}, ranked.kind_order)
+    end)
+
+    it("takes one kind for the effects of energy and of pollution, at the first of them", function()
+      assert.are.same({"speed", "efficiency", "productivity"}, policies.module_ranking({"speed", "pollution", "productivity", "energy"}).kind_order)
+    end)
+
+    it("gives no policy for the default order, and an id of its own for each other order", function()
+      local first = policies.module_ranking({"speed", "productivity", "energy", "pollution"})
+      local second = policies.module_ranking({"speed", "energy", "productivity", "pollution"})
+
+      assert.is_nil(policies.module_ranking({"productivity", "speed", "energy", "pollution"}))
+      assert.are_not.equal(first.id, second.id)
+      assert.are_not.equal(policies.defaults.module.id, first.id)
+    end)
+
+    it("refuses an order that is not every effect once", function()
+      assert.has_error(function() policies.module_ranking({"productivity", "speed", "energy"}) end)
+      assert.has_error(function() policies.module_ranking({"productivity", "speed", "energy", "energy"}) end)
+      assert.has_error(function() policies.module_ranking({"productivity", "speed", "energy", "quality"}) end)
+    end)
+
     it("offer every kind of module, but the productivity module for a machine that makes only a leftover", function()
       local offered = policies.of("module").offered
       local available = {productivity = "p", speed = "s", efficiency = "e"}
@@ -491,6 +523,30 @@ describe("policies", function()
 
       assert.are.same({"productivity-module", "productivity-module"}, modules_of(entities_named(default.entities, "assembling-machine-2")[1]))
       assert.are.same({"efficiency-module", "efficiency-module"}, modules_of(entities_named(changed.entities, "assembling-machine-2")[1]))
+    end)
+
+    it("fills the slots with speed modules, where productivity modules would go, when the player ranks speed before productivity", function()
+      game()
+      local speed_first = policies.module_ranking({"speed", "productivity", "energy", "pollution"})
+
+      local default = generator.generate("iron-gear-wheel", 300, fake_force{})
+      local changed = generator.generate("iron-gear-wheel", 300, fake_force{}, nil, {policies = {module = speed_first}})
+
+      assert.are.same({"productivity-module", "productivity-module"}, modules_of(entities_named(default.entities, "assembling-machine-2")[1]))
+      assert.are.same({"speed-module", "speed-module"}, modules_of(entities_named(changed.entities, "assembling-machine-2")[1]))
+    end)
+
+    it("fills every slot of every machine with efficiency modules when the player ranks energy before speed and productivity, and no speed module goes in", function()
+      game()
+      local energy_first = policies.module_ranking({"energy", "speed", "productivity", "pollution"})
+
+      local changed = generator.generate("iron-gear-wheel", 300, fake_force{}, nil, {policies = {module = energy_first}})
+
+      local machines = entities_named(changed.entities, "assembling-machine-2")
+      assert.is_true(#machines > 1)
+      for _, machine in ipairs(machines) do
+        assert.are.same({"efficiency-module", "efficiency-module"}, modules_of(machine))
+      end
     end)
 
     it("does not leave its policy behind: the call after it, with none, builds as it did before", function()

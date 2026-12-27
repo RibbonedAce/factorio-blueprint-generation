@@ -248,6 +248,39 @@ local function add_speed_and_efficiency(stage, slots, speed, efficiency)
   return change
 end
 
+-- Gives a step an efficiency module in every slot, which changes no speed (the policy of the modules ranks the effects of energy and pollution before speed).
+---@param stage bpgen.StageData
+---@param slots integer
+---@param efficiency bpgen.Module
+---@return number speed_change  what the modules add to the speed of a machine: none
+local function add_efficiency(stage, slots, efficiency)
+  stage.modules = {slots = slots, efficiency = efficiency.name, efficiency_only = true}
+  return 0
+end
+
+-- The kind of module the machines of a step take: the first kind, in the order the policy of the modules gives, that both the machine and the recipe let in.
+---@param taken bpgen.AvailableModules
+---@return "productivity"|"speed"|"efficiency"|nil
+local function first_kind(taken)
+  for _, kind in ipairs(policies.of("module").kind_order) do
+    if taken[kind] then
+      return kind
+    end
+  end
+  return nil
+end
+
+-- Whether the policy of the modules takes efficiency modules before speed modules, which the default policy does not.
+---@return boolean
+local function efficiency_before_speed()
+  for _, kind in ipairs(policies.of("module").kind_order) do
+    if kind ~= "productivity" then
+      return kind == "efficiency"
+    end
+  end
+  return false
+end
+
 -- The researched module of each kind that both the machine and the recipe let in.
 ---@param available bpgen.AvailableModules
 ---@param machine LuaEntityPrototype
@@ -298,9 +331,11 @@ function module_data.apply(stage, machine, available, beacon)
   end
   local recipe = assert(prototypes.recipe[stage.recipe.name], "generator: the game has no recipe " .. tostring(stage.recipe.name))
   local taken = let_in(available, machine, recipe)
-  local base, own = stage.machine_speed, nil
-  if taken.productivity then
+  local base, own, kind = stage.machine_speed, nil, first_kind(taken)
+  if kind == "productivity" then
     own = add_productivity(stage, recipe, slots, taken.productivity)
+  elseif kind == "efficiency" and efficiency_before_speed() then
+    own = add_efficiency(stage, slots, taken.efficiency)
   else
     own = add_speed_and_efficiency(stage, slots, taken.speed, taken.efficiency)
   end
