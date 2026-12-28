@@ -55,16 +55,19 @@ end
 ---@param stage bpgen.StageRequest
 ---@return bpgen.StageRequest
 function double_lanes.paired_request(stage)
-  local request, limits = {}, {}
+  ---@type table<string, any>
+  local request = {}
+  ---@type table<string, any>
+  local limits = {}
   for key, value in pairs(stage) do
     request[key] = value
   end
-  for key, value in pairs(stage.inserters) do
+  for key, value in pairs(assert(stage.inserters, "planner: a stage with paired inserters has limits for them")) do
     limits[key] = value
   end
   limits.max_output = 1
   request.inserters = limits
-  return request
+  return request --[[@as bpgen.StageRequest]]
 end
 
 -- Whether the machines of a stage have room for an inserter on each of two woven belts (see scripts/weave.lua).
@@ -105,7 +108,7 @@ end
 ---@return string[] others
 local function heaviest_first(stage)
   local inputs, output = inserter_flow.full_speed(stage)
-  local heaviest = inputs[1]
+  local heaviest = assert(inputs[1], "planner: a stage that eats made items has an ingredient")
   for _, input in ipairs(inputs) do
     if input.per_minute > heaviest.per_minute then
       heaviest = input

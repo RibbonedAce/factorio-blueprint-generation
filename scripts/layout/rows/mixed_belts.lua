@@ -23,6 +23,13 @@ local ROWS_FOR_PIPES = 2
 ---@field start? bpgen.EntryStart  of a belt that comes into a block made apart: where it starts in the block
 ---@field row integer
 
+-- The tile column of the west edge of a column, which `column_tree.place_across` gives to every column before the rows are set.
+---@param column bpgen.Column
+---@return integer
+local function x0_of(column)
+  return (assert(column.x0, "rows: the column has no place across yet"))
+end
+
 -- The belts of raw items, from the one that comes down furthest east. A block made apart has one for each belt that comes into it.
 ---@param columns bpgen.Column[]
 ---@return {column: bpgen.Column, x: integer, start?: bpgen.EntryStart}[]
@@ -31,7 +38,7 @@ local function runs_from_east(columns)
   for _, column in ipairs(columns) do
     if column.kind == "plants" then
       for _, start in ipairs(column_tree.belt_starts_of(column)) do
-        runs[#runs + 1] = {column = column, x = column.x0 + start.x, start = start}
+        runs[#runs + 1] = {column = column, x = x0_of(column) + start.x, start = start}
       end
     elseif column.kind ~= "final" then
       runs[#runs + 1] = {column = column, x = column.x0 or column.x_source}
@@ -58,7 +65,7 @@ end
 ---@param column bpgen.Column
 local function add_start_columns(found, column)
   for _, start in ipairs(column.kind == "plants" and column.starts or {}) do
-    found[#found + 1] = not start.belt and column.x0 + start.x or nil
+    found[#found + 1] = not start.belt and x0_of(column) + start.x or nil
   end
 end
 
@@ -71,7 +78,7 @@ local function pipe_columns_of(columns)
   for _, column in ipairs(columns) do
     add_start_columns(found, column)
     local trunk = pipes_and_poles.pumped_trunk(column)
-    found[#found + 1] = trunk and column.x0 + trunk.column or nil
+    found[#found + 1] = trunk and x0_of(column) + trunk.column or nil
   end
   return found
 end
@@ -125,10 +132,10 @@ end
 ---@return integer
 local function plants_first_row(column, runs)
   local has_pipe = false
-  for _, start in ipairs(column.starts) do
+  for _, start in ipairs(column.starts or {}) do
     has_pipe = has_pipe or not start.belt
   end
-  return row_under(runs, column.x0) + (has_pipe and 1 or 0)
+  return row_under(runs, x0_of(column)) + (has_pipe and 1 or 0)
 end
 
 -- The first row of a column: under the belts of raw items that pass over it, which are those that come
@@ -138,7 +145,7 @@ end
 ---@return integer
 local function first_row_of(column, runs)
   if column.kind == "chain" then
-    return column.raw_row + 1
+    return assert(column.raw_row, "rows: a chain has no row for its belt of raw items yet") + 1
   end
   if column.kind == "plants" then
     return plants_first_row(column, runs)
@@ -175,10 +182,12 @@ local function add_raw_belts(entities, names, runs)
     arcs.add_belt(entities, names, run.x, run.row, south)
     local column = run.column
     if column.kind == "chain" then
-      local last = column.top + column.block.raw_belts[1].row - 1
-      arcs.add_run(entities, names, run.x, run.row + 1, last, south)
+      local placed = column_tree.placed(column)
+      local belt = assert(placed.block.raw_belts[1], "rows: a chain has a belt of raw items")
+      arcs.add_run(entities, names, run.x, run.row + 1, placed.top + belt.row - 1, south)
     elseif column.kind == "plants" then
-      arcs.add_run(entities, names, run.x, run.row + 1, column.top + run.start.y - 1, south)
+      local start = assert(run.start, "rows: a belt that comes into a block made apart has the start it comes to")
+      arcs.add_run(entities, names, run.x, run.row + 1, column_tree.placed(column).top + start.y - 1, south)
     end
   end
 end
@@ -232,7 +241,7 @@ function mixed_belts.build(root, names)
   refuse_wide(root)
   local top = column_tree.column_of(root, names, true)
   if top.kind == "chain" then
-    return top.block.entities, {top.fed}, {}
+    return assert(top.block, "rows: a chain has its block").entities, {top.fed}, {}
   end
   local columns = {}
   column_tree.flatten(top, columns)

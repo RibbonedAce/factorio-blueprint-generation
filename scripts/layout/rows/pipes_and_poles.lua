@@ -177,7 +177,8 @@ local function add_pipe_beside(entities, names, taken, final)
   assert(placed.x0 + pipe_taps == out_x + 1, "rows: the pipes of a column that takes a fluid are not right east of the block that makes it")
   local pipe = column_tree.pipe_rows(supplier.block, names, out_x)
   local taps, out_rows = sorted_rows(column_tree.tap_rows(placed.block, names, out_x + 1)), sorted_rows(pipe)
-  local trunk = {x = out_x, pipe_first = out_rows[1], first = out_rows[#out_rows] + 1, last = taps[#taps]} --[[@as bpgen.PipeTrunk]] -- its pumps are given next
+  local pipe_first, pipe_last = assert(out_rows[1], "rows: the block that makes the fluid has a pipe"), assert(out_rows[#out_rows], "rows: the block that makes the fluid has a pipe")
+  local trunk = {x = out_x, pipe_first = pipe_first, first = pipe_last + 1, last = assert(taps[#taps], "rows: a column that takes a fluid has taps")} --[[@as bpgen.PipeTrunk]] -- its pumps are given next
   trunk.pumps = pump_rows(entities, names, trunk)
   for y in pairs(add_trunk(entities, names, taken, trunk)) do
     pipe[y] = true
@@ -511,7 +512,7 @@ local function add_entries(entities, columns, names, starts, inlet_pole)
   end
   local taken, left = covered_by(entities, columns, names)
   pipe_spread.note(entities, names, starts)
-  local top = inlet_pole and grid.top_left_tile(inlet_pole.position).y - 1 or ENTRY_TOP
+  local top = (inlet_pole and grid.top_left_tile(inlet_pole.position).y - 1 or ENTRY_TOP) --[[@as integer]] -- a pole is one tile: its top left is whole
   local entries = corner_entries.add(entities, starts, {
     top = top, taken = taken, west = left, pipe_to_ground = assert(names.pipe_to_ground, "rows: the names give no underground pipe for the pipes of a block"),
     pump = names.pump, pole = names.pole, longest = assert(names.pipeline_tiles, "rows: the names give no length a pipeline may have"),
@@ -542,8 +543,11 @@ end
 ---@return bpgen.Supply|nil
 local function water_supply_of(columns, inlet_pole)
   local fluid = inlet_fluid_of(columns)
-  local pole_tile = grid.top_left_tile(inlet_pole.position)
-  return fluid and {x = pole_tile.x, y = pole_tile.y + 1, item = fluid, type = "fluid", unlabelled = true} or nil
+  if not fluid then
+    return nil
+  end
+  local pole_tile = grid.top_left_tile(inlet_pole.position) -- a pole is one tile: its top left is whole
+  return {x = pole_tile.x --[[@as integer]], y = (pole_tile.y + 1) --[[@as integer]], item = fluid, type = "fluid", unlabelled = true}
 end
 
 -- Brings in the fluids: the water inlet of the columns that take a fluid, and the entries of the pipes of the blocks made apart. When a block brings

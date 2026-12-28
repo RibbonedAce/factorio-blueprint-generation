@@ -49,8 +49,8 @@ function preview.extent_of(entities)
 end
 
 ---@class bpgen.PreviewView
----@field width number  the pixels across
----@field height number  the pixels down
+---@field width integer  the pixels across
+---@field height integer  the pixels down
 
 -- How big the view of the preview is, from the screen of the player: the width is the smaller of 0.6 of the height and 0.45 of the width of the screen, in the pixels
 -- the game's GUI uses (the screen less its scale), between 400 and 800, and the height is 0.75 of it: a blueprint is more often wide than high, and the main panel
@@ -59,8 +59,8 @@ end
 ---@param scale number  of the game's GUI, 1 for 100%
 ---@return bpgen.PreviewView
 function preview.view_for(resolution, scale)
-  local width = math.min(resolution.height * VIEW_OF_HEIGHT, resolution.width * VIEW_OF_WIDTH) / scale
-  width = math.floor(math.min(math.max(width, MIN_VIEW), MAX_VIEW))
+  local wanted = math.min(resolution.height * VIEW_OF_HEIGHT, resolution.width * VIEW_OF_WIDTH) / scale
+  local width = math.floor(math.min(math.max(wanted, MIN_VIEW), MAX_VIEW))
   return {width = width, height = math.floor(width * VIEW_RATIO)}
 end
 
@@ -94,7 +94,8 @@ end
 ---@return MapPosition
 function preview.panned(position, zoom, view, across, down)
   local scale = PAN_STEP / (PIXELS_PER_TILE * zoom)
-  return {x = position.x + across * view.width * scale, y = position.y + down * view.height * scale}
+  local at = position --[[@as {x: number, y: number}]] -- the camera's position is kept as a table with `x` and `y`
+  return {x = at.x + across * view.width * scale, y = at.y + down * view.height * scale}
 end
 
 -- The force the entities of the previews belong to: made the first time it is asked for, with every technology researched.
@@ -170,7 +171,8 @@ end
 ---@return bpgen.PreviewBox
 local function grown(box, entity)
   local taken = entity.bounding_box
-  local left, top, right, bottom = taken.left_top.x, taken.left_top.y, taken.right_bottom.x, taken.right_bottom.y
+  local corner_a, corner_b = taken.left_top --[[@as {x: number, y: number}]], taken.right_bottom --[[@as {x: number, y: number}]]
+  local left, top, right, bottom = corner_a.x, corner_a.y, corner_b.x, corner_b.y
   if not box then
     return {left = left, top = top, right = right, bottom = bottom}
   end
@@ -229,7 +231,7 @@ function preview.build(key, entities)
     box = grown(box, entity)
   end
   drop_requests(surface)
-  return {surface_index = surface.index, box = box, count = #ghosts}
+  return {surface_index = surface.index, box = assert(box, "preview: no entity of the blueprint has a box"), count = #ghosts}
 end
 
 return preview

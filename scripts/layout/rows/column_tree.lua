@@ -193,7 +193,8 @@ end
 ---@return bpgen.Column
 local function supplier_column_of(block)
   assert(block.product.fluid, "rows: a block that makes an item cannot make the fluid a column takes")
-  return plants_column({plants = block} --[[@as bpgen.StageLayout]], "a")
+  local stage = {plants = block} -- a stage that is only its block: the rest of a stage's fields are of machines it has none of
+  return plants_column(stage --[[@as bpgen.StageLayout]], "a")
 end
 
 -- Whether the pipe a block sends its fluid out by is its easternmost column, so that the column that takes the fluid can draw from it
@@ -208,7 +209,7 @@ end
 -- input belts: it is the same column, one tile column west of the outer belt, and has an arc of its own, so the arcs treat it as a column that
 -- has no machines. It reads everything it does not say from the column (its place, its rows, its block).
 ---@param column bpgen.Column  the column that makes the product; its belt is the outer one
----@param belt "a"|"b"|"c"  the input belt of the stage that eats it that the inner belt rides
+---@param belt "a"|"b"|"c"|"d"  the input belt of the stage that eats it that the inner belt rides
 ---@return bpgen.Column
 local function inner_belt_of(column, belt)
   local twin = {kind = "twin", belt = belt, children = {}}
@@ -251,17 +252,19 @@ local function final_column(stages, belt, names, is_root)
   refuse_fluid_suppliers(stages, 2)
   local children = children_of(first, names)
   local beside = first.fluid_supplier ~= nil and ends_in_pipe(first.fluid_supplier)
-  local final = {
+  ---@type table<string, any>
+  local final = { -- its `index`, its place and its arc are given by the rows that follow
     kind = "final", belt = belt, fed = first, children = belt_a_first(children), stages = stages,
     block = layout.chain_block(stages, names, {product_belt = is_root, beside_pipe = beside}), woven = first.shape.input_belts ~= nil,
     fluid = first.shape.fluid_input == true,
-  } --[[@as bpgen.Column]] -- its `index`, its place and its arc are given by the rows that follow
+  }
   if first.fluid_supplier then
     assert(final.fluid, "rows: a column that takes no fluid has a block that makes one")
     final.supplier_column = supplier_column_of(first.fluid_supplier)
   end
-  mark_arcs(final)
-  return final
+  local column = final --[[@as bpgen.Column]]
+  mark_arcs(column)
+  return column
 end
 
 -- The column of a stage, with the columns of the stages that make its ingredients.

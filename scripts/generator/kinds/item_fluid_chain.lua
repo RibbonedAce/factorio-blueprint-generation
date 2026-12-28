@@ -26,6 +26,7 @@ local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 local belts_kind = require("scripts.generator.kinds.belts")
 local module_data = require("scripts.generator.module_data")
+local shared_names = require("scripts.shared_names")
 
 local item_fluid_chain_kind = {}
 
@@ -41,7 +42,7 @@ local function plants_of(stage, count, output_inserters, output_winds)
   local boxes = game_data.fluid_boxes_of(stage)
   return {
     machine = stage.machine, recipe = stage.recipe.name, size = size, count = count, boxes = boxes, rows = fluid_row.rows_of(boxes, size),
-    item_output = stage.recipe.products[1].type ~= "fluid", output_inserters = output_inserters, output_winds = output_winds,
+    item_output = assert(stage.recipe.products[1], "generator: a recipe makes nothing").type ~= "fluid", output_inserters = output_inserters, output_winds = output_winds,
   }
 end
 
@@ -51,7 +52,7 @@ end
 ---@param stage bpgen.StageData
 ---@return LocalisedString|nil
 function item_fluid_chain_kind.item_fluid_plants_problem(job, stage)
-  if not planner.is_item_fluid_recipe(stage.recipe, stage.item) or recipe_choices.supply_of_kind(stage.recipe.fluids[1].name, "row") then
+  if not planner.is_item_fluid_recipe(stage.recipe, stage.item) or recipe_choices.supply_of_kind(assert(stage.recipe.fluids[1], "generator: an item and fluid recipe takes no fluid").name, "row") then
     return messages.fluid_row_recipe(stage.item)
   end
   local problem = fluid_row_kind.fluid_row_machine_problem(job, stage)
@@ -242,7 +243,7 @@ local function plan_parts(job)
   if belts_job and belts then
     belts = belt_tiers.refine(belts_job, belts, belts_kind.make_plans) -- the steps on belts have the belts the policy of the belts chooses for each place
   end
-  return {plants = plants, plants_job = plants_job, belts = belts, belts_job = belts_job}
+  return {plants = plants, plants_job = plants_job, belts = belts, belts_job = belts_job} --[[@as bpgen.ItemFluidChainPlans]] -- `plan_item_fluid_chain` adds `final` and `final_job`
 end
 
 -- The most the final plants of a chain make a minute with what the planned parts supply (a raw item comes in as much as they take).
@@ -253,7 +254,7 @@ local function most_from_parts(job, plans)
   local parts = job.parts --[[@as bpgen.ChainParts]]
   local supplies = {[parts.plants.item] = plans.plants.output_per_minute}
   if plans.belts then
-    supplies[parts.belts.item] = plans.belts.plan.output_per_minute
+    supplies[assert(parts.belts, "generator: a chain with steps on belts has them in its parts").item] = plans.belts.plan.output_per_minute
   end
   return planner.most_from(job.root.recipe, job.root.item, supplies)
 end
@@ -303,11 +304,11 @@ function item_fluid_chain_kind.item_fluid_plants_request(job, plan)
   plants.modules = module_data.requests(job.root, plan.plants, plan.speed_modules)
   plants.beacon = module_data.beacon_shape(job.root, plan.plants_beaconed)
   return {
-    plants = plants, inserter = names.inserter, belt = names.belt, pipe = names.pipe, pipe_to_ground = names.pipe_to_ground,
+    plants = plants, inserter = names.inserter, belt = names.belt, pipe = shared_names.required(names, "pipe"), pipe_to_ground = shared_names.required(names, "pipe_to_ground"),
     output_inserter = fluid_plant_kind.inserter_name(names, plan.output_tier),
     item_inserter = fluid_plant_kind.inserter_name(names, plan.input_tier),
     pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,
-    underground_reach = names.pipe_to_ground_reach,
+    underground_reach = assert(names.pipe_to_ground_reach, "generator: the game does not give how far the underground pipe reaches"),
   }
 end
 
@@ -344,7 +345,7 @@ end
 function item_fluid_chain_kind.second_item_block(job, plans)
   if plans.belts then
     local belts_raws = accounting.raw_amounts(plans.belts) -- also notes what each step takes, which the layout needs
-    local block, belts_root = item_fluid_chain_kind.belts_block(plans.belts_job, plans.belts)
+    local block, belts_root = item_fluid_chain_kind.belts_block(assert(plans.belts_job, "generator: steps on belts have the job they were planned with"), plans.belts)
     return block, belts_root, belts_raws
   end
   local raw_item = belts_item_of(job.parts --[[@as bpgen.ChainParts]])
@@ -376,7 +377,7 @@ end
 ---@return boolean
 local function shares_fluid(job, plans)
   local supplied = plans.plants.supplied[1]
-  return supplied ~= nil and supplied.name == job.root.recipe.fluids[1].name
+  return supplied ~= nil and supplied.name == assert(job.root.recipe.fluids[1], "generator: the final recipe takes no fluid").name
 end
 
 -- What comes in at each entry of a chain that is a pipe, by its key (see `item_fluid_chain.build`): the crude oil, the water of the plants part
@@ -387,11 +388,15 @@ end
 ---@return table<string, {name: string, type: "item"|"fluid"}>
 function item_fluid_chain_kind.chain_things(job, plans)
   local supplied = plans.plants.supplied[1]
-  return {
+  ---@type table<string, {name: string, type: "item"|"fluid"}>
+  local things = {
     input = {name = fluid_plant_kind.maker_input(job), type = "fluid"},
-    supplied = supplied and {name = supplied.name, type = "fluid"},
-    final_fluid = {name = job.root.recipe.fluids[1].name, type = "fluid"},
+    final_fluid = {name = assert(job.root.recipe.fluids[1], "generator: the final recipe takes no fluid").name, type = "fluid"},
   }
+  if supplied then
+    things.supplied = {name = supplied.name, type = "fluid"}
+  end
+  return things
 end
 
 -- What comes in at each entry of a blueprint made of parts: the pipes `things` knows, and, in the design that brings in one belt of each material,
@@ -429,8 +434,9 @@ end
 ---@param plans bpgen.ItemFluidChainPlans
 ---@return bpgen.StageSummary[]
 function item_fluid_chain_kind.chain_summaries(job, plans)
+  local parts = job.parts --[[@as bpgen.ChainParts]]
   return accounting.merged_summaries({
-    fluid_plant_kind.maker_summaries(job, plans.plants), fluid_row_kind.summaries_of(job.parts.plants, {machines = plans.plants.plants, beaconed = plans.plants.plants_beaconed}),
+    fluid_plant_kind.maker_summaries(job, plans.plants), fluid_row_kind.summaries_of(parts.plants, {machines = plans.plants.plants, beaconed = plans.plants.plants_beaconed}),
     plans.belts and accounting.stage_summaries(plans.belts) or {}, fluid_row_kind.summaries_of(job.root, {machines = plans.final.plants, beaconed = plans.final.plants_beaconed}),
   })
 end

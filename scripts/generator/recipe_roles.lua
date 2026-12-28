@@ -152,7 +152,9 @@ end
 ---@param wanted string  the key of the product asked for
 ---@return table<string, bpgen.Path>
 local function paths_from(start, edges, wanted)
-  local found, queue, head = {[start] = {ratio = 1, via = {}}}, {start}, 1
+  ---@type table<string, bpgen.Path>
+  local found = {[start] = {ratio = 1, via = {}}}
+  local queue, head = {start}, 1
   while head <= #queue do
     local at = queue[head]
     head = head + 1
@@ -222,7 +224,7 @@ local function made_of(left, paths, key)
   ---@type number
   local total = 0
   for index, thing in ipairs(left) do
-    local path = paths[index][key]
+    local path = assert(paths[index], "recipe roles: a leftover has no paths")[key]
     if not path then
       return nil
     end
@@ -240,10 +242,12 @@ local function sink_options(left, paths, inside)
   local options = {}
   for key, target in pairs(inside) do
     local amount = made_of(left, paths, key)
-    for _, taker in ipairs(amount and recipe_graph.takers_of(target.kind, target.name) or {}) do
-      local stacks, raw_items = sink_of(taker, target)
-      if stacks then
-        options[#options + 1] = {recipe = taker.name, stacks = amount * stacks, raw_items = raw_items, key = key}
+    if amount then
+      for _, taker in ipairs(recipe_graph.takers_of(target.kind, target.name)) do
+        local stacks, raw_items = sink_of(taker, target)
+        if stacks then
+          options[#options + 1] = {recipe = taker.name, stacks = amount * stacks, raw_items = raw_items, key = key}
+        end
       end
     end
   end
@@ -274,7 +278,7 @@ end
 ---@return bpgen.SinkOption|nil
 ---@return bpgen.Edge[]
 local function best_sink(left, edges, wanted, inside, context)
-  local paths, better = {}, policies.of("leftover").better
+  local paths, better = {}, assert(policies.of("leftover").better, "recipe roles: the policy of the leftovers has no way to tell which is better")
   for index, thing in ipairs(left) do
     paths[index] = paths_from(thing.key, edges, wanted)
   end
@@ -423,7 +427,11 @@ end
 function recipe_roles.handling(recipe_name, product_name)
   return parts.memo("handling " .. recipe_name .. " " .. product_name, function()
     local recipe, list, by_key = read_products(recipe_name)
-    local wanted = list and named(list, product_name)
+    if not list then
+      return false
+    end
+    assert(recipe and by_key, "recipe roles: the products of a recipe come with the recipe and their keys")
+    local wanted = named(list, product_name)
     if not (wanted and #list > 1) or recipe.undoes then
       return false
     end
@@ -460,7 +468,11 @@ end
 function recipe_roles.yield_of(recipe_name, product_name)
   return parts.memo("yield " .. recipe_name .. " " .. product_name, function()
     local recipe, list, by_key = read_products(recipe_name)
-    local wanted = list and named(list, product_name)
+    if not list then
+      return false
+    end
+    assert(recipe and by_key, "recipe roles: the products of a recipe come with the recipe and their keys")
+    local wanted = named(list, product_name)
     if not wanted then
       return false
     end
@@ -479,8 +491,10 @@ function recipe_roles.converter_recipes()
       if recipe_roles.makes_several(recipe.name) then
         list, by_key = products_of(recipe)
       end
-      for _, edge in ipairs(list and converter_edges(recipe, by_key) or {}) do
-        names[edge.recipe] = true
+      if list and by_key then
+        for _, edge in ipairs(converter_edges(recipe, by_key)) do
+          names[edge.recipe] = true
+        end
       end
     end
     return names
@@ -501,6 +515,19 @@ local function reached_by_all(list, edges, candidate)
   return true
 end
 
+-- The name of the first product of the list that the converters turn every other product into, or nil when there is none.
+---@param list bpgen.Made[]
+---@param edges bpgen.Edge[]
+---@return string|nil
+local function reached_product(list, edges)
+  for _, candidate in ipairs(list) do
+    if reached_by_all(list, edges, candidate) then
+      return candidate.name
+    end
+  end
+  return nil
+end
+
 -- The product that the picker starts with for a recipe that makes several: the one that the converters turn every other product into, else the
 -- first product the recipe lists. Nil for a recipe that makes nothing more than it takes.
 ---@param recipe_name string
@@ -511,13 +538,9 @@ function recipe_roles.default_product(recipe_name)
     if not (list and #list > 0) then
       return false
     end
+    assert(recipe and by_key, "recipe roles: the products of a recipe come with the recipe and their keys")
     local edges = #list > 1 and converter_edges(recipe, by_key) or {}
-    for _, candidate in ipairs(list) do
-      if reached_by_all(list, edges, candidate) then
-        return candidate.name
-      end
-    end
-    return list[1].name
+    return reached_product(list, edges) or assert(list[1], "recipe roles: a recipe with products has a first").name
   end) or nil
 end
 

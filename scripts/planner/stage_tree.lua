@@ -89,6 +89,7 @@ end
 ---@field machines_worth number  how many machines' worth of work the belts of a column carry before a lane is full (not a whole number)
 ---@field plain_share? number  of a stage built with beacons (see scripts/planner/beacons.lua), whose machines are worked out at their boosted speed: how much a machine that no beacon reaches (the last of an odd number) does of what one that a beacon reaches does
 
+---@type fun(tree: bpgen.StageTree, request: bpgen.TreeRequest, is_root: boolean, widen: boolean, may_widen: boolean, paired?: boolean, transfer?: boolean): bpgen.StageContext|nil
 local stage_context -- defined below: a stage is worked out with the stages that feed it
 
 -- Whether the stage that makes the heavier ingredient of a stage puts its product on two belts, which the stage takes (`doubled.two_belts`).
@@ -126,7 +127,7 @@ end
 ---@return bpgen.StageContext|nil
 local function supplier_context(supplier, request, widen, may_widen, doubled, transfer)
   local paired = is_taken_doubled(supplier, doubled)
-  local heavier = paired and supplier.stage.product == doubled.item -- only the heavier comes on two belts
+  local heavier = paired and supplier.stage.product == (doubled --[[@as bpgen.DoubledLanes]]).item -- only the heavier comes on two belts; `paired` means `doubled` is there
   local may = may_widen or (widen and paired and supplier.stage.fuel ~= nil)
   local context = stage_context(supplier, request, false, widen, may, paired, transfer or sends_two_belts(heavier, doubled))
   if context and lacks_both_lanes(context) then
@@ -147,7 +148,7 @@ end
 local function supplier_contexts(tree, request, widen, may_widen, doubled)
   local suppliers = {}
   local suppliers_may_widen = widen and belt_lanes.takes_both_lanes(tree.stage, may_widen)
-  local transfer = request.transfer and #tree.suppliers == 1 and belt_lanes.can_take_two(tree.stage)
+  local transfer = (request.transfer and #tree.suppliers == 1 and belt_lanes.can_take_two(tree.stage)) == true
   for index, supplier in ipairs(tree.suppliers) do
     suppliers[index] = supplier_context(supplier, request, widen, suppliers_may_widen, doubled, transfer)
     if not suppliers[index] then
@@ -169,7 +170,7 @@ local function block_context(stage, request)
     request = stage, suppliers = {}, lane_items_per_minute = request.lane_items_per_minute, lanes = {stage.product}, belts = {a = {}}, winds = false,
     wide = false, paired = false, machines_worth = math.min(1, request.lane_items_per_minute / most),
     per_machine = {output = most, inputs = {}, input_inserters = 0, input_tier = "plain", long_inserters = 0, output_inserters = 0, output_tier = "plain"},
-  }
+  } --[[@as bpgen.StageContext]] -- a block made apart has no `tree` and no split
 end
 
 -- The request of a stage as it is built, which has one output inserter on each machine when it is `paired`, and how it takes its
@@ -257,7 +258,7 @@ function stage_context(tree, request, is_root, widen, may_widen, paired, transfe
   if tree.stage.block then
     return block_context(tree.stage, request)
   end
-  may_widen = plain_stages.may_widen(tree, request, may_widen)
+  may_widen = plain_stages.may_widen(tree, request, may_widen) == true
   local stage, doubled = built_stage(tree, request, paired)
   local suppliers = supplier_contexts(tree, request, widen, may_widen, doubled)
   if not suppliers then
@@ -295,13 +296,14 @@ end
 ---@param design {doubled: integer?, split: boolean?, transfer: boolean?, other_too: boolean?}
 ---@return bpgen.StageContext|nil
 local function widest_context(request, design)
+  ---@type table<string, any>
   local asked = {}
   for key, value in pairs(request) do
     asked[key] = value
   end
   asked.second_belts = true
   asked.double_lanes, asked.split_output, asked.transfer, asked.other_too = design.doubled, design.split, design.transfer, design.other_too
-  return root_context(asked, true)
+  return root_context(asked --[[@as bpgen.TreeRequest]], true)
 end
 
 -- What the rate asks of every stage of a tree.

@@ -17,6 +17,7 @@ local parts = {}
 -- `prototypes` it was read from (a spec gives the global another table, which starts the memory over). A list depends on the policies in effect (what
 -- ranks the parts, which recipe makes a thing), so the memory is kept for each set of them (see `policies.signature`). Nothing is kept for a force:
 -- whether it can build a part is asked each time.
+---@type {owner: any, by_signature: table<string, table<string, any>>}
 local memory = {owner = false, by_signature = {}}
 
 -- The value `build` makes for a key, made once for the game's prototypes and the policies in effect. The value is shared: a caller does not change it.
@@ -121,11 +122,18 @@ function parts.energy_source_rank(prototype)
   return policies.drawn_rank(parts.energy_source_kind(prototype))
 end
 
+-- The `keys` of the policy of an area that ranks parts (they are optional on `bpgen.Policy`, which every area shares), for `parts.ranked`.
+---@param area bpgen.PolicyArea
+---@return fun(entry: table, context?: table): number[]
+local function keys_of_area(area)
+  return (assert(policies.of(area).keys, "generator: the policy of " .. area .. " has no keys to rank by"))
+end
+
 -- Sorts entries (each with a `name` and a `health`) from the weakest to the best by the numbers `keys_of` gives for each (the `keys` of the policy of
 -- their area), the first number first (a higher number is better), then by health, then by name, where the first name in alphabetical order is the better.
 ---@generic T: {name: string, health: number}
 ---@param entries T[]
----@param keys_of fun(entry: T): number[]
+---@param keys_of fun(entry: T, context?: table): number[]
 ---@return T[]
 function parts.ranked(entries, keys_of)
   table.sort(entries, function(first, second)
@@ -192,7 +200,7 @@ function parts.can_build(force, entity_name)
   if not prototype then
     return false
   end
-  local built = policies.of("unlock").made and production.built(force --[[@as LuaForce]], entity_name)
+  local built = policies.of("unlock").made and production.built(force --[[@as LuaForce]], entity_name --[[@as string]]) -- both are there, or `prototype` is nil
   return built or placed_by_unlocked_item(force --[[@as LuaForce]], prototype)
 end
 
@@ -211,7 +219,8 @@ function parts.chosen(area, force, ranked, context)
       buildable[#buildable + 1] = entry
     end
   end
-  local chosen = #buildable > 0 and policies.of(area).choose(buildable, context) or nil
+  local choose = assert(policies.of(area).choose, "generator: the policy of " .. area .. " has no choice to make")
+  local chosen = #buildable > 0 and choose(buildable, context) or nil
   return chosen and chosen.name or nil
 end
 
@@ -267,7 +276,7 @@ end
 ---@param candidates table[]
 ---@return string
 local function best_belt(candidates)
-  parts.ranked(candidates, policies.of("belt").keys)
+  parts.ranked(candidates, keys_of_area("belt"))
   return candidates[#candidates].name
 end
 
@@ -303,7 +312,7 @@ function parts.poles()
       poles[#poles + 1] = pole
     end
   end
-  return parts.ranked(poles, policies.of("pole").keys)
+  return parts.ranked(poles, keys_of_area("pole"))
 end
 
 -- The class of a chest that takes what is put in it: 0 for a plain container, 1 for a logistic chest that stores (storage), 2 for one that offers
@@ -335,7 +344,7 @@ function parts.chests()
       chests[#chests + 1] = chest
     end
   end
-  return parts.ranked(chests, policies.of("chest").keys)
+  return parts.ranked(chests, keys_of_area("chest"))
 end
 
 ---@class bpgen.BeaconPart
@@ -359,7 +368,7 @@ function parts.beacons()
     beacon.source_kind = parts.energy_source_kind(prototype)
     beacons[#beacons + 1] = beacon
   end
-  return parts.ranked(beacons, policies.of("beacon").keys)
+  return parts.ranked(beacons, keys_of_area("beacon"))
 end
 
 ---@class bpgen.LampData
@@ -379,7 +388,7 @@ function parts.lamps()
     lamp.source_kind = parts.energy_source_kind(prototype)
     lamps[#lamps + 1] = lamp
   end
-  return parts.ranked(lamps, policies.of("lamp").keys)
+  return parts.ranked(lamps, keys_of_area("lamp"))
 end
 
 ---@class bpgen.PanelData
@@ -396,7 +405,7 @@ function parts.panels()
     panel.area = prototype.tile_width * prototype.tile_height
     panels[#panels + 1] = panel
   end
-  return parts.ranked(panels, policies.of("panel").keys)
+  return parts.ranked(panels, keys_of_area("panel"))
 end
 
 ---@class bpgen.PipeData
@@ -415,7 +424,7 @@ function parts.pipes(entity_type)
     pipe.capacity, pipe.reach = prototype.fluid_capacity, prototype.max_underground_distance or 0
     pipes[#pipes + 1] = pipe
   end
-  return parts.ranked(pipes, policies.of(entity_type == "pipe" and "pipe" or "pipe_to_ground").keys)
+  return parts.ranked(pipes, keys_of_area(entity_type == "pipe" and "pipe" or "pipe_to_ground"))
 end
 
 ---@class bpgen.PumpData
@@ -438,7 +447,7 @@ function parts.pumps()
     pump.source_kind = parts.energy_source_kind(prototype)
     pumps[#pumps + 1] = pump
   end
-  return parts.ranked(pumps, policies.of("pump").keys)
+  return parts.ranked(pumps, keys_of_area("pump"))
 end
 
 -- The lists of parts are read once for the game (see `parts.memo`): each function above is wrapped, so it builds its list the first time it is asked.

@@ -213,7 +213,7 @@ local function tallest_end_row(builders, raw_fed)
     end
   end
   if raw_fed then
-    height = math.max(height, builders[1]:last_input_belt_row() + 2)
+    height = math.max(height, assert(builders[1], "layout: a chain has a column"):last_input_belt_row() + 2)
   end
   return height
 end
@@ -288,20 +288,20 @@ function chain.chain_block(stages, names, options)
   for _, builder in ipairs(builders) do
     builder:add_belts()
     if builder.geometry.from_below then
-      builder.before:add_transfer(builder)
+      assert(builder.before, "layout: a column fed from below has the column before it"):add_transfer(builder)
     end
     builder:add_machines()
     builder:wire_poles()
   end
   wire_columns(builders)
-  local first, last = builders[1], builders[#builders]
+  local first, last, first_stage = assert(builders[1], "layout: a chain has a column"), assert(builders[#builders], "layout: no last column"), assert(stages[1], "layout: no stage")
   local block = {
     entities = entities,
     poles = poles_of(builders),
     product_column = last.geometry.output_belt_column,
     output_rows = output_rows_of(last, options),
-    height = tallest_end_row(builders, stages[1].suppliers == nil or stages[1].feed ~= nil),
-    raw_belts = raw_belts_of(stages[1], first),
+    height = tallest_end_row(builders, first_stage.suppliers == nil or first_stage.feed ~= nil),
+    raw_belts = raw_belts_of(first_stage, first),
     fuel_feeds = fuel_feeds_of(stages, builders),
   } --[[@as bpgen.Block]] -- the rows of what the first column takes in are added just below
   add_input_rows(block, first)

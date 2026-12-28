@@ -263,15 +263,25 @@ local function add_west_poles(entities, build)
   return output_side.add_pole_chain(entities, build, INSERTERS, rows)
 end
 
+-- A row or a column of the end of the column that `tail_of` gives only to the kind of column that has it (the chests without pairs, the pairs with
+-- them), or a stop that names it.
+---@param value integer|nil
+---@param what string
+---@return integer
+local function tail_field(value, what)
+  return (assert(value, "centrifuges: the end of this kind of column has no " .. what))
+end
+
 -- The inserters that put the excess into chests, one under the other below the last machine, each taking from its tile of the collector belt into
 -- the chest two columns east of it. A column with pairs has none.
 ---@param entities bpgen.Entity[]
 ---@param build bpgen.CentrifugesBuild
 ---@param tail bpgen.ColumnTail  without pairs
 local function add_unloaders(entities, build, tail)
-  for row = tail.unloader_first, tail.unloader_first + build.unloaders - 1 do
-    entity_list.append(entities, {name = build.unloader, position = grid.position(tail.belt_column + 1, row), direction = west})
-    entity_list.append(entities, {name = build.chest, position = grid.position(tail.belt_column + 2, row)})
+  local first, belt_column = tail_field(tail.unloader_first, "row of the first inserter of the chests"), tail_field(tail.belt_column, "belt of the chests")
+  for row = first, first + build.unloaders - 1 do
+    entity_list.append(entities, {name = build.unloader, position = grid.position(belt_column + 1, row), direction = west})
+    entity_list.append(entities, {name = build.chest, position = grid.position(belt_column + 2, row)})
   end
 end
 
@@ -282,10 +292,11 @@ end
 ---@param tail bpgen.ColumnTail  without pairs
 ---@return bpgen.Entity[][]
 local function add_unloader_poles(entities, build, tail)
-  local groups, first, reach = {}, tail.unloader_first, layout.pole_reach(build.pole_supply_distance)
+  local groups, reach = {}, layout.pole_reach(build.pole_supply_distance)
+  local first, belt_column = tail_field(tail.unloader_first, "row of the first inserter of the chests"), tail_field(tail.belt_column, "belt of the chests")
   local last = first + build.unloaders - 1
   for top = first, last, 2 * reach + 1 do
-    groups[#groups + 1] = {entity_list.append(entities, {name = build.pole, position = grid.position(tail.belt_column + 3, math.min(top + reach, last))})}
+    groups[#groups + 1] = {entity_list.append(entities, {name = build.pole, position = grid.position(belt_column + 3, math.min(top + reach, last))})}
   end
   return groups
 end
@@ -318,11 +329,12 @@ end
 ---@return integer product_column
 local function add_pairs(entities, build, tail, belt_column)
   local enrichment = build.enrichment --[[@as bpgen.PairsBuild]]
-  entity_list.append(entities, {name = build.belt, position = grid.position(COLLECTOR, tail.pairs_first), direction = east})
-  add_run(entities, build, ORE, tail.pairs_first, tail.excess_last)
+  local pairs_first = tail_field(tail.pairs_first, "row of the first pair")
+  entity_list.append(entities, {name = build.belt, position = grid.position(COLLECTOR, pairs_first), direction = east})
+  add_run(entities, build, ORE, pairs_first, tail_field(tail.excess_last, "last row of the belt of the excess"))
   local product_column = add_product_belt(entities, build, tail, belt_column)
   local poles = kovarex.add(entities, {
-    count = enrichment.count, first_row = tail.pairs_first, machine = build.machine, recipe = enrichment.recipe, modules = enrichment.modules,
+    count = enrichment.count, first_row = pairs_first, machine = build.machine, recipe = enrichment.recipe, modules = enrichment.modules,
     inserter = enrichment.inserter, link_inserter = enrichment.link_inserter, product = build.product, other = build.other,
     stock = enrichment.stock, limit = enrichment.limit, columns = {inserters = INSERTERS, machines = MACHINES, output = OUTPUT},
     pole = build.pole, pole_reach = layout.pole_reach(build.pole_supply_distance), pole_wire_distance = build.pole_wire_distance,

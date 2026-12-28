@@ -60,10 +60,9 @@ local FEEDER_OFFSET = {a = -1, b = 1, pure = 0}
 
 -- A value that an earlier phase of the layout gives (the row of a trunk, the column of a bus, the column a leaf's belt comes down), or a stop that
 -- names it when that phase has not run.
----@generic T
----@param value T|nil
+---@param value integer|nil  a row or a column of the layout
 ---@param what string
----@return T
+---@return integer
 local function laid(value, what)
   return (assert(value, "inputs: " .. what .. " is not laid out yet"))
 end

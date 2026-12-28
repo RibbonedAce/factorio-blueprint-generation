@@ -43,6 +43,13 @@ local TOLERANCE = 1e-9
 -- How the layouts rank the kinds of energy source: electric before burner before heat, and anything else (a fluid burner) at 0, which no layout draws.
 local SOURCE_RANKS = {electric = 3, burner = 2, heat = 1, none = 0}
 
+-- The rank of a kind of energy source, or a stop that names the kind when it is none of those.
+---@param kind string
+---@return integer
+local function rank_of(kind)
+  return (assert(SOURCE_RANKS[kind], "policies: there is no rank for the energy source " .. tostring(kind)))
+end
+
 -- The best of the candidates, which come from the weakest to the best.
 ---@param candidates table[]
 ---@return table|nil
@@ -55,7 +62,11 @@ end
 ---@param entry {source_kind: string, usage: number}
 ---@return number[]
 local function energy_keys(entry)
-  return {policies.of("energy_source").rank(entry.source_kind), -entry.usage}
+  local rank = policies.of("energy_source").rank
+  if not rank then -- not an `assert`: the checker takes the result of one on a function for its message
+    error("policies: the policy of the energy source has no rank")
+  end
+  return {rank(entry.source_kind), -entry.usage}
 end
 
 -- The criteria the policy of the energy source puts before every other one of a machine or a boiler (none by default, where the speed of a machine
@@ -63,7 +74,11 @@ end
 ---@param entry table
 ---@return number[]
 local function energy_lead(entry)
-  return policies.of("energy_source").lead(entry)
+  local lead = policies.of("energy_source").lead
+  if not lead then
+    error("policies: the policy of the energy source has no criteria to put first")
+  end
+  return lead(entry)
 end
 
 -- A list of criteria with another appended.
@@ -258,7 +273,7 @@ policies.defaults = {
   -- The energy source of the machines and boilers, for the whole blueprint: how a kind ranks (electric, burner, heat, none) where it breaks a tie, and
   -- the criteria `lead` puts before the others (a policy that prefers burner machines puts that first, ahead of speed). It never makes a source the
   -- layouts do not draw appear: what is drawn is decided by `parts.energy_source_rank`, which does not depend on the policy.
-  energy_source = {id = "best", rank = function(kind) return SOURCE_RANKS[kind] end, lead = function() return {} end},
+  energy_source = {id = "best", rank = rank_of, lead = function() return {} end},
   -- Where the product of the blueprint goes: nowhere (the belt of product ends open, for the player to go on with) unless the player picked a chest, whose item
   -- the policy holds (`policies.product_chest`).
   product_chest = {id = "none", item = false},
@@ -291,7 +306,7 @@ policies.shipped = {
 ---@param kind string
 ---@return integer
 function policies.drawn_rank(kind)
-  return SOURCE_RANKS[kind]
+  return rank_of(kind)
 end
 
 -- The effects a module is ranked by, in the order of the default policy of the modules: the player's order is one of these in another order.
@@ -415,6 +430,7 @@ end
 local function completed(area, policy)
   local default = assert(policies.defaults[area], "policies: there is no area " .. tostring(area))
   assert(type(policy.id) == "string" and policy.id ~= default.id, "policies: a policy of " .. area .. " has an id of its own, not " .. default.id)
+  ---@type table<string, any>
   local whole = {}
   for key, value in pairs(default) do
     whole[key] = value
@@ -423,7 +439,7 @@ local function completed(area, policy)
     assert(default[key] ~= nil, "policies: a policy of " .. area .. " has no use for " .. tostring(key))
     whole[key] = value
   end
-  return whole
+  return whole --[[@as bpgen.Policy]]
 end
 
 -- Runs `call` with the policies in `set` in effect over the defaults (a table of policies by area; none for the defaults), and gives what it gives. The

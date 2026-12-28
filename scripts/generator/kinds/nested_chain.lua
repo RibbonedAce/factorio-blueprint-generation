@@ -86,7 +86,7 @@ local function most_nested_plants(job)
   end
   local nested = job.nested --[[@as bpgen.NestedParts]]
   local supplied = planner.most_from(job.root.recipe, job.root.item, {
-    [nested.first.item] = most.first, [nested.second.item] = most.second, [job.root.recipe.fluids[1].name] = most.fluid,
+    [nested.first.item] = most.first, [nested.second.item] = most.second, [assert(job.root.recipe.fluids[1], "generator: the recipe takes no fluid").name] = most.fluid,
   })
   return item_fluid_chain_kind.plant_limit(job, supplied, one.per_plant), nil
 end
@@ -108,7 +108,7 @@ end
 ---@param final_job bpgen.Job  the job they were planned with
 ---@return bpgen.NestedChainPlans
 local function with_parts(job, final, final_job)
-  local nested, fluid = job.nested --[[@as bpgen.NestedParts]], job.root.recipe.fluids[1].name
+  local nested, fluid = job.nested --[[@as bpgen.NestedParts]], assert(job.root.recipe.fluids[1], "generator: the recipe takes no fluid").name
   local function taken(name)
     return job.rate_per_minute * planner.taken_per_product(job.root.recipe, job.root.item, name)
   end

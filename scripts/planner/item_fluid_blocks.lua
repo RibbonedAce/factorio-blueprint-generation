@@ -28,7 +28,7 @@ end
 ---@param recipe bpgen.Recipe
 ---@return boolean
 local function makes_item(recipe)
-  return recipe.products[1].type ~= "fluid"
+  return assert(recipe.products[1], "planner: the recipe makes nothing").type ~= "fluid"
 end
 
 -- The inserters a plant of two items may take its items with and give its product with, slowest first: the plain one, then
@@ -40,7 +40,7 @@ local function hand_inserters(request)
   for _, faster in ipairs(request.faster_inserters or {}) do
     inserters[#inserters + 1] = faster
   end
-  return inserters
+  return inserters --[[@as bpgen.HandInserter[] ]] -- the planner reads the tier, the turn and the hand of an inserter, not the filters it can take
 end
 
 -- How many crafts a minute one inserter keeps up with, when a craft takes it the swings for `amounts` of each item.
@@ -64,13 +64,17 @@ local function item_fluid_input(request)
     amounts[#amounts + 1] = item.amount
   end
   local machine = 60 * request.machine_speed / request.recipe.energy
-  local best, most
+  ---@type bpgen.HandInserter|nil
+  local best
+  ---@type number|nil
+  local most
   for _, inserter in ipairs(hand_inserters(request)) do
     local moved = crafts_moved(request, inserter, amounts)
     if not most or (most < machine - EPSILON and moved > most) then
       best, most = inserter, moved
     end
   end
+  assert(best and most, "planner: a plant of two items has a plain inserter to bring them")
   return best, most
 end
 
@@ -106,7 +110,7 @@ end
 ---@param request bpgen.ItemFluidPlantsRequest
 ---@return number
 local function crafts_taken_away(request)
-  local made = request.recipe.products[1]
+  local made = assert(request.recipe.products[1], "planner: the recipe makes nothing")
   local batch = made.batch or made.amount -- a product productivity adds nothing to has no batch of its own
   local count, inserter = item_fluid_output(request)
   return count * crafts_moved(request, inserter, {batch}) * batch / made.amount
@@ -299,6 +303,7 @@ end
 ---@param most number
 ---@return bpgen.ItemFluidPlantsPlan
 function item_fluid_blocks.held_to(plan, most)
+  ---@type table<string, any>
   local held = {}
   for key, value in pairs(plan) do
     held[key] = value
@@ -306,7 +311,7 @@ function item_fluid_blocks.held_to(plan, most)
   held.output_per_minute = math.min(plan.output_per_minute, most)
   local share = held.output_per_minute / plan.output_per_minute
   held.items, held.fluids = shares_of(plan.items, share), shares_of(plan.fluids, share)
-  return held
+  return held --[[@as bpgen.ItemFluidPlantsPlan]]
 end
 
 return item_fluid_blocks

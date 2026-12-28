@@ -83,14 +83,18 @@ end
 ---@return integer first
 ---@return integer last
 local function columns_of(boxes, production_type)
-  local first, last
+  ---@type integer|nil
+  local first
+  ---@type integer|nil
+  local last
   for _, box in ipairs(boxes) do
     if box.production_type == production_type then
       for _, tile in ipairs(box.tiles) do
-        first, last = math.min(first or tile.x, tile.x), math.max(last or tile.x, tile.x)
+        first, last = math.min(first or tile.x, tile.x) --[[@as integer]], math.max(last or tile.x, tile.x) --[[@as integer]]
       end
     end
   end
+  assert(first and last, "fluid_row: the machine has no pipe connection of " .. production_type)
   return first, last
 end
 
@@ -186,7 +190,7 @@ function fluid_row.build(request)
   assert(request.size <= request.pole_wire_distance, "fluid_row: a wire has to reach from the pole of one machine to the next")
   local rows = request.rows
   local pole_row = rows.inputs == request.size and request.size + 1 or -2
-  local top = -math.min(rows.inputs, rows.outputs, pole_row) -- one of the pipe rows is above the machines (-1), so this is 1 or 2
+  local top = math.floor(-math.min(rows.inputs, rows.outputs, pole_row)) -- one of the pipe rows is above the machines (-1), so this is 1 or 2
   local _, last_in = columns_of(request.boxes, "input")
   local first_out, last_out = columns_of(request.boxes, "output")
   local last_machine = left_of(request, request.count - 1)

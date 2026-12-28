@@ -70,11 +70,11 @@ local BLOCK_GAP = 1
 ---@return integer right
 ---@return integer bottom
 local function extent_of(entities, size_of)
-  local right, bottom = -math.huge, -math.huge
+  local right, bottom = -math.huge --[[@as integer]], -math.huge --[[@as integer]] -- an entity of the list takes its place, since `entities` is not empty
   for _, entity in ipairs(entities) do
     local across, along = size_of(entity)
     local tile = grid.top_left_tile(entity.position, across, along)
-    right, bottom = math.max(right, tile.x + across - 1), math.max(bottom, tile.y + along - 1)
+    right, bottom = math.max(right, tile.x + across - 1) --[[@as integer]], math.max(bottom, tile.y + along - 1) --[[@as integer]]
   end
   return right, bottom
 end
@@ -135,7 +135,7 @@ end
 -- to the tile before the belt b (see the head of this file and `add_gadget` in scripts/layout/rows/arcs.lua).
 ---@param entities bpgen.Entity[]
 ---@param belt string
----@param places bpgen.ItemFluidChainPlaces
+---@param places bpgen.ItemFluidChainPlaces|bpgen.NestedChainPlaces
 ---@param first_row integer  the row under the last tile of the belt that the block made
 local function add_head_belt(entities, belt, places, first_row)
   local x, row = places.belts_product, places.arc_row
@@ -150,7 +150,7 @@ end
 -- side of the arc.
 ---@param entities bpgen.Entity[]
 ---@param belt string
----@param places bpgen.ItemFluidChainPlaces
+---@param places bpgen.ItemFluidChainPlaces|bpgen.NestedChainPlaces
 ---@param first_row integer  the row under the last tile of the belt that the plants made
 local function add_second_belt(entities, belt, places, first_row)
   add_run(entities, belt, places.plants_product, first_row, places.arc_row - 1, south)
@@ -159,7 +159,7 @@ end
 -- The belt b from the row under the last final plant down to the arc row, running north: the arc turns into its last tile.
 ---@param entities bpgen.Entity[]
 ---@param belt string
----@param places bpgen.ItemFluidChainPlaces
+---@param places bpgen.ItemFluidChainPlaces|bpgen.NestedChainPlaces
 ---@param first_row integer
 local function add_belt_b_tail(entities, belt, places, first_row)
   add_run(entities, belt, places.belt_b, first_row, places.arc_row, north)
@@ -186,7 +186,7 @@ end
 
 -- Wires the poles of the blocks into one network, with poles between them where a wire does not reach, on free tiles.
 ---@param entities bpgen.Entity[]
----@param request bpgen.ItemFluidChainBuild
+---@param request bpgen.ItemFluidChainBuild|bpgen.NestedChainBuild
 ---@param groups bpgen.Entity[][]  the poles of each block, each group wired inside, in the entities
 ---@param inlets {pole?: bpgen.Entity}[]  the entries, some with the pole of a pump
 local function join_poles(entities, request, groups, inlets)
@@ -208,30 +208,25 @@ end
 ---@param dx integer
 ---@return bpgen.EntryStart
 local function moved(start, dx)
+  ---@type table<string, any>
   local copy = {}
   for key, value in pairs(start) do
     copy[key] = value
   end
   copy.x = start.x + dx
-  return copy
+  return copy --[[@as bpgen.EntryStart]]
 end
 
 -- The row above the first row of the blueprint where the entries of the pipes come in, with the band: the first entry is two rows above the
 -- band, so that the display panel of the belt that comes in at its first row has room (see scripts/labels.lua).
 local BAND_ENTRY_TOP = -2
 
----@class bpgen.BringInRequest
----@field band? bpgen.BandRequest  the band the belts of raw items come in through, when the design has one
----@field size_of fun(entity: bpgen.Entity): integer, integer
----@field pump? string  the pump at the water inlet
----@field final_plants {pole: string, pipe_to_ground?: string}  the names the final plants are drawn with
-
 -- Brings in everything that comes in, at the top left corner: with `request.band`, the belts of raw items through one band (see
 -- scripts/shared_band.lua), which moves the blueprint east and down, and the pipes above it, going down through the band with underground
 -- pipes; without it, each belt and pipe on a row of its own (see scripts/corner_entries.lua). Returns the entries, from the top.
 ---@param entities bpgen.Entity[]  the blueprint, which poles are in
 ---@param starts bpgen.EntryStart[]
----@param request bpgen.BringInRequest
+---@param request bpgen.ItemFluidChainBuild|bpgen.NestedChainBuild
 ---@return {key: string, x: integer, y: integer}[]
 local function bring_in(entities, starts, request)
   local band = request.band
@@ -293,7 +288,8 @@ function item_fluid_chain.build_block(request)
   for _, group in ipairs(plants_block.groups) do -- a block that makes the fluid has a group for each of its poles
     groups[#groups + 1] = copies_of(group, plants_added)
   end
-  groups[#groups + 1], groups[#groups + 2] = copies_of(final_block.groups[1], final_added), copies_of(final_block.groups[2], final_added)
+  groups[#groups + 1] = copies_of(assert(final_block.groups[1], "item_fluid_chain: the final plants have no first group of poles"), final_added)
+  groups[#groups + 1] = copies_of(assert(final_block.groups[2], "item_fluid_chain: the final plants have no second group of poles"), final_added)
   return {entities = entities, starts = starts_of(request, plants_block, places), places = places, final = final_block, groups = groups}
 end
 
@@ -429,7 +425,8 @@ function item_fluid_chain.build_nested_block(request)
   for _, group in ipairs(request.fluid_chain.groups) do
     groups[#groups + 1] = copies_of(group, chain_added)
   end
-  groups[#groups + 1], groups[#groups + 2] = copies_of(final_block.groups[1], final_added), copies_of(final_block.groups[2], final_added)
+  groups[#groups + 1] = copies_of(assert(final_block.groups[1], "item_fluid_chain: the final plants have no first group of poles"), final_added)
+  groups[#groups + 1] = copies_of(assert(final_block.groups[2], "item_fluid_chain: the final plants have no second group of poles"), final_added)
   return {entities = entities, starts = nested_starts_of(request, places), places = places, final = final_block, groups = groups}
 end
 

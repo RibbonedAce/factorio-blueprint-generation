@@ -239,7 +239,7 @@ end
 ---@param column integer
 ---@param row integer
 ---@param kind "belt"|"entrance"|"exit"|"splitter"
----@param way "flow"|"east"
+---@param way "flow"|"east"|"west"
 local function tile(tiles, belt, column, row, kind, way)
   tiles[#tiles + 1] = {column = column, row = row, kind = kind, way = way, belt = belt}
 end
@@ -293,7 +293,7 @@ local function add_taps_of_b(plan, runs)
       tile(tiles, "b", weave.TRUNK_B, row, "belt", "flow")
     end
   end
-  plan.starts.b = runs[1].first - 1
+  plan.starts.b = assert(runs[1], "weave: belt b has a run of rows").first - 1
 end
 
 -- The rest of belt c, which goes on from the splitter of the run that starts in row `first` to the splitter of the next, in the row before the
@@ -331,7 +331,7 @@ local function add_taps_of_c(plan, runs)
       add_rest_of_c(tiles, first, runs[index + 1].first)
     end
   end
-  plan.starts.c = runs[1].first - 2
+  plan.starts.c = assert(runs[1], "weave: belt c has a run of rows").first - 2
 end
 
 -- The inserters: on every machine, for every belt, the first rows that show it, as many as it has inserters.
@@ -433,10 +433,13 @@ function weave.plan(counts, machine_count, gap, size)
   local lateral = takes_belt_d(counts, gap, size)
   local rows, _, row_count, patterns, gaps = rows_of(kind, machine_count, gap, size, lateral)
   ---@type bpgen.WeavePlan
-  local plan = {kind = kind, pole_column = weave.TAPS, rows = rows, row_count = row_count, tiles = {}, inserters = {}, free_taps = {}, first_row = 0, starts = {}}
+  local plan = {
+    kind = kind, pole_column = weave.TAPS, rows = rows --[[@as table<integer, "a"|"b"|"c">]], -- the rows of the machines show the belts a, b and c; d is in the gaps
+    row_count = row_count, tiles = {}, inserters = {}, free_taps = {}, first_row = 0, starts = {},
+  }
   add_tiles_of(plan)
   plan.starts.a = rows[0] == "a" and 0 or -1
-  plan.inserters = inserters_of(rows, patterns, counts)
+  plan.inserters = inserters_of(rows, patterns, counts) --[[@as {row: integer, belt: "a"|"b"|"c"}[] ]]
   plan.free_taps = free_taps_of(plan.tiles, row_count)
   if size > weave.MACHINE_SIZE then
     weave_poles.beside_machines(plan, gaps, gap, weave.INSERTERS)
@@ -495,7 +498,7 @@ local function add_detours_of_b(plan, rows, runs)
       tile(tiles, "b", weave.NEAR_TRUNK_B, row, "belt", "flow")
     end
   end
-  plan.starts.b = runs[1].first
+  plan.starts.b = assert(runs[1], "weave: belt b has a run of rows").first
 end
 
 -- The rows where the inner column holds nothing, from the first tile of belt a (the belt that brings it comes up through the

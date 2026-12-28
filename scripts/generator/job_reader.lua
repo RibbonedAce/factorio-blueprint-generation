@@ -97,7 +97,7 @@ local function with_chain_job(job, force)
     return nil, problem
   end
   if chain_job.kind ~= "item_fluid_chain" then
-    return nil, messages.made_fluid(job.item_name, job.root.recipe.fluids[1].name)
+    return nil, messages.made_fluid(job.item_name, assert(job.root.recipe.fluids[1], "generator: the recipe takes no fluid").name)
   end
   job.chain_job = chain_job
   return job, nil

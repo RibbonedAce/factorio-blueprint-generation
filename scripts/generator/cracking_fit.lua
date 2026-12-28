@@ -22,7 +22,7 @@ function cracking_fit.consumer_kind_of(job)
   if not recipe then
     return nil
   end
-  if recipe.products[1].type == "item" then
+  if assert(recipe.products[1], "generator: the recipe makes nothing").type == "item" then
     return "item"
   end
   return #recipe.fluids == 2 and "cracking" or "plain"
@@ -44,7 +44,7 @@ end
 
 -- Every step of the job: the source, the crackings, the consumer when it makes a fluid, the leftover's, and the consumer when it makes an
 -- item. The columns of the plan are in the same order.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return bpgen.StageData[]
 function cracking_fit.stages_of(job)
   local stages = {job.source}
@@ -82,10 +82,10 @@ end
 local boxes_of, fluids_by_box = cracking_fit.boxes_of, cracking_fit.fluids_by_box
 
 -- The box of the source's recipe that the fluid its blueprint makes comes out of, which picks the layout (see `cracking.LAYOUTS`).
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return integer
 function cracking_fit.product_box(job)
-  local source = job.source --[[@as bpgen.StageData]]
+  local source = job.source
   return boxes_of(source.recipe.products)[source.item]
 end
 
@@ -105,19 +105,20 @@ end
 -- Whether the recipe of coal liquefaction is as the layout draws it: one item, which the boilers burn as well, and two fluids, the first
 -- of which the recipe makes in its first box too, and more of it than it takes (that is the heavy oil that goes round), and the steam
 -- the boilers make in the second.
----@param job bpgen.Job  with boilers
+---@param job bpgen.CrackingJob  with boilers
 ---@return boolean
 local function liquefaction_takes_fit(job)
   local recipe = job.source.recipe
+  local boilers = assert(job.boilers, "generator: a job of coal liquefaction has no boilers")
   local taken, given = fluids_by_box(recipe.fluids), fluids_by_box(recipe.products)
-  return #recipe.ingredients == 1 and #recipe.fluids == 2 and recipe.ingredients[1].name == job.boilers.fuel
-    and taken[2] == job.boilers.fluid and taken[1] == given[1]
+  return #recipe.ingredients == 1 and #recipe.fluids == 2 and recipe.ingredients[1].name == boilers.fuel
+    and taken[2] == boilers.fluid and taken[1] == given[1]
     and cracking_fit.amount_in(recipe.products, given[1]) > cracking_fit.amount_in(recipe.fluids, taken[1])
 end
 
 -- Whether the source's recipe takes what the layouts draw: two fluids and nothing else (advanced oil processing), or what
 -- `liquefaction_takes_fit` says when it has boilers.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return boolean
 local function source_takes_fit(job)
   if job.boilers then
@@ -128,7 +129,7 @@ end
 
 -- Whether the source's recipe is as the layouts draw it, what `source_takes_fit` says taken and three fluids given, and the steps are
 -- those of the layout of the product's box: its crackings, and a leftover when it has one.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return boolean
 local function source_fits(job)
   local shape = cracking.LAYOUTS[cracking_fit.product_box(job)]
@@ -159,7 +160,7 @@ end
 
 -- The water the crackings take with the fluid they crack: the first fluid the source takes (advanced oil processing), or the one its
 -- boilers take (coal liquefaction, which takes none of its own).
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return string
 local function water_of(job)
   if job.boilers then
@@ -170,24 +171,25 @@ end
 
 -- Whether the consumer's recipe takes the fluid the source's blueprint makes, and nothing else but the water of a cracking, and makes a fluid
 -- (that of a cracking, or of its own) or an item, and the layout has a place for its plants.
----@param job bpgen.Job  with a consumer
+---@param job bpgen.CrackingJob  with a consumer
 ---@return boolean
 local function consumer_fits(job)
-  local recipe, kind, fluid = job.consumer.recipe, cracking_fit.consumer_kind_of(job), job.source.item
+  local consumer = assert(job.consumer, "generator: a job with no consumer has no consumer to fit")
+  local recipe, kind, fluid = consumer.recipe, cracking_fit.consumer_kind_of(job), job.source.item
   if cracking.LAYOUTS[cracking_fit.product_box(job)].consumer == nil or #recipe.ingredients ~= 0 then
     return false
   end
   if kind == "item" then
     return leftover_fits(recipe, fluid)
   elseif kind == "cracking" then
-    return cracking_fits(recipe, water_of(job), fluid, recipe.products[1].name)
+    return cracking_fits(recipe, water_of(job), fluid, assert(recipe.products[1], "generator: the recipe makes nothing").name)
   end
   return #recipe.fluids == 1 and recipe.fluids[1].name == fluid and #recipe.products == 1
 end
 
 -- Whether the recipes put their fluids where the layout draws them. Each cracking takes the water and one fluid the source gives, of the
 -- box the layout says, which it turns into the one of the source's next box; a leftover takes that of the third box.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return boolean
 local function recipes_fit(job)
   if not source_fits(job) then
@@ -196,14 +198,15 @@ local function recipes_fit(job)
   local water, given = water_of(job), fluids_by_box(job.source.recipe.products)
   local fit = true
   for position, box in ipairs(cracking.LAYOUTS[cracking_fit.product_box(job)].cracks) do
-    fit = fit and cracking_fits(job.cracking[position].recipe, water, given[box], given[box + 1])
+    local step = assert(job.cracking[position], "generator: the layout cracks more fluids than the job has steps that crack") -- `source_fits` counted them
+    fit = fit and cracking_fits(step.recipe, water, given[box], given[box + 1])
   end
   return fit and (not job.leftover or leftover_fits(job.leftover.recipe, given[3])) and (not job.consumer or consumer_fits(job))
 end
 
 -- Whether the machines are those the layout draws: the source's of the oil refinery's size and connections, the others' of the chemical
 -- plant's, and the boilers of coal liquefaction, which the game says fit.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return boolean
 local function machines_fit(job)
   local fit = not job.boilers or job.boilers.fits
@@ -214,7 +217,7 @@ local function machines_fit(job)
 end
 
 -- Whether the machines and the recipes of the job are those the layout draws.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return boolean
 function cracking_fit.shapes_fit(job)
   return machines_fit(job) and recipes_fit(job)

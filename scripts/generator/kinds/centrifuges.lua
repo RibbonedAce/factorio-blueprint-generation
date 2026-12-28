@@ -22,7 +22,12 @@ local centrifuges_kind = {}
 ---@param job bpgen.Job
 ---@return table<bpgen.InserterTier, bpgen.InserterData>
 local function inserters_of(job)
-  return {plain = job.inserter, fast = job.fast_inserter, bulk = job.bulk_inserter}
+  ---@type table<bpgen.InserterTier, bpgen.InserterData>
+  local found = {}
+  for tier, inserter in pairs({plain = job.inserter, fast = job.fast_inserter, bulk = job.bulk_inserter}) do -- `pairs` skips the tiers the force lacks
+    found[tier --[[@as bpgen.InserterTier]]] = inserter --[[@as bpgen.InserterData]]
+  end
+  return found
 end
 
 -- Those of them that the game says can be set to an item: every inserter of the base game and Space Age can (its `filter_count` is 5), so
@@ -98,7 +103,10 @@ local function pairs_problem(job)
     return nil
   end
   local _, reason = centrifuges_kind.max_rate(job)
-  return reason == "pair-inserters" and messages.plan_problem(reason) or nil
+  if reason == "pair-inserters" then
+    return messages.plan_problem("pair-inserters")
+  end
+  return nil
 end
 
 -- The reason the machines of the step cannot be built with, as a message for the player, or nil: a recipe of two items from one, in a square
@@ -159,8 +167,9 @@ end
 local function pairs_build_of(job, plan)
   local step = job.enrichment --[[@as bpgen.StageData]]
   assert(step.machine == job.root.machine, "generator: the machines of the pairs that enrich the excess are not those of the column")
+  local pairs_count = assert(plan.pairs, "generator: a plan with no pairs has none to build")
   return {
-    count = plan.pairs --[[@as integer]], recipe = step.recipe.name, modules = module_data.requests(step, 2 * plan.pairs, nil),
+    count = pairs_count, recipe = assert(step.recipe.name, "generator: the recipe of the pairs has no name"), modules = module_data.requests(step, 2 * pairs_count --[[@as integer]], nil),
     beacon = module_data.beacon_shape(step, plan.pairs_beaconed),
     inserter = fluid_plant_kind.inserter_name(job.names, plan.pair_tier --[[@as bpgen.InserterTier]]),
     link_inserter = fluid_plant_kind.inserter_name(job.names, plan.link_tier --[[@as bpgen.InserterTier]]),
@@ -178,7 +187,8 @@ local function build_of(job, plan, product_only)
   local stage, names = job.root, job.names
   local unloader = assert(game_data.unloader_of(job, other_item(stage)))
   local build = {
-    machine = stage.machine, recipe = stage.recipe.name, count = plan.machines, product = stage.item, other = other_item(stage),
+    machine = assert(stage.machine, "generator: the column of centrifuges has a machine"), recipe = assert(stage.recipe.name, "generator: the recipe of the column has no name"),
+    count = plan.machines, product = stage.item, other = other_item(stage),
     modules = module_data.requests(stage, plan.machines, nil), product_only = product_only, beacon = module_data.beacon_shape(stage, plan.beaconed),
     input_inserter = fluid_plant_kind.inserter_name(names, plan.input_tier), filter_inserter = fluid_plant_kind.inserter_name(names, plan.filter_tier),
     unloader = fluid_plant_kind.inserter_name(names, unloader.tier), unloaders = plan.unloaders, chest = game_data.chest_for(job, other_item(stage)) --[[@as string]],
@@ -196,7 +206,7 @@ end
 ---@param plan bpgen.CentrifugePlan
 ---@return bpgen.RawAmount[]
 local function raws_of(job, plan)
-  return {{name = job.root.recipe.ingredients[1].name, amount = plan.ore_per_minute}}
+  return {{name = assert(job.root.recipe.ingredients[1], "generator: the recipe takes no ore").name, amount = plan.ore_per_minute}}
 end
 
 -- How many beacons a build has: one between the two machines of each pair of ore machines, and one between a pair of machines of the Kovarex
@@ -270,7 +280,7 @@ local function generate_centrifuges(job)
   local entities, entries = centrifuges.build(build)
   local raws, sizes = raws_of(job, plan), sizes_of(build)
   finishing.add_product_chest(job, entities, sizes, plan.output_per_minute)
-  local supplies = finishing.add_inlet_labels(job, entities, entries, {ore = {name = raws[1].name, type = "item"}}, sizes)
+  local supplies = finishing.add_inlet_labels(job, entities, entries, {ore = {name = assert(raws[1], "generator: the column takes no ore").name, type = "item"}}, sizes)
   finishing.add_row_lights(job, entities, entries, sizes)
   return {
     entities = entities,
@@ -312,14 +322,15 @@ local function plan_centrifuge_block(job)
   end
   local build, raws = build_of(job, plan, not job.root.coproducts), raws_of(job, plan) -- the step that takes from the column asks for one item of the two
   local sizes = sizes_of(build)
-  local feeds = {ore = {items = {{name = raws[1].name, amount = raws[1].amount}}}}
+  local ore = assert(raws[1], "generator: the column takes no ore")
+  local feeds = {ore = {items = {{name = ore.name, amount = ore.amount}}}}
   local row_below = build.product_only and build.enrichment == nil -- the belt that takes the excess to the chests ends in the last row (the belt of the pairs ends inside)
   return {
     output = plan.output_per_minute, raws = raws, fluids = {}, summaries = summaries_of(plan, build),
     excess = plan.other_per_minute > constants.EPSILON and {name = build.other, amount = plan.other_per_minute} or nil,
     enriched = plan.pairs and {pairs = plan.pairs, item = build.product, seed = plan.seed, stock = plan.stock} or nil,
     build = function() return plants_block.of_centrifuges(centrifuges.build_block(build), feeds, sizes, row_below) end,
-  }
+  } --[[@as bpgen.PlannedBlock]] -- a plan with pairs has their seed and stock
 end
 
 -- The most items a minute on a belt of the blueprint: the ore, what it makes of both items and what it has in excess, or nil when the machines cannot make the

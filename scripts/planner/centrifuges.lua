@@ -54,7 +54,8 @@ function centrifuges.is_centrifuge_recipe(recipe, product)
   if not (takes_one_item(recipe) and makes_two_items(recipe)) then
     return false
   end
-  return product == nil or recipe.products[1].name == product or recipe.products[2].name == product
+  local first, second = recipe.products[1], recipe.products[2]
+  return product == nil or (first and first.name == product) or (second and second.name == product) or false
 end
 
 -- The tier of inserter a side takes for `flow` items a minute among the tiers `rates` gives: the slowest of which one moves it, else the
@@ -87,7 +88,8 @@ end
 ---@return bpgen.RecipeItem product
 ---@return bpgen.RecipeItem other
 local function items_of(recipe, product)
-  local first, second = recipe.products[1], recipe.products[2]
+  local first = assert(recipe.products[1], "planner: a recipe of centrifuges makes two items")
+  local second = assert(recipe.products[2], "planner: a recipe of centrifuges makes two items")
   if first.name == product then
     return first, second
   end
@@ -126,7 +128,7 @@ local function machine_rates(request)
   local recipe = request.recipe
   local product, other = items_of(recipe, request.product)
   local crafts = 60 * request.machine_speed / recipe.energy
-  local full_ore = crafts * recipe.ingredients[1].amount
+  local full_ore = crafts * assert(recipe.ingredients[1], "planner: a recipe of centrifuges takes no ore").amount
   local input_tier, input_rate = tier_of(request.inserters, full_ore)
   local share = math.min(1, input_rate / full_ore)
   local filter_tier = tier_of(request.filtering, crafts * share * math.max(product.amount, other.amount))
@@ -143,12 +145,13 @@ local function boosted_rates(request)
   if not request.boosted_speed then
     return nil
   end
+  ---@type table<string, any>
   local faster = {}
   for key, value in pairs(request) do
     faster[key] = value
   end
   faster.machine_speed = request.boosted_speed
-  return machine_rates(faster)
+  return machine_rates(faster --[[@as bpgen.CentrifugeRequest]])
 end
 
 -- How many machines one belt of ore feeds (both lanes carry the ore), one lane takes the excess of the other item from (the stubs of
@@ -212,10 +215,11 @@ end
 ---@param request bpgen.CentrifugeRequest  with an `enrichment`
 ---@return bpgen.BoostedRates
 local function offered_rates(request)
-  local speed = request.enrichment.boosted_speed
+  local enrichment = assert(request.enrichment, "planner: a request with pairs has the step that enriches the excess")
+  local speed = enrichment.boosted_speed
   return {
     ore = boosted_rates(request), pair = speed and enriched_pair(request, speed) or nil,
-    ore_energy = request.energy_beacon, pair_energy = request.enrichment.energy_beacon,
+    ore_energy = request.energy_beacon, pair_energy = enrichment.energy_beacon,
   }
 end
 

@@ -162,7 +162,7 @@ function Builder:add_row_from_below(inner, row)
   else
     self:add_belt(inner, row, tile --[[@as defines.direction]], "a")
   end
-  self:add_belt(inner - 1, row, FROM_BELOW_OUTER[step], "b")
+  self:add_belt(inner - 1, row, FROM_BELOW_OUTER[step] --[[@as defines.direction]], "b")
 end
 
 -- The two belts that come from the column before (see `Builder:add_transfer`), running north from the row where they turn:
@@ -252,7 +252,7 @@ function Builder:add_input_weave()
   local names, geometry = self.names, self.geometry
   assert(names.splitter, "layout: the names give no splitter for the woven input belts")
   assert(names.underground, "layout: the names give no underground belt for the woven input belts")
-  for _, entry in ipairs(self.weave.tiles) do
+  for _, entry in ipairs(self:woven().tiles) do
     local column, row = geometry.input_belt_column + entry.column, self:weave_row(entry.row)
     local way = ({east = east, west = west})[entry.way] or north
     -- every tile of a belt, its splitters and its undergrounds too, has the tier of that belt
@@ -271,7 +271,7 @@ end
 ---@return table<string, integer>
 function Builder:trunk_rows()
   local rows = {}
-  for belt, row in pairs(self.weave.starts) do
+  for belt, row in pairs(self:woven().starts) do
     rows[belt] = self:weave_row(row)
   end
   return rows

@@ -187,7 +187,8 @@ end
 ---@return bpgen.Entity
 local function add_beacon(entities, request, top)
   local size, first = constants.BEACON_SIZE, top - constants.BEACON_SIZE
-  entity_list.append(entities, {name = request.beacon.name, position = grid.position(request.columns.machines, first, size, size), items = request.beacon.modules})
+  local beacon = assert(request.beacon, "kovarex: a pair with a beacon has one")
+  entity_list.append(entities, {name = beacon.name, position = grid.position(request.columns.machines, first, size, size), items = beacon.modules})
   return entity_list.append(entities, {name = request.pole, position = grid.position(request.columns.inserters, first + 1)})
 end
 
@@ -197,7 +198,7 @@ end
 local function append_pole(poles, pole)
   poles[#poles + 1] = pole
   if #poles > 1 then
-    entity_list.connect_poles(poles[#poles - 1], pole)
+    entity_list.connect_poles(assert(poles[#poles - 1], "kovarex: a pole after the first has one before it"), pole)
   end
 end
 

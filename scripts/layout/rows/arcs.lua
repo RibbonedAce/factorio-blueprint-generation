@@ -66,7 +66,10 @@ local function last_stage(column)
   if stages then
     return stages[#stages]
   end
-  return column.kind == "plants" and column.fed or nil
+  if column.kind == "plants" then
+    return column.fed --[[@as bpgen.StageLayout|nil]] -- a block made apart stands for a step, not a belt of a raw item
+  end
+  return nil
 end
 
 -- The tier of the belt of a column's product, which the policy of the belts gave its last step (`bpgen.StageLayout.belt_tiers`): nil for the blueprint's, and for a
@@ -127,10 +130,10 @@ end
 ---@param columns bpgen.Column[]
 ---@return integer
 local function lowest_arc_row(child, final, columns)
-  local lowest = math.max(final.bottom, output_end(child) + 1)
+  local lowest = math.max(assert(final.bottom, "rows: the final column has no bottom row yet"), output_end(child) + 1) --[[@as integer]]
   for index = child.index + 1, final.index - 1 do
     local passed = columns[index] --[[@as bpgen.Column]] -- every index between the two columns is a column
-    lowest = math.max(lowest, passed.bottom or 0)
+    lowest = math.max(lowest, passed.bottom or 0) --[[@as integer]]
   end
   return lowest
 end
@@ -231,15 +234,17 @@ end
 ---@return integer
 local function place_arc(final, columns, depths, index, deepest)
   local children = final.children
+  local depth = assert(depths[index], "rows: a child of a final column has no depth")
   if joins_head(children, index) then
-    return math.max(deepest, depths[index])
+    return math.max(deepest, depth) --[[@as integer]]
   end
   local child = children[index] --[[@as bpgen.Column]]
   local arc = assert(child.arc, "rows: a column that a final column eats has no arc")
   arc.row = math.max(deepest, lowest_arc_row(child, final, columns), clear_of_belt_ends(child, final, columns),
     second_floor(final, columns, index))
   local joined = give_second(final.children, index, arc)
-  return math.max(arc.row + arc.rows, depths[index], deepest, joined and depths[index + 1] or 0)
+  local below = joined and assert(depths[index + 1], "rows: the second product of a belt has no depth") or 0
+  return math.max(arc.row + arc.rows, depth, deepest, below) --[[@as integer]]
 end
 
 -- Gives the arcs of the columns that a final column eats their rows, from the east: an arc runs
@@ -321,7 +326,7 @@ end
 ---@return integer
 local function column_of_belt(final, belt)
   if belt == "a" then
-    return final.x0
+    return (assert(final.x0, "rows: the final column has no place across yet"))
   end
   return (assert(({b = final.x_b, c = final.x_c, d = final.x_d})[belt], "rows: the column has no belt " .. belt))
 end
@@ -359,11 +364,11 @@ local function add_risers(entities, names, final)
     return
   end
   if heads.a then
-    arcs.add_run(entities, names, final.x0, input_belt_end(final, names) + 1, heads.a, north, tier_of_belt(final, "a"))
+    arcs.add_run(entities, names, column_of_belt(final, "a"), input_belt_end(final, names) + 1, heads.a, north, tier_of_belt(final, "a"))
   end
   if heads.b then
     local long_rows = assert(block.long_rows, "rows: the block has no rows for its long-handed inserters")
-    arcs.add_run(entities, names, final.x_b, top + long_rows.first, heads.b, north, tier_of_belt(final, "b"))
+    arcs.add_run(entities, names, column_of_belt(final, "b"), top + long_rows.first, heads.b, north, tier_of_belt(final, "b"))
   end
 end
 

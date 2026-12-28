@@ -226,7 +226,7 @@ end
 local function products_of_one_kind(recipe_name)
   local recipe = recipe_graph.graph().by_name[recipe_name]
   for _, product in ipairs(recipe and recipe.products or {}) do
-    if product.kind ~= recipe.products[1].kind then
+    if product.kind ~= assert(recipe.products[1], "generator: a recipe makes nothing").kind then
       return false
     end
   end

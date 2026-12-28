@@ -102,7 +102,7 @@ end
 
 -- An oil blueprint (`cracking.build` of a block), which makes a fluid: the pipe it leaves by is its easternmost, and its starts are
 -- the pipes of the two fluids its source takes.
----@param made {entities: bpgen.Entity[], starts: table<string, {x: integer, y: integer}>, groups: bpgen.Entity[][], product: {column: integer, last_row: integer, fluid: boolean}}
+---@param made {entities: bpgen.Entity[], starts: table<string, {x: integer, y: integer}|nil>, groups: bpgen.Entity[][], product: {column: integer, last_row: integer, fluid?: boolean}}
 ---@param fluids table<string, string>  what its source takes, by the key of its start ("first" and "second")
 ---@param sizes table<string, integer>  the tiles on a side of each machine, by name
 ---@param pipe string
@@ -110,7 +110,8 @@ end
 function plants_block.of_cracking(made, fluids, sizes, pipe)
   local starts = {}
   for _, key in ipairs({"first", "second"}) do
-    starts[#starts + 1] = {key = key, x = made.starts[key].x, y = made.starts[key].y, name = pipe}
+    local at = assert(made.starts[key], "plants block: an oil blueprint has the start of the pipe " .. key)
+    starts[#starts + 1] = {key = key, x = at.x, y = at.y, name = pipe}
   end
   return finished({entities = made.entities, groups = made.groups, starts = starts, product = made.product}, fluids, {}, sizes)
 end

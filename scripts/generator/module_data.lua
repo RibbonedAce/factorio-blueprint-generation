@@ -139,7 +139,7 @@ function module_data.available(force, context)
     available[kind] = name and read_module(kind, name) or nil
   end
   available = module_policy().offered(available, context)
-  return next(available) and available or nil
+  return next(available) and (available --[[@as bpgen.AvailableModules]]) or nil
 end
 
 -- Whether a machine or a recipe lets a module in: it allows the module's category (all without a list), and every effect of it that helps (see
@@ -194,7 +194,8 @@ local function beacon_data(name, prototype, kind, module)
   local share = effectivity * slots
   return {
     name = name, kind = kind, module = module.name, slots = slots, usage = prototype.get_max_energy_usage(),
-    bonus = kind == "speed" and share * module.speed or 0, consumption = kind == "efficiency" and share * module.consumption or 0,
+    bonus = kind == "speed" and share * assert(module.speed, "generator: the speed module " .. module.name .. " gives no speed") or 0,
+    consumption = kind == "efficiency" and share * assert(module.consumption, "generator: the efficiency module " .. module.name .. " gives no energy effect") or 0,
   }
 end
 
@@ -243,13 +244,14 @@ end
 ---@param bonus number
 ---@return bpgen.RecipeItem
 local function boosted_product(product, ignored, bonus)
+  ---@type table<string, any>
   local boosted = {}
   for key, value in pairs(product) do
     boosted[key] = value
   end
   boosted.batch = product.amount
   boosted.amount = product.amount + math.max(0, product.amount - ignored) * bonus
-  return boosted
+  return boosted --[[@as bpgen.RecipeItem]]
 end
 
 -- Fills every slot of the machines of a step with productivity modules: each craft makes more, up to the most the recipe
@@ -261,7 +263,10 @@ end
 ---@return number speed_change  what the modules add to the speed of a machine (negative: take), before the game's lowest speed
 local function add_productivity(stage, recipe, slots, module)
   local most = assert(recipe.maximum_productivity, "generator: the game does not give the most productivity of " .. stage.recipe.name)
-  local bonus = math.min(slots * module.productivity, most)
+  local productivity = assert(module.productivity, "generator: the productivity module " .. module.name .. " gives no productivity")
+  local speed = assert(module.speed, "generator: the productivity module " .. module.name .. " gives no speed effect")
+  local bonus = math.min(slots * productivity, most) --[[@as number]]
+  ---@type table<string, any>
   local boosted = {}
   for key, value in pairs(stage.recipe) do
     boosted[key] = value
@@ -269,12 +274,13 @@ local function add_productivity(stage, recipe, slots, module)
   boosted.products = {}
   for index, product in ipairs(stage.recipe.products) do
     -- the game leaves the field out of a product it ignores nothing of
-    boosted.products[index] = boosted_product(product, recipe.products[index].ignored_by_productivity or 0, bonus)
+    local ignored = assert(recipe.products[index], "generator: the game gives a recipe fewer products than the step has").ignored_by_productivity or 0
+    boosted.products[index] = boosted_product(product, ignored --[[@as number]], bonus)
   end
-  stage.recipe = boosted
-  stage.machine_speed = speed_with(stage.machine_speed, slots, module.speed)
+  stage.recipe = boosted --[[@as bpgen.Recipe]]
+  stage.machine_speed = speed_with(stage.machine_speed, slots, speed)
   stage.modules = {slots = slots, productivity = module.name}
-  return slots * module.speed
+  return slots * speed
 end
 
 -- Gives a step the speed of its machines with a speed module in every slot, and their speeds with fewer.
@@ -284,12 +290,13 @@ end
 ---@return number speed_change  what the modules add to the speed of a machine
 local function add_speeds(stage, slots, module)
   local base, slower = stage.machine_speed, {}
+  local change = assert(module.speed, "generator: the speed module " .. module.name .. " gives no speed")
   for count = 0, slots - 1 do
-    slower[#slower + 1] = speed_with(base, count, module.speed)
+    slower[#slower + 1] = speed_with(base, count, change)
   end
   stage.slower_speeds = slower
-  stage.machine_speed = speed_with(base, slots, module.speed)
-  return slots * module.speed
+  stage.machine_speed = speed_with(base, slots, change)
+  return slots * change
 end
 
 -- Gives a step that takes no productivity modules its speed and efficiency modules, those there are.
@@ -326,7 +333,7 @@ end
 local function first_kind(taken)
   for _, kind in ipairs(module_policy().kind_order) do
     if taken[kind] then
-      return kind
+      return kind --[[@as "productivity"|"speed"|"efficiency"]]
     end
   end
   return nil
@@ -361,7 +368,7 @@ end
 local function own_consumption(stage)
   local modules = stage.modules
   local name = modules and (modules.productivity or modules.efficiency_only and modules.efficiency or modules.speed)
-  if not name then
+  if not (modules and name) then
     return 0
   end
   return modules.slots * effect_of(prototypes.item[name], name, "consumption")
@@ -439,9 +446,9 @@ function module_data.apply(stage, machine, available, beacon)
   local taken = let_in(available, machine, recipe)
   local base, own, kind = stage.machine_speed, nil, first_kind(taken)
   if kind == "productivity" then
-    own = add_productivity(stage, recipe, slots, taken.productivity)
+    own = add_productivity(stage, recipe, slots, taken.productivity --[[@as bpgen.Module]]) -- `first_kind` found it
   elseif kind == "efficiency" and efficiency_before_speed() then
-    own = add_efficiency(stage, slots, taken.efficiency)
+    own = add_efficiency(stage, slots, taken.efficiency --[[@as bpgen.Module]]) -- `first_kind` found it
   else
     own = add_speed_and_efficiency(stage, slots, taken.speed, taken.efficiency)
   end

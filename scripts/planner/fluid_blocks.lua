@@ -181,7 +181,7 @@ local function plant_output_each(request)
   if not input then
     return output
   end
-  return math.min(output, input.rate / request.recipe.ingredients[1].amount * made)
+  return math.min(output, input.rate / assert(request.recipe.ingredients[1], "planner: the recipe takes no item").amount * made)
 end
 
 -- How many crafts one machine of a plant makes in a minute, making `plant_output_each`.
@@ -226,7 +226,7 @@ end
 ---@param request bpgen.FluidPlantRequest
 ---@return bpgen.RecipeItem|nil
 local function source_ingredient(request)
-  local made = request.maker_fluid or request.maker_recipe.products[1].name
+  local made = request.maker_fluid or assert(request.maker_recipe.products[1], "planner: the recipe that makes the fluid makes nothing").name
   for _, fluid in ipairs(request.recipe.fluids) do
     if fluid.name == made then
       return fluid
@@ -242,12 +242,19 @@ local function plant_fluid_each(request)
   return plant_crafts_each(request) * assert(source_ingredient(request), "planner: the recipe takes no fluid that the machines of the row make").amount
 end
 
+-- The name of the fluid the recipe that makes the plants' fluid makes first.
+---@param request bpgen.FluidPlantRequest
+---@return string
+local function maker_product_name(request)
+  return assert(request.maker_recipe.products[1], "planner: the recipe that makes the fluid makes nothing").name
+end
+
 -- What the planner is asked for the row of machines that make the fluid the plant takes.
 ---@param request bpgen.FluidPlantRequest
 ---@return bpgen.FluidRowRequest
 local function fluid_source_request(request)
   return {
-    product = request.maker_recipe.products[1].name, recipe = request.maker_recipe, machine_speed = request.maker_speed,
+    product = maker_product_name(request), recipe = request.maker_recipe, machine_speed = request.maker_speed,
     rate_per_minute = 0, machines_that_fit = request.makers_that_fit,
   }
 end
@@ -258,7 +265,7 @@ end
 ---@return boolean
 local function fluid_plant_supported(request)
   local makes_fluid = request.maker_supply ~= nil
-    or fluid_blocks.is_fluid_recipe(request.maker_recipe, request.maker_recipe.products[1].name)
+    or fluid_blocks.is_fluid_recipe(request.maker_recipe, maker_product_name(request))
   return fluid_blocks.is_plant_recipe(request.recipe, request.product) and makes_fluid and source_ingredient(request) ~= nil
 end
 
@@ -283,7 +290,11 @@ local function most_plants(request)
   local by_lane = throughput.belt_most_machines(plant_belt(request))
   local by_fluid = most_fluid(request) / plant_fluid_each(request)
   local item = request.recipe.ingredients[1]
-  local by_item = item and request.item_belt_items_per_minute / (plant_crafts_each(request) * item.amount) or math.huge
+  local by_item = math.huge
+  if item then
+    local on_belt = assert(request.item_belt_items_per_minute, "planner: a plant that takes an item says how many its belt carries")
+    by_item = on_belt / (plant_crafts_each(request) * item.amount)
+  end
   return math.max(1, math.floor(math.min(by_lane, by_fluid, by_item, request.plants_that_fit) + EPSILON))
 end
 
@@ -364,7 +375,8 @@ end
 ---@return number output
 local function fed_by_block(request, made)
   local per_item = fluid_per_item(request)
-  local supply = request.maker_supply(request.rate_per_minute * per_item)
+  local supply_of = assert(request.maker_supply, "planner: a block that makes the fluid says what it supplies")
+  local supply = supply_of(request.rate_per_minute * per_item)
   return supply.block, math.min(made, supply.output / per_item)
 end
 
@@ -398,14 +410,15 @@ local function plants_plan(request, plants, made)
     plants = plants, output_per_minute = output, fluid_per_minute = fluid, output_inserters = count, output_tier = inserter.tier,
     input_tier = input and input.tier or "plain", output_winds = not request.one_lane and output_winds(count, request.output_inserters_max, plants),
     supplied = supplied_amounts(request, crafts), items = item_amounts(request, crafts),
-  }
+  } --[[@as table<string, any>]] -- the fields of `makers` and `source_per_minute` are added below
   for key, value in pairs(makers) do
     plan[key] = value
   end
   if not request.maker_supply then
-    plan.source_per_minute = fluid / throughput.amount_made(maker, maker.products[1].name) * maker.fluids[1].amount
+    local made = assert(maker.products[1], "planner: the recipe that makes the fluid makes nothing")
+    plan.source_per_minute = fluid / throughput.amount_made(maker, made.name) * assert(maker.fluids[1], "planner: the recipe that makes the fluid takes none").amount
   end
-  return plan
+  return plan --[[@as bpgen.FluidPlantPlan]]
 end
 
 -- How many machines a plant needs for `request.rate_per_minute` of the item (a whole number makes a little more than asked), and

@@ -108,6 +108,13 @@ local function generator_options(frame, player)
   return {policies = options.all_policies(chosen_in(main_of(frame)), function(name) return player_settings[name].value end)}
 end
 
+-- The force of a player. The game gives a `LuaForce` when it is read; the API's declaration also allows the name or the index of one, which only writing takes.
+---@param player LuaPlayer
+---@return LuaForce
+local function force_of(player)
+  return player.force --[[@as LuaForce]]
+end
+
 -- Show the options that go with the kind of product the picked recipe makes and hide the others (see `gui_options.show_for`).
 ---@param frame LuaGuiElement  our window
 local function show_options_for(frame)
@@ -129,7 +136,7 @@ local function update_max_rate(frame, player)
   elseif lacks_product(frame, recipe_name) then
     label.caption = messages.max_rate_no_product()
   else
-    local max_rate, problem = generator.max_rate(recipe_name, player.force, picked_product(frame), generator_options(frame, player))
+    local max_rate, problem = generator.max_rate(recipe_name, force_of(player), picked_product(frame), generator_options(frame, player))
     label.caption = max_rate and messages.max_rate(max_rate) or messages.max_rate_none()
     status.caption, status.visible = problem, max_rate == nil
   end
@@ -166,16 +173,17 @@ local function open_window(player)
     type = "choose-elem-button",
     name = RECIPE_BUTTON_NAME,
     elem_type = "recipe",
-    elem_filters = generator.picker_filters(player.force, on_offer),
+    elem_filters = generator.picker_filters(force_of(player), on_offer),
   }
   -- The player can still change or clear it. What shows is the recipe the window was closed with (none if it was closed with none), or the default one the first
   -- time; either only when it is on offer, as the picker takes no other.
   local saved = saved_window(player)
+  ---@type string|nil
   local wanted = config.default_recipe
   if saved then
     wanted = saved.recipe
   end
-  recipe_button.elem_value = listed(generator.recipes_on_offer(player.force, on_offer), wanted)
+  recipe_button.elem_value = listed(generator.recipes_on_offer(force_of(player), on_offer), wanted)
   recipe_row.add{type = "flow", name = PRODUCT_ROW_NAME, direction = "horizontal"} -- the picker of the product goes here, next to the one of the recipe
   show_product_picker(frame, saved)
 
@@ -190,7 +198,7 @@ local function open_window(player)
   local status = main.add{type = "label", name = STATUS_NAME, visible = false}
   status.style.single_line, status.style.maximal_width = false, 320 -- a message of several words wraps and does not stretch the window
 
-  gui_options.add_all(main, player, {module_tiers = generator.unlocked_module_tiers(player.force, on_offer)})
+  gui_options.add_all(main, player, {module_tiers = generator.unlocked_module_tiers(force_of(player), on_offer)})
   gui_options.open_again(main, saved and saved.sections or {})
   show_options_for(frame)
   update_max_rate(frame, player)
@@ -223,7 +231,7 @@ local function make_blueprint(player, frame)
   if not rate or rate <= 0 then
     return nil, messages.bad_rate()
   end
-  return generator.generate(recipe_name, rate, player.force, picked_product(frame), generator_options(frame, player))
+  return generator.generate(recipe_name, rate, force_of(player), picked_product(frame), generator_options(frame, player))
 end
 
 -- Whether the player typed in the rate field since the preview was last made, which waits for Enter or a click away from the field: kept for each player.
@@ -302,7 +310,7 @@ local function generate_blueprint(player)
   -- Generate first, so a failure leaves the player's cursor untouched.
   local result, error_message = make_blueprint(player, frame)
   if not result then
-    player.print(error_message)
+    player.print((assert(error_message, "gui: a blueprint that is not made says why")))
     return
   end
 
@@ -324,7 +332,7 @@ local function generate_blueprint(player)
   -- of being put into their inventory (like a blueprint taken from the library).
   player.cursor_stack_temporary = true
 
-  cursor.set_blueprint_entities(result.entities)
+  cursor.set_blueprint_entities(result.entities --[[@as BlueprintEntity[] ]]) -- our entities carry the fields a blueprint entity has
   cursor.blueprint_description = result.description
 
   close_window(player)

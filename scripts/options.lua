@@ -96,12 +96,13 @@ options.list = {
 ---@return bpgen.OptionChoice
 ---@return integer index  of the choice among the option's
 function options.choice_of(option, choice_id)
-  for index, choice in ipairs(option.choices) do
+  local choices = assert(option.choices, "options: the option " .. option.id .. " has no choices")
+  for index, choice in ipairs(choices) do
     if choice.id == choice_id then
       return choice, index
     end
   end
-  return option.choices[1], 1
+  return (assert(choices[1], "options: the option " .. option.id .. " has no choices")), 1
 end
 
 -- The order of a list: the things of `saved` that the option has, once each and in the order saved, then the ones it has that `saved` lacks, in the default
@@ -117,8 +118,9 @@ function options.order_of(option, saved)
       order[#order + 1] = thing
     end
   end
+  local ranking = assert(option.ranking, "options: the option " .. option.id .. " is not a list")
   local known = {}
-  for _, thing in ipairs(option.ranking) do
+  for _, thing in ipairs(ranking) do
     known[thing] = true
   end
   for _, thing in ipairs(saved or {}) do
@@ -126,7 +128,7 @@ function options.order_of(option, saved)
       add(thing)
     end
   end
-  for _, thing in ipairs(option.ranking) do
+  for _, thing in ipairs(ranking) do
     add(thing)
   end
   return order
@@ -152,14 +154,15 @@ end
 ---@param saved string[]|nil
 ---@return string[]
 function options.checked_of(option, saved)
+  local checks = assert(option.checks, "options: the option " .. option.id .. " is not a row of checkboxes")
   if not saved then
-    return {table.unpack(option.checks)}
+    return {table.unpack(checks)}
   end
   local kept, checked = {}, {}
   for _, thing in ipairs(saved) do
     kept[thing] = true
   end
-  for _, thing in ipairs(option.checks) do
+  for _, thing in ipairs(checks) do
     if kept[thing] then
       checked[#checked + 1] = thing
     end
@@ -174,13 +177,16 @@ end
 ---@return bpgen.Policy|nil
 local function policy_of(option, chosen)
   if option.ranking then
-    return option.ranking_policy(options.order_of(option, chosen --[[@as string[]|nil]]))
+    local of_order = assert(option.ranking_policy, "options: the list " .. option.id .. " has no policy of an order")
+    return of_order(options.order_of(option, chosen --[[@as string[]|nil]]))
   end
   if option.checks then
-    return option.checks_policy(options.checked_of(option, chosen --[[@as string[]|nil]]))
+    local of_checked = assert(option.checks_policy, "options: the row of checkboxes " .. option.id .. " has no policy of what is checked")
+    return of_checked(options.checked_of(option, chosen --[[@as string[]|nil]]))
   end
   if option.elem then
-    return option.elem_policy(chosen --[[@as string|nil]])
+    local of_pick = assert(option.elem_policy, "options: the button " .. option.id .. " has no policy of what is picked")
+    return of_pick(chosen --[[@as string|nil]])
   end
   return options.choice_of(option, chosen --[[@as string|nil]]).policy
 end
@@ -208,6 +214,7 @@ options.LOG_SETTING = "blueprint-generation-print-log"
 ---@param value_of fun(name: string): any
 ---@return table<bpgen.PolicyArea, bpgen.Policy>|nil
 function options.setting_policies(value_of)
+  ---@type table<bpgen.PolicyArea, bpgen.Policy>
   local set = {unlock = policies.unlock_when_made(value_of(options.UNLOCK_SETTING))}
   return next(set) and set or nil
 end

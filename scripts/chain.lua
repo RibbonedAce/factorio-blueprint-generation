@@ -121,7 +121,7 @@ end
 ---@param members bpgen.MadeIngredient[]  made by one recipe, at least two
 ---@return bpgen.MadeIngredient
 local function head_of(members)
-  local head = members[1]
+  local head = assert(members[1], "chain: a group made by one recipe has a member")
   for _, made in ipairs(members) do
     if amount_in(made.production.recipe, made.name) < amount_in(head.production.recipe, head.name) then
       head = made

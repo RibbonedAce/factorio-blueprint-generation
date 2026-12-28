@@ -27,12 +27,12 @@ local LANES_PER_BELT = constants.LANES_PER_BELT
 -- makes it rides. Every ingredient of the stage is on one.
 ---@param belts bpgen.Belts
 ---@param item string  an ingredient of the stage
----@return "a"|"b"|"c"
+---@return "a"|"b"|"c"|"d"
 function belt_lanes.belt_of(belts, item)
   for _, letter in ipairs(throughput.BELT_LETTERS) do
     for _, name in ipairs(belts[letter] or {}) do
       if name == item then
-        return letter
+        return letter --[[@as "a"|"b"|"c"|"d"]] -- `throughput.BELT_LETTERS` is these four
       end
     end
   end
@@ -216,7 +216,7 @@ local function machines_able(stage, machines)
   if not stage.plain_share then
     return machines
   end
-  return machines - belt_lanes.unreached(machines, stage.split ~= nil) * (1 - stage.plain_share)
+  return machines - belt_lanes.unreached(machines --[[@as integer]], stage.split ~= nil) * (1 - stage.plain_share) -- a count of whole machines
 end
 
 -- The fewest machines of the stage whose output belt takes `load` machines' worth of work, no more than it carries (see
@@ -410,8 +410,9 @@ local function gains_from_second_belt(stage, suppliers, per_machine, output_belt
     return false
   end
   local limits = stage.inserters
+  local input = assert(per_machine.inputs[1], "planner: a stage that can be built wide eats an ingredient")
   return limits ~= nil and limits.machine_size == FUELLESS_TWO_BELT_SIZE
-    and per_machine.inputs[1].per_minute * output_belts > per_machine.output + EPSILON
+    and input.per_minute * output_belts > per_machine.output + EPSILON
     and per_machine.input_inserters <= 2 and per_machine.long_inserters == 0 and per_machine.output_inserters == 1
 end
 
@@ -433,12 +434,13 @@ end
 ---@param rates bpgen.MachineRates
 ---@return bpgen.MachineRates
 function belt_lanes.with_second_inserter(rates)
+  ---@type table<string, any>
   local wide = {}
   for key, value in pairs(rates) do
     wide[key] = value
   end
   wide.input_inserters = 2
-  return wide
+  return wide --[[@as bpgen.MachineRates]]
 end
 
 -- Whether a stage is built wide, with the lanes and the machine rates that go with it (as they were worked out when it is

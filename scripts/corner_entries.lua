@@ -191,6 +191,13 @@ end
 ---@field starts bpgen.EntryStart[]  the first is the one the others join, the others follow in the order they were given
 ---@field far bpgen.EntryStart  the start furthest east: the row of the entry is by its column
 
+-- The start an entry is named for: the first, which the others join.
+---@param entry bpgen.Entry
+---@return bpgen.EntryStart
+local function lead_of(entry)
+  return (assert(entry.starts[1], "corner_entries: an entry has a start"))
+end
+
 -- The starts as entries: each start that joins none is an entry, with the starts that join it.
 ---@param starts bpgen.EntryStart[]
 ---@return bpgen.Entry[]
@@ -208,7 +215,7 @@ local function entries_of(starts)
   for _, start in ipairs(starts) do
     if start.joins then
       local entry = assert(by_key[start.joins], "corner_entries: a start joins the entry of a start that is not there")
-      assert(not (start.belt or entry.starts[1].belt), "corner_entries: only pipes join each other")
+      assert(not (start.belt or lead_of(entry).belt), "corner_entries: only pipes join each other")
       entry.starts[#entry.starts + 1] = start
       entry.far = start.x > entry.far.x and start or entry.far
     end
@@ -280,7 +287,7 @@ end
 ---@return integer[]
 local function break_columns(entry, legs, options)
   local breaks, from, longest = {}, options.west or 0, options.longest
-  if not longest or entry.starts[1].belt then
+  if not longest or lead_of(entry).belt then
     return breaks
   end
   while reach_of(entry, from, entry.far.x + 1) > longest do
@@ -300,7 +307,7 @@ end
 ---@return {key: string, x: integer, y: integer, pole?: bpgen.Entity, break_poles?: bpgen.Entity[]}
 local function record_of(entry, row, pole, break_poles, options)
   return {
-    key = entry.starts[1].key, x = pole and (options.west or 0) - 2 or 0, y = row, pole = pole,
+    key = lead_of(entry).key, x = pole and (options.west or 0) - 2 or 0, y = row, pole = pole,
     break_poles = break_poles[1] and break_poles or nil,
   }
 end
@@ -317,16 +324,17 @@ end
 local function under_crossed_rows(ordered, index, start, options, row_of)
   local taken = options.taken and setmetatable({}, {__index = options.taken}) or {} -- the tiles in use, and over them the rows crossed (not a copy of the tiles)
   for below = 1, index - 1 do
-    if ordered[below].far.x > start.x then
+    if assert(ordered[below], "corner_entries: an entry is under the one of the start").far.x > start.x then
       taken[grid.key(start.x, row_of(below))] = true
     end
   end
+  ---@type table<string, any>
   local leg = {}
   for key, value in pairs(options) do
     leg[key] = value
   end
   leg.taken = taken
-  return leg
+  return leg --[[@as bpgen.EntryOptions]]
 end
 
 -- The first row of the blueprint: the one the options give, or the top row of the starts.
@@ -341,7 +349,7 @@ local function first_row_of(starts, options)
   for _, start in ipairs(starts) do
     top = math.min(top, start.y)
   end
-  return top
+  return top --[[@as integer]] -- the least of the rows of the starts, which are whole
 end
 
 -- The pipes and belts of the entries of `starts`, appended to `entities`. Gives the entry of each, at the west edge, in the order of the

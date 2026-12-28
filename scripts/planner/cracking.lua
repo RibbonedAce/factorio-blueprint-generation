@@ -113,6 +113,7 @@ end
 ---@param taken bpgen.RawAmount[]
 ---@return number[]|nil
 local function crack_all(steps, pool, taken)
+  ---@type number[]
   local crafts = {1}
   for _, step in ipairs(steps) do
     local made = crack(step.recipe, pool, taken)
@@ -208,7 +209,7 @@ local function flows_of(request)
   local crafts = crack_all(request.steps, pool, taken)
   local items = request.leftover and use_up(request.leftover, pool)
   local output = crafts and consume(request, pool, taken, crafts)
-  if not output or (request.leftover and not items) or next(pool) then
+  if not (crafts and output) or (request.leftover and not items) or next(pool) then
     return nil
   end
   local steam, belt = steam_and_belt(request)
@@ -307,11 +308,13 @@ end
 local function most_source_crafts(request, flows)
   local most = belt_crafts(request, flows)
   for index, step in ipairs(columns_of(request)) do
-    most = math.min(most, step.machines_that_fit * crafts_a_minute(step, step.machine_speed) / flows.crafts[index])
+    local crafts = assert(flows.crafts[index], "cracking: a column of the request has no crafts in its flows")
+    most = math.min(most, step.machines_that_fit * crafts_a_minute(step, step.machine_speed) / crafts)
   end
   local leftover = request.leftover
   if leftover then
-    most = math.min(most, items_a_minute(leftover, most_leftover_plants(leftover)) / flows.items)
+    local items = assert(flows.items, "cracking: a request with a leftover has no items in its flows")
+    most = math.min(most, items_a_minute(leftover, most_leftover_plants(leftover)) / items)
   end
   local consumer = request.item_consumer
   if consumer then
@@ -345,14 +348,14 @@ local function leftover_for(leftover, wanted)
   local plants = fluid_shared.plants_needed(wanted / fluid_blocks.plant_output_each(fitted), fluid_blocks.plant_belt(fitted))
   local fewer, made, boosted = fluid_blocks.beaconed_plants(fitted, wanted, plants)
   if fewer then
-    fitted, plants = boosted, fewer
+    fitted, plants = assert(boosted, "cracking: fewer beaconed plants come with no request for them"), fewer
   end
   local count, inserter = fluid_blocks.plant_output(fitted)
   local plan = {
     machines = plants, speed_modules = speed_modules, output_inserters = count, output_tier = inserter.tier, beaconed = fewer and true or nil,
     output_winds = not fitted.one_lane and fluid_shared.output_winds(count, fitted.output_inserters_max, plants),
   }
-  return plan, made or items_a_minute(fitted --[[@as bpgen.LeftoverRequest]], plants)
+  return plan --[[@as bpgen.LeftoverPlan]], made or items_a_minute(fitted --[[@as bpgen.LeftoverRequest]], plants) -- the unloaders and the output are added by the caller
 end
 
 -- The machines of each column for `wanted` crafts of the source a minute, and the crafts of the source a minute that they let through.
@@ -364,13 +367,15 @@ end
 local function columns_for(request, flows, wanted)
   local made, through = {}, belt_crafts(request, flows)
   for index, step in ipairs(columns_of(request)) do
-    local column, most = column_for(step, wanted * flows.crafts[index])
-    made[index], through = column, math.min(through, most / flows.crafts[index])
+    local crafts = assert(flows.crafts[index], "cracking: a column of the request has no crafts in its flows")
+    local column, most = column_for(step, wanted * crafts)
+    made[index], through = column, math.min(through, most / crafts)
   end
   local columns = {source = table.remove(made, 1), steps = made}
   if request.leftover then
-    local column, items = leftover_for(request.leftover, wanted * flows.items)
-    columns.leftover, through = column, math.min(through, items / flows.items)
+    local per_craft = assert(flows.items, "cracking: a request with a leftover has no items in its flows")
+    local column, items = leftover_for(request.leftover, wanted * per_craft)
+    columns.leftover, through = column, math.min(through, items / per_craft)
   end
   if request.item_consumer then
     local column, items = leftover_for(request.item_consumer, wanted * flows.output)
@@ -425,8 +430,8 @@ function cracking.plan_cracking(request)
   local columns, through = columns_for(request, flows, request.rate_per_minute / flows.output)
   local leftover, consumer = columns.leftover, columns.consumer
   if leftover then
-    local unload = request.leftover.unload_items_per_minute
-    leftover.per_minute = through * flows.items
+    local unload = assert(request.leftover, "cracking: a plan with a leftover has none in its request").unload_items_per_minute
+    leftover.per_minute = through * assert(flows.items, "cracking: a request with a leftover has no items in its flows")
     leftover.unloaders = unload and throughput.inserters_needed(leftover.per_minute, unload) or 0
   end
   if consumer then

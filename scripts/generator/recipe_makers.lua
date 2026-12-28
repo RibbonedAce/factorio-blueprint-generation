@@ -71,7 +71,8 @@ end
 
 local ranking = {} -- the things being ranked, so that a thing that needs itself on the way is not ranked again (the cost is then unknown)
 
-local cost_of_maker
+---@type fun(recipe: bpgen.GraphRecipe, kind: bpgen.ThingKind, name: string): bpgen.RawCost|nil
+local cost_of_maker -- defined below: the cost of a thing needs the costs of what its recipe takes
 
 -- What a unit of a thing needs of the scarce raws, made by its best maker, or nil when no eligible recipe makes it.
 ---@param kind bpgen.ThingKind
@@ -79,7 +80,10 @@ local cost_of_maker
 ---@return bpgen.RawCost|nil
 local function unit_cost(kind, name)
   local maker = recipe_makers.maker_of(kind, name)
-  return maker and cost_of_maker(recipe_graph.graph().by_name[maker], kind, name)
+  if not maker then
+    return nil
+  end
+  return cost_of_maker(recipe_graph.graph().by_name[maker], kind, name)
 end
 
 -- What an ingredient of a recipe needs of the scarce raws for each unit made: nothing for a free raw, itself for another raw, and for a made thing
@@ -108,15 +112,18 @@ end
 ---@return bpgen.RawCost|nil
 function cost_of_maker(recipe, kind, name)
   local made = recipe_roles.yield_of(recipe.name, name)
+  if not made then
+    return nil
+  end
   local cost = {}
-  for _, ingredient in ipairs(made and recipe.ingredients or {}) do
+  for _, ingredient in ipairs(recipe.ingredients) do
     local part = ingredient_cost(ingredient, ingredient.amount / made)
     if not part then
       return nil
     end
     add_cost(cost, part, 1)
   end
-  return made and cost or nil
+  return cost
 end
 
 ---@class bpgen.MakerEntry
@@ -131,10 +138,13 @@ end
 ---@return bpgen.MakerEntry[]
 local function best_first(entries, context)
   local ordered, better = {}, policies.of("maker").better
+  if not better then
+    error("recipe makers: the policy of the makers has no way to tell which is better")
+  end
   while #entries > 0 do
     local best = 1
     for index = 2, #entries do
-      best = better(entries[index], entries[best], context) and index or best
+      best = better(assert(entries[index]), assert(entries[best]), context) and index or best
     end
     ordered[#ordered + 1] = table.remove(entries, best)
   end

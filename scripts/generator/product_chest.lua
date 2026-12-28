@@ -110,7 +110,7 @@ local function belts_to(entities, names, last)
   local places, tiles, queue = {[first] = true}, {}, {first}
   while #queue > 0 do
     local place = table.remove(queue)
-    local tile = grid.top_left_tile(entities[place].position)
+    local tile = grid.top_left_tile(assert(entities[place], "product chest: a belt that leads to the end is not in the list").position)
     tiles[grid.key(tile.x, tile.y)] = true
     for _, feeder in ipairs(feeding[grid.key(tile.x, tile.y)] or {}) do
       if not places[feeder] then
@@ -119,7 +119,8 @@ local function belts_to(entities, names, last)
       end
     end
   end
-  return places, tiles, entities[first]
+  local last_belt = assert(entities[first], "product chest: the last belt of the product is not in the list")
+  return places, tiles, last_belt
 end
 
 -- The tile an inserter drops on: the one opposite the side it faces, which is where it picks up from.
@@ -199,12 +200,12 @@ local function pieces_of(count, chest_x, chest_y, end_row)
   for row = end_row + 1, chest_y - 3 do
     pieces[#pieces + 1] = {x = chest_x, y = row, kind = "belt", direction = south}
   end
-  for index = 1, SIDES[count].belt_tiles do
-    local tile = PATH[index]
+  for index = 1, assert(SIDES[count], "product chest: the ring has no side for " .. count .. " inserters").belt_tiles do
+    local tile = assert(PATH[index], "product chest: the path of the belt to the ring is shorter than its side says")
     pieces[#pieces + 1] = {x = chest_x + tile.x, y = chest_y + tile.y, kind = "belt", direction = count == 1 and south or tile.direction}
   end
   for index = 1, count do
-    local side = SIDES[index]
+    local side = assert(SIDES[index], "product chest: the ring has no side for inserter " .. index)
     pieces[#pieces + 1] = {x = chest_x + side.x, y = chest_y + side.y, kind = "inserter", direction = side.picks}
   end
   return pieces
@@ -248,7 +249,7 @@ end
 -- Adds the pieces as entities: the belt of the name of the end of the belt it goes on, the inserters, the chest and the pole, which it gives.
 ---@param entities bpgen.Entity[]
 ---@param pieces bpgen.ChestPiece[]
----@param named {belt: string, inserter: string, chest: string, pole: string}
+---@param named table<string, string>  the entity name for each kind of piece: "belt", "inserter", "chest" and "pole"
 ---@return bpgen.Entity pole
 local function add_pieces(entities, pieces, named)
   local pole
@@ -307,7 +308,7 @@ function product_chest.add(entities, request)
   local places, tiles, last = belts_to(entities, request.names, {x = end_tile.column, y = end_tile.last_row})
   local droppers = droppers_on(entities, request.names, tiles)
   if #droppers == 1 then
-    return add_direct(entities, request, places, entities[droppers[1]])
+    return add_direct(entities, request, places, assert(entities[droppers[1]], "product chest: the inserter that drops on the belt is not in the list"))
   end
   return add_ring(entities, request, end_tile, last)
 end

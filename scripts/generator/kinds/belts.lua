@@ -111,7 +111,7 @@ end
 -- and the belts of the blueprint.
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData
----@return bpgen.StageRequest["inserters"]
+---@return bpgen.InserterLimits  with the rates only: `inserters_of` adds how many the layout leaves room for
 local function rates_of_row(job, stage)
   local row = assert(stage.inserters, "generator: the step for " .. stage.item .. " has no inserters")
   local speed = stage.belt_speed or job.belt_speed -- the slowest belt the step takes from or drops on, when a policy gave some belts another tier
@@ -120,7 +120,7 @@ local function rates_of_row(job, stage)
     long_items_per_minute = items_per_minute(speed, row.long),
     fast_items_per_minute = row.fast and items_per_minute(speed, row.fast) or nil,
     bulk_items_per_minute = row.bulk and items_per_minute(speed, row.bulk) or nil,
-  }
+  } --[[@as bpgen.InserterLimits]]
 end
 
 -- The inserters of a step as the planner is told them: what each tier moves a minute (those the policy chose for its row), and how many the layout leaves
@@ -128,7 +128,7 @@ end
 ---@param job bpgen.Job
 ---@param stage bpgen.StageData
 ---@param machine_size integer
----@return bpgen.StageRequest["inserters"]
+---@return bpgen.InserterLimits
 local function inserters_of(job, stage, machine_size)
   local max_input, max_woven_input, belts = input_slots(job, stage, machine_size)
   local inserters = rates_of_row(job, stage)
@@ -258,7 +258,7 @@ end
 local function planned_tree(stage, plans)
   local suppliers = {}
   for index, supplier in ipairs(stage.suppliers) do
-    suppliers[index] = planned_tree(supplier, plans.suppliers[index])
+    suppliers[index] = planned_tree(supplier, assert(plans.suppliers[index], "generator: the plans of a step have none for one of its suppliers"))
   end
   return {stage = stage, plan = plans.plan, suppliers = suppliers}
 end
@@ -269,7 +269,7 @@ end
 ---@return bpgen.PlannedBlock
 local function plan_block_of(planned_stage)
   local stage = planned_stage.stage
-  local part = job_reader.part_of(stage.plants.job, {rate_per_minute = planned_stage.plan.load * plants_max(stage)})
+  local part = job_reader.part_of(assert(stage.plants, "generator: a step with a block made apart has no plants").job, {rate_per_minute = planned_stage.plan.load * plants_max(stage)})
   local block = dispatch.plan_block(belt_tiers.block_job(part, stage))
   if block then
     return block
@@ -317,7 +317,7 @@ local function most_from_parts(planned)
   end
   local stage, supplies = planned.stage, {}
   if planned.fluid_block then
-    supplies[stage.fluid_supplier.fluid] = planned.fluid_block.output
+    supplies[assert(stage.fluid_supplier, "generator: a step with a block that makes its fluid has no supplier of it").fluid] = planned.fluid_block.output
   end
   for _, supplier in ipairs(planned.suppliers) do
     local made = most_from_parts(supplier)
@@ -397,6 +397,7 @@ local function shape_of(planned, pole_reach)
   }
 end
 
+---@type fun(planned: bpgen.PlannedStage, lane: number, pole_reach: integer): bpgen.StageLayout
 local layout_stage -- defined below: a step is laid out with the steps that make its ingredients
 
 -- What the layout is told about what a step eats: the steps that make its ingredients, each saying which belt of this step it rides, then the raw
@@ -438,6 +439,7 @@ end
 ---@param planned bpgen.PlannedStage
 ---@return table<bpgen.BeltWhich, bpgen.BeltTier>|nil
 local function belt_tiers_of(planned)
+  ---@type table<bpgen.BeltWhich, bpgen.BeltTier>
   local tiers = {out = planned.stage.belt_tier}
   for belt, tier in pairs(planned.stage.input_tiers or {}) do
     tiers[belt] = tier
@@ -471,7 +473,7 @@ end
 function layout_stage(planned, lane, pole_reach)
   if planned.block then
     local tier = planned.stage.belt_tier
-    return {plants = planned.block.build(), belt_tiers = tier and {out = tier} or nil}
+    return {plants = planned.block.build(), belt_tiers = tier and {out = tier} or nil} --[[@as bpgen.StageLayout]] -- a part made in plants has only these
   end
   local suppliers = layout_suppliers(planned, lane, pole_reach)
   local feed, second_feed, fuel_feed = feeds_of(planned, lane)
@@ -533,7 +535,7 @@ local function assemble(job, planned)
     ready = messages.on_two_belts(ready)
   end
   if planned.fluid_output then
-    ready = messages.with_kept(ready, {name = planned.stage.output_item, amount = planned.plan.output_per_minute * belt_per_product(planned.stage)})
+    ready = messages.with_kept(ready, {name = assert(planned.stage.output_item, "generator: a step that keeps a fluid has no item it keeps"), amount = planned.plan.output_per_minute * belt_per_product(planned.stage)})
   end
   return {
     entities = entities,

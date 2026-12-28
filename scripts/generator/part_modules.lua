@@ -34,8 +34,9 @@ function part_modules.takes(holder, module)
     return false
   end
   local helps = false
+  local module_effects = assert(module.module_effects, "generator: the game does not give the effects of the module " .. tostring(module.name))
   for effect, sign in pairs(BENEFIT) do
-    local value = module.module_effects[effect] or 0
+    local value = module_effects[effect] or 0
     if value * sign > 0 then
       helps = true
       if not (effects and effects[effect] == true) then
@@ -51,7 +52,7 @@ end
 ---@param item LuaItemPrototype
 ---@return bpgen.ModulePart
 local function describe(name, item)
-  local effects = item.module_effects
+  local effects = assert(item.module_effects, "generator: the game does not give the effects of the module " .. name)
   return {
     name = name, health = 0, tier = assert(item.tier, "generator: the game does not give the tier of " .. name),
     productivity = effects.productivity or 0, speed = effects.speed or 0,
@@ -70,7 +71,7 @@ function part_modules.for_machine(machine, reverse_productivity)
       modules[#modules + 1] = describe(name, item)
     end
   end
-  local keys, context = policies.of("module").keys, {leftover = reverse_productivity}
+  local keys, context = assert(policies.of("module").keys, "generator: the policy of the modules has no ranking"), {leftover = reverse_productivity}
   return parts.ranked(modules, function(module) return keys(module, context) end)
 end
 
@@ -103,7 +104,7 @@ function part_modules.kinds()
         kinds[kind][#kinds[kind] + 1] = module
       end
     end
-    local keys = policies.of("module").keys
+    local keys = assert(policies.of("module").keys, "generator: the policy of the modules has no ranking")
     for _, list in pairs(kinds) do
       parts.ranked(list, function(module) return keys(module) end)
     end

@@ -27,7 +27,7 @@ local function made_fluid_of(recipe)
   if #made > 1 then
     return nil
   end
-  return made[1] or recipe.fluids[1].name
+  return made[1] or assert(recipe.fluids[1], "generator: a recipe that makes no item takes no fluid").name
 end
 
 -- Whether the recipe of a step is one for plants: one fluid or two and nothing else, or one raw item and one fluid that a row of machines makes
@@ -39,7 +39,7 @@ local function takes_fluids_for_plants(stage)
   if items == 0 then
     return fluids == 1 or fluids == 2
   end
-  return items == 1 and fluids == 1 and #stage.suppliers == 0 and recipe_choices.supply_of_kind(stage.recipe.fluids[1].name, "row") ~= nil
+  return items == 1 and fluids == 1 and #stage.suppliers == 0 and recipe_choices.supply_of_kind(assert(stage.recipe.fluids[1], "generator: a step with one fluid takes none").name, "row") ~= nil
 end
 
 -- Whether a step is made in plants from fluids alone (sulfur: petroleum gas and water), which a blueprint of an item fluid chain builds with the
@@ -78,8 +78,9 @@ end
 ---@param root bpgen.StageData
 ---@return bpgen.ChainParts|nil
 local function raw_item_parts_of(root)
-  if root.raw_item and is_plants_step(root.suppliers[1]) then
-    return {plants = root.suppliers[1], raw_item = root.raw_item}
+  local supplier = root.suppliers[1]
+  if root.raw_item and supplier and is_plants_step(supplier) then
+    return {plants = supplier, raw_item = root.raw_item}
   end
   return nil
 end
@@ -117,10 +118,10 @@ end
 ---@param root bpgen.StageData
 ---@return bpgen.NestedParts|nil
 local function nested_parts_of(root)
-  if #root.recipe.ingredients ~= 2 or #root.recipe.fluids ~= 1 or #root.suppliers ~= 2 or root.recipe.products[1].type == "fluid" then
+  if #root.recipe.ingredients ~= 2 or #root.recipe.fluids ~= 1 or #root.suppliers ~= 2 or assert(root.recipe.products[1], "generator: a recipe makes nothing").type == "fluid" then
     return nil
   end
-  local chain = recipe_choices.supply_of_kind(root.recipe.fluids[1].name, "chain")
+  local chain = recipe_choices.supply_of_kind(assert(root.recipe.fluids[1], "generator: a recipe with one fluid takes none").name, "chain")
   if chain and takes_no_fluid(root.suppliers[1]) and takes_no_fluid(root.suppliers[2]) then
     return {first = root.suppliers[1], second = root.suppliers[2], chain_recipe = chain.recipe}
   end
@@ -131,7 +132,7 @@ end
 ---@param stage bpgen.StageData
 ---@return bpgen.CrackingRecipes|nil
 local function cracking_of(stage)
-  return recipe_choices.cracking(stage.recipe.name, stage.item)
+  return recipe_choices.cracking(assert(stage.recipe.name, "generator: a recipe has no name"), stage.item)
 end
 
 -- Whether the game's recipe makes the fluid.
@@ -183,7 +184,7 @@ end
 ---@param force LuaForce|nil
 ---@return LocalisedString|nil error_message
 local function add_boilers(arrangement, force)
-  local steam = steam_fluid_of(arrangement.source.recipe)
+  local steam = steam_fluid_of(assert(arrangement.source, "generator: the arrangement of a cracking has no oil recipe").recipe)
   if not steam then
     return nil
   end
@@ -200,7 +201,8 @@ end
 ---@return LocalisedString|nil error_message
 local function read_cracking_layout(root, force)
   local recipes = cracking_of(root) --[[@as bpgen.CrackingRecipes]]
-  local arrangement = {kind = "cracking", source = root, cracking = {}}
+  local steps = {}
+  local arrangement = {kind = "cracking", source = root, cracking = steps} --[[@as bpgen.Arrangement]] -- `root` is added by `arrangements.read`
   local boilers_problem = add_boilers(arrangement, force)
   if boilers_problem then
     return nil, boilers_problem
@@ -211,7 +213,7 @@ local function read_cracking_layout(root, force)
     if not stage then
       return nil, problem
     end
-    arrangement.cracking[index] = stage
+    steps[index] = stage
   end
   if recipes.leftover then
     local stage, problem = named_step(recipes.leftover, force, kept, root.depth + 1)
@@ -297,7 +299,7 @@ local function read_plants_layout(plants, kind, parts, force)
   if not made then
     return nil, problem
   end
-  return {kind = kind, maker = made.maker, maker_cracking = made.cracking, made_fluid = made.fluid, parts = parts}
+  return {kind = kind, maker = made.maker, maker_cracking = made.cracking, made_fluid = made.fluid, parts = parts} --[[@as bpgen.Arrangement]] -- `root` is added by `arrangements.read`
 end
 
 -- The layout of a step that machines make two items of from one raw item: the column of centrifuges, with the step that enriches the excess
@@ -312,7 +314,7 @@ local function read_centrifuge_layout(root, force)
   if problem then
     return nil, problem
   end
-  return {kind = "centrifuges", enrichment = enrichment}
+  return {kind = "centrifuges", enrichment = enrichment} --[[@as bpgen.Arrangement]] -- `root` is added by `arrangements.read`
 end
 
 -- Whether a step makes a fluid by machines that have nothing else to put on a belt: not the recipe that empties a barrel, whose fluid leaves by a pipe
@@ -320,7 +322,7 @@ end
 ---@param root bpgen.StageData
 ---@return boolean
 local function makes_fluid_alone(root)
-  return root.recipe.products[1].type == "fluid" and root.output_item == nil
+  return assert(root.recipe.products[1], "generator: a recipe makes nothing").type == "fluid" and root.output_item == nil
 end
 
 -- How the recipe is laid out: "centrifuges" for one that makes two items from one raw item, "fluid_row" for one that makes a fluid, "item_fluid_chain" for one that makes a fluid from two items and a fluid,
@@ -342,13 +344,13 @@ local function read_layout(root, force)
   end
   local nested = nested_parts_of(root)
   if nested then
-    return {kind = "nested_chain", nested = nested}
+    return {kind = "nested_chain", nested = nested} --[[@as bpgen.Arrangement]] -- `root` is added by `arrangements.read`
   end
   if makes_fluid then
-    return {kind = "fluid_row"}
+    return {kind = "fluid_row"} --[[@as bpgen.Arrangement]]
   end
   if not takes_fluids_for_plants(root) then
-    return {kind = "belts"}
+    return {kind = "belts"} --[[@as bpgen.Arrangement]]
   end
   return read_plants_layout(root, "fluid_plant", nil, force)
 end
@@ -380,7 +382,8 @@ end
 ---@return string|nil
 local function oil_recipe_of(stage)
   local fluid = cracked_fluid_of(stage)
-  return fluid and recipe_choices.fluid_supply(fluid).recipe
+  local supply = fluid and recipe_choices.fluid_supply(fluid)
+  return supply and supply.recipe
 end
 
 -- The arrangement of a recipe that takes a fluid of an oil recipe: that recipe's blueprint for the fluid, with the plants of the recipe

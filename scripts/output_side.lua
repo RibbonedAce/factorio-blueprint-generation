@@ -87,11 +87,12 @@ end
 ---@param number integer
 ---@return integer
 function output_side.beacon_top(column, number)
+  local gap = column.pair_gap
   if column.lone_gap then
-    return output_side.machine_top(column, 2 * number) - column.pair_gap -- right above the first machine, the third, ...
+    return output_side.machine_top(column, 2 * number) - assert(gap, "output side: a column with beacons has the rows a pair takes") -- right above the first machine, the third, ...
   end
   if column.between_pairs then
-    return output_side.machine_top(column, 2 * number + 2) - column.pair_gap
+    return output_side.machine_top(column, 2 * number + 2) - assert(gap, "output side: a column with beacons has the rows a pair takes")
   end
   return output_side.machine_top(column, 2 * number) + column.size
 end
@@ -346,11 +347,12 @@ end
 function output_side.winding_tiles(request)
   local drawn = {request = request, tiles = {}}
   local rows = request.inserter_rows
-  add_run(drawn, request.inner, request.start_row, rows[1] - request.start_row)
+  add_run(drawn, request.inner, request.start_row, assert(rows[1], "output side: a winding belt has an inserter") - request.start_row)
   local column, k = request.inner, 1
   while k <= #rows do
-    local width = rows[k + 1] == rows[k] + 1 and 2 or 1
-    local next_row, next_column = add_seam(drawn, rows[k], column, width == 2)
+    local row = assert(rows[k], "output side: a winding belt has an inserter in every row of its list")
+    local width = rows[k + 1] == row + 1 and 2 or 1
+    local next_row, next_column = add_seam(drawn, row, column, width == 2)
     column = add_stretch(drawn, next_row, next_column, (rows[k + width] or request.end_row) - 1)
     k = k + width
   end
@@ -426,7 +428,8 @@ end
 function output_side.add_pole_chain(entities, request, tile_column, rows)
   local poles = {}
   for index, row in ipairs(rows) do
-    assert(index == 1 or row - rows[index - 1] <= request.pole_wire_distance, "output_side: a wire has to reach from the pole of one machine to the next")
+    local before = rows[index - 1]
+    assert(not before or row - before <= request.pole_wire_distance, "output_side: a wire has to reach from the pole of one machine to the next")
     poles[index] = entity_list.append(entities, {name = request.pole, position = grid.position(tile_column, row)})
     if index > 1 then
       entity_list.connect_poles(poles[index - 1], poles[index])

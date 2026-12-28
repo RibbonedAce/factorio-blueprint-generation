@@ -54,7 +54,9 @@ end
 ---@param name string
 ---@return string
 local function other_of(recipe, name)
-  return recipe.products[1].name == name and recipe.products[2].name or recipe.products[1].name
+  local first, second = recipe.products[1], recipe.products[2]
+  assert(first and second, "planner: a recipe of the Kovarex process makes two items")
+  return first.name == name and second.name or first.name
 end
 
 -- What ONE machine of a pair does a minute. The recipe has to take the two items of the column and give them back, with more of the product and
@@ -64,7 +66,8 @@ end
 ---@param speed? number
 ---@return bpgen.PairRates
 function kovarex.rates_of(request, speed)
-  local recipe = request.enrichment.recipe
+  local enrichment = assert(request.enrichment, "planner: a request for the Kovarex process has its enrichment")
+  local recipe = enrichment.recipe
   local other = other_of(request.recipe, request.product)
   assert(#recipe.ingredients == 2 and #recipe.products == 2 and #recipe.fluids == 0 and recipe.energy > 0,
     "planner: the enrichment recipe " .. recipe.name .. " takes two items and gives two back")
@@ -72,7 +75,7 @@ function kovarex.rates_of(request, speed)
   local other_taken, other_given = amounts_of(recipe, other)
   assert(given > taken and other_taken > other_given,
     "planner: the enrichment recipe " .. recipe.name .. " does not make more of " .. request.product .. " from " .. other)
-  local crafts = 60 * (speed or request.enrichment.machine_speed) / recipe.energy
+  local crafts = 60 * (speed or enrichment.machine_speed) / recipe.energy
   return {
     gain = crafts * (given - taken), eaten = crafts * (other_taken - other_given), batch = crafts * (given + other_given),
     stock = STOCK_BATCHES * taken, seed = taken, limit = LIMIT_CRAFTS * other_taken,

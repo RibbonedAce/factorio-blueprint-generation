@@ -14,14 +14,15 @@ local lone_machine = {}
 ---@param speed number
 ---@return bpgen.StageContext
 function lone_machine.context_at(stage, speed)
+  ---@type table<string, any>
   local changed = {}
   for key, value in pairs(stage) do
     changed[key] = value
   end
   changed.request = modules.at_speed(stage.request, "machine_speed", speed)
   changed.per_machine = assert(inserter_flow.rates_per_machine(changed.request, stage.belts), "planner: a machine of another speed has too few slots for the belts the first one takes from")
-  changed.machines_worth = belt_lanes.machines_per_belt(changed)
-  return changed
+  changed.machines_worth = belt_lanes.machines_per_belt(changed --[[@as bpgen.StageContext]])
+  return changed --[[@as bpgen.StageContext]]
 end
 
 -- Gives a stage that one machine with fewer speed modules than it has slots is enough for (see `modules.fewest_for_one`)

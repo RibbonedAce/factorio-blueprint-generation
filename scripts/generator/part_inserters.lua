@@ -46,11 +46,13 @@ end
 -- energy for a swing (the criteria of "Rankings" in .agents/factorio-test-plan.md, in the policy of the inserters).
 ---@return bpgen.InserterPart[]
 local function electric_inserters()
+  ---@type bpgen.InserterPart[]
   local found = {}
   for _, prototype in ipairs(parts.entities_of("inserter")) do
     found[#found + 1] = describe(prototype)
   end
-  return parts.ranked(found, policies.of("inserter").keys)
+  local keys = assert(policies.of("inserter").keys, "generator: the policy of the inserters has no ranking")
+  return parts.ranked(found, function(inserter) return keys(inserter) end)
 end
 
 ---@class bpgen.InserterLists  the electric inserters by what they do, each list from the weakest to the best
@@ -86,7 +88,8 @@ local function choice_of(list, role, context)
   for key, value in pairs(context or {}) do
     told[key] = value
   end
-  return policies.of("inserter").choose(list, told)
+  local choose = assert(policies.of("inserter").choose, "generator: the policy of the inserters has no choice to make")
+  return choose(list, told) --[[@as bpgen.InserterPart|nil]]
 end
 
 -- The inserters of each role for what `context` says (the blueprint, or a row of its tree). The fast one is nil when the short inserters that move one

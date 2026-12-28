@@ -15,14 +15,28 @@ local Builder = require("scripts.layout.builder")
 
 local north, west = defines.direction.north, defines.direction.west
 
+-- The pattern of the woven belts of a column that draws them, which it has once its machines are planned (it is optional on `bpgen.Builder`, since
+-- a column of one belt has none).
+---@return bpgen.WeavePlan
+function Builder:woven()
+  return (assert(self.weave, "layout: a column of woven belts has no pattern yet"))
+end
+
+-- The rows of the poles beside the machines of each side, by machine number, which a column has once its machines are planned (`Builder:plan_side_poles`).
+---@return {input: table<integer, integer>, output: table<integer, integer>}
+function Builder:pole_rows_plan()
+  return (assert(self.pole_plan, "layout: the poles beside the machines are not planned yet"))
+end
+
 -- The input inserters of a column that takes from woven belts: each in the row of the pattern that shows its belt.
 function Builder:add_weave_inserters()
   local geometry = self.geometry
   local name = self:inserter_name(geometry.input_tier)
-  for _, inserter in ipairs(self.weave.inserters) do
+  local weave = self:woven()
+  for _, inserter in ipairs(weave.inserters) do
     self:add({name = name, position = grid.position(geometry.input_inserter_column, self:weave_row(inserter.row)), direction = west})
   end
-  for _, inserter in ipairs(self.weave.gap_inserters or {}) do -- the fourth belt, in the rows between the machines
+  for _, inserter in ipairs(weave.gap_inserters or {}) do -- the fourth belt, in the rows between the machines
     local position = grid.position(geometry.input_belt_column + inserter.column, self:weave_row(inserter.row))
     self:add({name = name, position = position, direction = defines.direction[inserter.pick]})
   end
@@ -31,7 +45,7 @@ end
 -- The poles of a column that takes from woven belts: in the free tiles of the column beside the inner one (the inner one
 -- itself, for machines with a pipe), which reach the input inserters. The list of the input side goes from the top down.
 function Builder:add_weave_poles()
-  local column = self.geometry.input_belt_column + self.weave.pole_column
+  local column = self.geometry.input_belt_column + self:woven().pole_column
   for index = #self.weave_pole_rows, 1, -1 do
     local pole = self:add({name = self.names.pole, position = grid.position(column, self:weave_row(self.weave_pole_rows[index]))})
     self.poles.input[#self.poles.input + 1] = pole
@@ -101,7 +115,7 @@ function Builder:add_pole(side, row)
   local wire, poles = self.names.pole_wire_distance, self.poles[side]
   local last = poles[#poles]
   if wire and last then
-    for _, between in ipairs(self:bridge_rows(side, grid.top_left_tile(last.position).y, row, math.floor(wire))) do
+    for _, between in ipairs(self:bridge_rows(side, grid.top_left_tile(last.position).y, row, math.floor(wire) --[[@as integer]])) do
       self:place_pole(side, between)
     end
   end
@@ -156,7 +170,7 @@ end
 ---@param index integer
 function Builder:add_machine_poles(index)
   for _, side in ipairs({"input", "output"}) do
-    local row = self.pole_plan[side][index]
+    local row = self:pole_rows_plan()[side][index]
     if row then
       self:add_pole(side, row)
     end
@@ -197,7 +211,7 @@ function Builder:beacon_above(index)
   if index < first or (index - first) % 2 ~= 0 then
     return nil
   end
-  return (index - first) / 2
+  return math.floor((index - first) / 2) -- the difference is even
 end
 
 -- Beacon number `number` of the column (see `output_side.beacon_top`): it stands between two machines. The poles of the machines are further from it
@@ -215,7 +229,7 @@ function Builder:add_beacon(number)
     return
   end
   for _, side in ipairs({"input", "output"}) do
-    if next(self.pole_plan[side]) then -- the input side may be powered from the output side, or across the belt
+    if next(self:pole_rows_plan()[side]) then -- the input side may be powered from the output side, or across the belt
       self:add_pole(side, top + 1)
     end
   end
@@ -253,7 +267,7 @@ function Builder:pole_row_list()
   for index = 0, self.machine_count - 1 do
     rows[#rows + 1] = self:machine_top(index) - 1
     if self.geometry.beacon and index % 2 == 0 and index + 1 < self.machine_count then
-      rows[#rows + 1] = output_side.beacon_top(self:machine_column(), index / 2)
+      rows[#rows + 1] = output_side.beacon_top(self:machine_column(), math.floor(index / 2)) -- `index` is even
     end
   end
   rows[#rows + 1] = self:end_row() - 1
@@ -304,8 +318,9 @@ function Builder:powered_across()
     return false
   end
   local geometry = self.geometry
+  local before = assert(self.before, "layout: a column powered across the belt has none before it") -- `could_be_powered_across` found it
   local rows = {}
-  for _, row in pairs(self.before.pole_plan.output) do
+  for _, row in pairs(before:pole_rows_plan().output) do
     rows[#rows + 1] = row
   end
   local count = geometry.input_count + geometry.long_count
@@ -341,7 +356,7 @@ end
 
 -- The poles of the input side of a column with a fluid and one input belt, in the tunnel column.
 function Builder:add_tunnel_poles()
-  for _, row in ipairs(self.fluid_pole_rows) do
+  for _, row in ipairs(assert(self.fluid_pole_rows, "layout: the tunnel column of a fluid has no rows of poles yet")) do
     local pole = self:add({name = self.names.pole, position = grid.position(self.geometry.pipe_tunnel_column, row)})
     self.poles.input[#self.poles.input + 1] = pole
   end
@@ -407,13 +422,18 @@ function Builder:add_machines()
 end
 
 -- The poles of the two lists, one from each, that stand closest together, and how far apart that is.
----@param first bpgen.Entity[]
----@param second bpgen.Entity[]
+---@param first table<integer, bpgen.Entity>
+---@param second table<integer, bpgen.Entity>
 ---@return bpgen.Entity from
 ---@return bpgen.Entity to
 ---@return number apart
 local function closest_poles(first, second)
-  local best_from, best_to, best_apart
+  ---@type bpgen.Entity|nil
+  local best_from
+  ---@type bpgen.Entity|nil
+  local best_to
+  ---@type number|nil
+  local best_apart
   for _, from in ipairs(first) do
     for _, to in ipairs(second) do
       local dx, dy = from.position.x - to.position.x, from.position.y - to.position.y
@@ -423,6 +443,7 @@ local function closest_poles(first, second)
       end
     end
   end
+  assert(best_from and best_to and best_apart, "layout: a side of the column has no pole to join")
   return best_from, best_to, best_apart
 end
 

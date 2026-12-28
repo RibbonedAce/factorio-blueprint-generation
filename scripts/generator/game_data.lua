@@ -40,12 +40,20 @@ local function usable_belt_tiers(force)
   return candidates
 end
 
+-- The tier the policy of the belts chooses among some, which every policy that ranks parts can do (it is optional on `bpgen.Policy`, which the rest share).
+---@param candidates bpgen.BeltTier[]
+---@param context? table
+---@return bpgen.BeltTier|nil
+local function choose_belt(candidates, context)
+  local choose = assert(policies.of("belt").choose, "generator: the policy of the belts has no choice to make")
+  return #candidates > 0 and choose(candidates, context) or nil
+end
+
 ---@param force LuaForce|nil
 ---@param context? {recipe_name: string, rate_per_minute: number}
 ---@return bpgen.BeltTier|nil
 local function chosen_belt_tier(force, context)
-  local candidates = usable_belt_tiers(force)
-  return #candidates > 0 and policies.of("belt").choose(candidates, context) or nil
+  return choose_belt(usable_belt_tiers(force), context)
 end
 
 -- The tier of belts the policy of the belts chooses for one place of a blueprint that carries `flow` items a minute on one lane: among the tiers the force
@@ -62,7 +70,7 @@ function game_data.belt_tier_for(job, flow, context)
       candidates[#candidates + 1] = tier
     end
   end
-  return #candidates > 0 and policies.of("belt").choose(candidates, context) or nil
+  return choose_belt(candidates, context)
 end
 
 -- The name of a part, or nil when the game has none.
@@ -90,7 +98,7 @@ local function shared_names(force, context)
     pump = parts.chosen_or_weakest("pump", force, parts.pumps()),
     pipeline_tiles = config.fluid_pipeline_tiles,
     splitter = belts.splitter, underground = belts.underground,
-  }
+  } --[[@as bpgen.SharedNames]] -- a game without a belt, an inserter or a pole is refused later, with a message (`all_entities_exist`)
 end
 
 -- Tells the names how far their pole powers and how long a wire it holds, as the game says. A game that does not say is
@@ -344,7 +352,8 @@ local function read_speeds(names, force)
     return nil
   end
   local inserter = read_inserter(names.inserter, force)
-  local long = prototypes.entity[names.long_inserter] and read_inserter(names.long_inserter, force)
+  local long_name = names.long_inserter
+  local long = long_name and prototypes.entity[long_name] and read_inserter(long_name, force)
   return prototypes.entity[names.belt].belt_speed, inserter, long or inserter
 end
 
@@ -391,7 +400,7 @@ function game_data.row_inserters(force, context)
   return {
     names = names, plain = plain, long = long or plain,
     fast = read_unlocked_inserter(names.fast_inserter, force), bulk = read_unlocked_inserter(names.bulk_inserter, force),
-  }
+  } --[[@as bpgen.RowInserters]] -- the names of the plain and the long inserter exist: the plain one was read, and the long one falls back to it
 end
 
 -- The chest (see `parts.chests`) that the policy of the chests chooses for an item that goes into chests among those the force has unlocked and the game
@@ -450,7 +459,8 @@ local function tank_of(entity)
   if not size or #entity.fluidbox_prototypes ~= 1 then
     return nil
   end
-  return {name = entity.name, size = size, connections = fluid_boxes.read(entity, size)[1].tiles}
+  local box = assert(fluid_boxes.read(entity, size)[1], "generator: the storage tank " .. entity.name .. " has no fluid box")
+  return {name = entity.name, size = size, connections = box.tiles}
 end
 
 -- The storage tank the player picked for the fluid (see `policies.product_tank`): what its entity is, the tiles on a side it covers and the tiles of its pipe
@@ -466,7 +476,7 @@ function game_data.product_tank_of(job)
   end
   local entity = assert(prototypes.item[item], "generator: the game has no item " .. item .. ", which the player picked for the tank").place_result
   local tank = entity and tank_of(entity)
-  if not tank then
+  if not (entity and tank) then
     return nil, messages_outputs.product_tank_shape(item)
   end
   if not can_build(job.force, entity.name) then

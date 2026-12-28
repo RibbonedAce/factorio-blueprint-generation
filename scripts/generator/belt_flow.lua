@@ -31,7 +31,7 @@ end
 ---@param plan bpgen.ItemFluidPlantsPlan
 ---@return number
 function belt_flow.of_final_plants(job, plan)
-  local most = job.root.recipe.products[1].type ~= "fluid" and plan.output_per_minute or 0
+  local most = assert(job.root.recipe.products[1], "generator: the recipe makes nothing").type ~= "fluid" and plan.output_per_minute or 0
   for _, item in ipairs(plan.items) do
     most = math.max(most, item.amount)
   end

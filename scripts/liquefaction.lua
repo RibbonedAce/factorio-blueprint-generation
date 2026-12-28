@@ -138,13 +138,22 @@ local function add_water(draw, frame)
   down(draw, BOILER, frame.water_row + 1, frame.top - 1)
 end
 
+-- What coal liquefaction needs of the build (the boilers, the belts and the inserters of its fuel and coal), which every layout that draws it has
+-- (it is optional on `bpgen.CrackingBuild`, which the other layouts of the oils share).
+---@param draw bpgen.CrackingDraw
+---@return bpgen.LiquefactionBuild
+local function liquefied_of(draw)
+  return (assert(draw.build.liquefaction, "liquefaction: the layout of coal liquefaction has no data for it"))
+end
+
 -- The boilers one under the other from the first row, each with the inserter that takes its fuel from the belt beside it, in its first
 -- row. Gives the first row of each.
 ---@param draw bpgen.CrackingDraw
 ---@param frame bpgen.LiquefactionFrame
 ---@return integer[] tops
 local function add_boilers(draw, frame)
-  local boilers = draw.build.liquefaction.boilers
+  local liquefied = liquefied_of(draw)
+  local boilers = liquefied.boilers
   local tops = {}
   for index = 1, boilers.count do
     tops[index] = frame.top + (index - 1) * BOILER_HEIGHT
@@ -152,7 +161,7 @@ local function add_boilers(draw, frame)
       name = boilers.machine, direction = east, position = grid.position(BOILER, tops[index], BOILER_WIDTH, BOILER_HEIGHT),
     })
     entity_list.append(draw.entities, {
-      name = draw.build.liquefaction.fuel_inserter, position = grid.position(FUEL_INSERTERS, tops[index]), direction = west,
+      name = liquefied.fuel_inserter, position = grid.position(FUEL_INSERTERS, tops[index]), direction = west,
     })
   end
   return tops
@@ -165,7 +174,7 @@ end
 ---@param direction defines.direction
 ---@param kind? "input"|"output"
 local function belt(draw, x, y, direction, kind)
-  local liquefied = draw.build.liquefaction
+  local liquefied = liquefied_of(draw)
   entity_list.append(draw.entities, {
     name = kind and liquefied.underground or liquefied.belt, position = grid.position(x, y), direction = direction, type = kind,
   })
@@ -195,7 +204,7 @@ local function add_coal_belt(draw, frame, tops)
   local row = frame.water_row + 1
   belt(draw, COAL, frame.water_row, south)
   entity_list.append(draw.entities, {
-    name = draw.build.liquefaction.splitter, position = grid.position(STEAM, row, 2, 1), direction = south,
+    name = liquefied_of(draw).splitter, position = grid.position(STEAM, row, 2, 1), direction = south,
   })
   belt(draw, COAL, row + 1, south)
   for index, top in ipairs(tops) do
@@ -219,7 +228,7 @@ local function add_steam(draw, rows, boiler_tops)
     pipe(draw, BESIDE, found.steam)
     last = math.max(last, found.steam)
   end
-  down(draw, STEAM, boiler_tops[1] + 1, last)
+  down(draw, STEAM, assert(boiler_tops[1], "liquefaction: the boilers have no first row") + 1, last)
 end
 
 -- The rows of the column of heavy oil that its underground pipes pass under: from the second row of the first refinery of a pair to the
@@ -229,7 +238,8 @@ end
 local function hops_of(tops)
   local hops = {}
   for index = 1, #tops - 1, 2 do
-    hops[tops[index] + 2] = tops[index + 1] + 2
+    local first, second = assert(tops[index], "liquefaction: a refinery has no first row"), assert(tops[index + 1], "liquefaction: a refinery has no first row")
+    hops[first + 2] = second + 2
   end
   return hops
 end
@@ -261,7 +271,7 @@ end
 local function add_coal_inserters(draw, rows)
   for _, found in ipairs(rows) do
     entity_list.append(draw.entities, {
-      name = draw.build.liquefaction.coal_inserter, position = grid.position(BESIDE, found.coal), direction = west,
+      name = liquefied_of(draw).coal_inserter, position = grid.position(BESIDE, found.coal), direction = west,
     })
   end
 end
@@ -301,7 +311,7 @@ function liquefaction.add_poles(draw, pole, frame)
   for _, top in ipairs(tops_of(frame, draw.build.source.count)) do
     pole(draw, COAL, top + 2)
   end
-  for index = 1, draw.build.liquefaction.boilers.count, 2 do
+  for index = 1, liquefied_of(draw).boilers.count, 2 do
     pole(draw, FUEL_INSERTERS, frame.top + (index - 1) * BOILER_HEIGHT + 1)
   end
 end

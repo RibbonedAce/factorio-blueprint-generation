@@ -46,7 +46,8 @@ function part_fuels.of(fuel_categories)
         fuels[#fuels + 1] = {name = name, health = 0, raw = not parts.is_made(name), stack_energy = item.stack_size * item.fuel_value, fuel_value = item.fuel_value}
       end
     end
-    return parts.ranked(fuels, policies.of("fuel").keys)
+    local keys = assert(policies.of("fuel").keys, "generator: the policy of the fuels has no ranking")
+    return parts.ranked(fuels, function(fuel) return keys(fuel) end)
   end)
 end
 
@@ -61,7 +62,8 @@ function part_fuels.best_raw(fuel_categories)
       raw[#raw + 1] = fuel
     end
   end
-  local chosen = #raw > 0 and policies.of("fuel").choose(raw, {fuel_categories = fuel_categories}) or nil
+  local choose = assert(policies.of("fuel").choose, "generator: the policy of the fuels has no choice to make")
+  local chosen = #raw > 0 and choose(raw, {fuel_categories = fuel_categories}) or nil
   return chosen and chosen.name or nil
 end
 

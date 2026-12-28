@@ -8,6 +8,7 @@ local entity_list = require("scripts.entity_list")
 local input_side = require("scripts.input_side")
 local output_side = require("scripts.output_side")
 local split_belts = require("scripts.split_belts")
+local shared_names = require("scripts.shared_names")
 local weave = require("scripts.weave")
 local limits = require("scripts.layout.limits")
 
@@ -308,12 +309,12 @@ function Builder:plan_weave()
   assert_weave_fits(geometry)
   assert_weave_alone(geometry)
   assert(self.draws_input_belt, "layout: woven input belts come from outside the column, not from the column before it")
+  local counts = assert(geometry.belt_counts, "layout: a column of woven belts counts the inserters of each")
   if geometry.fluid then
-    local counts = geometry.belt_counts
     assert(counts.a == 1 and counts.b == 1 and counts.c == nil, "layout: machines with a pipe take one inserter from each of two woven belts")
     self.weave = weave.plan_with_pipes(self.machine_count, self:machine_column().pair_gap)
   else
-    self.weave = weave.plan(geometry.belt_counts, self.machine_count, self:machine_column().pair_gap, geometry.size)
+    self.weave = weave.plan(counts, self.machine_count, self:machine_column().pair_gap, geometry.size)
   end
   self.weave_pole_rows = self:pole_rows_of(self.weave)
 end
@@ -334,8 +335,8 @@ end
 function Builder:input_side_request()
   local geometry, names = self.geometry, self.names
   return {
-    column = self:machine_column(), connections = geometry.fluid_connections, inserters = geometry.input_count,
-    inserter = self:inserter_name(geometry.input_tier),pipe_to_ground = names.pipe_to_ground,
+    column = self:machine_column(), connections = assert(geometry.fluid_connections, "layout: the machines of a column with a fluid have their pipe connections"),
+    inserters = geometry.input_count, inserter = self:inserter_name(geometry.input_tier), pipe_to_ground = shared_names.required(names, "pipe_to_ground"),
     pole = names.pole, pole_reach = self.pole_reach, pole_wire_distance = names.pole_wire_distance,
     inserter_column = geometry.input_inserter_column, tunnel_column = geometry.pipe_tunnel_column,
   }
@@ -539,7 +540,8 @@ function Builder:extent_end_row()
     extent = math.max(extent, self.feed_row + 2) -- the inner of the two belts turns one row under the outer
   end
   if self.geometry.weave then
-    local first = math.min(self.weave.first_row, self.weave_pole_rows[1] or 0) -- the rows before row 0 of the pattern are below the machines
+    local pole_rows = assert(self.weave_pole_rows, "layout: a column of woven belts has the rows of its poles")
+    local first = math.min(self:woven().first_row, pole_rows[1] or 0) -- the rows before row 0 of the pattern are below the machines
     extent = math.max(extent, self:weave_row(first) + 1)
   end
   return extent

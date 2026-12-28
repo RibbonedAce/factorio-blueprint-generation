@@ -27,6 +27,7 @@ local recipe_tree = {}
 ---@param made number  what a craft that makes the product makes of it
 ---@return number|nil chance
 local function chance_of(prototype, product, average, made)
+  ---@diagnostic disable-next-line: undefined-field -- the game gives `probability`; an older declaration of the API in the editor lacks it
   local chance = product.probability
   if chance and chance < 1 then
     assert(math.abs(average - made * chance) <= 1e-9 * math.max(1, made),
@@ -42,9 +43,13 @@ end
 ---@return number average
 ---@return number|nil chance
 local function average_amount(prototype, index)
-  local average, product = prototype.get_product_amount(index), prototype.products[index]
+  local average = prototype.get_product_amount(index)
+  local product = assert(prototype.products[index], "generator: the recipe " .. prototype.name .. " has no product " .. index)
   local extra = product.extra_count_fraction
-  local made = product.amount or (product.amount_min + product.amount_max) / 2
+  local made = product.amount
+  if not made then -- a product with a ranged amount says the least and the most instead
+    made = (assert(product.amount_min, "generator: a product of " .. prototype.name .. " says no amount") + assert(product.amount_max, "generator: a product of " .. prototype.name .. " says no amount")) / 2
+  end
   if (extra and extra > 0) or made <= 0 then
     return average, nil
   end
@@ -300,7 +305,7 @@ local function describe_stage(stage, machine, machine_speed, suppliers)
     machine_speed = machine_speed, machine_size = game_data.square_size(machine), fluid_input = game_data.takes_fluid(machine),
     energy_source = energy_source, fuels = game_data.burnable_by(energy_source), suppliers = suppliers,
     raw_item = stage.raw_item, coproducts = stage.coproducts,
-  }
+  } --[[@as bpgen.StageData]] -- `read_stage` adds the depth, the inserters and the modules
 end
 
 ---@param stage bpgen.ChainStage
@@ -396,7 +401,7 @@ end
 ---@return bpgen.StageData|nil
 ---@return LocalisedString|nil error_message
 function recipe_tree.read_enrichment(stage, force)
-  local name = recipe_choices.enrichment(stage.recipe.name, stage.item)
+  local name = recipe_choices.enrichment(assert(stage.recipe.name, "generator: a recipe has no name"), stage.item)
   if not (name and is_unlocked(force, name)) then
     return nil, nil
   end

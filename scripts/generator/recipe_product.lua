@@ -11,6 +11,7 @@ local recipe_product = {}
 ---@return boolean
 local function has_chance_product(prototype)
   for _, product in ipairs(prototype.products) do
+    ---@diagnostic disable-next-line: undefined-field -- the game gives `probability`; an older declaration of the API in the editor lacks it
     if product.probability and product.probability < 1 then
       return true
     end

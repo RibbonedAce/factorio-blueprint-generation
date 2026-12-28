@@ -176,7 +176,8 @@ end
 ---@return bpgen.CrackingMachines
 local function machines_of(stage, column)
   return {
-    machine = assert(stage.machine, "generator: a step of the cracking has no machine"), recipe = stage.recipe.name, count = column.machines,
+    machine = assert(stage.machine, "generator: a step of the cracking has no machine"),
+    recipe = assert(stage.recipe.name, "generator: the recipe of a step of the cracking has no name"), count = column.machines,
     modules = module_data.requests(stage, column.machines, column.speed_modules), beacon = module_data.beacon_shape(stage, column.beaconed),
   }
 end
@@ -241,7 +242,8 @@ local function build_of(job, plan)
     consumer = consumer_build(job, plan), consumer_kind = consumer_kind_of(job),
     leftover = job.leftover and plants_build(job, job.leftover, assert(plan.leftover, "generator: the plan has no leftover for the step of one"), true) or nil,
     liquefaction = job.boilers and liquefaction_build(job, plan) or nil,
-    pipe = shared_names.required(job.names, "pipe"), pipe_to_ground = job.names.pipe_to_ground, pole = job.names.pole, pole_wire_distance = job.names.pole_wire_distance,
+    pipe = shared_names.required(job.names, "pipe"), pipe_to_ground = shared_names.required(job.names, "pipe_to_ground"), pole = job.names.pole,
+    pole_wire_distance = job.names.pole_wire_distance,
   }
 end
 

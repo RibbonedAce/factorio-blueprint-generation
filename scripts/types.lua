@@ -916,6 +916,7 @@
 ---@field second_part bpgen.BeltsBlock  the block that makes the second item
 ---@field fluid_chain bpgen.ItemFluidChainBlock  the chain that makes the fluid the final plants take, made apart (`item_fluid_chain.build_block`)
 ---@field final_plants bpgen.ItemFluidPlantsBuild
+---@field pump? string  prototype name of the pump each pipe entry starts with: none for a nested chain, whose chain part has its own
 ---@field band? bpgen.BandRequest  the design that brings in one belt of each material; nil for the original design
 ---@field size_of fun(entity: bpgen.Entity): integer, integer  how many tiles across and along the entity covers
 

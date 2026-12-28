@@ -291,18 +291,22 @@ end
 ---@param limits bpgen.InserterLimits
 ---@return bpgen.InputInserters
 local function best_allotment(letters, flows, slots, limits)
-  local best, best_fraction
+  ---@type bpgen.InputInserters|nil
+  local best
+  ---@type number|nil
+  local best_fraction
   for _, shares in ipairs(compositions(slots, #letters)) do
+    ---@type table<string, integer>
     local counts = {}
     for position, letter in ipairs(letters) do
       counts[letter] = shares[position]
     end
-    local fraction = inserter_flow.input_fraction(flows, counts, limits)
+    local fraction = inserter_flow.input_fraction(flows, counts --[[@as bpgen.InputInserters]], limits)
     if not best_fraction or fraction > best_fraction + EPSILON then
-      best, best_fraction = counts, fraction
+      best, best_fraction = counts --[[@as bpgen.InputInserters]], fraction
     end
   end
-  return best
+  return (assert(best, "planner: the slots of a machine can be shared between its belts"))
 end
 
 -- How many input slots a machine has for `belts` belts: the woven slots when the belts are woven, which serve two or three
@@ -365,11 +369,12 @@ local function trimmed_counts(counts, flows, limits, share)
     scaled[letter] = share * flow
   end
   local needed, tier = needed_inserters(scaled, limits)
+  ---@type table<string, any>
   local trimmed = {tier = tier}
   for letter in pairs(flows) do
     trimmed[letter] = math.min(counts[letter], needed[letter])
   end
-  return trimmed
+  return trimmed --[[@as bpgen.InputInserters]]
 end
 
 ---@class bpgen.MachineRates  what ONE machine does each minute, once its inserters are counted
@@ -512,7 +517,9 @@ function inserter_flow.rates_per_machine(request, belts, partial)
   local inputs, output = inserter_flow.full_speed(request)
   local limits = request.inserters
   local flows = inserter_flow.flows_of(inputs, belts)
-  local fraction, counts = 1, bare_counts(flows)
+  ---@type number
+  local fraction = 1
+  local counts = bare_counts(flows)
   if limits then
     local allotted = inserter_flow.allotted_counts(flows, limits)
     if not allotted then

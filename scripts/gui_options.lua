@@ -47,7 +47,8 @@ end
 ---@return string[]
 local function checked_of_row(option, row, for_saving)
   local checked, offered = {}, 0
-  for _, thing in ipairs(option.checks) do
+  local checks = assert(option.checks, "gui_options: an option of checkboxes has its things")
+  for _, thing in ipairs(checks) do
     local box = row[CHECK_PREFIX .. option.id .. "/" .. thing]
     if for_saving or box.visible then
       offered = offered + 1
@@ -56,7 +57,7 @@ local function checked_of_row(option, row, for_saving)
       end
     end
   end
-  return offered > 0 and checked or {table.unpack(option.checks)}
+  return offered > 0 and checked or {table.unpack(checks)}
 end
 
 -- What the window shows as chosen in an option, from its element: the id of the choice of a drop-down, the order of a list (which its flow keeps in its tags),
@@ -75,7 +76,8 @@ local function chosen_of(option, element, for_saving)
   if option.checks then
     return checked_of_row(option, element, for_saving)
   end
-  return option.choices[element.selected_index].id
+  local choices = assert(option.choices, "gui_options: a drop-down option has its choices")
+  return assert(choices[element.selected_index], "gui_options: the drop-down of " .. option.id .. " has no choice selected").id
 end
 
 -- The element that the row of an option stands in: the flow of its section, or the window itself for an option that is in no section.
@@ -154,7 +156,7 @@ end
 ---@param saved string|nil
 local function add_dropdown(holder, option, saved)
   local items = {}
-  for index, choice in ipairs(option.choices) do
+  for index, choice in ipairs(assert(option.choices, "gui_options: a drop-down option has its choices")) do
     items[index] = messages_options.option_choice(option.id, choice.id)
   end
   local _, selected = options.choice_of(option, saved)
@@ -182,7 +184,7 @@ local function add_checks(holder, option, saved, unlocked)
   for _, thing in ipairs(options.checked_of(option, saved)) do
     checked[thing] = true
   end
-  for _, thing in ipairs(option.checks) do
+  for _, thing in ipairs(assert(option.checks, "gui_options: an option of checkboxes has its things")) do
     flow.add{
       type = "checkbox", name = CHECK_PREFIX .. option.id .. "/" .. thing, caption = messages_options.option_choice(option.id, thing), state = checked[thing] == true,
       visible = option.check_shown == nil or option.check_shown(thing, unlocked),
