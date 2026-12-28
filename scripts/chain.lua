@@ -105,6 +105,7 @@ end
 ---@param item string
 ---@return number
 local function amount_in(recipe, item)
+  ---@type number
   local amount = 0
   for _, product in ipairs(recipe.products) do
     if product.name == item then

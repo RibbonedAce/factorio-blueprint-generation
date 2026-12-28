@@ -225,6 +225,7 @@ end
 ---@return bpgen.RawBelt[]
 local function raw_belts_of(stage, first)
   local geometry = first.geometry
+  ---@type bpgen.RawBelt[]
   local belts = {{stage = stage, column = geometry.input_belt_column, row = geometry.first_row}}
   if geometry.second_belt then
     belts[2] = {stage = stage, column = geometry.input_belt_column - 1, row = geometry.first_row}

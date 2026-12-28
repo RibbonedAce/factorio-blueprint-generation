@@ -94,6 +94,7 @@ end
 ---@return table<"productivity"|"speed"|"efficiency", bpgen.ModulePart[]>
 function part_modules.kinds()
   return parts.memo("module kinds", function()
+    ---@type table<"productivity"|"speed"|"efficiency", bpgen.ModulePart[]>
     local kinds = {productivity = {}, speed = {}, efficiency = {}}
     for name, item in pairs(prototypes.get_item_filtered{{filter = "type", type = "module"}}) do
       local module = describe(name, item)

@@ -6,6 +6,7 @@ local belt_names = require("scripts.belt_names")
 local grid = require("scripts.grid")
 local output_side = require("scripts.output_side")
 local split_belts = require("scripts.split_belts")
+---@class (partial) bpgen.Builder  the class of scripts/layout/builder.lua, declared again so that the methods defined here are members of it
 local Builder = require("scripts.layout.builder")
 
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
@@ -259,9 +260,9 @@ function Builder:add_input_weave()
     if entry.kind == "belt" then
       self:add_belt(column, row, way, entry.belt)
     elseif entry.kind == "splitter" then
-      self:add({name = tier.splitter, position = grid.position(column, row, 2, 1), direction = way})
+      self:add({name = assert(tier.splitter, "layout: the tier of a woven belt has no splitter"), position = grid.position(column, row, 2, 1), direction = way})
     else
-      self:add({name = tier.underground, position = grid.position(column, row), direction = way, type = entry.kind == "entrance" and "input" or "output"})
+      self:add({name = assert(tier.underground, "layout: the tier of a woven belt has no underground belt"), position = grid.position(column, row), direction = way, type = entry.kind == "entrance" and "input" or "output"})
     end
   end
 end

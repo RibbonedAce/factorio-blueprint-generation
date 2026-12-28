@@ -8,7 +8,9 @@ local input_side = require("scripts.input_side")
 local inputs = require("scripts.inputs")
 local output_side = require("scripts.output_side")
 local pole_chain = require("scripts.poles")
+local shared_names = require("scripts.shared_names")
 local split_belts = require("scripts.split_belts")
+---@class (partial) bpgen.Builder  the class of scripts/layout/builder.lua, declared again so that the methods defined here are members of it
 local Builder = require("scripts.layout.builder")
 
 local north, west = defines.direction.north, defines.direction.west
@@ -136,6 +138,7 @@ end
 function Builder:free_rows_within(side, from, row, reach)
   local rows = {}
   while row - from > reach do
+    ---@type integer|nil
     local found
     for candidate = from + reach, from + 1, -1 do
       if not self:is_taken(side, candidate) then
@@ -173,7 +176,9 @@ function Builder:add_input_inserters(index)
     return
   end
   self:add_inserters(self:inserter_name(geometry.input_tier),geometry.input_inserter_column, self:plain_input_top(index), geometry.input_count)
-  self:add_inserters(self.names.long_inserter, geometry.input_inserter_column, self:long_input_top(index), geometry.long_count)
+  if geometry.long_count > 0 then
+    self:add_inserters(shared_names.required(self.names, "long_inserter"), geometry.input_inserter_column, self:long_input_top(index), geometry.long_count)
+  end
 end
 
 -- The number of the beacon that stands right above machine `index` (from 0), or nil when none does: above the second machine of each pair, and, in a

@@ -122,7 +122,9 @@ end
 ---@return integer first
 ---@return integer last
 local function input_rows(plants, facing)
-  local first, last
+  ---@type integer|nil  set in the loop below (the check of the editor does not follow a loop)
+  local first
+  local last
   for _, box in ipairs(plants.boxes) do
     for _, tile in ipairs(box.production_type == "input" and box.tiles or {}) do
       local at = turned(tile, plants.size, facing)
@@ -223,7 +225,7 @@ local function fill_pipes(entities, pipe, column, first, last)
     local tile = entity.name == pipe and grid.top_left_tile(entity.position)
     if tile and tile.x == column then
       present[tile.y] = true
-      first, last = math.min(first, tile.y), math.max(last, tile.y)
+      first, last = math.min(first, tile.y) --[[@as integer]], math.max(last, tile.y) --[[@as integer]]
     end
   end
   for row = first, last do

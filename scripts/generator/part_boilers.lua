@@ -50,7 +50,7 @@ function part_boilers.making(fluid_name, limits)
   return parts.memo(key, function()
     local boilers = {}
     for _, prototype in ipairs(parts.entities_of("boiler")) do
-      local boiler = parts.base_of(prototype)
+      local boiler = parts.base_of(prototype) --[[@as bpgen.BoilerPart]]
       boiler.target = assert(prototype.target_temperature, "generator: the game does not give the target temperature of " .. prototype.name)
       boiler.source, boiler.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
       boiler.source_kind = parts.energy_source_kind(prototype)

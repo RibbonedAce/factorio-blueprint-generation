@@ -20,6 +20,7 @@
 -- Requiring this file adds these methods to `bpgen.Builder` (scripts/layout/builder.lua). Part of the layout (scripts/layout.lua).
 
 local grid = require("scripts.grid")
+---@class (partial) bpgen.Builder  the class of scripts/layout/builder.lua, declared again so that the methods defined here are members of it
 local Builder = require("scripts.layout.builder")
 
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west

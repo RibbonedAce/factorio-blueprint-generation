@@ -157,7 +157,7 @@ inserter_flow.tier_for = tier_for -- the plants of the recipes with fluids choos
 ---@return number
 local function rate_of(tier, limits)
   local rates = {plain = limits.items_per_minute, fast = limits.fast_items_per_minute, bulk = limits.bulk_items_per_minute}
-  return assert(rates[tier], "planner: the limits give no figure for the inserters of a side")
+  return (assert(rates[tier], "planner: the limits give no figure for the inserters of a side"))
 end
 
 -- The inserters a side of a machine needs for `flow` items a minute: one of the slowest tier of which one moves it, else
@@ -209,6 +209,7 @@ end
 ---@param limits bpgen.InserterLimits
 ---@return number
 local function busiest_flow(flows, limits)
+  ---@type number
   local most = 0
   for letter, flow in pairs(flows) do
     if not is_long_handed(letter, limits) then
@@ -244,6 +245,7 @@ end
 ---@param limits bpgen.InserterLimits
 ---@return number
 function inserter_flow.input_fraction(flows, counts, limits)
+  ---@type number
   local fraction = 1
   for letter, flow in pairs(flows) do
     fraction = math.min(fraction, side_fraction(flow, counts[letter] * inserter_rate(letter, counts.tier, limits)))

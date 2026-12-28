@@ -31,7 +31,7 @@ local TICKS_PER_MINUTE = 60 * 60
 ---@return LuaFluidPrototype
 local function water_of(boiler)
   local box = boiler.fluidbox_prototypes[1]
-  return assert(box and box.filter, "generator: the game does not give the fluid that the first fluid box of " .. boiler.name .. " takes")
+  return (assert(box and box.filter, "generator: the game does not give the fluid that the first fluid box of " .. boiler.name .. " takes"))
 end
 
 -- How many units of steam a boiler makes in a minute at full load: its energy use, in joules a tick, heats that many units of steam from the

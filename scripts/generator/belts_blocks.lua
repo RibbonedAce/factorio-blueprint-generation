@@ -58,7 +58,7 @@ end
 ---@param names bpgen.SharedNames
 ---@return {column: integer, last_row: integer}
 function belts_blocks.product_end(entities, names)
-  return assert(belts_blocks.find_product_end(entities, names), "generator: the block of furnaces has no belt of product")
+  return (assert(belts_blocks.find_product_end(entities, names), "generator: the block of furnaces has no belt of product"))
 end
 
 -- The first tile of the belt of raw items of the original design, which comes in at the top of the block, running south: the tile of a

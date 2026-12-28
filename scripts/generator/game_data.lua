@@ -223,7 +223,7 @@ end
 -- What the planner counts of one kind of inserter: how fast it swings and how many items one swing moves, and what the layout counts of it:
 -- whether it can be set to take some items only.
 ---@class bpgen.InserterData
----@field rotation_speed number  in turns a tick
+---@field rotation_speed number  the turns it makes a tick
 ---@field stack_size integer  the items its hand holds: one, the bonus built into the inserter and the force's inserter capacity bonus
 ---@field filters integer  how many items it can be set to take (5 for every inserter of the base game and Space Age; 0 would be an inserter that takes whatever it finds)
 
@@ -237,9 +237,9 @@ local function force_capacity_bonus(name, prototype, force)
   local bulk = prototype.bulk
   assert(bulk ~= nil, "generator: the game does not say whether " .. name .. " is a bulk inserter")
   if bulk then
-    return assert(force.bulk_inserter_capacity_bonus, "generator: the game does not give the bulk inserter capacity bonus of the force")
+    return (assert(force.bulk_inserter_capacity_bonus, "generator: the game does not give the bulk inserter capacity bonus of the force"))
   end
-  return assert(force.inserter_stack_size_bonus, "generator: the game does not give the inserter capacity bonus of the force")
+  return (assert(force.inserter_stack_size_bonus, "generator: the game does not give the inserter capacity bonus of the force"))
 end
 
 -- How many items the force's research adds to what one swing of an inserter moves: its capacity bonus for that kind of
@@ -528,6 +528,7 @@ end
 ---@return {tier: bpgen.InserterTier, rate: number}
 function game_data.best_inserter_of(job)
   local inserters = {plain = job.inserter, fast = job.fast_inserter, bulk = job.bulk_inserter}
+  ---@type {tier: bpgen.InserterTier, rate: number}|nil
   local best
   for _, tier in ipairs({"plain", "fast", "bulk"}) do
     local inserter = inserters[tier]
@@ -538,7 +539,7 @@ function game_data.best_inserter_of(job)
       end
     end
   end
-  return assert(best, "generator: the game has no inserter")
+  return (assert(best, "generator: the game has no inserter"))
 end
 
 -- The inserter that takes an item off the end of a belt into a chest: the best one the force has. Nil without a chest for the item: the belt then ends

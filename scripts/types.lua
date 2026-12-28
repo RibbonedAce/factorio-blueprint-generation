@@ -341,6 +341,7 @@
 
 ---@class bpgen.Entity : bpgen.NewEntity  one entity of a blueprint, as Factorio's set_blueprint_entities wants it
 ---@field entity_number integer
+---@field override_stack_size? integer  of an inserter: how many items a swing moves, which the blueprint sets when it is made to move fewer than it can
 ---@field wires? bpgen.Wire[]  stored on the entity (a pole, or an inserter or a machine on a circuit network) the wire starts from
 
 -- The input design that brings in one belt of each material (see .agents/inputs-plan.md) is asked for
@@ -403,8 +404,8 @@
 ---@field mixed boolean  whether it carries two items
 ---@field leaves bpgen.FeedLeaf[]  from the west
 ---@field demand table<string, number>  of each item, a minute
----@field first integer  the place of its first leaf
----@field last integer  the place of its last leaf
+---@field first number  the place of its first leaf (a fraction, as `bpgen.FeedLeaf.index` is)
+---@field last number  the place of its last leaf
 ---@field number integer  from the top
 ---@field row? integer  its row, once laid out
 ---@field east? integer  the column of its last leaf, once the columns are placed
@@ -566,6 +567,7 @@
 ---@field beaconed_that_fit? integer  how many plants stand one under the other in the length a run of pipes may have, with a beacon between the two of each pair; given with `boosted_speed`
 ---@field maker_boosted_speed? number  the same for the machines that make the fluid
 ---@field maker_energy_beacon? boolean  the same for the machines that make the fluid
+---@field one_lane? boolean  set by the planner alone, on its own copy: see `bpgen.TreeRequest.one_lane`
 ---@field makers_beaconed_that_fit? integer  how many of those stand in that length with beacons; given with `maker_boosted_speed`
 ---@field faster_inserters? {fast?: number, bulk?: number}  what a fast and a bulk inserter move a minute, of those the force has researched; the plants choose their inserters as the assembling machines do
 
@@ -611,6 +613,7 @@
 ---@field boosted_speed? number  the speed of the plants with a beacon reaching them, when the force has one (see `bpgen.FluidRowRequest.boosted_speed`)
 ---@field energy_beacon? boolean  see `bpgen.StageRequest.energy_beacon`
 ---@field beaconed_that_fit? integer  how many machines stand one under the other in that length with a beacon between each pair; given with `boosted_speed`
+---@field one_lane? boolean  set by the planner alone, on its own copy: see `bpgen.TreeRequest.one_lane`
 
 ---@class bpgen.HandInserter : bpgen.InserterData  an inserter of a tier
 ---@field tier bpgen.InserterTier

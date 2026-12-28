@@ -153,8 +153,10 @@ local function add_row(entities, start, row, options, breaks)
   local direction = start.belt and east or nil
   for _, at in ipairs(breaks) do
     add_run(entities, start, {along = "row", across = row, first = first, last = at - 1, direction = direction})
-    entity_list.append(entities, {name = options.pump, position = grid.position(at, row, 2, 1), direction = east})
-    pole_list[#pole_list + 1] = entity_list.append(entities, {name = options.pole, position = grid.position(at, row - 1)})
+    local pump = assert(options.pump, "corner_entries: a row that is broken by a pump has no pump to break it with")
+    local pole = assert(options.pole, "corner_entries: a row that is broken by a pump has no pole for it")
+    entity_list.append(entities, {name = pump, position = grid.position(at, row, 2, 1), direction = east})
+    pole_list[#pole_list + 1] = entity_list.append(entities, {name = pole, position = grid.position(at, row - 1)})
     first = at + 2
   end
   add_run(entities, start, {along = "row", across = row, first = first, last = start.x - 1, direction = direction})
@@ -193,7 +195,10 @@ end
 ---@param starts bpgen.EntryStart[]
 ---@return bpgen.Entry[]
 local function entries_of(starts)
-  local by_key, entries = {}, {}
+  ---@type table<string, bpgen.Entry>
+  local by_key = {}
+  ---@type bpgen.Entry[]
+  local entries = {}
   for _, start in ipairs(starts) do
     if not start.joins then
       by_key[start.key] = {starts = {start}, far = start}

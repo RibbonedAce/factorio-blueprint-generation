@@ -13,8 +13,8 @@ local part_fuels = {}
 ---@field name string
 ---@field health number  always 0: an item has none, the field is for the ranking
 ---@field raw boolean  no recipe makes it
----@field stack_energy number  in joules, a stack of it
----@field fuel_value number  in joules, one of it
+---@field stack_energy number  the joules of a stack of it
+---@field fuel_value number  the joules of one of it
 
 -- The items of the game that burn in any of the fuel categories.
 ---@param fuel_categories string[]

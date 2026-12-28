@@ -53,7 +53,9 @@ local function lacking_stages(stage, sizes, plain, lacking)
   return lacking
 end
 
----@alias bpgen.PlainTools {sizes: fun(root: bpgen.StageContext, rate: number): bpgen.Sizes, output: fun(root: bpgen.StageContext, needed: number, sizes: bpgen.Sizes): number}
+---@class bpgen.PlainTools
+---@field sizes fun(root: bpgen.StageContext, rate: number): bpgen.Sizes
+---@field output fun(root: bpgen.StageContext, needed: number, sizes: bpgen.Sizes): number
 
 -- The design worked out again for the request with the stages of `plain` built plain, what the rate asks of it, and the stages of `plain`
 -- whose belts then carry less than that. Nil when the design does not fit, or when no stage lacks that and it would not make the rate.

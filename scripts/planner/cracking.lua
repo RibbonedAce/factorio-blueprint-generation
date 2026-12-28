@@ -160,6 +160,7 @@ end
 ---@return number belt
 local function steam_and_belt(request)
   local recipe, steam = request.source.recipe, request.steam
+  ---@type number, number
   local units, belt = 0, 0
   for _, fluid in ipairs(recipe.fluids) do
     if steam and fluid.name == steam.fluid then
@@ -249,13 +250,16 @@ end
 
 -- The fewest machines of a column that needs `machines` of them for `wanted` crafts a minute, when a beacon stands between the two machines of each
 -- pair, and the crafts a minute they make at the most; nil for both when the column has no beacons or they take no fewer.
+---@class bpgen.CrackingColumnRequest : bpgen.CrackingStep  a step asked for a number of crafts a minute
+---@field rate_per_minute number
+
 ---@param step bpgen.CrackingStep
 ---@param wanted number
 ---@param machines integer
 ---@return integer|nil
 ---@return number|nil
 local function beaconed_column(step, wanted, machines)
-  local asked = modules.at_speed(step, "machine_speed", step.machine_speed)
+  local asked = modules.at_speed(step, "machine_speed", step.machine_speed) --[[@as bpgen.CrackingColumnRequest]]
   asked.rate_per_minute = wanted
   return fluid_blocks.with_beacons(asked, "machine_speed", function(request) return crafts_a_minute(request, request.machine_speed) end, machines)
 end

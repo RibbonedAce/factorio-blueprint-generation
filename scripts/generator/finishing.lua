@@ -11,6 +11,7 @@ local lights = require("scripts.lights")
 local planner = require("scripts.planner")
 local product_chest = require("scripts.generator.product_chest")
 local product_tank = require("scripts.generator.product_tank")
+local shared_names = require("scripts.shared_names")
 
 local finishing = {}
 
@@ -19,7 +20,9 @@ local finishing = {}
 ---@param job bpgen.Job
 ---@return {name: string, per_minute: number}[]
 local function chest_inserters(job)
-  local found, slowest = {}, 0
+  local found = {}
+  ---@type number
+  local slowest = 0
   for _, entry in ipairs({{job.names.inserter, job.inserter}, {job.names.fast_inserter, job.fast_inserter}, {job.names.bulk_inserter, job.bulk_inserter}}) do
     local name, inserter = entry[1], entry[2]
     local per_minute = name and inserter and planner.inserter_items_per_minute(inserter.rotation_speed, inserter.stack_size, job.belt_speed)
@@ -36,7 +39,7 @@ end
 -- blueprint makes, the job's chest says so (`bpgen.Job.output_chest`), for the generator to warn of.
 ---@param job bpgen.Job
 ---@param entities bpgen.Entity[]
----@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param sizes table<string, integer|bpgen.MachineTiles>  the tiles on a side of each machine, by name
 ---@param rate number  of the product a minute
 function finishing.add_product_chest(job, entities, sizes, rate)
   local chest = job.output_chest
@@ -57,14 +60,14 @@ end
 -- pipe the fluid leaves by, before the labels and the lamps, which keep clear of what stands there.
 ---@param job bpgen.Job
 ---@param entities bpgen.Entity[]
----@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param sizes table<string, integer|bpgen.MachineTiles>  the tiles on a side of each machine, by name
 function finishing.add_product_tank(job, entities, sizes)
   local tank = job.output_tank
   if not tank then
     return
   end
   product_tank.add(entities, {
-    tank = tank.name, size = tank.size, connections = tank.connections, pipe = job.names.pipe,
+    tank = tank.name, size = tank.size, connections = tank.connections, pipe = shared_names.required(job.names, "pipe"),
     size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
   })
 end
@@ -117,7 +120,7 @@ function finishing.add_labels(job, entities, root, supplies)
   end
   local sizes = finishing.machine_sizes_of(root, {})
   labels.add(entities, wanted, {
-    panel = job.names.panel,
+    panel = shared_names.required(job.names, "panel"),
     belts = belt_names.belts_and_undergrounds(job.names),
     inlets = {job.names.pump},
     size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
@@ -140,7 +143,7 @@ function finishing.add_lights(job, entities, root, supplies)
     end
   end
   lights.add(entities, {
-    lamp = job.names.lamp, pole = job.names.pole, supply_distance = job.lamp_supply_distance,
+    lamp = shared_names.required(job.names, "lamp"), pole = job.names.pole, supply_distance = job.lamp_supply_distance,
     belts = belt_names.belts_and_undergrounds(job.names), free_tiles = free,
     inlets = {job.names.pump}, -- the tile behind the pump is where the water comes in
     size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
@@ -153,7 +156,7 @@ end
 ---@param job bpgen.Job
 ---@param entities bpgen.Entity[]
 ---@param inlets {key: string, x: integer, y: integer}[]  the entries of what comes in
----@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param sizes table<string, integer|bpgen.MachineTiles>  the tiles on a side of each machine, by name
 function finishing.add_row_lights(job, entities, inlets, sizes)
   if not job.lamp_supply_distance then
     return
@@ -163,7 +166,7 @@ function finishing.add_row_lights(job, entities, inlets, sizes)
     free[#free + 1] = {x = inlet.x - 1, y = inlet.y}
   end
   lights.add(entities, {
-    lamp = job.names.lamp, pole = job.names.pole, supply_distance = job.lamp_supply_distance, belts = belt_names.belts_and_undergrounds(job.names),
+    lamp = shared_names.required(job.names, "lamp"), pole = job.names.pole, supply_distance = job.lamp_supply_distance, belts = belt_names.belts_and_undergrounds(job.names),
     free_tiles = free, size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
   })
 end
@@ -174,7 +177,7 @@ end
 ---@param entities bpgen.Entity[]
 ---@param inlets {key: string, x: integer, y: integer}[]  the entries; the one with the key "items" is a belt, the others are pipes
 ---@param things table<string, {name: string, type: "item"|"fluid"}>  what each entry brings, by its key
----@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param sizes table<string, integer|bpgen.MachineTiles>  the tiles on a side of each machine, by name
 ---@return bpgen.Supply[] supplies  what comes in at each entry that `things` has something for, labelled or not (a blueprint says it in `bpgen.Generated.inputs`)
 function finishing.add_inlet_labels(job, entities, inlets, things, sizes)
   local supplies = {}
@@ -186,7 +189,7 @@ function finishing.add_inlet_labels(job, entities, inlets, things, sizes)
   end
   if job.row_labels then
     labels.add(entities, supplies, {
-      panel = job.names.panel, belts = belt_names.belts_and_undergrounds(job.names),
+      panel = shared_names.required(job.names, "panel"), belts = belt_names.belts_and_undergrounds(job.names),
       size_of = function(entity) return inputs.footprint(entity, job.names, sizes) end,
     })
   end

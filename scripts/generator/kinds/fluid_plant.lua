@@ -105,6 +105,13 @@ local function plant_problem(job, stage)
   return nil
 end
 
+-- The step that makes the fluid the plants take, which every job of a fluid plant has (it is optional on `bpgen.Job`, which every kind reads).
+---@param job bpgen.Job
+---@return bpgen.StageData
+local function maker_of(job)
+  return (assert(job.maker, "generator: the job of a fluid plant has no step that makes its fluid"))
+end
+
 -- The reason the machines that make the fluid cannot be built, as a message for the player, or nil: a row of the machines of one recipe, or the
 -- oil blueprint that makes it with the other oils cracked into it.
 ---@param job bpgen.Job
@@ -113,7 +120,7 @@ local function makers_problem(job)
   if job.maker_part then
     return dispatch.problem(job.maker_part)
   end
-  return fluid_row_kind.fluid_row_problem(job, job.maker)
+  return fluid_row_kind.fluid_row_problem(job, maker_of(job))
 end
 
 -- The reason an item cannot be made from a fluid in plants, with the machines that make the fluid, as a message for the player, or
@@ -121,7 +128,7 @@ end
 ---@param job bpgen.Job
 ---@return LocalisedString|nil
 function fluid_plant_kind.fluid_plant_problem(job)
-  if job.maker.item ~= job.made_fluid then
+  if maker_of(job).item ~= job.made_fluid then
     return messages.fluid_row_recipe(job.made_fluid --[[@as string]])
   end
   return makers_problem(job) or fluid_row_kind.fluid_row_machine_problem(job, job.root) or plant_problem(job, job.root)
@@ -132,9 +139,9 @@ end
 ---@param job bpgen.Job
 ---@return string
 function fluid_plant_kind.maker_input(job)
-  local fluids = job.maker.recipe.fluids
+  local fluids = maker_of(job).recipe.fluids
   if not job.maker_part then
-    return fluids[1].name
+    return assert(fluids[1], "generator: the recipe that makes the fluid takes no fluid").name
   end
   for place, fluid in ipairs(fluids) do
     if (fluid.fluidbox_index or place) == 2 then
@@ -187,7 +194,7 @@ end
 ---@return string
 function fluid_plant_kind.inserter_name(names, tier)
   local by_tier = {plain = names.inserter, fast = names.fast_inserter, bulk = names.bulk_inserter}
-  return assert(by_tier[tier], "generator: no inserter for the tier " .. tostring(tier))
+  return (assert(by_tier[tier], "generator: no inserter for the tier " .. tostring(tier)))
 end
 
 -- What the planner is asked of a maker that is the oil blueprint (a block of several columns of machines): the fluid it makes, the most of it a
@@ -197,7 +204,7 @@ end
 local function block_maker(job)
   local part = job.maker_part --[[@as bpgen.Job]]
   return {
-    maker_fluid = job.made_fluid,
+    maker_fluid = assert(job.made_fluid, "generator: the job of a fluid plant does not say which fluid it makes"),
     maker_most = assert(dispatch.max_rate_of(part), "generator: the oil blueprint says no most that it makes"),
     maker_supply = function(fluid_per_minute)
       local block = dispatch.plan_whole_block(job_reader.part_of(part, {rate_per_minute = fluid_per_minute}))
@@ -211,7 +218,7 @@ end
 ---@param job bpgen.Job
 ---@param request bpgen.FluidPlantRequest
 local function add_beacons(job, request)
-  local stage, maker = job.root, job.maker
+  local stage, maker = job.root, maker_of(job)
   if stage.boosted_speed then
     request.boosted_speed, request.beaconed_that_fit = stage.boosted_speed, fluid_row_kind.beaconed_that_fit(stage)
     request.energy_beacon = stage.energy_beacon
@@ -226,7 +233,7 @@ end
 ---@param job bpgen.Job
 ---@return bpgen.FluidPlantRequest
 function fluid_plant_kind.fluid_plant_request(job)
-  local stage, maker = job.root, job.maker
+  local stage, maker = job.root, maker_of(job)
   local plain = job.inserter
   local with_item = #stage.recipe.ingredients == 1
   local lane = planner.lane_items_per_minute(job.belt_speed)
@@ -277,7 +284,7 @@ function fluid_plant_kind.maker_summaries(job, plan)
   if plan.maker_block then
     return plan.maker_block.summaries
   end
-  return fluid_row_kind.summaries_of(job.maker, {machines = plan.makers, beaconed = plan.makers_beaconed})
+  return fluid_row_kind.summaries_of(maker_of(job), {machines = plan.makers, beaconed = plan.makers_beaconed} --[[@as bpgen.FluidRowPlan]]) -- only the counts are read
 end
 
 -- The plants of a plan for the description of the blueprint, and their beacons.
@@ -285,7 +292,7 @@ end
 ---@param plan bpgen.FluidPlantPlan
 ---@return bpgen.StageSummary[]
 function fluid_plant_kind.plant_summaries(job, plan)
-  return fluid_row_kind.summaries_of(job.root, {machines = plan.plants, beaconed = plan.plants_beaconed})
+  return fluid_row_kind.summaries_of(job.root, {machines = plan.plants, beaconed = plan.plants_beaconed} --[[@as bpgen.FluidRowPlan]]) -- only the counts are read
 end
 
 -- The names the layout builds the pipes and the poles of the plants with, for plants beside a block that makes the fluid (a row of machines
@@ -332,7 +339,7 @@ function fluid_plant_kind.fluid_plant_build(job, plan)
   local stage = job.root
   local block = plan.maker_block and plan.maker_block.build({beside_rows = plant_rows(stage, plan)})
   return {
-    makers = block and names_of(job) or fluid_row_kind.fluid_row_build(job, job.maker, plan.makers, plan.maker_speed_modules, plan.makers_beaconed),
+    makers = block and names_of(job) or fluid_row_kind.fluid_row_build(job, maker_of(job), plan.makers, plan.maker_speed_modules, plan.makers_beaconed),
     maker_block = block,
     plants = plants_of(job, plan, block and block.product.first_row),
     inserter = job.names.inserter, belt = job.names.belt, output_inserters = plan.output_inserters, output_winds = plan.output_winds,

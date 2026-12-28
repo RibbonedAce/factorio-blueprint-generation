@@ -255,7 +255,7 @@ local function belt_candidates()
       local roles = by_speed[prototype.belt_speed] or {}
       by_speed[prototype.belt_speed] = roles
       roles[entry.role] = roles[entry.role] or {}
-      local candidate = parts.base_of(prototype)
+      local candidate = parts.base_of(prototype) --[[@as {name: string, health: number, reach: number}]]
       candidate.reach = prototype.max_underground_distance or 0
       roles[entry.role][#roles[entry.role] + 1] = candidate
     end
@@ -297,7 +297,7 @@ function parts.poles()
   local poles = {}
   for _, prototype in ipairs(parts.entities_of("electric-pole")) do
     if prototype.tile_width == 1 and prototype.tile_height == 1 then
-      local pole = parts.base_of(prototype)
+      local pole = parts.base_of(prototype) --[[@as bpgen.PoleData]]
       pole.supply_distance = assert(prototype.get_supply_area_distance(), "generator: the game does not give the supply area distance of " .. prototype.name)
       pole.wire_distance = assert(prototype.get_max_wire_distance(), "generator: the game does not give the wire distance of " .. prototype.name)
       poles[#poles + 1] = pole
@@ -330,7 +330,7 @@ function parts.chests()
   for _, prototype in ipairs(parts.entities_of({"container", "logistic-container"})) do
     local class = chest_class(prototype)
     if class then
-      local chest = parts.base_of(prototype)
+      local chest = parts.base_of(prototype) --[[@as bpgen.ChestData]]
       chest.class, chest.slots = class, prototype.get_inventory_size(defines.inventory.chest)
       chests[#chests + 1] = chest
     end
@@ -353,7 +353,7 @@ end
 function parts.beacons()
   local beacons = {}
   for _, prototype in ipairs(parts.entities_of("beacon")) do
-    local beacon = parts.base_of(prototype)
+    local beacon = parts.base_of(prototype) --[[@as bpgen.BeaconPart]]
     beacon.effectivity, beacon.slots = prototype.distribution_effectivity, prototype.module_inventory_size
     beacon.supply_distance, beacon.source, beacon.usage = prototype.get_supply_area_distance(), parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
     beacon.source_kind = parts.energy_source_kind(prototype)
@@ -374,7 +374,7 @@ end
 function parts.lamps()
   local lamps = {}
   for _, prototype in ipairs(parts.entities_of("lamp")) do
-    local lamp = parts.base_of(prototype)
+    local lamp = parts.base_of(prototype) --[[@as bpgen.LampData]]
     lamp.source, lamp.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
     lamp.source_kind = parts.energy_source_kind(prototype)
     lamps[#lamps + 1] = lamp
@@ -382,37 +382,57 @@ function parts.lamps()
   return parts.ranked(lamps, policies.of("lamp").keys)
 end
 
+---@class bpgen.PanelData
+---@field name string
+---@field health number
+---@field area integer  the tiles it takes
+
 -- The display panels, weakest first: the smaller the better.
----@return {name: string, health: number, area: integer}[]
+---@return bpgen.PanelData[]
 function parts.panels()
   local panels = {}
   for _, prototype in ipairs(parts.entities_of("display-panel")) do
-    local panel = parts.base_of(prototype)
+    local panel = parts.base_of(prototype) --[[@as bpgen.PanelData]]
     panel.area = prototype.tile_width * prototype.tile_height
     panels[#panels + 1] = panel
   end
   return parts.ranked(panels, policies.of("panel").keys)
 end
 
+---@class bpgen.PipeData
+---@field name string
+---@field health number
+---@field capacity number  the fluid it holds
+---@field reach number  of an underground pipe, how far it reaches (0 for a pipe)
+
 -- The pipes of the game, or the underground pipes, weakest first: by how much fluid they hold, and for the underground pipe how far it reaches.
 ---@param entity_type string  "pipe" or "pipe-to-ground"
----@return {name: string, health: number, capacity: number, reach: number}[]
+---@return bpgen.PipeData[]
 function parts.pipes(entity_type)
   local pipes = {}
   for _, prototype in ipairs(parts.entities_of(entity_type)) do
-    local pipe = parts.base_of(prototype)
+    local pipe = parts.base_of(prototype) --[[@as bpgen.PipeData]]
     pipe.capacity, pipe.reach = prototype.fluid_capacity, prototype.max_underground_distance or 0
     pipes[#pipes + 1] = pipe
   end
   return parts.ranked(pipes, policies.of(entity_type == "pipe" and "pipe" or "pipe_to_ground").keys)
 end
 
+---@class bpgen.PumpData
+---@field name string
+---@field health number
+---@field speed number  how fast it pumps
+---@field capacity number  the fluid it holds
+---@field source integer  the rank of its energy source
+---@field source_kind string
+---@field usage number
+
 -- The pumps, weakest first: by how fast they pump, how much they hold, then the energy source and the lower energy use.
----@return {name: string, health: number, speed: number, capacity: number, source: integer, source_kind: string, usage: number}[]
+---@return bpgen.PumpData[]
 function parts.pumps()
   local pumps = {}
   for _, prototype in ipairs(parts.entities_of("pump")) do
-    local pump = parts.base_of(prototype)
+    local pump = parts.base_of(prototype) --[[@as bpgen.PumpData]]
     pump.speed, pump.capacity = prototype.get_pumping_speed(), prototype.fluid_capacity
     pump.source, pump.usage = parts.energy_source_rank(prototype), prototype.get_max_energy_usage()
     pump.source_kind = parts.energy_source_kind(prototype)

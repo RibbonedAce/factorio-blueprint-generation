@@ -20,7 +20,7 @@ local OPPOSITE = {[north] = south, [east] = west, [south] = north, [west] = east
 -- The pipes among the entities, by the tile they are on.
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
----@return table<string, bpgen.PipeTile>
+---@return table<number, bpgen.PipeTile>
 local function pipes_by_tile(entities, names)
   local found = {}
   for _, entity in ipairs(entities) do
@@ -34,7 +34,7 @@ local function pipes_by_tile(entities, names)
 end
 
 -- The pipe `distance` tiles from `piece` toward `side`.
----@param pipes table<string, bpgen.PipeTile>
+---@param pipes table<number, bpgen.PipeTile>
 ---@param piece bpgen.PipeTile
 ---@param side defines.direction
 ---@param distance integer
@@ -46,7 +46,7 @@ end
 
 -- The other end of the underground pipe that `piece` is an end of: the first end in line behind it that faces the other way, unless one
 -- that faces the same way comes before it.
----@param pipes table<string, bpgen.PipeTile>
+---@param pipes table<number, bpgen.PipeTile>
 ---@param piece bpgen.PipeTile  with `open`
 ---@return bpgen.PipeTile|nil
 local function other_end(pipes, piece)
@@ -60,7 +60,7 @@ local function other_end(pipes, piece)
 end
 
 -- The pipes that `piece` joins.
----@param pipes table<string, bpgen.PipeTile>
+---@param pipes table<number, bpgen.PipeTile>
 ---@param piece bpgen.PipeTile
 ---@return bpgen.PipeTile[]
 local function joined(pipes, piece)
@@ -78,7 +78,7 @@ local function joined(pipes, piece)
 end
 
 -- The first and the last tile column, and the top and the bottom tile row, of the run of pipes that `start` is in.
----@param pipes table<string, bpgen.PipeTile>
+---@param pipes table<number, bpgen.PipeTile>
 ---@param start bpgen.PipeTile
 ---@return {first: integer, last: integer, top: integer, bottom: integer}
 local function extent_of_run(pipes, start)

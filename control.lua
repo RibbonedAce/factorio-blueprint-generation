@@ -77,5 +77,6 @@ if script.active_mods["factorio-test"] then
   if fixture_active then
     test_files[#test_files + 1] = "tests.fixture_sweep_test"
   end
+  ---@diagnostic disable-next-line: unresolved-require  -- the `factorio-test` mod is a dependency of a test run alone, so the editor has no module of that name
   require("__factorio-test__/init")(test_files)
 end

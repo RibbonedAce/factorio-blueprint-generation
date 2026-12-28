@@ -3,6 +3,9 @@
 -- putting the second next to the first. Split from scripts/gui.lua, which builds the window and handles its events. Everything here runs in event handlers, never
 -- while control.lua is first loading.
 
+-- A GUI element is indexed by the name of a child (`frame[NAME]`), which the game allows and the editor's declaration of `LuaGuiElement` does not.
+---@diagnostic disable: undefined-field
+
 local gui_window = require("scripts.gui_window")
 local recipes = require("scripts.recipes")
 

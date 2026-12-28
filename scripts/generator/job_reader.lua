@@ -47,7 +47,7 @@ local in_order = accounting.in_order
 ---@field lamp_supply_distance? number  how far a pole powers, when the blueprint gets lamps (the force has unlocked the small lamp); nil: no lamps
 ---@field labels boolean  whether the belts the player brings in get display panels (see scripts/labels.lua)
 ---@field row_labels boolean  whether the start of the pipe that brings the fluid into a row of machines that make a fluid gets a display panel (the force has unlocked the display panel)
----@field inputs? bpgen.InputOptions  asks for the design that brings in one belt of each material (see scripts/inputs.lua); nil for the original design, a belt of raw items for every chain
+---@field input_options? bpgen.InputOptions  asks for the design that brings in one belt of each material (see scripts/inputs.lua); nil for the original design, a belt of raw items for every chain
 ---@field one_product_belt? boolean  set on the job of a part whose item goes on to another part of the blueprint: it leaves on one belt, never split over two (see scripts/split_belts.lua)
 ---@field output_chest? {name: string, capacity?: number}  the chest the product goes into, when the player picked one and the blueprint has a belt of product (see `game_data.product_chest_of`): the entity to build, and, once the blueprint is made, what its inserters move a minute when that is less than the blueprint makes (the generator warns of it). The table is shared by the jobs made from this one (`job_reader.part_of`), which write to it
 ---@field output_tank? bpgen.OutputTank  the storage tank the fluid product goes into, when the player picked one and the product leaves by a pipe (see `game_data.product_tank_of`)

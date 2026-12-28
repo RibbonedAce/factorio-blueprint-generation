@@ -2,6 +2,9 @@
 -- Where the window of the mod and its two panels are, and which window is one this version of the mod built. Split from scripts/gui.lua, which builds the window and
 -- handles its events. Everything here runs in event handlers, never while control.lua is first loading.
 
+-- A GUI element is indexed by the name of a child (`frame[NAME]`), which the game allows and the editor's declaration of `LuaGuiElement` does not.
+---@diagnostic disable: undefined-field
+
 local gui_window = {}
 
 gui_window.FRAME_NAME = "blueprint-generation-frame" -- the window: the main panel at the left and the preview panel (scripts/gui_preview.lua) at the right

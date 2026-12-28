@@ -46,6 +46,7 @@ end
 ---@param gap integer
 ---@return table<string, integer[]>
 function cracking_source.connections(count, gap)
+  ---@type table<string, integer[]>
   local found = {water = {}, crude = {}, heavy = {}, light = {}, gas = {}}
   for index = 0, count - 1 do
     for name, row in pairs(rows_of(index, gap)) do

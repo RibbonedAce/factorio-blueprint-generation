@@ -15,7 +15,7 @@ local LONG_REACH = 2
 ---@class bpgen.InserterPart
 ---@field name string
 ---@field health number
----@field rotation_speed number  in turns a tick
+---@field rotation_speed number  the turns it makes a tick
 ---@field energy_per_rotation number
 ---@field reach number  how far from it, in tiles, it drops
 ---@field bulk boolean
@@ -36,7 +36,7 @@ local function describe(prototype)
   end
   local drop = assert(prototype.inserter_drop_position, "generator: the game does not give the drop position of " .. prototype.name)
   local along = assert(drop[2], "generator: the game gives the drop position of " .. prototype.name .. " as something other than a vector of two numbers")
-  local inserter = parts.base_of(prototype)
+  local inserter = parts.base_of(prototype) --[[@as bpgen.InserterPart]]
   inserter.rotation_speed, inserter.reach, inserter.bulk = rotation_speed, math.abs(along), prototype.bulk == true
   inserter.energy_per_rotation = assert(prototype.energy_per_rotation, "generator: the game does not give the energy per rotation of " .. prototype.name)
   return inserter
@@ -62,6 +62,7 @@ end
 ---@return bpgen.InserterLists
 local function lists()
   return parts.memo("inserters", function()
+    ---@type bpgen.InserterPart[], bpgen.InserterPart[], bpgen.InserterPart[]
     local short, long, bulk = {}, {}, {}
     for _, inserter in ipairs(electric_inserters()) do
       local list = inserter.bulk and bulk or (inserter.reach >= LONG_REACH and long or short)

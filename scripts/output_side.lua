@@ -198,7 +198,7 @@ local function longest_gap(size, count, reach)
     local row = pole_row(column, index, count, reached)
     if row then
       if previous then
-        longest = math.max(longest, row - previous)
+        longest = math.max(longest, row - previous) --[[@as integer]]
       end
       previous, reached = row, row + reach
       if seen[index % 2] then

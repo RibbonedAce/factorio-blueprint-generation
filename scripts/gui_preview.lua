@@ -6,6 +6,9 @@
 -- view says to press it, and when what the main panel asks for cannot be made it says why. Split from scripts/gui.lua, which keeps the window and its events.
 -- Everything here runs in event handlers, never while control.lua is first loading.
 
+-- A GUI element is indexed by the name of a child (`frame[NAME]`), which the game allows and the editor's declaration of `LuaGuiElement` does not.
+---@diagnostic disable: undefined-field
+
 local messages = require("scripts.messages")
 local preview = require("scripts.preview")
 

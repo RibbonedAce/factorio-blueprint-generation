@@ -205,7 +205,7 @@ end
 -- is Lua's way of giving every builder these methods: when `builder:add_belts()`
 -- finds no `add_belts` in the builder itself, Lua looks it up in `Builder`. A
 -- builder only lives for one `layout.build` call and is never stored in the save.
----@class bpgen.Builder
+---@class (partial) bpgen.Builder  declared again, as partial, by the files that add methods to it (scripts/layout/builder_belts.lua, builder_machines.lua, builder_fluid_output.lua)
 ---@field entities bpgen.Entity[]  the blueprint so far
 ---@field geometry bpgen.Geometry
 ---@field names bpgen.Names
@@ -582,7 +582,7 @@ end
 ---@return string
 function Builder:inserter_name(tier)
   local names = {plain = self.names.inserter, fast = self.names.fast_inserter, bulk = self.names.bulk_inserter}
-  return assert(names[tier], "layout: a side of " .. tier .. " inserters needs the name of that inserter")
+  return (assert(names[tier], "layout: a side of " .. tier .. " inserters needs the name of that inserter"))
 end
 
 -- How many rows the column would take if it had only the machines the work needs (a

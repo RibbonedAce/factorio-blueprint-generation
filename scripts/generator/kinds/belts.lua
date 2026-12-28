@@ -56,10 +56,11 @@ end
 ---@class bpgen.PlannedStage
 ---@field stage bpgen.StageData
 ---@field plan bpgen.Plan
----@field suppliers bpgen.PlannedStage[]  in the order of `stage.suppliers`
+---@field suppliers bpgen.PlannedStage[]  the steps that make its ingredients, in the order of `stage.suppliers`
 ---@field demand? bpgen.Demand[]  what the step takes itself of raw items, fuel and fluids a minute, once `raw_amounts` has run
 ---@field fluid_block? bpgen.PlannedBlock  of a step that takes a fluid that machines make: the part that makes it, planned for what the rate asks of it
 ---@field block? bpgen.PlannedBlock  of a step made in plants, the part planned for the share of the rate the recipe asks of it
+---@field fluid_output? bpgen.FluidOutput  of the root, when its machines give a fluid besides the item on their belt (see `fluid_output.of`)
 
 -- Whether the planner may build a step wide (see `bpgen.StageRequest.wide`): the blueprint is of the design with one belt of
 -- each material (which has the underground belts the woven input belts need) and the step has no raw item next to a made one. A step

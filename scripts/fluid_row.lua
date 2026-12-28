@@ -218,7 +218,7 @@ function fluid_row.turn(entities, entries, machine, size, beacon)
   local height = 0
   for _, entity in ipairs(entities) do
     local tile, across = tiles_of(entity)
-    height = math.max(height, tile.y + across)
+    height = math.max(height, tile.y + across) --[[@as integer]]
   end
   for _, entity in ipairs(entities) do
     local tile, across = tiles_of(entity)

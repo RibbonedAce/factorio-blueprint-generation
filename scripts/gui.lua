@@ -5,6 +5,9 @@
 -- what a blueprint is from generator.lua. Everything here runs in event handlers, never
 -- while control.lua is first loading.
 
+-- A GUI element is indexed by the name of a child (`frame[NAME]`), which the game allows and the editor's declaration of `LuaGuiElement` does not.
+---@diagnostic disable: undefined-field
+
 local config = require("scripts.config")
 local generator = require("scripts.generator")
 local gui_options = require("scripts.gui_options")
@@ -331,7 +334,7 @@ local function generate_blueprint(player)
 end
 
 -- The shortcut-bar button was clicked: open the window, or close it if open.
----@param event EventData.on_lua_shortcut
+---@param event {prototype_name: string, player_index: integer}  the fields of `EventData.on_lua_shortcut` it reads
 function gui.on_shortcut(event)
   if event.prototype_name ~= SHORTCUT_NAME then
     return -- some other mod's shortcut
@@ -396,7 +399,7 @@ local function press_preview_control(button)
 end
 
 -- Any GUI button anywhere was clicked. Only react to our own buttons.
----@param event EventData.on_gui_click
+---@param event {element: LuaGuiElement, player_index: integer}  the fields of `EventData.on_gui_click` it reads
 function gui.on_click(event)
   local name = event.element.name
   local player = game.get_player(event.player_index)
@@ -453,7 +456,7 @@ end
 
 -- The player picked another recipe or product, or cleared it: show the picker of the product that goes with the recipe, and the maximum rate. Or the player
 -- picked another item in the button of an option, or cleared it: keep it for the next time the window opens.
----@param event EventData.on_gui_elem_changed
+---@param event {element: LuaGuiElement, player_index: integer}  the fields of `EventData.on_gui_elem_changed` it reads
 function gui.on_elem_changed(event)
   local player = game.get_player(event.player_index)
   local option_window = window_of_option_button(event.element)
@@ -473,7 +476,7 @@ function gui.on_elem_changed(event)
 end
 
 -- The player chose another choice in the drop-down of an option: keep it for the next time the window opens, and show the maximum rate it gives.
----@param event EventData.on_gui_selection_state_changed
+---@param event {element: LuaGuiElement, player_index: integer}  the fields of `EventData.on_gui_selection_state_changed` it reads
 function gui.on_selection_changed(event)
   local element, player = event.element, game.get_player(event.player_index)
   local frame = window_above(element)
@@ -495,7 +498,7 @@ end
 
 -- The player checked or unchecked a checkbox of an option: keep what is checked for the next time the window opens, and show the maximum rate it gives. Or the box of
 -- the automatic refresh, which is another thing.
----@param event EventData.on_gui_checked_state_changed
+---@param event {element: LuaGuiElement, player_index: integer}  the fields of `EventData.on_gui_checked_state_changed` it reads
 function gui.on_checked_state_changed(event)
   local element, player = event.element, game.get_player(event.player_index)
   local frame = window_above(element)
@@ -517,7 +520,7 @@ local function is_rate_field(element)
 end
 
 -- The player typed in the rate field: only note that it is not done with, as the preview is not made for each key.
----@param event EventData.on_gui_text_changed
+---@param event {element: LuaGuiElement, player_index: integer}  the fields of `EventData.on_gui_text_changed` it reads
 function gui.on_text_changed(event)
   local player = game.get_player(event.player_index)
   if player and is_rate_field(event.element) then
@@ -526,7 +529,7 @@ function gui.on_text_changed(event)
 end
 
 -- The player pressed Enter in the rate field: it is done with.
----@param event EventData.on_gui_confirmed
+---@param event {element: LuaGuiElement, player_index: integer}  the fields of `EventData.on_gui_confirmed` it reads
 function gui.on_confirmed(event)
   local player = game.get_player(event.player_index)
   if player and is_rate_field(event.element) then
@@ -535,7 +538,7 @@ function gui.on_confirmed(event)
 end
 
 -- The player pressed Esc or E while our window was open.
----@param event EventData.on_gui_closed
+---@param event {element?: LuaGuiElement, player_index: integer}  the fields of `EventData.on_gui_closed` it reads
 function gui.on_closed(event)
   local element, player = event.element, game.get_player(event.player_index)
   if not (player and element and element.valid and element.name == FRAME_NAME) then

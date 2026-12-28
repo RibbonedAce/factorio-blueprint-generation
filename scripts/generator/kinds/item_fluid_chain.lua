@@ -121,7 +121,7 @@ function item_fluid_chain_kind.plan_final(job, fit)
     return nil, reason, max_rate, job
   end
   local tiered, used = belt_tiers.with_tier_that_works(job, belt_flow.of_final_plants(job, plan), job.root.item, "input", function(part)
-    return planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(part, fit))
+    return (planner.plan_item_fluid_plants(item_fluid_chain_kind.item_fluid_request(part, fit))) -- the plan only: `with_tier_that_works` uses the first value
   end)
   return tiered or plan, nil, nil, used
 end
@@ -170,7 +170,7 @@ end
 ---@return number|nil
 local function most_second_item(job, belts_job)
   if belts_job then
-    return planner.max_tree_rate(belts_kind.tree_request(belts_job))
+    return (planner.max_tree_rate(belts_kind.tree_request(belts_job))) -- the most only, not the reason that comes with it
   end
   return planner.lane_items_per_minute(job.belt_speed)
 end

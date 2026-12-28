@@ -128,6 +128,7 @@ end
 ---@param items string[]
 ---@return number|nil
 local function flow_of_belt(planned, items)
+  ---@type number
   local most = 0
   for _, item in ipairs(items) do
     local flow = ingredient_flow(planned, item)

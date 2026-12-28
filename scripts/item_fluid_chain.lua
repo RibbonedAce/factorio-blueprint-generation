@@ -220,12 +220,18 @@ end
 -- band, so that the display panel of the belt that comes in at its first row has room (see scripts/labels.lua).
 local BAND_ENTRY_TOP = -2
 
+---@class bpgen.BringInRequest
+---@field band? bpgen.BandRequest  the band the belts of raw items come in through, when the design has one
+---@field size_of fun(entity: bpgen.Entity): integer, integer
+---@field pump? string  the pump at the water inlet
+---@field final_plants {pole: string, pipe_to_ground?: string}  the names the final plants are drawn with
+
 -- Brings in everything that comes in, at the top left corner: with `request.band`, the belts of raw items through one band (see
 -- scripts/shared_band.lua), which moves the blueprint east and down, and the pipes above it, going down through the band with underground
 -- pipes; without it, each belt and pipe on a row of its own (see scripts/corner_entries.lua). Returns the entries, from the top.
 ---@param entities bpgen.Entity[]  the blueprint, which poles are in
 ---@param starts bpgen.EntryStart[]
----@param request {band?: bpgen.BandRequest, size_of: fun(entity: bpgen.Entity): integer, integer}
+---@param request bpgen.BringInRequest
 ---@return {key: string, x: integer, y: integer}[]
 local function bring_in(entities, starts, request)
   local band = request.band
@@ -365,6 +371,7 @@ local function add_fluid_link(entities, request, places)
   local pipe, pole = request.final_plants.pipe, request.final_plants.pole
   local from = places.chain_x + chain.places.final_x + chain.final.columns.output
   local made, poles_at, trunk = rows_in_column(entities, pipe, from), rows_in_column(entities, pole, from + 1), rows_in_column(entities, pipe, places.trunk)
+  ---@type integer|nil
   local row
   for candidate = 0, chain.final.output_exit_row do
     if made[candidate] and trunk[candidate] and not poles_at[candidate] and not row then

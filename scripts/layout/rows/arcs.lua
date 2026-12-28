@@ -18,6 +18,7 @@ local BELTS = {"a", "b", "c", "d"}
 ---@field head boolean  whether it is the first product of its belt, which the belt starts with
 ---@field gadget boolean  whether it goes through the lane gadget: a head that shares its belt with another product
 ---@field rows integer  how many rows it takes: 2 with the gadget, else 1
+---@field joins? boolean  whether it is the second product of a belt, which comes down onto the arc of the head and has no rows of its own (`joins_head`)
 ---@field row integer  its first row, once assigned
 
 ---@param entities bpgen.Entity[]
@@ -84,6 +85,7 @@ end
 ---@param belt "a"|"b"|"c"|"d"
 ---@return bpgen.BeltTier|nil
 local function tier_of_belt(final, belt)
+  ---@type bpgen.BeltTier|nil
   local fastest
   for _, child in ipairs(final.children) do
     if child.belt == belt then
@@ -103,13 +105,19 @@ end
 ---@param column bpgen.Column
 ---@return integer
 local function output_start(column)
-  return column.block and column.top + column.block.output_rows.first or column.raw_row + 1
+  if not column.block then
+    return assert(column.raw_row, "rows: a column with no block has no row for its belt") + 1
+  end
+  return assert(column.top, "rows: the column has no row yet") + column.block.output_rows.first
 end
 
 ---@param column bpgen.Column
 ---@return integer
 local function output_end(column)
-  return column.block and column.top + column.block.output_rows.last or column.raw_row + 1
+  if not column.block then
+    return assert(column.raw_row, "rows: a column with no block has no row for its belt") + 1
+  end
+  return assert(column.top, "rows: the column has no row yet") + column.block.output_rows.last
 end
 
 -- The first row the arc of `child` can take: under its last output, under the final column that eats it
@@ -121,7 +129,8 @@ end
 local function lowest_arc_row(child, final, columns)
   local lowest = math.max(final.bottom, output_end(child) + 1)
   for index = child.index + 1, final.index - 1 do
-    lowest = math.max(lowest, columns[index].bottom or 0)
+    local passed = columns[index] --[[@as bpgen.Column]] -- every index between the two columns is a column
+    lowest = math.max(lowest, passed.bottom or 0)
   end
   return lowest
 end
@@ -133,8 +142,9 @@ end
 ---@param names bpgen.SharedNames
 ---@return boolean
 local function feeds_row_under(column, names)
-  local last = column.block.height - 1
-  for _, entity in ipairs(column.block.entities) do
+  local block = assert(column.block, "rows: the column has no block")
+  local last = block.height - 1
+  for _, entity in ipairs(block.entities) do
     local puts_out = belt_names.is_belt(names, entity.name) or (belt_names.is_underground(names, entity.name) and entity.type == "output")
     if puts_out and entity.direction == south and grid.top_left_tile(entity.position).y == last then
       return true
@@ -151,7 +161,7 @@ end
 function arcs.mark_floors(columns, names)
   for _, column in ipairs(columns) do
     if column.block then
-      column.arc_floor = column.bottom + (feeds_row_under(column, names) and 1 or 0)
+      column.arc_floor = assert(column.bottom, "rows: the column has no bottom row yet") + (feeds_row_under(column, names) and 1 or 0)
     end
   end
 end
@@ -164,7 +174,8 @@ end
 local function clear_of_belt_ends(child, final, columns)
   local lowest = 0
   for index = child.index + 1, final.index - 1 do
-    lowest = math.max(lowest, columns[index].arc_floor or 0)
+    local passed = columns[index] --[[@as bpgen.Column]] -- every index between the two columns is a column
+    lowest = math.max(lowest, passed.arc_floor or 0)
   end
   return lowest
 end
@@ -177,8 +188,37 @@ end
 ---@param index integer
 ---@return boolean
 local function joins_head(children, index)
-  local child, head = children[index], children[index - 1]
-  return not child.arc.head and child.kind ~= "raw" and head ~= nil and head.belt == child.belt
+  local child, head = children[index] --[[@as bpgen.Column]], children[index - 1]
+  local arc = assert(child.arc, "rows: a column that a final column eats has no arc")
+  return not arc.head and child.kind ~= "raw" and head ~= nil and head.belt == child.belt
+end
+
+-- The lowest row that the second product of the belt of `children[index]` asks of its arc, which it joins (`joins_head`); 0 when none joins it.
+---@param final bpgen.Column
+---@param columns bpgen.Column[]
+---@param index integer
+---@return integer
+local function second_floor(final, columns, index)
+  local second = final.children[index + 1]
+  if second and joins_head(final.children, index + 1) then
+    return lowest_arc_row(second, final, columns) + 1
+  end
+  return 0
+end
+
+-- Gives the second product of the belt of `children[index]`, when it joins the arc, the row of that arc and no rows of its own. Whether one joined.
+---@param children bpgen.Column[]
+---@param index integer
+---@param arc bpgen.Arc
+---@return boolean
+local function give_second(children, index, arc)
+  local second = children[index + 1]
+  if not (second and joins_head(children, index + 1)) then
+    return false
+  end
+  local second_arc = assert(second.arc, "rows: the second product of a belt has no arc")
+  second_arc.row, second_arc.rows, second_arc.joins = arc.row, 0, true
+  return true
 end
 
 -- Gives the arc of `children[index]` of a final column its row, from how deep the arcs east of it go (`deepest`), and returns how
@@ -194,14 +234,11 @@ local function place_arc(final, columns, depths, index, deepest)
   if joins_head(children, index) then
     return math.max(deepest, depths[index])
   end
-  local child, second = children[index], children[index + 1]
-  local arc = child.arc
-  local joined = second and joins_head(children, index + 1)
+  local child = children[index] --[[@as bpgen.Column]]
+  local arc = assert(child.arc, "rows: a column that a final column eats has no arc")
   arc.row = math.max(deepest, lowest_arc_row(child, final, columns), clear_of_belt_ends(child, final, columns),
-    joined and lowest_arc_row(second, final, columns) + 1 or 0)
-  if joined then
-    second.arc.row, second.arc.rows, second.arc.joins = arc.row, 0, true
-  end
+    second_floor(final, columns, index))
+  local joined = give_second(final.children, index, arc)
   return math.max(arc.row + arc.rows, depths[index], deepest, joined and depths[index + 1] or 0)
 end
 
@@ -231,10 +268,10 @@ end
 ---@return integer
 local function input_belt_end(final, names)
   local last = -1
-  for _, entity in ipairs(final.block.entities) do
+  for _, entity in ipairs(assert(final.block, "rows: the final column has no block").entities) do
     local tile = grid.top_left_tile(entity.position)
     if belt_names.is_belt(names, entity.name) and tile.x == final.x0 then
-      last = math.max(last, tile.y)
+      last = math.max(last, tile.y) --[[@as integer]]
     end
   end
   return last
@@ -264,7 +301,8 @@ end
 ---@param target integer
 ---@param shared bpgen.BeltTierNames|nil  the tier of the belt the column's product rides (see `tier_of_belt`)
 local function add_arc(entities, names, child, target, shared)
-  local arc, x, own = child.arc, child.x_source, product_tier(child)
+  local arc = assert(child.arc, "rows: a column that a final column eats has no arc")
+  local x, own = child.x_source, product_tier(child)
   if arc.gadget then
     arcs.add_run(entities, names, x, output_start(child), arc.row, south, own)
     add_gadget(entities, names, x, arc.row, own, shared)
@@ -285,7 +323,21 @@ local function column_of_belt(final, belt)
   if belt == "a" then
     return final.x0
   end
-  return assert(({b = final.x_b, c = final.x_c, d = final.x_d})[belt], "rows: the column has no belt " .. belt)
+  return (assert(({b = final.x_b, c = final.x_c, d = final.x_d})[belt], "rows: the column has no belt " .. belt))
+end
+
+-- The row of the arc of the head of each belt of a final column, by belt.
+---@param final bpgen.Column
+---@return table<string, integer>
+local function heads_of(final)
+  local heads = {}
+  for _, child in ipairs(final.children) do
+    local arc = assert(child.arc, "rows: a column that a final column eats has no arc")
+    if arc.head then
+      heads[child.belt] = arc.row
+    end
+  end
+  return heads
 end
 
 -- The belts that carry the products north to the machines, from the arc of their head up to where the final column's own
@@ -295,16 +347,13 @@ end
 ---@param names bpgen.SharedNames
 ---@param final bpgen.Column
 local function add_risers(entities, names, final)
-  local heads = {}
-  for _, child in ipairs(final.children) do
-    if child.arc.head then
-      heads[child.belt] = child.arc.row
-    end
-  end
+  local heads = heads_of(final)
+  local block, top = assert(final.block, "rows: the final column has no block"), assert(final.top, "rows: the final column has no row yet")
   if final.woven then
+    local trunk_rows = assert(block.trunk_rows, "rows: the block of woven belts has no rows for their trunks")
     for _, belt in ipairs(BELTS) do -- not `pairs(heads)`, whose order changes from run to run in plain Lua
       if heads[belt] then
-        arcs.add_run(entities, names, column_of_belt(final, belt), final.top + final.block.trunk_rows[belt] + 1, heads[belt], north, tier_of_belt(final, belt))
+        arcs.add_run(entities, names, column_of_belt(final, belt), top + trunk_rows[belt] + 1, heads[belt], north, tier_of_belt(final, belt))
       end
     end
     return
@@ -313,7 +362,8 @@ local function add_risers(entities, names, final)
     arcs.add_run(entities, names, final.x0, input_belt_end(final, names) + 1, heads.a, north, tier_of_belt(final, "a"))
   end
   if heads.b then
-    arcs.add_run(entities, names, final.x_b, final.top + final.block.long_rows.first, heads.b, north, tier_of_belt(final, "b"))
+    local long_rows = assert(block.long_rows, "rows: the block has no rows for its long-handed inserters")
+    arcs.add_run(entities, names, final.x_b, top + long_rows.first, heads.b, north, tier_of_belt(final, "b"))
   end
 end
 

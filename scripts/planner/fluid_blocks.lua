@@ -75,7 +75,7 @@ end
 -- pair (scripts/planner/beacons.lua), and what they make a minute in all: nil for both when the request has no `boosted_speed`, or the column needs
 -- three machines or fewer or no fewer with beacons. The machines run at the speed in the field `speed_field`, or at `boosted_speed` where a beacon
 -- reaches them, and `makes` says what one of them makes a minute in a request.
----@generic T: {rate_per_minute: number, boosted_speed?: number, beaconed_that_fit?: integer}
+---@generic T: {rate_per_minute: number, boosted_speed?: number, beaconed_that_fit?: integer, energy_beacon?: boolean}
 ---@param request T
 ---@param speed_field string
 ---@param makes fun(request: T): number

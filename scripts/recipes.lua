@@ -188,6 +188,7 @@ end
 ---@return table<string, true> items
 ---@return table<string, true> fluids
 local function made_on_offer(force, can_make)
+  ---@type table<string, true>, table<string, true>
   local items, fluids = {}, {}
   for _, name in ipairs(recipes.unlocked(force, can_make)) do
     local prototype = prototypes.recipe[name]

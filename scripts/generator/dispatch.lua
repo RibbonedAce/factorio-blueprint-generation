@@ -69,7 +69,7 @@ end
 ---@param job bpgen.Job
 ---@return bpgen.PlannedBlock
 function dispatch.plan_whole_block(job)
-  return assert(dispatch.plan_block(job), "generator: a part with the blueprint's belts cannot make what it is asked, though the most it makes said it can")
+  return (assert(dispatch.plan_block(job), "generator: a part with the blueprint's belts cannot make what it is asked, though the most it makes said it can"))
 end
 
 -- Whether a kind has one tier of belts for all the belts of a blueprint of it: it says the most items a minute on one of them (`bpgen.Kind.belt_flow`).

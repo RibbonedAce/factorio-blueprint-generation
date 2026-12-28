@@ -144,7 +144,9 @@ end
 ---@param lane number
 ---@return bpgen.PureBelt[]
 local function pack_belts(item, feeders, lane)
-  local belts, current, load = {}, nil, 0
+  local belts, current = {}, nil
+  ---@type number
+  local load = 0
   for _, feeder in ipairs(feeders) do
     if not current or load + feeder.flow > constants.LANES_PER_BELT * lane + EPSILON then
       current, load = {item = item, feeders = {}}, 0

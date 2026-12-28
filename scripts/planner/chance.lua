@@ -32,7 +32,9 @@ local remembered = {}
 ---@return integer|nil
 local function crafts_exactly(successes, probability)
   local log_miss = math.log(1 - probability)
-  local log_term, cumulative, misses = successes * math.log(probability), 0, 0
+  local log_term, misses = successes * math.log(probability), 0
+  ---@type number
+  local cumulative = 0
   while misses <= MOST_TERMS do
     cumulative = cumulative + math.exp(log_term)
     if cumulative >= chance.CONFIDENCE then

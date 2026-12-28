@@ -30,7 +30,7 @@ local product_chest = {}
 
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
 
----@type table<integer, {x: integer, y: integer}>  the tile a thing facing a way looks at, as a step
+---@type table<defines.direction, {x: integer, y: integer}>  the tile a thing facing a way looks at, as a step
 local STEPS = {
   [north] = {x = 0, y = -1}, [east] = {x = 1, y = 0}, [south] = {x = 0, y = 1}, [west] = {x = -1, y = 0},
 }
@@ -231,6 +231,7 @@ end
 ---@param taken table<number, true>
 ---@return bpgen.ChestPiece[]
 local function place_ring(entities, count, end_tile, taken)
+  ---@type number
   local lowest = end_tile.last_row
   for _, entity in ipairs(entities) do
     lowest = math.max(lowest, entity.position.y)

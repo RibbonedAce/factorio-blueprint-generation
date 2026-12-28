@@ -24,7 +24,7 @@ local COVER = 10  -- tiles: every powered tile has a lamp this close
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
 
 -- The tile a belt runs on to, by the direction it faces, as a step in tiles.
----@type table<integer, {x: integer, y: integer}>
+---@type table<defines.direction, {x: integer, y: integer}>
 local STEPS = {
   [north] = {x = 0, y = -1}, [south] = {x = 0, y = 1},
   [east] = {x = 1, y = 0}, [west] = {x = -1, y = 0},

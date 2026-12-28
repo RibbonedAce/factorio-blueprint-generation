@@ -65,7 +65,10 @@ end
 ---@return bpgen.InserterTier tier
 ---@return number rate  what one inserter of it moves a minute
 local function tier_of(rates, flow)
-  local chosen, chosen_rate = nil, 0
+  ---@type bpgen.InserterTier|nil
+  local chosen = nil
+  ---@type number
+  local chosen_rate = 0
   for _, tier in ipairs(TIERS) do
     local rate = rates[tier]
     if rate and rate > chosen_rate then
@@ -174,7 +177,10 @@ end
 ---@return bpgen.InserterTier tier
 ---@return number rate
 local function best_tier(rates)
-  local chosen, chosen_rate = nil, 0
+  ---@type bpgen.InserterTier|nil
+  local chosen = nil
+  ---@type number
+  local chosen_rate = 0
   for _, tier in ipairs(TIERS) do
     if rates[tier] and rates[tier] > chosen_rate then
       chosen, chosen_rate = tier, rates[tier]

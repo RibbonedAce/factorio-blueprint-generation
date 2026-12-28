@@ -10,6 +10,7 @@ local inputs = require("scripts.inputs")
 local layout = require("scripts.layout")
 local pipe_spread = require("scripts.pipe_spread")
 local poles = require("scripts.poles")
+local shared_names = require("scripts.shared_names")
 local column_tree = require("scripts.layout.rows.column_tree")
 local trunk_pumps = require("scripts.layout.rows.trunk_pumps")
 
@@ -94,14 +95,16 @@ end
 ---@param taken table<number, true>
 ---@param final bpgen.Column  with a `supplier_column`, placed
 local function add_link(entities, names, taken, final)
-  local supplier = final.supplier_column --[[@as bpgen.Column]]
-  local out_x, trunk_x = supplier.x0 + supplier.block.product_column, final.x0 + final.block.pipe_trunk.column
+  local supplier = column_tree.placed(final.supplier_column --[[@as bpgen.Column]])
+  local placed = column_tree.placed(final)
+  local pipe_trunk = assert(placed.block.pipe_trunk, "rows: the column that takes a fluid has no trunk of pipes")
+  local out_x, trunk_x = supplier.x0 + supplier.block.product_column, placed.x0 + pipe_trunk.column
   assert(trunk_x > out_x, "rows: the pipes of a column that takes a fluid are not east of the block that makes it")
-  local trunk_rows = column_tree.pipe_rows(final.block, names, trunk_x)
+  local trunk_rows = column_tree.pipe_rows(placed.block, names, trunk_x)
   for _, y in ipairs(sorted_rows(column_tree.pipe_rows(supplier.block, names, out_x))) do
     if trunk_rows[y] and is_row_free(taken, out_x + 1, trunk_x - 1, y) then
       for x = out_x + 1, trunk_x - 1 do
-        entity_list.append(entities, {name = names.pipe, position = grid.position(x, y)})
+        entity_list.append(entities, {name = shared_names.required(names, "pipe"), position = grid.position(x, y)})
       end
       return
     end
@@ -110,7 +113,7 @@ local function add_link(entities, names, taken, final)
 end
 
 -- The trunk of pipes that goes on down beside the underground pipes of a column, from the pipe of the block that makes the fluid.
----@class bpgen.Trunk
+---@class bpgen.PipeTrunk
 ---@field x integer  the tile column
 ---@field pipe_first integer  the first row of the pipe of the block
 ---@field first integer  the first row that has no pipe yet: the pipe of the block is above it
@@ -121,7 +124,7 @@ end
 -- pipe of the block does, which is as far up as the pipes joined to it go (the flood fill of `pipe_spread`).
 ---@param entities bpgen.Entity[]  the blocks and the columns, placed
 ---@param names bpgen.SharedNames
----@param trunk bpgen.Trunk
+---@param trunk bpgen.PipeTrunk
 ---@return table<integer, true>
 local function pump_rows(entities, names, trunk)
   local top = pipe_spread.rows_of(entities, names, trunk.x, trunk.pipe_first)
@@ -139,19 +142,20 @@ end
 ---@param entities bpgen.Entity[]
 ---@param names bpgen.SharedNames
 ---@param taken table<number, true>
----@param trunk bpgen.Trunk  with its `pumps`
+---@param trunk bpgen.PipeTrunk  with its `pumps`
 ---@return table<integer, true> piped
 local function add_trunk(entities, names, taken, trunk)
+  local pumps = assert(trunk.pumps, "rows: the trunk has not been given its pumps")
   local piped, y = {}, trunk.first
   while y <= trunk.last do
-    local length = trunk.pumps[y] and 2 or 1
+    local length = pumps[y] and 2 or 1
     for row = y, y + length - 1 do
       assert(not taken[grid.key(trunk.x, row)], "rows: the pipe of a block that makes a fluid cannot go on down beside the column that takes it")
     end
     if length == 2 then
-      entity_list.append(entities, {name = names.pump, position = grid.position(trunk.x, y, 1, 2), direction = south})
+      entity_list.append(entities, {name = shared_names.required(names, "pump"), position = grid.position(trunk.x, y, 1, 2), direction = south})
     else
-      entity_list.append(entities, {name = names.pipe, position = grid.position(trunk.x, y)})
+      entity_list.append(entities, {name = shared_names.required(names, "pipe"), position = grid.position(trunk.x, y)})
       piped[y] = true
     end
     y = y + length
@@ -166,12 +170,14 @@ end
 ---@param taken table<number, true>
 ---@param final bpgen.Column  with a `supplier_column` and `block.pipe_taps`, placed
 local function add_pipe_beside(entities, names, taken, final)
-  local supplier = final.supplier_column --[[@as bpgen.Column]]
+  local supplier = column_tree.placed(final.supplier_column --[[@as bpgen.Column]])
+  local placed = column_tree.placed(final)
   local out_x = supplier.x0 + supplier.block.product_column
-  assert(final.x0 + final.block.pipe_taps == out_x + 1, "rows: the pipes of a column that takes a fluid are not right east of the block that makes it")
+  local pipe_taps = assert(placed.block.pipe_taps, "rows: the column that draws from a pipe has no column of taps")
+  assert(placed.x0 + pipe_taps == out_x + 1, "rows: the pipes of a column that takes a fluid are not right east of the block that makes it")
   local pipe = column_tree.pipe_rows(supplier.block, names, out_x)
-  local taps, out_rows = sorted_rows(column_tree.tap_rows(final.block, names, out_x + 1)), sorted_rows(pipe)
-  local trunk = {x = out_x, pipe_first = out_rows[1], first = out_rows[#out_rows] + 1, last = taps[#taps]}
+  local taps, out_rows = sorted_rows(column_tree.tap_rows(placed.block, names, out_x + 1)), sorted_rows(pipe)
+  local trunk = {x = out_x, pipe_first = out_rows[1], first = out_rows[#out_rows] + 1, last = taps[#taps]} --[[@as bpgen.PipeTrunk]] -- its pumps are given next
   trunk.pumps = pump_rows(entities, names, trunk)
   for y in pairs(add_trunk(entities, names, taken, trunk)) do
     pipe[y] = true
@@ -191,7 +197,7 @@ function pipes_and_poles.add_supplier_links(entities, columns, names)
   local taken, counted = {}, 0 -- the tiles of the first `counted` entities: a join only reads the set, and adds entities that the next one sees
   for _, column in ipairs(columns) do
     if column.supplier_column then
-      local join = column.block.pipe_taps and add_pipe_beside or add_link
+      local join = column_tree.placed(column).block.pipe_taps and add_pipe_beside or add_link
       grid.add_taken_tiles(taken, entities, counted + 1, size_of)
       counted = #entities
       join(entities, names, taken, column)
@@ -224,7 +230,8 @@ function pipes_and_poles.pipe_trunks_of(columns)
   for _, column in ipairs(columns) do
     local trunk = pipes_and_poles.pumped_trunk(column)
     if trunk then
-      trunks[#trunks + 1] = {x = column.x0 + trunk.column, y = column.top + trunk.row}
+      local placed = column_tree.placed(column)
+      trunks[#trunks + 1] = {x = placed.x0 + trunk.column, y = placed.top + trunk.row}
     end
   end
   return trunks
@@ -244,7 +251,7 @@ local function covered_by(entities, columns, names)
     local tile = grid.top_left_tile(entity.position, size_of(entity))
     left, top = math.min(left, tile.x), math.min(top, tile.y)
   end
-  return grid.taken_tiles(entities, size_of), left, top
+  return grid.taken_tiles(entities, size_of), left --[[@as integer]], top --[[@as integer]] -- a blueprint has entities
 end
 
 -- Whether every tile of a column from row `first` to row `last` is free.
@@ -283,7 +290,7 @@ local function add_pipe_up(entities, taken, names, trunk, row)
     return
   end
   if entrance - exit >= PIPE_REACH then
-    corner_entries.add_pipe_column(entities, {x = trunk.x, name = names.pipe}, exit, entrance, {taken = taken, pipe_to_ground = names.pipe_to_ground})
+    corner_entries.add_pipe_column(entities, {x = trunk.x, name = shared_names.required(names, "pipe")}, exit, entrance, {taken = taken, pipe_to_ground = names.pipe_to_ground})
     return
   end
   assert(not taken[grid.key(trunk.x, exit)] and not taken[grid.key(trunk.x, entrance)], "rows: the pipe of a column that takes a fluid has no free tile to go under the belts from")
@@ -341,7 +348,7 @@ local function assert_one_pump_serves(brought, columns, names)
   local pipes = brought
   for _, column in ipairs(columns) do
     if pipes_and_poles.pumped_trunk(column) then
-      pipes = pipes + pipes_among(column.block.entities, names)
+      pipes = pipes + pipes_among(assert(column.block, "rows: a column with a trunk has no block").entities, names)
     end
   end
   assert(pipes <= MOST_PIPES_OF_A_PUMP, "rows: the pipes of the columns that take a fluid are more than one pump serves")
@@ -397,14 +404,16 @@ end
 ---@param start bpgen.EntryStart
 ---@return bpgen.EntryStart
 local function absolute_start(column, start)
+  ---@type table<string, any>
   local copy = {}
   for key, value in pairs(start) do
     copy[key] = value
   end
+  local placed = column_tree.placed(column)
   copy.key = column.index .. ":" .. start.key
   copy.joins = start.joins and (column.index .. ":" .. start.joins) or nil
-  copy.x, copy.y = column.x0 + start.x, column.top + start.y
-  return copy
+  copy.x, copy.y = placed.x0 + start.x, placed.top + start.y
+  return copy --[[@as bpgen.EntryStart]]
 end
 
 -- Makes the starts of one fluid one entry: of the starts that no other joins (those that bring a fluid in), the later ones join the first, and so do
@@ -451,8 +460,9 @@ local function trunk_starts_of(columns, names)
   for _, column in ipairs(columns) do
     local trunk = pipes_and_poles.pumped_trunk(column)
     if trunk then
+      local placed = column_tree.placed(column)
       starts[#starts + 1] = {
-        key = "trunk:" .. column.index, x = column.x0 + trunk.column, y = column.top + trunk.row, name = names.pipe,
+        key = "trunk:" .. column.index, x = placed.x0 + trunk.column, y = placed.top + trunk.row, name = shared_names.required(names, "pipe"),
         fluid = assert(column.fed.inlet_fluid, "rows: a column that takes a fluid from the water inlet does not say which"),
       }
     end

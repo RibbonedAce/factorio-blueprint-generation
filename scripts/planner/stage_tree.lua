@@ -35,6 +35,7 @@ end
 ---@param item string  one of the ingredients
 ---@return number
 local function eaten_of(inputs, item)
+  ---@type number
   local eaten = 0
   for _, input in ipairs(inputs) do
     if input.name == item then

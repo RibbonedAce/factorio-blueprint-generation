@@ -11,6 +11,7 @@ local production = {}
 ---@param name string
 ---@return number
 local function counted_in(statistics_of, name)
+  ---@type number
   local total = 0
   for _, surface in pairs(game.surfaces) do
     total = total + statistics_of(surface).get_input_count(name)

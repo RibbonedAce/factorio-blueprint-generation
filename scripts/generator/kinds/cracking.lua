@@ -26,8 +26,22 @@ local recipe_tree = require("scripts.generator.recipe_tree")
 local module_data = require("scripts.generator.module_data")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
+local shared_names = require("scripts.shared_names")
 
 local cracking_kind = {}
+
+-- The job of a cracking blueprint, which always has the step of the oil recipe and the steps that crack (they are optional on `bpgen.Job`, which every kind reads).
+---@class bpgen.CrackingJob : bpgen.Job
+---@field source bpgen.StageData
+---@field cracking bpgen.StageData[]
+
+-- The job as that of a cracking blueprint, or a stop when it has no oil recipe or no steps that crack.
+---@param job bpgen.Job
+---@return bpgen.CrackingJob
+local function cracking_job(job)
+  assert(job.source and job.cracking, "generator: the job of a cracking blueprint has no oil recipe or no steps that crack")
+  return job --[[@as bpgen.CrackingJob]]
+end
 
 local cracking_fit = require("scripts.generator.cracking_fit")
 local consumer_kind_of, fluid_consumer_of, stages_of = cracking_fit.consumer_kind_of, cracking_fit.fluid_consumer_of, cracking_fit.stages_of
@@ -36,7 +50,7 @@ local fluids_by_box, product_box, amount_in = cracking_fit.fluids_by_box, cracki
 -- The reason the belts and the boilers of coal liquefaction cannot be built, as a message for the player, or nil: the boiler, the splitter
 -- and the underground belt exist, the force can build the last two, and the underground belt spans as far as the hop of the belt of the
 -- refineries (see scripts/liquefaction.lua).
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return LocalisedString|nil
 local function liquefaction_problem(job)
   if not job.boilers then
@@ -46,7 +60,8 @@ local function liquefaction_problem(job)
     return messages.missing_prototype()
   end
   local reach = prototypes.entity[job.names.underground].max_underground_distance
-  if not (job.can_split_belts and reach and reach >= liquefaction.belt_reach(job.source.machine_size)) then
+  local size = assert(job.source.machine_size, "generator: the oil recipe's machine has no size")
+  if not (job.can_split_belts and reach and reach >= liquefaction.belt_reach(size)) then
     return messages.liquefaction_belts(job.item_name)
   end
   return nil
@@ -73,7 +88,7 @@ function cracking_kind.problem(job)
   if not cracking_fit.poles_fit(job) then
     return messages.fluid_row_poles(job.item_name)
   end
-  return liquefaction_problem(job)
+  return liquefaction_problem(cracking_job(job))
 end
 
 -- What the planner is asked of a column of machines of a step.
@@ -114,11 +129,12 @@ end
 -- What the planner is asked of the refineries of coal liquefaction besides what it asks of any column of machines: how many crafts a minute
 -- the inserter at each refinery feeds with coal, the steam the recipe takes and what makes it, and how much coal a minute the belt brings in
 -- (both its lanes), which the boilers' fuel is taken from too.
----@param job bpgen.Job  with boilers
+---@param job bpgen.CrackingJob  with boilers
 ---@param request bpgen.CrackingRequest
 local function add_liquefaction(job, request)
   local boilers = job.boilers --[[@as bpgen.BoilerData]]
-  request.source.crafts_fed = game_data.best_inserter_of(job).rate / job.source.recipe.ingredients[1].amount
+  local coal = assert(job.source.recipe.ingredients[1], "generator: the oil recipe of coal liquefaction takes no coal")
+  request.source.crafts_fed = game_data.best_inserter_of(job).rate / coal.amount
   request.steam = {
     fluid = boilers.fluid, water = boilers.water, fuel = boilers.fuel, per_minute = boilers.per_minute, fuel_per_unit = boilers.fuel_per_unit,
   }
@@ -136,7 +152,7 @@ local function add_consumer(job, request)
 end
 
 -- What the planner is asked for the job.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return bpgen.CrackingRequest
 local function request_of(job)
   local steps = {}
@@ -160,7 +176,7 @@ end
 ---@return bpgen.CrackingMachines
 local function machines_of(stage, column)
   return {
-    machine = stage.machine, recipe = stage.recipe.name, count = column.machines,
+    machine = assert(stage.machine, "generator: a step of the cracking has no machine"), recipe = stage.recipe.name, count = column.machines,
     modules = module_data.requests(stage, column.machines, column.speed_modules), beacon = module_data.beacon_shape(stage, column.beaconed),
   }
 end
@@ -183,7 +199,7 @@ local function plants_build(job, stage, column, unloads)
 end
 
 -- What `cracking.build` is asked of the consumer: its machines, or for plants that make an item their output side as well. Nil without one.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@param plan bpgen.CrackingPlan
 ---@return bpgen.CrackingMachines|bpgen.LeftoverBuild|nil
 local function consumer_build(job, plan)
@@ -196,22 +212,23 @@ end
 
 -- What `cracking.build` is asked of the boilers, the belts and the inserters of coal liquefaction: as many boilers as the plan says, each
 -- fed by a plain inserter (which moves more than a boiler burns), and at each refinery the best inserter the force has.
----@param job bpgen.Job  with boilers
+---@param job bpgen.CrackingJob  with boilers
 ---@param plan bpgen.CrackingPlan
 ---@return bpgen.LiquefactionBuild
 local function liquefaction_build(job, plan)
   local boilers, plain = job.boilers --[[@as bpgen.BoilerData]], job.inserter
   assert(planner.inserter_items_per_minute(plain.rotation_speed, plain.stack_size, job.belt_speed) >= boilers.per_minute * boilers.fuel_per_unit,
     "generator: the plain inserter does not move as much fuel as a boiler burns at full load")
+  local planned = assert(plan.boilers, "generator: the plan of coal liquefaction has no boilers")
   return {
-    boilers = {machine = boilers.machine, count = plan.boilers.machines}, fuel_inserter = job.names.inserter,
+    boilers = {machine = boilers.machine, count = planned.machines}, fuel_inserter = job.names.inserter,
     coal_inserter = fluid_plant_kind.inserter_name(job.names, game_data.best_inserter_of(job).tier),
-    belt = job.names.belt, splitter = job.names.splitter, underground = job.names.underground,
+    belt = job.names.belt, splitter = shared_names.required(job.names, "splitter"), underground = shared_names.required(job.names, "underground"),
   }
 end
 
 -- What `cracking.build` is asked for the machines of a plan.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@param plan bpgen.CrackingPlan
 ---@return bpgen.CrackingBuild
 local function build_of(job, plan)
@@ -222,9 +239,9 @@ local function build_of(job, plan)
   return {
     product_box = product_box(job), source = machines_of(job.source, plan.source), steps = steps,
     consumer = consumer_build(job, plan), consumer_kind = consumer_kind_of(job),
-    leftover = job.leftover and plants_build(job, job.leftover, plan.leftover, true) or nil,
+    leftover = job.leftover and plants_build(job, job.leftover, assert(plan.leftover, "generator: the plan has no leftover for the step of one"), true) or nil,
     liquefaction = job.boilers and liquefaction_build(job, plan) or nil,
-    pipe = job.names.pipe, pipe_to_ground = job.names.pipe_to_ground, pole = job.names.pole, pole_wire_distance = job.names.pole_wire_distance,
+    pipe = shared_names.required(job.names, "pipe"), pipe_to_ground = job.names.pipe_to_ground, pole = job.names.pole, pole_wire_distance = job.names.pole_wire_distance,
   }
 end
 
@@ -235,7 +252,7 @@ end
 ---@return bpgen.EntryStart
 local function entry_start(job, key, start)
   local belt = key == "items"
-  return {key = key, x = start.x, y = start.y, name = belt and job.names.belt or job.names.pipe, belt = belt or nil}
+  return {key = key, x = start.x, y = start.y, name = belt and job.names.belt or shared_names.required(job.names, "pipe"), belt = belt or nil}
 end
 
 -- The entries at the top left corner, a pipe with a pump for each fluid that comes in and a belt for the item of coal liquefaction, wired
@@ -278,7 +295,7 @@ end
 
 -- The sizes of the machines by name, and the machines of each column of the plan, in the order the fluids pass them (the boilers of coal
 -- liquefaction, which make the steam, before the rest).
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@param plan bpgen.CrackingPlan
 ---@return table<string, integer|bpgen.MachineTiles> sizes
 ---@return bpgen.StageSummary[] summaries
@@ -291,23 +308,25 @@ local function machine_summaries(job, plan)
   columns[#columns + 1] = plan.consumer
   local sizes, summaries = {}, {}
   for position, stage in ipairs(stages_of(job)) do
+    local column = columns[position] --[[@as bpgen.CrackingColumn]] -- a column for every stage, in the order of `stages_of`
     sizes[stage.machine] = recipe_tree.machine_size_of(stage)
-    summaries[#summaries + 1] = {machines = columns[position].machines, machine = stage.machine}
-    if columns[position].beaconed then
-      sizes[stage.beacon.name] = constants.BEACON_SIZE
-      summaries[#summaries + 1] = {machines = math.floor(columns[position].machines / 2), machine = stage.beacon.name}
+    summaries[#summaries + 1] = {machines = column.machines, machine = stage.machine}
+    if column.beaconed then
+      local beacon = assert(stage.beacon, "generator: a column with beacons has a step with no beacon")
+      sizes[beacon.name] = constants.BEACON_SIZE
+      summaries[#summaries + 1] = {machines = math.floor(column.machines / 2), machine = beacon.name}
     end
   end
   if job.boilers then
     sizes[job.boilers.machine] = liquefaction.BOILER_TILES
-    summaries = boilers_first({machines = plan.boilers.machines, machine = job.boilers.machine}, summaries)
+    summaries = boilers_first({machines = assert(plan.boilers, "generator: the plan of coal liquefaction has no boilers").machines, machine = job.boilers.machine}, summaries)
   end
   return sizes, summaries
 end
 
 -- The heavy oil that starts the refineries of coal liquefaction, which take it too: its name and how much, what one craft of each of them
 -- takes.
----@param job bpgen.Job  with boilers
+---@param job bpgen.CrackingJob  with boilers
 ---@param plan bpgen.CrackingPlan
 ---@return string fluid
 ---@return number units
@@ -318,13 +337,13 @@ end
 
 -- The words for the player: what the blueprint makes a minute, of the product and of the leftover's item, and the fluids it takes, and
 -- for coal liquefaction the heavy oil that starts it.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@param plan bpgen.CrackingPlan
 ---@return LocalisedString
 local function ready_message(job, plan)
   local message
   if plan.leftover then
-    local item = {name = job.leftover.item, amount = plan.leftover.per_minute}
+    local item = {name = assert(job.leftover, "generator: the plan has a leftover for a job with no step of one").item, amount = plan.leftover.per_minute}
     message = messages.ready_with_leftover(plan.output_per_minute, job.item_name, plan.taken, item)
   else
     message = messages.ready(plan.output_per_minute, job.item_name, plan.taken, nil)
@@ -337,18 +356,19 @@ end
 
 -- What the source takes, by the key of its entry: the fluids by their box (of coal liquefaction: the water of its boilers, then the
 -- heavy oil that starts it), and the item it takes on a belt as "items".
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return table<string, string>
 local function brought_by(job)
   local brought = fluids_by_box(job.source.recipe.fluids)
   if job.boilers then
-    return {first = job.boilers.water, second = brought[1], items = job.source.recipe.ingredients[1].name}
+    local coal = assert(job.source.recipe.ingredients[1], "generator: the oil recipe of coal liquefaction takes no coal")
+    return {first = job.boilers.water, second = brought[1], items = coal.name}
   end
   return {first = brought[1], second = brought[2]}
 end
 
 -- What each entry brings in, by its key, for the display panels beside them: the fluids by pipes and the item by a belt.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return table<string, {name: string, type: "item"|"fluid"}>
 local function things_of(job)
   local brought = brought_by(job)
@@ -360,7 +380,7 @@ local function things_of(job)
 end
 
 -- The blueprint as a part of another, which takes its fluid (a barrel of it), planned for the rate of the job.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@return bpgen.PlannedBlock
 local function plan_cracking_block(job)
   local plan = assert(planner.plan_cracking(request_of(job)), "generator: the cracking cannot make what is asked of it, though the most it makes said it can")
@@ -376,13 +396,13 @@ local function plan_cracking_block(job)
       build.outlet, build.beside_rows = true, options and options.beside_rows
       local entities, starts, groups, product = cracking.build(build)
       local made = {entities = entities, starts = starts, groups = groups, product = assert(product, "generator: a block of cracking says no pipe it makes its fluid by")}
-      return plants_block.of_cracking(made, brought_by(job), sizes, job.names.pipe)
+      return plants_block.of_cracking(made, brought_by(job), sizes, shared_names.required(job.names, "pipe"))
     end,
   }
 end
 
 -- The blueprint for the plan, and the words for the player.
----@param job bpgen.Job
+---@param job bpgen.CrackingJob
 ---@param plan bpgen.CrackingPlan
 ---@return bpgen.Generated
 local function assemble(job, plan)
@@ -405,22 +425,33 @@ end
 ---@return number|nil max_rate
 ---@return bpgen.PlanReason|nil reason
 function cracking_kind.max_rate(job)
-  return planner.max_cracking_rate(request_of(job))
+  return planner.max_cracking_rate(request_of(cracking_job(job)))
 end
 
 -- What the blueprint takes a minute, at a rate no higher than the most it makes.
 ---@param job bpgen.Job
 ---@return bpgen.RawAmount[]
 function cracking_kind.raws(job)
-  local plan = assert(planner.plan_cracking(request_of(job)), "generator: the cracking cannot make what is asked of it, though the most it makes said it can")
+  local plan = assert(planner.plan_cracking(request_of(cracking_job(job))), "generator: the cracking cannot make what is asked of it, though the most it makes said it can")
   return plan.taken
+end
+
+-- Whether the recipe the consumer's plants make makes an item, which then rides a belt of the blueprint.
+---@param job bpgen.CrackingJob
+---@return boolean
+local function consumer_makes_item(job)
+  if not job.consumer then
+    return false
+  end
+  return assert(job.consumer.recipe.products[1], "generator: the consumer's recipe makes nothing").type ~= "fluid"
 end
 
 -- The most items a minute on a belt of the blueprint: the coal that coal liquefaction takes, what the leftover's plants make for the chests, and the item of the
 -- consumer's plants (the item the recipe picked makes, when it makes one). Nil when the blueprint cannot be planned (`bpgen.Kind.belt_flow`).
----@param job bpgen.Job
+---@param plain_job bpgen.Job
 ---@return number|nil
-function cracking_kind.belt_flow(job)
+function cracking_kind.belt_flow(plain_job)
+  local job = cracking_job(plain_job)
   local plan = planner.plan_cracking(request_of(job))
   if not plan then
     return nil
@@ -431,17 +462,18 @@ function cracking_kind.belt_flow(job)
       most = math.max(most, taken.amount)
     end
   end
-  if job.consumer and job.consumer.recipe.products[1].type ~= "fluid" then
+  if consumer_makes_item(job) then
     most = math.max(most, plan.output_per_minute)
   end
   return most
 end
 
 -- The blueprint of the job, or nil and the message for the player when it cannot be planned.
----@param job bpgen.Job
+---@param plain_job bpgen.Job
 ---@return bpgen.Generated|nil
 ---@return LocalisedString|nil error_message
-function cracking_kind.generate(job)
+function cracking_kind.generate(plain_job)
+  local job = cracking_job(plain_job)
   local plan, reason, max_rate = planner.plan_cracking(request_of(job))
   if not plan then
     ---@cast reason bpgen.PlanReason -- the planner always gives a reason when it gives no plan
@@ -450,6 +482,10 @@ function cracking_kind.generate(job)
   return assemble(job, plan)
 end
 
-cracking_kind.plan_block = plan_cracking_block
+---@param job bpgen.Job
+---@return bpgen.PlannedBlock
+function cracking_kind.plan_block(job)
+  return plan_cracking_block(cracking_job(job))
+end
 
 return cracking_kind

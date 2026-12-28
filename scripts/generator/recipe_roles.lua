@@ -219,6 +219,7 @@ end
 ---@param key string
 ---@return number|nil
 local function made_of(left, paths, key)
+  ---@type number
   local total = 0
   for index, thing in ipairs(left) do
     local path = paths[index][key]

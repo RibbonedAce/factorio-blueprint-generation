@@ -44,6 +44,7 @@ end
 ---@param name string
 ---@return number
 function throughput.taken_per_product(recipe, product_name, name)
+  ---@type number
   local taken = 0
   for _, list in ipairs({recipe.ingredients, recipe.fluids}) do
     for _, ingredient in ipairs(list) do
@@ -299,6 +300,7 @@ end
 ---@return number
 function throughput.inserter_ticks_for(rotation_speed, stack_size, belt_speed, amounts)
   local rotation_ticks, interval = 1 / rotation_speed, throughput.item_interval_ticks(belt_speed)
+  ---@type number
   local ticks = 0
   for _, amount in ipairs(amounts) do
     local full = math.floor(amount / stack_size + EPSILON)

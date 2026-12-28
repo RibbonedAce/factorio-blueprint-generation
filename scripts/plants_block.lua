@@ -49,7 +49,7 @@ local function extent_of(entities, sizes)
   for _, entity in ipairs(entities) do
     local size = sizes[entity.name] or 1
     local tile = grid.top_left_tile(entity.position, size, size)
-    width, height = math.max(width, tile.x + size), math.max(height, tile.y + size)
+    width, height = math.max(width, tile.x + size) --[[@as integer]], math.max(height, tile.y + size) --[[@as integer]]
   end
   return width, height
 end

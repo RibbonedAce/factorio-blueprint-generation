@@ -320,7 +320,7 @@ policies.MODULE_TIERS = {1, 2, 3}
 
 -- The tier among the allowed ones (from the lowest) that a row of `tier` takes: that tier if it is allowed, else the next lowest that is, and when none is lower,
 -- the next highest. 0 when none is allowed.
----@param allowed integer[]  in ascending order
+---@param allowed integer[]  the tiers, lowest first
 ---@param tier integer
 ---@return integer
 local function nearest_allowed(allowed, tier)
@@ -428,10 +428,11 @@ end
 
 -- Runs `call` with the policies in `set` in effect over the defaults (a table of policies by area; none for the defaults), and gives what it gives. The
 -- set in effect before is back when it returns, and when it stops with an error, which is then raised again as it was.
----@generic T
+---@generic T, U
 ---@param set table<bpgen.PolicyArea, bpgen.Policy>|nil
----@param call fun(): T
+---@param call fun(): T, U?  the callers give it at most two values (a result and a message)
 ---@return T
+---@return U?
 function policies.run(set, call)
   if not (set and next(set)) then
     return call()
@@ -454,6 +455,7 @@ function policies.run(set, call)
   if not results[1] then
     error(results[2], 0)
   end
+  ---@diagnostic disable-next-line: redundant-return-value  -- as many values as `call` gave, which `table.pack` counted
   return table.unpack(results, 2, results.n)
 end
 

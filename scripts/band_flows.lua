@@ -23,6 +23,7 @@ end
 ---@return number
 function band_flows.of_items(items)
   if #items >= 2 then
+    ---@type number
     local most = 0
     for _, item in ipairs(items) do
       most = math.max(most, item.amount)

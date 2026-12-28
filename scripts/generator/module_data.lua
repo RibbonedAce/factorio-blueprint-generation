@@ -97,6 +97,19 @@ local function told_with(context, kind)
   return told
 end
 
+-- The policy of the modules, which has the three parts that this file asks of it (they are optional on `bpgen.Policy`, which every area shares).
+---@class bpgen.ModulePolicy : bpgen.Policy
+---@field choose fun(candidates: table[], context?: table): table|nil
+---@field offered fun(available: table<string, table>, context?: table): table<string, table>
+---@field kind_order string[]
+
+---@return bpgen.ModulePolicy
+local function module_policy()
+  local policy = policies.of("module")
+  assert(policy.choose and policy.offered and policy.kind_order, "generator: the policy of the modules lacks its choice, its offer or its order of kinds")
+  return policy --[[@as bpgen.ModulePolicy]]
+end
+
 -- The module of a kind that the policy of the modules chooses (the best, by default) among those the force has researched (see `part_modules.kinds`) and the row
 -- takes by its place in the tree (`module_tiers`), or nil.
 ---@param force LuaForce
@@ -106,7 +119,7 @@ end
 ---@return string|nil
 local function chosen_researched(force, modules, kind, context)
   local researched = module_tiers.allowed(researched_of(force, modules), modules, context.depth)
-  local chosen = #researched > 0 and policies.of("module").choose(researched, told_with(context, kind)) or nil
+  local chosen = #researched > 0 and module_policy().choose(researched, told_with(context, kind)) or nil
   return chosen and chosen.name or nil
 end
 
@@ -125,7 +138,7 @@ function module_data.available(force, context)
     local name = chosen_researched(force, modules, kind, context)
     available[kind] = name and read_module(kind, name) or nil
   end
-  available = policies.of("module").offered(available, context)
+  available = module_policy().offered(available, context)
   return next(available) and available or nil
 end
 
@@ -141,7 +154,7 @@ end
 -- Whether the policy of the modules takes efficiency modules before speed modules, which the default policy does not.
 ---@return boolean
 local function efficiency_before_speed()
-  for _, kind in ipairs(policies.of("module").kind_order) do
+  for _, kind in ipairs(module_policy().kind_order) do
     if kind ~= "productivity" then
       return kind == "efficiency"
     end
@@ -286,6 +299,7 @@ end
 ---@param efficiency bpgen.Module|nil
 ---@return number speed_change  what the modules add to the speed of a machine
 local function add_speed_and_efficiency(stage, slots, speed, efficiency)
+  ---@type number
   local change = 0
   if speed then
     change = add_speeds(stage, slots, speed)
@@ -310,7 +324,7 @@ end
 ---@param taken bpgen.AvailableModules
 ---@return "productivity"|"speed"|"efficiency"|nil
 local function first_kind(taken)
-  for _, kind in ipairs(policies.of("module").kind_order) do
+  for _, kind in ipairs(module_policy().kind_order) do
     if taken[kind] then
       return kind
     end

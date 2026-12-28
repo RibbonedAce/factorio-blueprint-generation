@@ -464,7 +464,7 @@ end
 -- player knows which belt goes to which row.
 ---@param made number  what the machines really make a minute of `product`
 ---@param product string
----@param raws bpgen.RawAmount[]  in the order they are listed
+---@param raws bpgen.RawAmount[]  the raw items, in the order they are listed
 ---@param belts? string[]  items of the belts that come in, from the top down; nil for the original design
 ---@return LocalisedString
 function messages.ready(made, product, raws, belts)

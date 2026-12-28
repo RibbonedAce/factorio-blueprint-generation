@@ -13,12 +13,27 @@ local pure_belts = {}
 
 local south = defines.direction.south
 
+-- The tile column that the rows gave a column, which the belts of its leaves are measured from.
+---@param column bpgen.Column
+---@return integer
+local function x0_of(column)
+  return (assert(column.x0, "rows: the column has no tile column yet"))
+end
+
+-- The row, in its block, where the first belt of raw items of a chain starts.
+---@param column bpgen.Column  a chain
+---@return integer
+local function first_raw_row(column)
+  local block = assert(column.block, "rows: a chain has no block")
+  return assert(block.raw_belts[1], "rows: the block of a chain has no belt of raw items").row
+end
+
 -- The fuel that the stages of a chain burn, which comes down to the belt before the stage: a leaf for each, standing
 -- in the list just after its chain (its place is a fraction past the chain's).
 ---@param column bpgen.Column  a chain
 ---@return bpgen.FeedLeaf[]
 local function fuel_leaves_of(column)
-  local feeds, leaves = column.block.fuel_feeds, {}
+  local feeds, leaves = assert(column.block, "rows: a chain has no block").fuel_feeds, {}
   for position, fuel in ipairs(feeds) do
     leaves[position] = {index = column.index + position / (#feeds + 1), feed = fuel.stage.fuel_feed, owner = column, fuel = fuel}
   end
@@ -60,7 +75,7 @@ local function add_chain_leaves(column, leaves)
     column.second_leaf = second_leaf_of(column)
     leaves[#leaves + 1] = column.second_leaf
   end
-  leaves[#leaves + 1] = column
+  leaves[#leaves + 1] = column --[[@as bpgen.FeedLeaf]] -- a chain or a raw column is the leaf of its own belt, and has its `feed` since just above
   for _, leaf in ipairs(column.fuel_leaves) do
     leaves[#leaves + 1] = leaf
   end
@@ -94,13 +109,15 @@ end
 local function set_drops(leaves)
   for _, leaf in ipairs(leaves) do
     if leaf.plants then
-      leaf.drop_x = leaf.plants.x0 + leaf.start.x
+      leaf.drop_x = x0_of(leaf.plants) + assert(leaf.start, "rows: a leaf of a block made apart has no start").x
     elseif leaf.owner then
-      leaf.drop_x = leaf.owner.x0 + leaf.fuel.belt_column - (leaf.fuel.woven and 0 or 1)
+      local fuel = assert(leaf.fuel, "rows: a leaf of fuel has no feed of it")
+      leaf.drop_x = x0_of(leaf.owner) + fuel.belt_column - (fuel.woven and 0 or 1)
     elseif leaf.second_of then
       leaf.drop_x = leaf.second_of.x_b
     else
-      leaf.drop_x = leaf.x0 or leaf.x_source
+      local raw = leaf --[[@as bpgen.Column]] -- a belt of a raw item is its column's own leaf
+      leaf.drop_x = raw.x0 or raw.x_source
     end
   end
 end
@@ -108,17 +125,17 @@ end
 -- The first row of a chain: right under the last tile of the belts that come down to it, and low enough for the
 -- fuel of its stages to turn into the heads of their belts (see `inputs.fuel_tail`).
 ---@param column bpgen.Column  a chain
----@param ends table<bpgen.FeedLeaf, integer>
+---@param ends table<bpgen.FeedLeaf|bpgen.Column, integer>
 ---@return integer
 local function chain_top(column, ends)
   local first_belt_row = ends[column] + 1
   if column.second_leaf then
     first_belt_row = math.max(first_belt_row, ends[column.second_leaf] + 1)
   end
-  for _, leaf in ipairs(column.fuel_leaves) do
-    first_belt_row = math.max(first_belt_row, ends[leaf] + (leaf.fuel.woven and 1 or 2))
+  for _, leaf in ipairs(assert(column.fuel_leaves, "rows: a chain has no leaves of fuel")) do
+    first_belt_row = math.max(first_belt_row, ends[leaf] + (assert(leaf.fuel, "rows: a leaf of fuel has no feed of it").woven and 1 or 2))
   end
-  return first_belt_row - column.block.raw_belts[1].row
+  return first_belt_row - first_raw_row(column)
 end
 
 -- Gives every column its first row: a chain right under the last tile of the belt that comes down to it (see
@@ -127,19 +144,19 @@ end
 -- into it ends in its own first tile in the block or above it (the belt goes on down from the end of the belt that comes down from the band).
 ---@param plan bpgen.FeedPlan
 ---@param column bpgen.Column
----@param ends table<bpgen.FeedLeaf, integer>
+---@param ends table<bpgen.FeedLeaf|bpgen.Column, integer>
 ---@return integer
 local function plants_top(plan, column, ends)
-  local top = inputs.first_row_under(plan, column.x0)
-  for _, leaf in ipairs(column.plants_leaves) do
-    top = math.max(top, ends[leaf] + 1 - leaf.start.y)
+  local top = inputs.first_row_under(plan, x0_of(column))
+  for _, leaf in ipairs(assert(column.plants_leaves, "rows: a block made apart has no leaves")) do
+    top = math.max(top, ends[leaf] + 1 - assert(leaf.start, "rows: a leaf of a block made apart has no start").y) --[[@as integer]]
   end
   return top
 end
 
 ---@param plan bpgen.FeedPlan
 ---@param columns bpgen.Column[]
----@param ends table<bpgen.FeedLeaf, integer>  of every leaf, the row of the last tile of its belt
+---@param ends table<bpgen.FeedLeaf|bpgen.Column, integer>  of every leaf, the row of the last tile of its belt
 ---@param names bpgen.SharedNames
 local function set_pure_rows(plan, columns, ends, names)
   for _, column in ipairs(columns) do
@@ -153,7 +170,8 @@ local function set_pure_rows(plan, columns, ends, names)
       column.raw_row = ends[column]
     end
     if column.block then
-      column.bottom = column.top + column.block.height
+      local placed = column_tree.placed(column)
+      column.bottom = placed.top + placed.block.height
     end
   end
   column_tree.align_suppliers(columns, names)
@@ -165,10 +183,12 @@ end
 ---@param column bpgen.Column  a chain
 ---@return {leaf: bpgen.FeedLeaf, row: integer}[]
 local function descents_of(column)
-  local descents = {{leaf = column, row = column.block.raw_belts[1].row}}
-  for _, leaf in ipairs(column.fuel_leaves) do
-    if leaf.fuel.woven then
-      descents[#descents + 1] = {leaf = leaf, row = leaf.fuel.row}
+  ---@type {leaf: bpgen.FeedLeaf, row: integer}[]
+  local descents = {{leaf = column --[[@as bpgen.FeedLeaf]], row = first_raw_row(column)}} -- a chain is the leaf of its own belt
+  for _, leaf in ipairs(assert(column.fuel_leaves, "rows: a chain has no leaves of fuel")) do
+    local fuel = assert(leaf.fuel, "rows: a leaf of fuel has no feed of it")
+    if fuel.woven then
+      descents[#descents + 1] = {leaf = leaf, row = fuel.row}
     end
   end
   return descents
@@ -181,17 +201,20 @@ end
 ---@param entities bpgen.Entity[]
 ---@param columns bpgen.Column[]
 ---@param names bpgen.SharedNames
----@param ends table<bpgen.FeedLeaf, integer>
+---@param ends table<bpgen.FeedLeaf|bpgen.Column, integer>
 ---@param tier_for? fun(per_lane: number, item: string): bpgen.BeltTierNames|nil  the tier of belts that carry that much on a lane (see `bpgen.InputOptions`)
 local function add_chain_descents(entities, columns, names, ends, tier_for)
   for _, column in ipairs(columns) do
     if column.kind == "plants" then
-      for _, leaf in ipairs(column.plants_leaves) do
-        arcs.add_run(entities, names, leaf.drop_x, ends[leaf] + 1, column.top + leaf.start.y - 1, south, inputs.leaf_tier(tier_for, leaf))
+      local top = column_tree.placed(column).top
+      for _, leaf in ipairs(assert(column.plants_leaves, "rows: a block made apart has no leaves")) do
+        local start = assert(leaf.start, "rows: a leaf of a block made apart has no start")
+        arcs.add_run(entities, names, leaf.drop_x, ends[leaf] + 1, top + start.y - 1, south, inputs.leaf_tier(tier_for, leaf))
       end
     elseif column.block and column.kind ~= "final" then
+      local top = column_tree.placed(column).top
       for _, descent in ipairs(descents_of(column)) do
-        arcs.add_run(entities, names, descent.leaf.drop_x, ends[descent.leaf] + 1, column.top + descent.row - 1, south, inputs.leaf_tier(tier_for, descent.leaf))
+        arcs.add_run(entities, names, descent.leaf.drop_x, ends[descent.leaf] + 1, top + descent.row - 1, south, inputs.leaf_tier(tier_for, descent.leaf))
       end
     end
   end
@@ -209,14 +232,15 @@ end
 -- The belts that bring the fuel from the end of its descent to the head of the belt before its stage, for every chain.
 ---@param columns bpgen.Column[]  with their rows
 ---@param names bpgen.SharedNames
----@param ends table<bpgen.FeedLeaf, integer>
+---@param ends table<bpgen.FeedLeaf|bpgen.Column, integer>
 ---@param tier_for? fun(per_lane: number, item: string): bpgen.BeltTierNames|nil
 ---@return bpgen.NewEntity[]
 local function fuel_tails(columns, names, ends, tier_for)
   local tails = {}
   for _, column in ipairs(columns) do
     for _, leaf in ipairs(column.fuel_leaves or {}) do
-      local tail = leaf.fuel.woven and {} or inputs.fuel_tail(names, leaf.drop_x, ends[leaf], column.top + leaf.fuel.row, inputs.leaf_tier(tier_for, leaf))
+      local fuel = assert(leaf.fuel, "rows: a leaf of fuel has no feed of it")
+      local tail = fuel.woven and {} or inputs.fuel_tail(names, leaf.drop_x, ends[leaf], column_tree.placed(column).top + fuel.row, inputs.leaf_tier(tier_for, leaf))
       for _, entity in ipairs(tail) do
         tails[#tails + 1] = entity
       end

@@ -95,7 +95,7 @@ end
 ---@param options? bpgen.GenerateOptions
 ---@return bpgen.BasicPart[]
 function generator.missing_basics(force, options)
-  return policies.run(options and options.policies, function() return basics.missing(force) end)
+  return (policies.run(options and options.policies, function() return basics.missing(force) end))
 end
 
 -- Whether the force can build the machines of a recipe and of every step of its tree, by what the unlock policy in effect says of the machines.
@@ -110,7 +110,7 @@ end
 ---@param options? bpgen.GenerateOptions
 ---@return string[] names  sorted
 function generator.recipes_on_offer(force, options)
-  return policies.run(options and options.policies, function() return recipes.unlocked(force, can_build_machines(force)) end)
+  return (policies.run(options and options.policies, function() return recipes.unlocked(force, can_build_machines(force)) end))
 end
 
 -- The filters of the picker of recipes of the window: for what the recipes on offer make (see `recipes.picker_filters`).
@@ -118,7 +118,7 @@ end
 ---@param options? bpgen.GenerateOptions
 ---@return RecipePrototypeFilter[]
 function generator.picker_filters(force, options)
-  return policies.run(options and options.policies, function() return recipes.picker_filters(force, can_build_machines(force)) end)
+  return (policies.run(options and options.policies, function() return recipes.picker_filters(force, can_build_machines(force)) end))
 end
 
 -- The tiers of module of which the force has unlocked a module, as a set (see `part_modules.unlocked_tiers`), which the window is built from: it shows the options
@@ -127,7 +127,7 @@ end
 ---@param options? bpgen.GenerateOptions
 ---@return table<integer, true>
 function generator.unlocked_module_tiers(force, options)
-  return policies.run(options and options.policies, function() return part_modules.unlocked_tiers(force) end)
+  return (policies.run(options and options.policies, function() return part_modules.unlocked_tiers(force) end))
 end
 
 -- The line the window shows under the rate field: the most one blueprint of

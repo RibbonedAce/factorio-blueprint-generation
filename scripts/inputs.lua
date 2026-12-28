@@ -58,6 +58,30 @@ local MIN_REACH = inputs.MIN_REACH
 -- How far a feeder row is from its trunk's row, by the role of the feeder.
 local FEEDER_OFFSET = {a = -1, b = 1, pure = 0}
 
+-- A value that an earlier phase of the layout gives (the row of a trunk, the column of a bus, the column a leaf's belt comes down), or a stop that
+-- names it when that phase has not run.
+---@generic T
+---@param value T|nil
+---@param what string
+---@return T
+local function laid(value, what)
+  return (assert(value, "inputs: " .. what .. " is not laid out yet"))
+end
+
+-- The first item of a trunk, which they all have.
+---@param items string[]
+---@return string
+local function first_item(items)
+  return (assert(items[1], "inputs: a belt of the band carries no item"))
+end
+
+-- The name of the first item that a leaf takes, which they all take.
+---@param leaf bpgen.FeedLeaf
+---@return string
+local function first_leaf_item(leaf)
+  return (assert(leaf.feed.items[1], "inputs: a leaf takes no item")).name
+end
+
 -- The entities of the top band as they are drawn, without their numbers.
 ---@class bpgen.Band
 ---@field entities bpgen.NewEntity[]
@@ -104,7 +128,8 @@ function Band:add_splitter(column, row, way, tier)
   if way == north or way == south then
     width, height = 2, 1
   end
-  self.entities[#self.entities + 1] = {name = (tier or self.names).splitter, position = grid.position(column, row, width, height), direction = way}
+  local name = assert((tier or self.names).splitter, "inputs: the names give no splitter for the band")
+  self.entities[#self.entities + 1] = {name = name, position = grid.position(column, row, width, height), direction = way}
 end
 
 ---@param column integer
@@ -113,7 +138,8 @@ end
 ---@param kind "input"|"output"  the entrance or the exit
 ---@param tier? bpgen.BeltTierNames  an entrance and its exit have the same tier
 function Band:add_underground(column, row, way, kind, tier)
-  self.entities[#self.entities + 1] = {name = (tier or self.names).underground, position = grid.position(column, row), direction = way, type = kind}
+  local name = assert((tier or self.names).underground, "inputs: the names give no underground belt for the band")
+  self.entities[#self.entities + 1] = {name = name, position = grid.position(column, row), direction = way, type = kind}
 end
 
 -- Belts east along `row` from column `first` to column `last`.
@@ -133,7 +159,7 @@ end
 ---@return bpgen.PureBelt|nil
 function Band:bus_ahead(column, row)
   for _, bus in ipairs(self.buses) do
-    if bus.column - 1 == column and row >= bus.entry and row <= bus.last then
+    if laid(bus.column, "the column of a bus") - 1 == column and row >= laid(bus.entry, "the entry of a bus") and row <= laid(bus.last, "the last row of a bus") then
       return bus
     end
   end
@@ -150,9 +176,10 @@ function Band:add_route(row, first, last, tier)
   while column <= last do
     local bus = self:bus_ahead(column, row)
     if bus then
+      local bus_column = laid(bus.column, "the column of a bus")
       self:add_underground(column, row, east, "input", tier)
-      self:add_underground(bus.column + 2, row, east, "output", tier)
-      column = bus.column + 3
+      self:add_underground(bus_column + 2, row, east, "output", tier)
+      column = bus_column + 3
     else
       self:add_belt(column, row, east, tier)
       column = column + 1
@@ -223,7 +250,7 @@ function inputs.first_row_under(plan, x)
   local lowest
   for _, trunk in ipairs(plan.trunks) do
     if trunk.east > x then
-      lowest = math.max(lowest or 0, trunk.row)
+      lowest = math.max(lowest or 0, laid(trunk.row, "the row of a trunk")) --[[@as integer]]
     end
   end
   return lowest and lowest + 2 or 0
@@ -236,10 +263,11 @@ local function give_trunk_rows(plan)
   local first = #plan.buses > 0 and #plan.buses + 2 or 1
   for number, trunk in ipairs(plan.trunks) do
     trunk.row = first + TRUNK_ROWS * (number - 1)
-    trunk.east = 0
+    local east_most = 0
     for _, leaf in ipairs(trunk.leaves) do
-      trunk.east = math.max(trunk.east, leaf.drop_x)
+      east_most = math.max(east_most, laid(leaf.drop_x, "the column a belt comes down")) --[[@as integer]]
     end
+    trunk.east = east_most
   end
 end
 
@@ -275,8 +303,9 @@ end
 ---@param bus_count integer
 local function place_bus(bus, bus_count)
   local rows_of_feeders = feeder_rows(bus)
-  bus.column = BUS_SPACING * bus_count - 2 - BUS_SPACING * bus.bus
-  bus.entry = bus.bus
+  local place = laid(bus.bus, "the place of a bus among the buses")
+  bus.column = BUS_SPACING * bus_count - 2 - BUS_SPACING * place
+  bus.entry = place
   bus.last = rows_of_feeders[#rows_of_feeders]
 end
 
@@ -326,8 +355,9 @@ function Band:feeders_of_bus(bus)
   local rows_of_feeders = feeder_rows(bus)
   local peel, split = {}, {}
   for index = 1, #rows_of_feeders - 1 do
-    peel[rows_of_feeders[index]] = by_row[rows_of_feeders[index]]
-    split[rows_of_feeders[index] - 1] = true
+    local row = rows_of_feeders[index] --[[@as integer]] -- every index up to the count is a row
+    peel[row] = by_row[row]
+    split[row - 1] = true
   end
   return peel, split
 end
@@ -337,19 +367,20 @@ end
 ---@param bus bpgen.PureBelt
 function Band:add_bus(bus)
   local flows = band_flows.bus(bus)
-  local segment, tier = 1, self:tier_of(flows[1], bus.item)
-  self:add_supply(bus.entry, bus.item)
-  self:add_across(0, bus.column - 1, bus.entry, tier)
-  self:add_belt(bus.column, bus.entry, south, tier)
+  local column, entry, last = laid(bus.column, "the column of a bus"), laid(bus.entry, "the entry of a bus"), laid(bus.last, "the last row of a bus")
+  local segment, tier = 1, self:tier_of(flows[1] --[[@as number]], bus.item)
+  self:add_supply(entry, bus.item)
+  self:add_across(0, column - 1, entry, tier)
+  self:add_belt(column, entry, south, tier)
   local peel, split = self:feeders_of_bus(bus)
-  for row = bus.entry + 1, bus.last - 1 do
-    self:add_bus_tile(bus.column, row, peel, split, tier)
+  for row = entry + 1, last - 1 do
+    self:add_bus_tile(column, row, peel, split, tier)
     if split[row] then
       segment = segment + 1
-      tier = self:tier_of(flows[segment], bus.item)
+      tier = self:tier_of(flows[segment] --[[@as number]], bus.item) -- a segment for every splitter
     end
   end
-  self:add_belt(bus.column, bus.last, east, tier)
+  self:add_belt(column, last, east, tier)
 end
 
 -- A feeder from where it leaves its bus (or comes in, for a pure belt that feeds one trunk) to the column before the mixer.
@@ -357,14 +388,15 @@ end
 ---@param feeder bpgen.Feeder
 ---@param mixer integer  the tile column of the mixers
 function Band:add_feeder(belt, feeder, mixer)
-  local tier = self:feeder_tier(feeder, belt.item)
+  local tier, row = self:feeder_tier(feeder, belt.item), laid(feeder.row, "the row of a feeder")
   if belt.bus == nil then
-    self:add_supply(feeder.row, belt.item)
-    self:add_route(feeder.row, 0, mixer - 1, tier)
+    self:add_supply(row, belt.item)
+    self:add_route(row, 0, mixer - 1, tier)
     return
   end
-  local starts_at = feeder.row == belt.last and belt.column + 1 or belt.column + 2 -- the last feeder is the end of the bus itself
-  self:add_route(feeder.row, starts_at, mixer - 1, tier)
+  local column = laid(belt.column, "the column of a bus")
+  local starts_at = row == belt.last and column + 1 or column + 2 -- the last feeder is the end of the bus itself
+  self:add_route(row, starts_at, mixer - 1, tier)
 end
 
 -- The tier of a trunk's feeder of one of its items: that item on both lanes, as much as the whole trunk takes of it.
@@ -381,11 +413,12 @@ end
 ---@param mixer integer
 ---@param tier? bpgen.BeltTierNames  the tier of the first segment of the trunk, which the first tile belongs to
 function Band:add_mixer(trunk, mixer, tier)
+  local row = laid(trunk.row, "the row of a trunk")
   if trunk.mixed then
-    self:add_belt(mixer, trunk.row - 1, south, self:trunk_feeder_tier(trunk, trunk.items[1]))
-    self:add_belt(mixer, trunk.row + 1, north, self:trunk_feeder_tier(trunk, trunk.items[2]))
+    self:add_belt(mixer, row - 1, south, self:trunk_feeder_tier(trunk, first_item(trunk.items)))
+    self:add_belt(mixer, row + 1, north, self:trunk_feeder_tier(trunk, assert(trunk.items[2], "inputs: a mixed trunk carries one item")))
   end
-  self:add_belt(mixer, trunk.row, east, tier)
+  self:add_belt(mixer, row, east, tier)
 end
 
 -- The rows of the trunks below `trunk` that reach further east than `leaf`, from the top: its belt goes under them.
@@ -415,7 +448,7 @@ end
 ---@param tier? bpgen.BeltTierNames  the tier of the belt of the leaf, which carries what the leaf takes
 ---@return integer
 function Band:add_descent(plan, trunk, leaf, tier)
-  local column, last = leaf.drop_x, trunk.row + 1
+  local column, last = laid(leaf.drop_x, "the column a belt comes down"), laid(trunk.row, "the row of a trunk") + 1
   self:add_belt(column, last, south, tier)
   for _, row in ipairs(rows_to_cross(plan, trunk, leaf)) do
     for between = last + 1, row - 2 do
@@ -434,7 +467,7 @@ end
 function Band:trunk_tiers(trunk)
   local tiers = {}
   for index, flow in ipairs(band_flows.trunk(trunk)) do
-    tiers[index] = self:tier_of(flow, trunk.items[1]) or false
+    tiers[index] = self:tier_of(flow, first_item(trunk.items)) or false
   end
   return tiers
 end
@@ -450,15 +483,16 @@ function Band:add_trunk(plan, trunk, mixer, ends)
   local column, tiers = mixer + 1, self:trunk_tiers(trunk)
   for index, leaf in ipairs(trunk.leaves) do
     local is_last, tier = index == #trunk.leaves, tiers[index] or nil
-    self:add_across(column, leaf.drop_x - (is_last and 1 or 2), trunk.row, tier)
+    local drop_x, row = laid(leaf.drop_x, "the column a belt comes down"), laid(trunk.row, "the row of a trunk")
+    self:add_across(column, drop_x - (is_last and 1 or 2), row, tier)
     if is_last then
-      self:add_belt(leaf.drop_x, trunk.row, south, tier)
+      self:add_belt(drop_x, row, south, tier)
     else
-      self:add_splitter(leaf.drop_x - 1, trunk.row, east, tier)
-      self:add_belt(leaf.drop_x, trunk.row, east, tiers[index + 1] or nil)
-      column = leaf.drop_x + 1
+      self:add_splitter(drop_x - 1, row, east, tier)
+      self:add_belt(drop_x, row, east, tiers[index + 1] or nil)
+      column = drop_x + 1
     end
-    ends[leaf] = self:add_descent(plan, trunk, leaf, self:tier_of(band_flows.leaf(leaf), leaf.feed.items[1].name))
+    ends[leaf] = self:add_descent(plan, trunk, leaf, self:tier_of(band_flows.leaf(leaf), first_leaf_item(leaf)))
   end
 end
 
@@ -513,7 +547,7 @@ end
 ---@param leaf bpgen.FeedLeaf
 ---@return bpgen.BeltTierNames|nil
 function inputs.leaf_tier(tier_for, leaf)
-  return tier_for and tier_for(band_flows.leaf(leaf), leaf.feed.items[1].name) or nil
+  return tier_for and tier_for(band_flows.leaf(leaf), first_leaf_item(leaf)) or nil
 end
 
 -- The top band for this plan, once the columns are placed (every leaf has its `drop_x`): the entities (without

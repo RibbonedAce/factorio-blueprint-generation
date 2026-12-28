@@ -58,7 +58,7 @@ end
 ---@param prototype LuaEntityPrototype
 ---@return bpgen.MachineDescriptor
 function part_machines.describe(prototype)
-  local machine = parts.base_of(prototype)
+  local machine = parts.base_of(prototype) --[[@as bpgen.MachineDescriptor]]
   machine.type, machine.tile_width, machine.tile_height = prototype.type, prototype.tile_width, prototype.tile_height
   machine.crafting_speed = assert(prototype.get_crafting_speed(), "generator: the game does not give the crafting speed of " .. prototype.name)
   machine.module_slots = prototype.module_inventory_size or 0 -- the game gives none for a machine that holds no modules

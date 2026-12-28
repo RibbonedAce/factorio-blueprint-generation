@@ -20,6 +20,7 @@ local ROWS_FOR_PIPES = 2
 ---@class bpgen.RawRun
 ---@field column bpgen.Column
 ---@field x integer  tile column it comes down
+---@field start? bpgen.EntryStart  of a belt that comes into a block made apart: where it starts in the block
 ---@field row integer
 
 -- The belts of raw items, from the one that comes down furthest east. A block made apart has one for each belt that comes into it.
@@ -93,7 +94,7 @@ end
 ---@param columns bpgen.Column[]
 ---@return bpgen.RawRun[]
 local function raw_runs_of(columns)
-  local runs = runs_from_east(columns)
+  local runs = runs_from_east(columns) --[[@as bpgen.RawRun[] ]] -- their rows are given below
   local free = has_pipe_under_too_many(columns, runs) and ROWS_FOR_PIPES or 0
   for index, run in ipairs(runs) do
     run.row = index - 1 + free * math.floor((index - 1) / MOST_BELTS_UNDER)

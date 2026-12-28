@@ -49,8 +49,8 @@ function preview.extent_of(entities)
 end
 
 ---@class bpgen.PreviewView
----@field width number  in pixels
----@field height number  in pixels
+---@field width number  the pixels across
+---@field height number  the pixels down
 
 -- How big the view of the preview is, from the screen of the player: the width is the smaller of 0.6 of the height and 0.45 of the width of the screen, in the pixels
 -- the game's GUI uses (the screen less its scale), between 400 and 800, and the height is 0.75 of it: a blueprint is more often wide than high, and the main panel
@@ -67,7 +67,7 @@ end
 -- Where a camera with a view of that size has to look, and how far it has to zoom, for a box to fill it with a little round it: the middle of the box and the zoom at
 -- which both the width and the height of the box fit, within the zooms the preview allows (a box too big for the furthest is shown from its middle, and the arrows
 -- reach the rest). The camera shows 32 pixels of a tile at a zoom of 1.
----@param box bpgen.PreviewBox  in tiles
+---@param box bpgen.PreviewBox  the box, counted in tiles
 ---@param view bpgen.PreviewView
 ---@return MapPosition position
 ---@return number zoom
@@ -212,6 +212,7 @@ function preview.build(key, entities)
   generate_chunks(surface, entities)
 
   local inventory = game.create_inventory(1) -- a blueprint to build from, which nobody holds
+  ---@diagnostic disable-next-line: undefined-field  -- a `LuaInventory` is indexed by the slot, which the API allows and the editor's declaration leaves out
   local stack = inventory[1]
   assert(stack.set_stack("blueprint"), "preview: the game gave no blueprint to build from")
   stack.set_blueprint_entities(entities)

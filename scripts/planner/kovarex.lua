@@ -33,6 +33,7 @@ local LIMIT_CRAFTS = 2
 ---@return number taken
 ---@return number given
 local function amounts_of(recipe, name)
+  ---@type number|nil, number|nil
   local taken, given
   for _, ingredient in ipairs(recipe.ingredients) do
     if ingredient.name == name then
@@ -188,7 +189,7 @@ local function beaconed_pairs(rate, without, rates, boosted, energy)
 end
 
 -- The counts `found` without beacons, with the fewer that beacons allow, and which kinds of machine have them.
----@param found {machines: integer, pairs: integer}
+---@param found {machines: integer, pairs: integer, boosted?: bpgen.BoostedRates}  gets its `boosted`
 ---@param rate number
 ---@param rates {ore: bpgen.CentrifugeRates, pair: bpgen.PairRates, taken: number}  of a plain machine of each kind
 ---@param offered bpgen.BoostedRates
