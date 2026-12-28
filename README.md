@@ -158,3 +158,7 @@ How the blueprints are laid out and what limits each recipe: [DEVELOPMENT.md](DE
 ### 1.x: Extra Support
 - (Ongoing) Address post-release issues
 - (Ongoing) Support more mods
+
+---
+
+Licensed under the MIT License, see [LICENSE](LICENSE): use it however you like, as long as you keep the copyright notice and credit the original author.
