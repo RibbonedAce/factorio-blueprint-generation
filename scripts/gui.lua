@@ -8,8 +8,10 @@
 local config = require("scripts.config")
 local generator = require("scripts.generator")
 local gui_options = require("scripts.gui_options")
+local gui_preview = require("scripts.gui_preview")
 local messages = require("scripts.messages")
 local options = require("scripts.options")
+local preview = require("scripts.preview")
 local recipes = require("scripts.recipes")
 local shortcut = require("scripts.shortcut")
 
@@ -19,7 +21,8 @@ local gui = {}
 -- They never change while the game runs, so file-level `local` constants like
 -- these are safe (only variables that CHANGE at runtime cause multiplayer desyncs).
 local SHORTCUT_NAME = shortcut.NAME
-local FRAME_NAME = "blueprint-generation-frame"
+local FRAME_NAME = "blueprint-generation-frame" -- the window: the main panel at the left and the preview panel (scripts/gui_preview.lua) at the right
+local MAIN_NAME = "blueprint-generation-main" -- the main panel, the flow that holds the rows below, the options and the buttons
 local RECIPE_ROW_NAME = "blueprint-generation-recipe-row" -- the first row: the words, the picker of the recipe and, next to it, the picker of the product
 local RECIPE_BUTTON_NAME = "blueprint-generation-recipe"
 local PRODUCT_ROW_NAME = "blueprint-generation-product-row" -- next to the recipe: the picker of the product, for a recipe that makes several
@@ -36,12 +39,39 @@ local OPTION_PREFIX, CHECK_PREFIX, RANK_PREFIX = gui_options.OPTION_PREFIX, gui_
 local TOGGLE_PREFIX, SECTION_PREFIX = gui_options.TOGGLE_PREFIX, gui_options.SECTION_PREFIX
 local saved_choices, chosen_in, kept_in, show_ranking = gui_options.saved_choices, gui_options.chosen_in, gui_options.kept_in, gui_options.show_ranking
 
+-- The main panel of the window, which holds everything the player enters and the buttons that act on it.
+---@param frame LuaGuiElement  our window
+---@return LuaGuiElement
+local function main_of(frame)
+  return frame[MAIN_NAME]
+end
+
+-- Whether a window is built as this version builds it, with the main panel and the preview panel. The saved game keeps the elements of a window, so one that an older
+-- version left open is still there after a load, with its elements where the code no longer looks for them.
+---@param frame LuaGuiElement  a window of ours
+---@return boolean
+local function is_current(frame)
+  return frame[MAIN_NAME] ~= nil and frame[gui_preview.PANEL_NAME] ~= nil
+end
+
+-- The window of the player, when there is one built as this version builds it. One of an older version is taken down, with nothing of it kept, and nil is given.
+---@param player LuaPlayer
+---@return LuaGuiElement|nil
+local function window_of(player)
+  local frame = player.gui.screen[FRAME_NAME]
+  if frame and not is_current(frame) then
+    frame.destroy()
+    return nil
+  end
+  return frame
+end
+
 -- The name of the recipe the player picked, or nil when nothing is picked. The picker is a "recipe" picker, whose value is the
 -- name of the recipe.
 ---@param frame LuaGuiElement  our window
 ---@return string|nil
 local function picked_name(frame)
-  return frame[RECIPE_ROW_NAME][RECIPE_BUTTON_NAME].elem_value --[[@as string|nil]]
+  return main_of(frame)[RECIPE_ROW_NAME][RECIPE_BUTTON_NAME].elem_value --[[@as string|nil]]
 end
 
 -- The name of the product the player picked of a recipe that makes several, or nil when there is no picker of one or nothing is
@@ -49,7 +79,7 @@ end
 ---@param frame LuaGuiElement  our window
 ---@return string|nil
 local function picked_product(frame)
-  local button = frame[RECIPE_ROW_NAME][PRODUCT_ROW_NAME][PRODUCT_BUTTON_NAME]
+  local button = main_of(frame)[RECIPE_ROW_NAME][PRODUCT_ROW_NAME][PRODUCT_BUTTON_NAME]
   return button and button.elem_value --[[@as string|nil]]
 end
 
@@ -83,18 +113,28 @@ end
 local function keep_window(player, frame)
   storage.window_state = storage.window_state or {}
   storage.window_state[player.index] = {
-    recipe = picked_name(frame), product = picked_product(frame), rate = frame[RATE_ROW_NAME][RATE_FIELD_NAME].text, sections = gui_options.open_sections(frame),
+    recipe = picked_name(frame), product = picked_product(frame), rate = main_of(frame)[RATE_ROW_NAME][RATE_FIELD_NAME].text,
+    sections = gui_options.open_sections(main_of(frame)),
   }
+end
+
+-- Take down what a window leaves: keep what it shows for the next time, and empty the surface of the preview, so that the entities of the preview are not kept in
+-- the saved game.
+---@param player LuaPlayer
+---@param frame LuaGuiElement  our window
+local function take_down(player, frame)
+  keep_window(player, frame)
+  preview.clear(player.index)
+  frame.destroy()
 end
 
 -- Remove our window if it is open, keeping what it shows for the next time. `player.gui.screen[FRAME_NAME]` looks up a direct child of the screen by name; it is nil
 -- when there is no such child.
 ---@param player LuaPlayer
 local function close_window(player)
-  local frame = player.gui.screen[FRAME_NAME]
+  local frame = window_of(player)
   if frame then
-    keep_window(player, frame)
-    frame.destroy()
+    take_down(player, frame)
   end
 end
 
@@ -117,7 +157,7 @@ end
 ---@param frame LuaGuiElement  our window
 ---@param saved? bpgen.SavedWindow
 local function show_product_picker(frame, saved)
-  local row = frame[RECIPE_ROW_NAME][PRODUCT_ROW_NAME]
+  local row = main_of(frame)[RECIPE_ROW_NAME][PRODUCT_ROW_NAME]
   row.clear()
   local recipe_name = picked_name(frame)
   local choice = recipe_name and recipes.product_choice(recipe_name)
@@ -144,14 +184,14 @@ end
 ---@return bpgen.GenerateOptions
 local function generator_options(frame, player)
   local player_settings = settings.get_player_settings(player)
-  return {policies = options.all_policies(chosen_in(frame), function(name) return player_settings[name].value end)}
+  return {policies = options.all_policies(chosen_in(main_of(frame)), function(name) return player_settings[name].value end)}
 end
 
 -- Show the options that go with the kind of product the picked recipe makes and hide the others (see `gui_options.show_for`).
 ---@param frame LuaGuiElement  our window
 local function show_options_for(frame)
   local recipe_name = picked_name(frame)
-  gui_options.show_for(frame, recipe_name and recipes.product_kind(recipe_name))
+  gui_options.show_for(main_of(frame), recipe_name and recipes.product_kind(recipe_name))
 end
 
 -- Show, at the right of the rate field, the most one blueprint of the picked recipe can make per minute, in a few words; when it cannot be made, "none" there
@@ -161,7 +201,7 @@ end
 ---@param player LuaPlayer  who has it open: the force it is for, and the settings it is read with
 local function update_max_rate(frame, player)
   local recipe_name = picked_name(frame) -- nil if nothing picked
-  local label, status = frame[RATE_ROW_NAME][MAX_RATE_LABEL_NAME], frame[STATUS_NAME]
+  local label, status = main_of(frame)[RATE_ROW_NAME][MAX_RATE_LABEL_NAME], main_of(frame)[STATUS_NAME]
   status.visible = false
   if not recipe_name then
     label.caption = messages.max_rate_no_pick()
@@ -174,10 +214,8 @@ local function update_max_rate(frame, player)
   end
 end
 
--- Build the window. Everything the player can type or pick is a child of
--- `frame` (the picker of the product in a row of its own), so Generate can find it
--- again by name later. That means the GUI itself remembers its state while it is open;
--- only the choices of the options are kept between openings, in `storage` (`saved_choices`).
+-- Build the window: the main panel at the left and the preview panel (scripts/gui_preview.lua) at the right. Everything the player can type or pick is a child of the
+-- main panel, found again by name, so the GUI remembers its state while open; what the options and the window were left with is kept between openings, in `storage`.
 ---@param player LuaPlayer
 local function open_window(player)
   close_window(player) -- never end up with two windows
@@ -186,9 +224,10 @@ local function open_window(player)
     type = "frame",
     name = FRAME_NAME,
     caption = messages.window_title(),
-    direction = "vertical",
+    direction = "horizontal",
   }
   frame.auto_center = true
+  local main = frame.add{type = "flow", name = MAIN_NAME, direction = "vertical"}
 
   -- The recipe is picked in the game's own picker of recipes, so the icons are the ones of the player's crafting menu. It offers the
   -- recipes that make what the recipes the force has unlocked make (the list is read each time the window opens, so new
@@ -198,7 +237,7 @@ local function open_window(player)
   -- not change what a force has unlocked). The same goes for the tiers of module of the options of the modules, which are shown for the tiers it has unlocked.
   local player_settings = settings.get_player_settings(player)
   local on_offer = {policies = options.setting_policies(function(name) return player_settings[name].value end)}
-  local recipe_row = frame.add{type = "flow", name = RECIPE_ROW_NAME, direction = "horizontal"}
+  local recipe_row = main.add{type = "flow", name = RECIPE_ROW_NAME, direction = "horizontal"}
   recipe_row.style.vertical_align = "center"
   gui_options.add_label(recipe_row, messages.recipe_label())
   local recipe_button = recipe_row.add{
@@ -219,55 +258,78 @@ local function open_window(player)
   show_product_picker(frame, saved)
 
   -- The rate: the words, the field, the most it can be, and the "(i)" that says what the rate is of. A line under the row says why a recipe cannot be made.
-  local rate_row = frame.add{type = "flow", name = RATE_ROW_NAME, direction = "horizontal"}
+  local rate_row = main.add{type = "flow", name = RATE_ROW_NAME, direction = "horizontal"}
   rate_row.style.vertical_align = "center"
   gui_options.add_label(rate_row, messages.rate_label())
   local rate_field = rate_row.add{type = "textfield", name = RATE_FIELD_NAME, text = saved and saved.rate or "60", numeric = true, allow_decimal = true}
   rate_field.style.width = 64
   rate_row.add{type = "label", name = MAX_RATE_LABEL_NAME}
   gui_options.add_info(rate_row, "rate")
-  local status = frame.add{type = "label", name = STATUS_NAME, visible = false}
+  local status = main.add{type = "label", name = STATUS_NAME, visible = false}
   status.style.single_line, status.style.maximal_width = false, 320 -- a message of several words wraps and does not stretch the window
 
-  gui_options.add_all(frame, player, {module_tiers = generator.unlocked_module_tiers(player.force, on_offer)})
-  gui_options.open_again(frame, saved and saved.sections or {})
+  gui_options.add_all(main, player, {module_tiers = generator.unlocked_module_tiers(player.force, on_offer)})
+  gui_options.open_again(main, saved and saved.sections or {})
   show_options_for(frame)
   update_max_rate(frame, player)
 
-  local buttons = frame.add{type = "flow", direction = "horizontal"}
+  local buttons = main.add{type = "flow", direction = "horizontal"}
   buttons.add{type = "button", name = CLOSE_BUTTON_NAME, caption = messages.close()}
   buttons.add{type = "button", name = GENERATE_BUTTON_NAME, caption = messages.generate()}
+  gui_preview.add(frame) -- at the right of the main panel, and there for as long as the window is
 
   -- Makes the Esc and E keys close our window (this raises on_gui_closed).
   player.opened = frame
 end
 
+-- Read what the player entered and make the blueprint of it, or give the message for why it cannot be made: nothing picked, no product, a rate that is not one, or the
+-- generator's own.
+---@param player LuaPlayer
+---@param frame LuaGuiElement  our window
+---@return bpgen.Generated|nil
+---@return LocalisedString|nil error_message
+local function make_blueprint(player, frame)
+  local recipe_name = picked_name(frame)                                   -- nil if nothing picked
+  local rate = tonumber(main_of(frame)[RATE_ROW_NAME][RATE_FIELD_NAME].text) -- nil if the box is empty
+  if not recipe_name then
+    return nil, messages.no_pick()
+  end
+  if lacks_product(frame, recipe_name) then
+    return nil, messages.no_product()
+  end
+  if not rate or rate <= 0 then
+    return nil, messages.bad_rate()
+  end
+  return generator.generate(recipe_name, rate, player.force, picked_product(frame), generator_options(frame, player))
+end
+
+-- Make the blueprint again, as Generate does, and show it in the preview panel instead of putting it on the cursor: built on the surface of the preview, which the
+-- camera looks at. When it cannot be made the panel says why, and the entities that were in it are taken away (the chunks stay, for the next one).
+---@param player LuaPlayer
+local function refresh_preview(player)
+  local frame = window_of(player)
+  if not frame then
+    return
+  end
+  local result, error_message = make_blueprint(player, frame)
+  if not result then
+    preview.empty(player.index)
+    gui_preview.show_message(frame, error_message --[[@as LocalisedString]])
+    return
+  end
+  gui_preview.show_built(frame, preview.build(player.index, result.entities))
+end
+
 -- Read what the player entered, generate the blueprint and put it on their cursor.
 ---@param player LuaPlayer
 local function generate_blueprint(player)
-  local frame = player.gui.screen[FRAME_NAME]
+  local frame = window_of(player)
   if not frame then
     return
   end
 
-  local recipe_name = picked_name(frame)              -- nil if nothing picked
-  local rate = tonumber(frame[RATE_ROW_NAME][RATE_FIELD_NAME].text) -- nil if the box is empty
-
-  if not recipe_name then
-    player.print(messages.no_pick())
-    return
-  end
-  if lacks_product(frame, recipe_name) then
-    player.print(messages.no_product())
-    return
-  end
-  if not rate or rate <= 0 then
-    player.print(messages.bad_rate())
-    return
-  end
-
   -- Generate first, so a failure leaves the player's cursor untouched.
-  local result, error_message = generator.generate(recipe_name, rate, player.force, picked_product(frame), generator_options(frame, player))
+  local result, error_message = make_blueprint(player, frame)
   if not result then
     player.print(error_message)
     return
@@ -311,7 +373,7 @@ function gui.on_shortcut(event)
     return
   end
 
-  if player.gui.screen[FRAME_NAME] then
+  if window_of(player) then -- one of an older version is taken down by this, and a new window opened below
     close_window(player)
     return
   end
@@ -336,7 +398,8 @@ local function ranked_option(id)
 end
 
 -- Our window, when the element stands somewhere in it (in a row, in the flow of a section, in a table: the elements of the window are in rows), else nil: the
--- parents of the element are looked through up to the screen.
+-- parents of the element are looked through up to the screen. A window of an older version (see `is_current`) is not one: what is pressed in it is left alone, and
+-- the shortcut, Esc and the buttons that act on the window take it down.
 ---@param element LuaGuiElement
 ---@return LuaGuiElement|nil
 local function window_above(element)
@@ -344,7 +407,7 @@ local function window_above(element)
   while holder and holder.name ~= FRAME_NAME do
     holder = holder.parent
   end
-  return holder
+  return holder and is_current(holder) and holder or nil
 end
 
 -- The flow of the list a button is in (the button stands in the table of its rows, in the flow of the list) and our window that holds it, or nil for a button that
@@ -408,7 +471,7 @@ local function toggle_section(button)
   if not frame then
     return -- some other mod's button
   end
-  gui_options.toggle_section(frame, button.name:sub(#TOGGLE_PREFIX + 1))
+  gui_options.toggle_section(main_of(frame), button.name:sub(#TOGGLE_PREFIX + 1))
 end
 
 -- Any GUI button anywhere was clicked. Only react to our own buttons.
@@ -422,6 +485,8 @@ function gui.on_click(event)
 
   if name == GENERATE_BUTTON_NAME then
     generate_blueprint(player)
+  elseif name == gui_preview.REFRESH_NAME then
+    refresh_preview(player)
   elseif name == CLOSE_BUTTON_NAME then
     close_window(player)
   elseif name:sub(1, #RANK_PREFIX) == RANK_PREFIX then
@@ -446,7 +511,7 @@ end
 ---@param player LuaPlayer
 ---@param frame LuaGuiElement  our window
 local function keep_chosen(player, frame)
-  local saved, chosen = saved_choices(player), kept_in(frame)
+  local saved, chosen = saved_choices(player), kept_in(main_of(frame))
   for _, option in ipairs(options.list) do
     saved[option.id] = chosen[option.id]
   end
@@ -511,9 +576,24 @@ end
 ---@param event EventData.on_gui_closed
 function gui.on_closed(event)
   local element, player = event.element, game.get_player(event.player_index)
-  if player and element and element.valid and element.name == FRAME_NAME then
-    keep_window(player, element)
-    element.destroy()
+  if not (player and element and element.valid and element.name == FRAME_NAME) then
+    return
+  end
+  if is_current(element) then
+    take_down(player, element)
+  else
+    element.destroy() -- left open by an older version (see `is_current`)
+  end
+end
+
+-- The mod or the game changed since the save was made: a window left open is taken down, and each player's preview surface cleared. What the window kept stays.
+function gui.on_configuration_changed()
+  for _, player in pairs(game.players) do
+    local frame = player.gui.screen[FRAME_NAME]
+    if frame then
+      frame.destroy()
+    end
+    preview.clear(player.index)
   end
 end
 

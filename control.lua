@@ -36,6 +36,9 @@ script.on_event(defines.events.on_gui_checked_state_changed, gui.on_checked_stat
 -- The player pressed Esc or E while our window was open.
 script.on_event(defines.events.on_gui_closed, gui.on_closed)
 
+-- The mod's version, or the game's or another mod's, changed since the save was made: a window an older version left open is taken down.
+script.on_configuration_changed(gui.on_configuration_changed)
+
 -- The tests that run in the game itself (see factorio-test.json and "Tests in the game" in DEVELOPMENT.md): they load only when the Factorio Test mod is
 -- active and this mod is the one selected for testing, never in a normal game. The list holds the module names of the test files (a file in tests/ is
 -- named "tests.the_file"). `tests.cover_sweep_test` and `tests.recipe_sweep_test` are not in the list: they make the cases of tests/cases.lua and tests/recipe_cases.lua again (see .agents/verification.md).
@@ -43,7 +46,7 @@ script.on_event(defines.events.on_gui_closed, gui.on_closed)
 -- would find a file with no tests, and the cases of the golden file are those of the base game. Each fixture has the tests that say what it shows, and
 -- the sweep of every recipe (tests/fixture_sweep_test.lua) is listed when any of them is.
 if script.active_mods["factorio-test"] then
-  local test_files = {"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.flow_test", "tests.picker_test", "tests.parts_test", "tests.recipe_graph_test", "tests.recipe_roles_test", "tests.recipe_makers_test", "tests.recipe_choices_test", "tests.policies_test", "tests.belt_tiers_test", "tests.product_chest_test", "tests.product_tank_test", "tests.made_unlock_test", "tests.basics_test", "tests.module_tiers_shown_test"}
+  local test_files = {"tests.smoke_test", "tests.oracle_test", "tests.generation_test", "tests.flow_test", "tests.picker_test", "tests.parts_test", "tests.recipe_graph_test", "tests.recipe_roles_test", "tests.recipe_makers_test", "tests.recipe_choices_test", "tests.policies_test", "tests.belt_tiers_test", "tests.product_chest_test", "tests.product_tank_test", "tests.made_unlock_test", "tests.basics_test", "tests.module_tiers_shown_test", "tests.preview_test"}
   local fixture_tests = {
     ["bpgen-fixture-big-furnace"] = "tests.big_furnace_test", ["bpgen-fixture-big-assembler"] = "tests.big_assembler_test",
     ["bpgen-fixture-no-long-inserter"] = false, ["bpgen-fixture-no-oil"] = false, ["bpgen-fixture-no-uranium"] = false,

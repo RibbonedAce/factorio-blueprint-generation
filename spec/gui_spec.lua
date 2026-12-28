@@ -11,6 +11,7 @@ local generator = require("scripts.generator")
 local gui = require("scripts.gui")
 local oil_game = require("spec.support.oil_game")
 local options = require("scripts.options")
+local preview = require("scripts.preview")
 
 local a_recipe, fluid_of = builders.a_recipe, builders.fluid_of
 
@@ -25,7 +26,19 @@ describe("the window", function()
   local unlock_by_making = false -- the value of the mod setting of the player that asks for what the force has made; a spec sets it before it opens the window
   local print_log = true -- the value of the mod setting that asks for the message after a blueprint is made, which is on to start with, as the game gives it
 
+  -- The preview (scripts/preview.lua) builds entities on a surface of the game, which the stand-in game has none of: the window is given stand-ins for what it calls, which
+  -- keep what they are asked for, and give the box that a preview of ten tiles by five has. tests/preview_test.lua builds real ones in the game.
+  local real_clear, real_empty, real_build = preview.clear, preview.empty, preview.build
+  local cleared, emptied, built -- the keys of the players whose preview was cleared for good and the ones whose entities were taken off, in order; what the last preview was built for: {key, entities}
+
   before_each(function()
+    cleared, emptied, built = {}, {}, nil
+    preview.clear = function(key) cleared[#cleared + 1] = key end
+    preview.empty = function(key) emptied[#emptied + 1] = key end
+    preview.build = function(key, entities)
+      built = {key = key, entities = entities}
+      return {surface_index = 7, box = {left = -5, top = -2.5, right = 5, bottom = 2.5}, count = #entities}
+    end
     unlock_by_making = false
     print_log = true
     -- With the crackings: they make the gas the product to start with.
@@ -43,6 +56,7 @@ describe("the window", function()
   end)
 
   after_each(function()
+    preview.clear, preview.empty, preview.build = real_clear, real_empty, real_build
     _G.game = nil
     _G.storage = nil
     _G.settings = nil
@@ -194,6 +208,206 @@ describe("the window", function()
     frame = player.gui.screen["blueprint-generation-frame"]
 
     assert.are.same({require("scripts.config").default_recipe, "60"}, {recipe_picker().elem_value, rate_field().text})
+  end)
+
+  local function clicks_refresh()
+    gui.on_click({element = {name = "blueprint-generation-refresh"}, player_index = 1})
+  end
+
+  local function preview_panel()
+    return find(frame, "blueprint-generation-preview-panel")
+  end
+
+  local function preview_camera()
+    return find(frame, "blueprint-generation-preview-camera")
+  end
+
+  local function preview_message()
+    return find(frame, "blueprint-generation-preview-message")
+  end
+
+  it("has the preview panel at the right of the main panel, in the same window, as long as the window is open", function()
+    assert.are.same({"horizontal", "blueprint-generation-main", "blueprint-generation-preview-panel"}, {frame.direction, frame.children[1].name, frame.children[2].name})
+    assert.are.equal(2, #frame.children)
+  end)
+
+  it("has the Refresh button at the bottom right of the preview panel, apart from the Generate button, which is in the main panel", function()
+    local bottom = preview_panel().children[#preview_panel().children]
+    local button = bottom.children[#bottom.children]
+
+    assert.are.same({"empty-widget", true}, {bottom.children[1].type, bottom.children[1].style.horizontally_stretchable})
+    assert.are.same({"button", "blueprint-generation-refresh", {"blueprint-generation.preview-refresh"}}, {button.type, button.name, button.caption})
+    assert.is_nil(find(frame.children[1], "blueprint-generation-refresh"))
+    assert.is_nil(find(preview_panel(), "blueprint-generation-generate"))
+    assert.is_not_nil(find(frame.children[1], "blueprint-generation-generate"))
+  end)
+
+  it("says to press Refresh, with the camera out of sight, until the first Refresh", function()
+    local hint = find(frame, "blueprint-generation-preview-hint")
+
+    assert.are.same({{"blueprint-generation.preview-hint"}, true, false, false}, {hint.caption, hint.visible, preview_camera().visible, preview_message().visible})
+    assert.is_nil(built)
+  end)
+
+  it("builds the blueprint for what the main panel says when Refresh is pressed, and shows it in the camera, fitted to it", function()
+    find(frame, "blueprint-generation-rate").text = "30"
+
+    clicks_refresh()
+
+    local expected = generator.generate("iron-plate", 30, player.force)
+    assert.are.same({1, #expected.entities}, {built.key, #built.entities})
+    local camera, position, zoom = preview_camera(), preview.fit({left = -5, top = -2.5, right = 5, bottom = 2.5}, 400)
+    assert.are.same({true, 7, {x = 0, y = 0}, zoom}, {camera.visible, camera.surface_index, camera.position, camera.zoom})
+    assert.are.same({false, false}, {find(frame, "blueprint-generation-preview-hint").visible, preview_message().visible})
+    assert.are.same({x = 0, y = 0}, position)
+  end)
+
+  it("leaves the window open and the cursor alone when Refresh is pressed, as it only shows the blueprint", function()
+    clicks_refresh()
+
+    assert.is_not_nil(player.gui.screen["blueprint-generation-frame"])
+    assert.is_nil(player.cursor_stack.entities)
+    assert.are.same({}, player.printed)
+  end)
+
+  it("builds the preview with the options of the main panel, the same blueprint as Generate makes", function()
+    local belts = find(frame, "blueprint-generation-option-belts")
+    belts.selected_index = 2
+    gui.on_selection_changed({element = belts, player_index = 1})
+
+    clicks_refresh()
+
+    local policies = require("scripts.generator.policies")
+    local expected = generator.generate("iron-plate", 60, player.force, nil, {policies = {belt = policies.shipped.belt.slowest}})
+    assert.are.same(expected.entities, built.entities)
+  end)
+
+  it("says why in the preview panel, and takes the entities that were in it away, when what the main panel asks for cannot be made", function()
+    picks_recipe(nil)
+
+    clicks_refresh()
+
+    assert.are.same({{"blueprint-generation.error-no-pick"}, true, false, {1}, {}},
+      {preview_message().caption, preview_message().visible, preview_camera().visible, emptied, cleared})
+    assert.is_nil(built)
+    assert.are.same({}, player.printed)
+  end)
+
+  it("says the generator's own message in the preview panel when the recipe cannot be made", function()
+    player.force = builders.fake_force{locked = {"iron-plate"}}
+
+    clicks_refresh()
+
+    local _, problem = generator.generate("iron-plate", 60, player.force)
+    assert.are.same({problem, true, false}, {preview_message().caption, preview_message().visible, preview_camera().visible})
+  end)
+
+  it("takes the message away and shows the camera again when Refresh is pressed once what was asked for can be made", function()
+    picks_recipe(nil)
+    clicks_refresh()
+    picks_recipe("iron-plate")
+
+    clicks_refresh()
+
+    assert.are.same({false, true}, {preview_message().visible, preview_camera().visible})
+  end)
+
+  it("empties the preview when the window is closed, by whichever way: the shortcut, Close, Esc or a blueprint made", function()
+    local function closes_by(close)
+      cleared = {}
+      close()
+      assert.are.same({1}, cleared)
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- opens it again
+      frame = player.gui.screen["blueprint-generation-frame"]
+    end
+
+    closes_by(function() gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) end)
+    closes_by(function() gui.on_click({element = {name = "blueprint-generation-close"}, player_index = 1}) end)
+    closes_by(function() gui.on_closed({element = frame, player_index = 1}) end)
+    closes_by(function() clicks_generate() end)
+  end)
+
+  it("does nothing when Refresh is pressed with no window open", function()
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes it
+    cleared = {}
+
+    assert.has_no.errors(clicks_refresh)
+
+    assert.are.same({{}, {}}, {cleared, emptied})
+    assert.is_nil(built)
+  end)
+
+  -- A window as the version before the preview built it, which a saved game can still have open: its rows are in the frame itself, with no main panel and no preview
+  -- panel. It takes the place of the window the spec opened.
+  local function opens_an_old_window()
+    if player.gui.screen["blueprint-generation-frame"] then
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes the new one
+    end
+    local old = player.gui.screen.add{type = "frame", name = "blueprint-generation-frame", direction = "vertical"}
+    old.add{type = "flow", name = "blueprint-generation-recipe-row"}.add{type = "choose-elem-button", name = "blueprint-generation-recipe"}
+    local buttons = old.add{type = "flow"}
+    buttons.add{type = "button", name = "blueprint-generation-close"}
+    buttons.add{type = "button", name = "blueprint-generation-generate"}
+    cleared, emptied = {}, {}
+    return old
+  end
+
+  it("takes a window an older version left open down when it is closed with Esc or E, without an error, and keeps nothing of it", function()
+    local old = opens_an_old_window() -- closing the new window for it keeps what that one showed
+    local kept = storage.window_state[1]
+
+    assert.has_no.errors(function() gui.on_closed({element = old, player_index = 1}) end)
+
+    assert.are.same({true, {}}, {player.gui.screen["blueprint-generation-frame"] == nil, cleared})
+    assert.are.equal(kept, storage.window_state[1])
+  end)
+
+  it("opens a new window in place of one an older version left open, when the shortcut is pressed", function()
+    local old = opens_an_old_window()
+
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+
+    local new = player.gui.screen["blueprint-generation-frame"]
+    assert.are.same({true, "blueprint-generation-main", "blueprint-generation-preview-panel"}, {new ~= old, new.children[1].name, new.children[2].name})
+  end)
+
+  it("takes a window an older version left open down when Generate, Close or Refresh is pressed in it, with no error and no blueprint", function()
+    for _, name in ipairs({"blueprint-generation-generate", "blueprint-generation-close", "blueprint-generation-refresh"}) do
+      opens_an_old_window()
+
+      assert.has_no.errors(function() gui.on_click({element = {name = name}, player_index = 1}) end, name)
+
+      assert.is_nil(player.gui.screen["blueprint-generation-frame"], name)
+      assert.are.same({nil, {}}, {player.cursor_stack.entities, player.printed}, name)
+    end
+  end)
+
+  it("leaves what is chosen or pressed in a window of an older version alone, which the new code does not know its way about in", function()
+    local old = opens_an_old_window()
+    local picker = old["blueprint-generation-recipe-row"]["blueprint-generation-recipe"]
+    local inside = {name = "blueprint-generation-toggle-modules", parent = old}
+    local rank = {name = "blueprint-generation-rank-modules/speed/up", parent = old}
+    local box = {name = "blueprint-generation-check-module-tiers/1", parent = old}
+
+    assert.has_no.errors(function()
+      gui.on_elem_changed({element = picker, player_index = 1})
+      gui.on_click({element = inside, player_index = 1})
+      gui.on_click({element = rank, player_index = 1})
+      gui.on_checked_state_changed({element = box, player_index = 1})
+      gui.on_selection_changed({element = {name = "blueprint-generation-option-belts", parent = old}, player_index = 1})
+    end)
+
+    assert.is_not_nil(player.gui.screen["blueprint-generation-frame"])
+  end)
+
+  it("takes the window down, an older one too, and empties the preview of each player, when the configuration of the game or of the mods changes", function()
+    _G.game.players = {[1] = player}
+    gui.on_configuration_changed()
+    assert.are.same({true, {1}}, {player.gui.screen["blueprint-generation-frame"] == nil, cleared})
+
+    opens_an_old_window()
+    gui.on_configuration_changed()
+    assert.are.same({true, {1}}, {player.gui.screen["blueprint-generation-frame"] == nil, cleared})
   end)
 
   it("puts the words, the picker of the recipe and the place of the picker of the product in one row, the product next to the recipe", function()
@@ -513,11 +727,11 @@ describe("the window", function()
 
     -- The section of the modules: its button, and the flow that holds the options of the modules.
     local function modules_button()
-      return frame["blueprint-generation-toggle-modules"]
+      return find(frame, "blueprint-generation-toggle-modules")
     end
 
     local function modules_section()
-      return frame["blueprint-generation-section-modules"]
+      return find(frame, "blueprint-generation-section-modules")
     end
 
     local function presses_modules_button()

@@ -80,6 +80,18 @@ function messages.generate()
   return text("generate")
 end
 
+-- The button of the preview panel that makes the blueprint again and shows it there.
+---@return LocalisedString
+function messages.preview_refresh()
+  return text("preview-refresh")
+end
+
+-- What the preview panel says until the button has been pressed.
+---@return LocalisedString
+function messages.preview_hint()
+  return text("preview-hint")
+end
+
 -- At the right of the rate field when no item is picked.
 ---@return LocalisedString
 function messages.max_rate_no_pick()
