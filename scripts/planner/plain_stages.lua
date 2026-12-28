@@ -67,12 +67,13 @@ end
 ---@return bpgen.Sizes|nil sizes
 ---@return bpgen.StageTree[]|nil lacking
 local function rebuilt(request, plain, rebuild, tools)
+  ---@type table<string, any>
   local asked = {}
   for key, value in pairs(request) do
     asked[key] = value
   end
   asked.plain = plain
-  local root = rebuild(asked)
+  local root = rebuild(asked --[[@as bpgen.TreeRequest]])
   if not root then
     return nil
   end

@@ -215,7 +215,11 @@ options.LOG_SETTING = "blueprint-generation-print-log"
 ---@return table<bpgen.PolicyArea, bpgen.Policy>|nil
 function options.setting_policies(value_of)
   ---@type table<bpgen.PolicyArea, bpgen.Policy>
-  local set = {unlock = policies.unlock_when_made(value_of(options.UNLOCK_SETTING))}
+  local set = {}
+  local unlock = policies.unlock_when_made(value_of(options.UNLOCK_SETTING))
+  if unlock then
+    set.unlock = unlock
+  end
   return next(set) and set or nil
 end
 

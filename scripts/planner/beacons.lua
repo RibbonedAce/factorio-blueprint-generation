@@ -49,7 +49,7 @@ end
 ---@return integer
 function beacons.count(machines, split)
   local reached = (split and beacons.beside_pairs or beacons.in_pairs)(machines)
-  return reached / 2
+  return math.floor(reached / 2) -- the machines a beacon reaches come in pairs
 end
 
 -- How many of `count` pairs of machines with a beacon between one pair and the next only have both machines reached, and how many do not: the
@@ -135,7 +135,7 @@ end
 ---@param stage bpgen.StageContext
 ---@return bpgen.StageContext
 local function boosted(stage)
-  local context = lone_machine.context_at(stage, stage.request.boosted_speed)
+  local context = lone_machine.context_at(stage, assert(stage.request.boosted_speed, "planner: a stage that beacons reach has a boosted speed"))
   if #stage.lanes == 4 then
     context.per_machine = belt_lanes.with_second_inserter(context.per_machine)
   end

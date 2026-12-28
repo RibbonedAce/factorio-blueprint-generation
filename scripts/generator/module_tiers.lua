@@ -23,7 +23,11 @@ function module_tiers.cap(modules, depth)
     best = math.max(best, module.tier)
   end
   local tier = depth == 0 and best or depth == 1 and math.max(1, best - 1) or 1
-  return policies.of("module_tier").tier_for(tier)
+  local tier_for = policies.of("module_tier").tier_for
+  if not tier_for then
+    error("generator: the policy of the module tiers has no tier for a row")
+  end
+  return tier_for(tier)
 end
 
 -- The modules a row at `depth` takes of those the force has researched: those of a tier up to the cap. None when the force has researched no module of a tier

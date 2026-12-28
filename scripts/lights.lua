@@ -60,7 +60,7 @@ end
 
 -- The tiles that hold something, the tiles ahead of the belts and the tiles behind the inlets.
 ---@param entities bpgen.Entity[]
----@param options bpgen.LightOptions
+---@param options bpgen.TakenOptions
 ---@return table<number, true>
 function lights.taken_tiles(entities, options)
   local taken = grid.taken_tiles(entities, options.size_of)
@@ -101,7 +101,7 @@ end
 -- The squared distance between two tiles, which is all the rules compare.
 ---@param a {x: integer, y: integer}
 ---@param b {x: integer, y: integer}
----@return integer
+---@return number
 local function squared(a, b)
   return (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2
 end

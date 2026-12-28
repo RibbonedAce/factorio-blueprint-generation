@@ -170,7 +170,7 @@ local function input_flows(job, planned)
     return has_fuel_belt and fuel > 0 and {fuel = fuel} or nil
   end
   local feed, second = stage_feeds.feeds_of(planned, planner.lane_items_per_minute(job.belt_speed))
-  return {a = lane_of_feed(feed), b = lane_of_feed(second)}
+  return {a = lane_of_feed(feed), b = lane_of_feed(second)} --[[@as table<string, number>]] -- a belt that nothing rides has no flow
 end
 
 -- Forgets every tier chosen for the steps of a tree.
@@ -334,10 +334,11 @@ local function settle(job, planned, replan)
   local current = planned
   for _ = 1, MAX_PASSES do
     set_speeds(job, current)
-    current = replan(job)
-    if not current then
+    local replanned = replan(job)
+    if not replanned then
       return nil
     end
+    current = replanned
     accounting.raw_amounts(current) -- notes what each step takes, the fuel and the raw items its belts carry
     if not drop_those_that_do_not_fit(job, current, 0) then
       return current
@@ -414,7 +415,7 @@ end
 ---@param flow number|nil
 ---@param item string  the item of the part, for the policy
 ---@param place string  what the belts are for, for the policy
----@param plan_with fun(tiered: bpgen.Job, tier: bpgen.BeltTier): T|nil|false
+---@param plan_with fun(tiered: bpgen.Job, tier: bpgen.BeltTier): T|nil
 ---@return T|nil result
 ---@return bpgen.Job used
 function belt_tiers.with_tier_that_works(job, flow, item, place, plan_with)

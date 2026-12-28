@@ -53,7 +53,7 @@ local function average_amount(prototype, index)
   if (extra and extra > 0) or made <= 0 then
     return average, nil
   end
-  return average, chance_of(prototype, product, average, made)
+  return average, chance_of(prototype, product, average, made --[[@as number]])
 end
 
 -- Copy a recipe prototype into a plain table for the planner: the items it takes in `ingredients`, the fluids in `fluids` (the

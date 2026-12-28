@@ -451,6 +451,7 @@ end
 ---@param wire_distance number
 ---@return bpgen.Entity[][]
 local function groups_of(own, wire_distance)
+  ---@type bpgen.Entity[][]
   local groups = {}
   for index, entity in ipairs(own) do
     groups[index] = {entity}

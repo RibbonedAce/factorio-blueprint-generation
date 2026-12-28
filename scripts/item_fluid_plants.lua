@@ -108,7 +108,7 @@ function item_fluid_plants.fits(plants)
 end
 
 -- The column of plants as the input and output sides draw it: with the rows of a beacon after each pair of plants when the plants have beacons.
----@param plants table  `bpgen.ItemFluidPlantsBuild.plants`
+---@param plants bpgen.PlantsOfBuild
 ---@return bpgen.MachineColumn
 local function plants_column(plants)
   return {
@@ -117,7 +117,7 @@ local function plants_column(plants)
 end
 
 -- The first row of the last plant.
----@param plants table  `bpgen.ItemFluidPlantsBuild.plants`
+---@param plants bpgen.PlantsOfBuild
 ---@return integer
 local function last_plant_row(plants)
   return output_side.machine_top(plants_column(plants), plants.count - 1)
@@ -234,7 +234,7 @@ local function add_output_side(entities, request, columns, facing)
   end
   local outputs = connection_rows(plants, "output", facing, plants.size)
   local last = last_plant_row(plants) + outputs[#outputs]
-  add_pipes(entities, request.pipe, columns.output, outputs[1], last)
+  add_pipes(entities, request.pipe, columns.output, assert(outputs[1], "item_fluid_plants: plants that give a fluid have a pipe connection for it"), last)
   return add_plant_poles(entities, request, columns), last
 end
 

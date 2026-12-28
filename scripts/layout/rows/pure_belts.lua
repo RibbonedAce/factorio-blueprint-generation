@@ -209,12 +209,13 @@ local function add_chain_descents(entities, columns, names, ends, tier_for)
       local top = column_tree.placed(column).top
       for _, leaf in ipairs(assert(column.plants_leaves, "rows: a block made apart has no leaves")) do
         local start = assert(leaf.start, "rows: a leaf of a block made apart has no start")
-        arcs.add_run(entities, names, leaf.drop_x, ends[leaf] + 1, top + start.y - 1, south, inputs.leaf_tier(tier_for, leaf))
+        arcs.add_run(entities, names, assert(leaf.drop_x, "rows: a leaf has the column of its belt"), ends[leaf] + 1, top + start.y - 1, south, inputs.leaf_tier(tier_for, leaf))
       end
     elseif column.block and column.kind ~= "final" then
       local top = column_tree.placed(column).top
       for _, descent in ipairs(descents_of(column)) do
-        arcs.add_run(entities, names, descent.leaf.drop_x, ends[descent.leaf] + 1, top + descent.row - 1, south, inputs.leaf_tier(tier_for, descent.leaf))
+        arcs.add_run(entities, names, assert(descent.leaf.drop_x, "rows: a leaf has the column of its belt"), ends[descent.leaf] + 1, top + descent.row - 1, south,
+          inputs.leaf_tier(tier_for, descent.leaf))
       end
     end
   end

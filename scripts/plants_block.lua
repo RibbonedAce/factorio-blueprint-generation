@@ -23,6 +23,7 @@ local plants_block = {}
 local function starts_of(starts, fluids, feeds)
   local told = {}
   for index, start in ipairs(starts) do
+    ---@type table<string, any>
     local copy = {}
     for key, value in pairs(start) do
       copy[key] = value
@@ -32,7 +33,7 @@ local function starts_of(starts, fluids, feeds)
     else
       copy.fluid = assert(fluids[start.key], "plants_block: no fluid is said for the pipe that starts as " .. start.key)
     end
-    told[index] = copy
+    told[index] = copy --[[@as bpgen.EntryStart]]
   end
   return told
 end
@@ -102,18 +103,23 @@ end
 
 -- An oil blueprint (`cracking.build` of a block), which makes a fluid: the pipe it leaves by is its easternmost, and its starts are
 -- the pipes of the two fluids its source takes.
----@param made {entities: bpgen.Entity[], starts: table<string, {x: integer, y: integer}|nil>, groups: bpgen.Entity[][], product: {column: integer, last_row: integer, fluid?: boolean}}
+---@param made {entities: bpgen.Entity[], starts: {first: {x: integer, y: integer}, second: {x: integer, y: integer}}, groups: bpgen.Entity[][], product: {column: integer, last_row: integer, fluid?: boolean}}
 ---@param fluids table<string, string>  what its source takes, by the key of its start ("first" and "second")
----@param sizes table<string, integer>  the tiles on a side of each machine, by name
+---@param sizes table<string, integer|bpgen.MachineTiles>  the tiles on a side of each machine, by name (a boiler, which is not square, has its width and height)
 ---@param pipe string
 ---@return bpgen.PlantsBlock
 function plants_block.of_cracking(made, fluids, sizes, pipe)
-  local starts = {}
-  for _, key in ipairs({"first", "second"}) do
-    local at = assert(made.starts[key], "plants block: an oil blueprint has the start of the pipe " .. key)
-    starts[#starts + 1] = {key = key, x = at.x, y = at.y, name = pipe}
+  local first, second = made.starts.first, made.starts.second
+  local starts = {{key = "first", x = first.x, y = first.y, name = pipe}, {key = "second", x = second.x, y = second.y, name = pipe}}
+  ---@type table<string, integer>
+  local square = {}
+  for name, size in pairs(sizes) do
+    if type(size) ~= "number" then
+      error("plants_block: the machine " .. name .. " of the block is not square, which the columns of a block have no room for")
+    end
+    square[name] = size
   end
-  return finished({entities = made.entities, groups = made.groups, starts = starts, product = made.product}, fluids, {}, sizes)
+  return finished({entities = made.entities, groups = made.groups, starts = starts, product = made.product}, fluids, {}, square)
 end
 
 -- A column of centrifuges (`centrifuges.build_block`: two items from one raw item), as a block that makes an item with another beside it: the belt it

@@ -248,6 +248,7 @@ layout.WEAVE_REACH = limits.WEAVE_REACH
 layout.LONG_HANDED_BELTS = limits.LONG_HANDED_BELTS
 layout.PIPE_COLUMNS = limits.PIPE_COLUMNS
 
+---@diagnostic disable-next-line: duplicate-set-field -- the builder defines it (scripts/layout/builder_machines.lua) after this file has declared it
 layout.connect_poles = Builder.connect_poles
 
 layout.chain_block = chain.chain_block

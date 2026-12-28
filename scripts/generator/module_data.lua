@@ -262,7 +262,7 @@ end
 ---@param module bpgen.Module
 ---@return number speed_change  what the modules add to the speed of a machine (negative: take), before the game's lowest speed
 local function add_productivity(stage, recipe, slots, module)
-  local most = assert(recipe.maximum_productivity, "generator: the game does not give the most productivity of " .. stage.recipe.name)
+  local most = assert(recipe.maximum_productivity, "generator: the game does not give the most productivity of " .. stage.recipe.name) --[[@as number]]
   local productivity = assert(module.productivity, "generator: the productivity module " .. module.name .. " gives no productivity")
   local speed = assert(module.speed, "generator: the productivity module " .. module.name .. " gives no speed effect")
   local bonus = math.min(slots * productivity, most) --[[@as number]]

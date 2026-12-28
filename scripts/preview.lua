@@ -222,6 +222,7 @@ function preview.build(key, entities)
   inventory.destroy()
   assert(#ghosts > 0, "preview: the blueprint built nothing")
 
+  ---@type bpgen.PreviewBox|nil
   local box
   for _, ghost in ipairs(ghosts) do
     local plans = ghost.insert_plan -- read first: the ghost is gone once it is revived
@@ -231,7 +232,7 @@ function preview.build(key, entities)
     box = grown(box, entity)
   end
   drop_requests(surface)
-  return {surface_index = surface.index, box = assert(box, "preview: no entity of the blueprint has a box"), count = #ghosts}
+  return {surface_index = surface.index, box = (assert(box, "preview: no entity of the blueprint has a box")), count = #ghosts}
 end
 
 return preview

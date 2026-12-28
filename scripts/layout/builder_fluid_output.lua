@@ -45,7 +45,8 @@ function Builder:add_fluid_output()
       self:add({name = underground, position = grid.position(self:fluid_tunnel_column(), at), direction = east})
     end
   end
-  for row = self:machine_top(0) + rows[1], self:machine_top(self.machine_count - 1) + rows[#rows] do
+  local first_row = assert(rows[1], "layout: the machines that give a fluid have a row for its connection")
+  for row = self:machine_top(0) + first_row, self:machine_top(self.machine_count - 1) + rows[#rows] do
     self:add({name = pipe, position = grid.position(self:fluid_tunnel_column() + 1, row), direction = north})
   end
 end

@@ -304,7 +304,8 @@ function item_fluid_chain_kind.item_fluid_plants_request(job, plan)
   plants.modules = module_data.requests(job.root, plan.plants, plan.speed_modules)
   plants.beacon = module_data.beacon_shape(job.root, plan.plants_beaconed)
   return {
-    plants = plants, inserter = names.inserter, belt = names.belt, pipe = shared_names.required(names, "pipe"), pipe_to_ground = shared_names.required(names, "pipe_to_ground"),
+    plants = plants --[[@as bpgen.PlantsOfBuild]], -- its modules and its beacon are given above
+    inserter = names.inserter, belt = names.belt, pipe = shared_names.required(names, "pipe"), pipe_to_ground = shared_names.required(names, "pipe_to_ground"),
     output_inserter = fluid_plant_kind.inserter_name(names, plan.output_tier),
     item_inserter = fluid_plant_kind.inserter_name(names, plan.input_tier),
     pole = names.pole, pole_supply_distance = names.pole_supply_distance, pole_wire_distance = names.pole_wire_distance,

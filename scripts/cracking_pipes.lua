@@ -79,7 +79,7 @@ function cracking_pipes.come_up(draw, x, after, entrance, avoid)
       row = row - 1
     end
     assert(row - 1 > after, "cracking: no row for a pipe to come up on between two ends of an underground pipe")
-    after = cracking_pipes.dips(draw, x, {{from = row, to = row}}, after, avoid)
+    after = assert(cracking_pipes.dips(draw, x, {{from = row, to = row}}, after, avoid), "cracking: a run of one row has an end drawn")
   end
   return after
 end

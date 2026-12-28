@@ -363,7 +363,7 @@ local function enriched_plan(request, rates)
   if not split then
     return nil, "rate-too-high", top
   end
-  return enriched_of(request, rates, pair, split), nil, nil
+  return enriched_of(request, rates, pair, split --[[@as {machines: integer, pairs: integer, boosted: bpgen.BoostedRates}]]), nil, nil -- `fewest` gives the counts and `boosted`
 end
 
 -- The plan for the rate asked for, or nil and why not ("rate-too-high" with the most that can be made).

@@ -22,20 +22,23 @@ end
 ---@return {from: integer, to: integer}[] hops
 ---@return integer[] shown  the rows that show belt a
 local function hops_of(rows, row_count, reach)
+  ---@type integer[]
   local shown = {}
   for row = 0, row_count - 1 do
     if rows[row] == "a" then
       shown[#shown + 1] = row
     end
   end
-  assert(#shown > 0, "weave: no row shows belt a")
+  local top = assert(shown[1], "weave: no row shows belt a")
+  ---@type {from: integer, to: integer}[]
   local hops = {}
-  if shown[1] > 0 then
-    hops[1] = {from = -1, to = shown[1]}
+  if top > 0 then
+    hops[1] = {from = -1, to = top}
   end
   for index = 1, #shown - 1 do
-    if shown[index + 1] > shown[index] + 1 then
-      hops[#hops + 1] = {from = shown[index], to = shown[index + 1]}
+    local here, next_row = assert(shown[index], "weave: a row of belt a is shown"), assert(shown[index + 1], "weave: a row of belt a is shown")
+    if next_row > here + 1 then
+      hops[#hops + 1] = {from = here, to = next_row}
     end
   end
   for _, hop in ipairs(hops) do

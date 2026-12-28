@@ -92,12 +92,13 @@ end
 function entity_list.merge(target, source, dx, dy)
   local added, numbers = {}, {}
   for index, entity in ipairs(source) do
+    ---@type table<string, any>
     local copy = {}
     for key, value in pairs(entity) do
       copy[key] = value
     end
     copy.position, copy.wires = {x = entity.position.x + dx, y = entity.position.y + dy}, nil
-    entity_list.append(target, copy)
+    entity_list.append(target, copy --[[@as bpgen.NewEntity]])
     numbers[entity.entity_number], added[index] = copy.entity_number, copy
   end
   for index, entity in ipairs(source) do

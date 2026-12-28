@@ -188,19 +188,19 @@ end
 function fluid_row.build(request)
   assert(layout.pole_reach(request.pole_supply_distance) >= 2, "fluid_row: a pole has to reach two tiles to power a machine from beyond its pipes")
   assert(request.size <= request.pole_wire_distance, "fluid_row: a wire has to reach from the pole of one machine to the next")
-  local rows = request.rows
-  local pole_row = rows.inputs == request.size and request.size + 1 or -2
-  local top = math.floor(-math.min(rows.inputs, rows.outputs, pole_row)) -- one of the pipe rows is above the machines (-1), so this is 1 or 2
+  local inputs, outputs = request.rows.inputs --[[@as integer]], request.rows.outputs --[[@as integer]] -- the rows of the pipes, whole
+  local pole_row = inputs == request.size and request.size + 1 or -2
+  local top = 0 - math.min(inputs, outputs, pole_row) --[[@as integer]] -- one of the pipe rows is above the machines (-1), so this is 1 or 2
   local _, last_in = columns_of(request.boxes, "input")
   local first_out, last_out = columns_of(request.boxes, "output")
   local last_machine = left_of(request, request.count - 1)
   local entities = {}
   add_machines(entities, request, top)
   add_beacons(entities, request, top)
-  add_pipes(entities, request.pipe, rows.inputs + top, 0, last_machine + last_in)
-  add_pipes(entities, request.pipe, rows.outputs + top, first_out, last_machine + last_out)
+  add_pipes(entities, request.pipe, inputs + top, 0, last_machine + last_in)
+  add_pipes(entities, request.pipe, outputs + top, first_out, last_machine + last_out)
   add_poles(entities, request, pole_row + top)
-  local entries = {input = {x = 0, y = rows.inputs + top}, output = {x = last_machine + last_out, y = rows.outputs + top}}
+  local entries = {input = {x = 0, y = inputs + top}, output = {x = last_machine + last_out, y = outputs + top}}
   return entities, entries
 end
 

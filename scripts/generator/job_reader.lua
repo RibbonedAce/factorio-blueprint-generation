@@ -195,12 +195,13 @@ local function plants_leaf_of(job, stage, force, parent, per_final)
   end
   part.other_taken_per_product = taken_with_product(parent, stage)
   part.product_per_final = per_final
+  ---@type table<string, any>
   local leaf = {}
   for key, value in pairs(stage) do
     leaf[key] = value
   end
   leaf.suppliers, leaf.raw_item, leaf.plants = {}, nil, {job = part}
-  return leaf, nil
+  return leaf --[[@as bpgen.StageData]], nil
 end
 
 -- Replaces the steps below `stage` that are made in plants by their leaves (see `plants_leaf_of`), going down the steps that are not. Gives the

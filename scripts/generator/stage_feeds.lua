@@ -13,7 +13,7 @@ local stage_feeds = {}
 ---@return bpgen.Feed
 function stage_feeds.feed_of(planned)
   local items = {}
-  for _, entry in ipairs(planned.demand) do
+  for _, entry in ipairs(assert(planned.demand, "stage feeds: a planned step has what it takes")) do
     if not entry.is_fluid then
       items[#items + 1] = {name = entry.name, amount = entry.amount}
     end
@@ -53,7 +53,7 @@ end
 ---@return bpgen.Feed second
 local function wide_feeds(planned, lane)
   local first, second = {}, {}
-  for _, entry in ipairs(planned.demand) do
+  for _, entry in ipairs(assert(planned.demand, "stage feeds: a planned step has what it takes")) do
     local on_first = on_first_belt(planned, entry, lane)
     first[#first + 1] = {name = entry.name, amount = on_first}
     if not entry.is_fuel then

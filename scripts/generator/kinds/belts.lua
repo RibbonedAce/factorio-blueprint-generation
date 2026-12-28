@@ -440,7 +440,10 @@ end
 ---@return table<bpgen.BeltWhich, bpgen.BeltTier>|nil
 local function belt_tiers_of(planned)
   ---@type table<bpgen.BeltWhich, bpgen.BeltTier>
-  local tiers = {out = planned.stage.belt_tier}
+  local tiers = {}
+  if planned.stage.belt_tier then
+    tiers.out = planned.stage.belt_tier
+  end
   for belt, tier in pairs(planned.stage.input_tiers or {}) do
     tiers[belt] = tier
   end

@@ -148,7 +148,7 @@ function product_tank.add(entities, request)
       end
       taken[grid.key(end_tile.x, end_tile.y + run - 1)] = true -- the pipe of the run is where the tank cannot be
     end
-    local found = fitting(request, {x = end_tile.x, y = end_tile.y + run}, taken)
+    local found = fitting(request, {x = end_tile.x, y = end_tile.y + run} --[[@as {x: integer, y: integer}]], taken) -- the end of a pipe is on a tile, a run is whole
     if found then
       add_run(entities, request, end_tile, run)
       entity_list.append(entities, {name = request.tank, position = grid.position(found.left, found.top, request.size, request.size), direction = FACING[found.turns]})

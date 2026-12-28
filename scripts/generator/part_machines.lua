@@ -76,6 +76,7 @@ end
 ---@return bpgen.MachineDescriptor[]
 function part_machines.of_category(category)
   return parts.memo("machines " .. category, function()
+    ---@type bpgen.MachineDescriptor[]
     local machines = {}
     for _, prototype in ipairs(parts.entities_of(MACHINE_TYPES)) do
       if prototype.crafting_categories and prototype.crafting_categories[category] then
@@ -85,7 +86,8 @@ function part_machines.of_category(category)
         end
       end
     end
-    return parts.ranked(machines, policies.of("machine").keys)
+    local keys = assert(policies.of("machine").keys, "generator: the policy of the machines has no ranking")
+    return parts.ranked(machines, function(machine) return keys(machine) end)
   end)
 end
 

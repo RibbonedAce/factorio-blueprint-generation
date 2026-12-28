@@ -30,7 +30,7 @@ function band_flows.of_items(items)
     end
     return most
   end
-  return band_flows.on_both_lanes(items[1].amount)
+  return band_flows.on_both_lanes(assert(items[1], "band flows: a belt that carries one item has one").amount)
 end
 
 -- What a leaf's belt carries on its busiest lane.

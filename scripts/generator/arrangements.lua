@@ -201,8 +201,8 @@ end
 ---@return LocalisedString|nil error_message
 local function read_cracking_layout(root, force)
   local recipes = cracking_of(root) --[[@as bpgen.CrackingRecipes]]
-  local steps = {}
-  local arrangement = {kind = "cracking", source = root, cracking = steps} --[[@as bpgen.Arrangement]] -- `root` is added by `arrangements.read`
+  local started = {kind = "cracking", source = root, cracking = {}}
+  local arrangement = started --[[@as bpgen.Arrangement]] -- `root` is added by `arrangements.read`
   local boilers_problem = add_boilers(arrangement, force)
   if boilers_problem then
     return nil, boilers_problem
@@ -213,7 +213,7 @@ local function read_cracking_layout(root, force)
     if not stage then
       return nil, problem
     end
-    steps[index] = stage
+    started.cracking[index] = stage
   end
   if recipes.leftover then
     local stage, problem = named_step(recipes.leftover, force, kept, root.depth + 1)

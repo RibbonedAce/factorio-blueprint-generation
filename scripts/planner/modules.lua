@@ -45,7 +45,7 @@ end
 ---@generic T: table
 ---@param request T
 ---@param speed_field string
----@param speed number
+---@param speed number|nil  nil for a request that has none of that speed (no beacon)
 ---@return T
 function modules.at_speed(request, speed_field, speed)
   local copy = {}
@@ -89,7 +89,7 @@ function modules.fill(step, machines, speed_modules)
     return nil
   end
   if step.productivity or step.efficiency_only then
-    return {{name = step.productivity or step.efficiency, count = step.slots}}
+    return {{name = assert(step.productivity or step.efficiency, "planner: a step of one kind of module has the module"), count = step.slots}}
   end
   local filled = {}
   local speed = speed_count(step, machines, speed_modules)

@@ -22,6 +22,7 @@ end
 ---@return bpgen.Plan[]
 local function chain_plans(plans)
   local list = {}
+  ---@type bpgen.PlanTree|nil
   local tree = plans
   while tree do
     table.insert(list, 1, tree.plan)

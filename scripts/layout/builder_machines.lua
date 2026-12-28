@@ -115,7 +115,7 @@ function Builder:add_pole(side, row)
   local wire, poles = self.names.pole_wire_distance, self.poles[side]
   local last = poles[#poles]
   if wire and last then
-    for _, between in ipairs(self:bridge_rows(side, grid.top_left_tile(last.position).y, row, math.floor(wire) --[[@as integer]])) do
+    for _, between in ipairs(self:bridge_rows(side, (grid.top_left_tile(last.position).y) --[[@as integer]], row, math.floor(wire) --[[@as integer]])) do -- a pole is one tile: its row is whole
       self:place_pole(side, between)
     end
   end
@@ -169,11 +169,13 @@ end
 -- The poles beside the free tiles of one machine's two sides.
 ---@param index integer
 function Builder:add_machine_poles(index)
-  for _, side in ipairs({"input", "output"}) do
-    local row = self:pole_rows_plan()[side][index]
-    if row then
-      self:add_pole(side, row)
-    end
+  local plan = self:pole_rows_plan()
+  local input, output = plan.input[index], plan.output[index]
+  if input then
+    self:add_pole("input", input)
+  end
+  if output then
+    self:add_pole("output", output)
   end
 end
 

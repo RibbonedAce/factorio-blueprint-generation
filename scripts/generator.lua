@@ -36,7 +36,7 @@ local generator = {}
 ---@param force LuaForce
 ---@return string|nil item  the product of the recipe
 local function locked_item(job, force)
-  if recipes.is_locked(job.root.recipe.name, force) then
+  if recipes.is_locked(assert(job.root.recipe.name, "generator: the recipe of the job has a name"), force) then
     return job.root.item
   end
   return nil
@@ -139,7 +139,10 @@ end
 ---@return LocalisedString
 function generator.max_rate_message(recipe_name, force, product_name, options)
   local max_rate, problem = generator.max_rate(recipe_name, force, product_name, options)
-  return max_rate and messages.max_rate(max_rate) or problem
+  if max_rate then
+    return messages.max_rate(max_rate)
+  end
+  return (assert(problem, "generator: a recipe with no most rate says why"))
 end
 
 -- The most one blueprint of `recipe_name` can make per minute, or nil and the message for why it cannot be made. What the window shows at the right of the rate

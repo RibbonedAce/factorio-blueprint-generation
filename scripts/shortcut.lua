@@ -25,7 +25,7 @@ end
 ---@return string[]
 function shortcut.missing_for(player)
   local names = {}
-  for index, part in ipairs(generator.missing_basics(player.force, shortcut.options_of(player))) do
+  for index, part in ipairs(generator.missing_basics(player.force --[[@as LuaForce]], shortcut.options_of(player))) do -- the API also allows a force name or index
     names[index] = part.name
   end
   return names
@@ -59,8 +59,9 @@ end
 -- A mod setting of a player changed: the shortcut as it is for them now. A setting of the whole game (`runtime-global`) names no player.
 ---@param event EventData.on_runtime_mod_setting_changed
 function shortcut.on_setting_changed(event)
-  if event.setting == options.UNLOCK_SETTING and event.player_index then
-    shortcut.on_player(event)
+  local index = event.player_index
+  if event.setting == options.UNLOCK_SETTING and index then
+    shortcut.on_player({player_index = index})
   end
 end
 

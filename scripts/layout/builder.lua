@@ -165,9 +165,8 @@ end
 ---@param machine_count integer
 ---@return bpgen.Geometry
 local function geometry_of(shape, place, machine_count)
-  local has_pole_rows = needs_pole_rows(shape)
-  local size = shape.machine_size
-  local geometry = {
+  local has_pole_rows, size = needs_pole_rows(shape), shape.machine_size
+  local started = {
     size = size,
     input_count = shape.input_inserters,
     input_tier = shape.input_tier or "plain",
@@ -185,7 +184,8 @@ local function geometry_of(shape, place, machine_count)
     first_row = place.first_row,
     first_machine_row = place.first_row + (shape.fuel_belt and size or 0),
     spacing = has_pole_rows and size + 1 or size,
-  } --[[@as bpgen.Geometry]] -- the tile columns are set just below
+  }
+  local geometry = started --[[@as bpgen.Geometry]] -- the tile columns are set just below
   set_columns(geometry, shape, place)
   return geometry
 end

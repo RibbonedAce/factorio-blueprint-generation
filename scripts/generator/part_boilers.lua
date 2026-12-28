@@ -48,6 +48,7 @@ end
 function part_boilers.making(fluid_name, limits)
   local key = string.format("boilers %s %s %s", fluid_name, tostring(limits.minimum), tostring(limits.maximum))
   return parts.memo(key, function()
+    ---@type bpgen.BoilerPart[]
     local boilers = {}
     for _, prototype in ipairs(parts.entities_of("boiler")) do
       local boiler = parts.base_of(prototype) --[[@as bpgen.BoilerPart]]
@@ -58,7 +59,8 @@ function part_boilers.making(fluid_name, limits)
         boilers[#boilers + 1] = boiler
       end
     end
-    return parts.ranked(boilers, policies.of("boiler").keys)
+    local keys = assert(policies.of("boiler").keys, "generator: the policy of the boilers has no ranking")
+    return parts.ranked(boilers, function(boiler) return keys(boiler) end)
   end)
 end
 

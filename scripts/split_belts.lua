@@ -153,7 +153,8 @@ end
 ---@param pair bpgen.SplitPair
 local function add_beacon_rows(pair)
   local first_belt = pair.number % 2 == 0
-  for row = PAIR_ROWS, PAIR_ROWS + pair.gap - 1 do
+  local gap = assert(pair.gap, "split_belts: a pair with a beacon after it has the rows of the beacon")
+  for row = PAIR_ROWS, PAIR_ROWS + gap - 1 do
     add(pair, pair.inner, row, south)
     if pair.number > 0 then
       add(pair, pair.outer, row, south, (first_belt and row == PAIR_ROWS) and "output" or nil)

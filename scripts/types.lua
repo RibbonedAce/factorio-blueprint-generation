@@ -28,15 +28,18 @@
 ---@field pipeline_tiles? integer  how many tiles a run of pipes may span along a side (`config.fluid_pipeline_tiles`)
 ---@field panel? string  the display panel that labels a belt the player brings in (see scripts/labels.lua)
 
--- What `lights.add` needs to know of the game.
----@class bpgen.LightOptions
----@field lamp string  prototype name of the lamp
----@field pole string  prototype name of the pole that powers it
----@field supply_distance number  how far from its centre a pole powers, in tiles (2.5 for a small pole)
+-- What `lights.taken_tiles` needs to know of the game: the tiles that hold something and the tiles that stay free.
+---@class bpgen.TakenOptions
 ---@field size_of fun(entity: bpgen.Entity): integer, integer  how many tiles across and along the map an entity covers
 ---@field belts? string[]  prototype names of belts, whose tile ahead of them stays free for the belt to go on
 ---@field inlets? string[]  prototype names of things whose input is the tile behind them (a pump, facing east, where the fluid comes in), which stays free
 ---@field free_tiles? {x: integer, y: integer}[]  tiles that stay free, such as the tile west of the open end of a pipe the player joins
+
+-- What `lights.add` needs to know of the game.
+---@class bpgen.LightOptions : bpgen.TakenOptions
+---@field lamp string  prototype name of the lamp
+---@field pole string  prototype name of the pole that powers it
+---@field supply_distance number  how far from its centre a pole powers, in tiles (2.5 for a small pole)
 
 -- What `labels.add` needs to know of the game.
 ---@class bpgen.LabelOptions
@@ -845,8 +848,21 @@
 
 -- What `item_fluid_plants.build` is asked for: plants that make a fluid from two items and a fluid, with the belt, the pipes and the poles
 -- beside them (see scripts/item_fluid_plants.lua).
+---@class bpgen.PlantsOfBuild
+---@field machine string
+---@field recipe string
+---@field size integer
+---@field count integer
+---@field boxes bpgen.FluidBox[]
+---@field rows bpgen.FluidRows
+---@field item_output? boolean
+---@field output_inserters? integer
+---@field output_winds? boolean
+---@field modules? bpgen.InsertPlan[]
+---@field beacon? {name: string, modules: bpgen.InsertPlan[]}
+
 ---@class bpgen.ItemFluidPlantsBuild
----@field plants {machine: string, recipe: string, size: integer, count: integer, boxes: bpgen.FluidBox[], rows: bpgen.FluidRows, item_output?: boolean, output_inserters?: integer, output_winds?: boolean, modules?: bpgen.InsertPlan[], beacon?: {name: string, modules: bpgen.InsertPlan[]}}  the plants, with the pipe connections they have as they face north, and the beacon between the two plants of each pair when they have them; `item_output` when they make an item, which leaves each by an inserter onto a belt on their east side instead of by a pipe, and `output_winds` when that belt winds (scripts/output_side.lua), with `output_inserters` for each plant; `modules` what each asks for
+---@field plants bpgen.PlantsOfBuild  the plants, with the pipe connections they have as they face north, and the beacon between the two plants of each pair when they have them; `item_output` when they make an item, which leaves each by an inserter onto a belt on their east side instead of by a pipe, and `output_winds` when that belt winds (scripts/output_side.lua), with `output_inserters` for each plant; `modules` what each asks for
 ---@field inserter string  prototype name of the inserter that takes the items from the belt into each plant (and the made item out)
 ---@field output_inserter? string  prototype name of the output inserters, when not `inserter`
 ---@field item_inserter? string  prototype name of the inserter that takes the items in, when not `inserter`

@@ -68,10 +68,11 @@ end
 ---@return {x: integer, y: integer}
 function belts_blocks.raw_start(entities, names)
   local all, runs_south = belt_tiles(entities, names)
+  ---@type {x: integer, y: integer}[]
   local starts = {}
   for _, tile in ipairs(runs_south) do
     if not all[grid.key(tile.x, tile.y - 1)] then
-      starts[#starts + 1] = tile
+      starts[#starts + 1] = tile --[[@as {x: integer, y: integer}]] -- a tile of a belt is whole
     end
   end
   table.sort(starts, function(first, second)
@@ -80,7 +81,7 @@ function belts_blocks.raw_start(entities, names)
     end
     return first.y < second.y
   end)
-  return assert(starts[1], "generator: the block of furnaces has no belt of raw items")
+  return (assert(starts[1], "generator: the block of furnaces has no belt of raw items"))
 end
 
 -- The block of the part of a chain whose second item is raw: no machines, only the belt that comes in at the top left, which is the belt of

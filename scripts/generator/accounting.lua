@@ -48,7 +48,8 @@ end
 local function add_beacon_summary(summaries, planned_stage)
   local plan = planned_stage.plan
   if plan.beaconed then
-    summaries[#summaries + 1] = {machines = planner.beacons_in_column(plan.machines, plan.split == true), machine = planned_stage.stage.beacon.name}
+    local beacon = assert(planned_stage.stage.beacon, "accounting: a column with beacons has the beacon of its step")
+    summaries[#summaries + 1] = {machines = planner.beacons_in_column(plan.machines, plan.split == true), machine = beacon.name}
   end
 end
 

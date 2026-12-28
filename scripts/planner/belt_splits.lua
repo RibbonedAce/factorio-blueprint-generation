@@ -238,12 +238,13 @@ function belt_splits.choose_belts(stage, lanes, raw, together)
     return {a = lanes, b = {}}
   end
   local inputs = inserter_flow.full_speed(stage)
+  ---@type {fraction: number, belts: bpgen.Belts, later: {b: integer, c: integer, d: integer}}|nil
   local best
   for _, letters in ipairs(splits_of(#lanes, belt_splits.most_belts(stage))) do
     local belts, later = split_ingredients(lanes, letters, raw, together)
     local fraction = belts and split_fraction(inputs, belts, stage.inserters)
     if belts and fraction then
-      local candidate = {fraction = fraction, belts = belts, later = later}
+      local candidate = {fraction = fraction, belts = belts, later = assert(later, "belt_splits: a split that gives belts says where the later ingredients are")}
       if is_better(candidate, best) then
         best = candidate
       end

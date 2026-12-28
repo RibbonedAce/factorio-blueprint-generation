@@ -72,12 +72,13 @@ local function others_of(starts, dx, dy)
   local others = {}
   for _, start in ipairs(starts) do
     if not start.feed then
+      ---@type table<string, any>
       local copy = {}
       for key, value in pairs(start) do
         copy[key] = value
       end
       copy.x, copy.y = start.x + dx, start.y + dy
-      others[#others + 1] = copy
+      others[#others + 1] = copy --[[@as bpgen.EntryStart]]
     end
   end
   return others
@@ -92,7 +93,9 @@ end
 ---@param tier_for? fun(per_lane: number, item: string): bpgen.BeltTierNames|nil  the tier of belts that carry that much on a lane (see `bpgen.InputOptions`)
 local function add_descents(entities, names, leaves, ends, dy, tier_for)
   for _, leaf in ipairs(leaves) do
-    for _, belt in ipairs(inputs.belts_down(names, leaf.drop_x, ends[leaf] + 1, leaf.start.y + dy - 1, inputs.leaf_tier(tier_for, leaf))) do
+    local drop_x = assert(leaf.drop_x, "shared_band: a leaf has the column of its belt")
+    local end_row = assert(ends[leaf], "shared_band: the band gives the row each belt ends in")
+    for _, belt in ipairs(inputs.belts_down(names, drop_x, end_row + 1, leaf.start.y + dy - 1, inputs.leaf_tier(tier_for, leaf))) do
       entity_list.append(entities, belt)
     end
   end

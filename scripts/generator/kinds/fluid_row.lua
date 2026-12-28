@@ -125,7 +125,8 @@ function fluid_row_kind.fluid_row_build(job, stage, count, speed_modules, beacon
   local size = recipe_tree.machine_size_of(stage)
   local boxes = game_data.fluid_boxes_of(stage)
   return {
-    machine = assert(stage.machine, "generator: a row of machines has a machine"), recipe = stage.recipe.name, size = size, count = count, boxes = boxes,
+    machine = assert(stage.machine, "generator: a row of machines has a machine"), recipe = assert(stage.recipe.name, "generator: the recipe of a row of machines has a name"),
+    size = size, count = count, boxes = boxes,
     rows = assert(fluid_row.rows_of(boxes, size), "generator: the pipe connections of the machine are not in rows"),
     modules = module_data.requests(stage, count, speed_modules), pipe = shared_names.required(job.names, "pipe"), pole = job.names.pole,
     pole_supply_distance = job.names.pole_supply_distance, pole_wire_distance = job.names.pole_wire_distance,

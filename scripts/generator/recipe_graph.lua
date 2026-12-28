@@ -102,10 +102,12 @@ end
 ---@param graph bpgen.Graph
 local function mark_inverses(graph)
   for _, recipe in ipairs(graph.recipes) do
-    local first = recipe.ingredients[1]
-    for _, candidate in ipairs(graph.makers[recipe_graph.key(first.kind, first.name)] or {}) do
-      if candidate ~= recipe and takes_apart(recipe, candidate) then
-        recipe.undoes = candidate.name
+    local first = recipe.ingredients[1] -- a recipe that takes nothing takes nothing apart
+    if first then
+      for _, candidate in ipairs(graph.makers[recipe_graph.key(first.kind, first.name)] or {}) do
+        if candidate ~= recipe and takes_apart(recipe, candidate) then
+          recipe.undoes = candidate.name
+        end
       end
     end
   end

@@ -366,7 +366,7 @@ end
 
 -- What the policies are told of a row of the tree: the item it makes, its recipe and machine, whether its machines take no productivity modules, and how far
 -- it is from the final product.
----@param row {item: string, recipe: {name: string}, machine: string}  the step of the row
+---@param row {item: string, recipe: {name?: string}, machine: string}  the step of the row
 ---@param leftover boolean|nil
 ---@param depth integer
 ---@return bpgen.RowContext

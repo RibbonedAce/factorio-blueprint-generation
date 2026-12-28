@@ -43,16 +43,18 @@ end
 function recipes.product_choice(recipe_name)
   local default = recipe_choices.default_product(recipe_name)
   local prototype = default and prototypes.recipe[recipe_name]
-  if not prototype or #prototype.products < 2 then
+  if not default or not prototype or #prototype.products < 2 then
     return nil
   end
-  local kind, names, made = prototype.products[1].type, {}, {}
+  local kind = prototype.products[1].type
+  ---@type string[], table<string, true>
+  local names, made = {}, {}
   for _, product in ipairs(prototype.products) do
     assert(product.type == kind, "recipes: one picker cannot show both the items and the fluids that this recipe makes: " .. recipe_name)
     names[#names + 1], made[product.name] = product.name, true
   end
   assert(made[default], "recipes: the recipe " .. recipe_name .. " does not make the product it starts with, " .. default)
-  return {type = kind, names = names, default = default}
+  return {type = kind --[[@as "item"|"fluid"]], names = names, default = default} -- the game's product types are these two
 end
 
 -- The kind of product a recipe makes, as the generator takes it: "fluid" or "item". For a recipe that makes several things the kind of the ones the player picks

@@ -202,7 +202,7 @@ local function with_beacons(found, rate, rates, offered)
   local pair_count = beaconed_pairs(rate, found.pairs, rates, offered.pair, offered.pair_energy)
   found.boosted = {ore = machines and offered.ore, pair = pair_count and offered.pair}
   found.machines, found.pairs = machines or found.machines, pair_count or found.pairs
-  return found
+  return found --[[@as {machines: integer, pairs: integer, boosted: bpgen.BoostedRates}]] -- `boosted` is given just above
 end
 
 -- The ore machines and the pairs that make `rate` a minute of the product with the fewest machines altogether: each kind of machine gives the

@@ -215,7 +215,8 @@ end
 ---@param stage bpgen.StageData
 ---@return integer[]|nil
 function stage_checks.fluid_output_rows_of(stage)
-  local size, seen, rows = stage.machine_size, {}, {}
+  local size = assert(stage.machine_size, "generator: the machine of a step that gives a fluid has a size")
+  local seen, rows = {}, {}
   for _, tile in ipairs(output_tiles(stage)) do
     local row = east_row_of(tile, size)
     if not row then

@@ -89,12 +89,15 @@ end
 ---@param lane number
 ---@return bpgen.Trunk[]
 local function fill_trunks(groups, lane)
+  ---@type bpgen.Trunk[]
   local trunks = {}
   for _, group in ipairs(groups) do
+    ---@type bpgen.Trunk|nil
     local current
     for _, leaf in ipairs(group.leaves) do
       if not current or not fits(current, leaf, lane) then
-        current = {items = group.names, mixed = #group.names == 2, leaves = {}, demand = {}}
+        local started = {items = group.names, mixed = #group.names == 2, leaves = {}, demand = {}} -- its first and last leaf are given as the leaves are added
+        current = started --[[@as bpgen.Trunk]]
         trunks[#trunks + 1] = current
       end
       add_leaf(current, leaf)

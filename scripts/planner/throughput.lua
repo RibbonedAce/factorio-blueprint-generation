@@ -245,7 +245,7 @@ function throughput.belt_carried(machines, one_lane, winding)
     return taken_in_turns(machines, one_lane)
   end
   if (winding == "split" or winding == "transfer") and machines < math.huge then
-    local first, second = throughput.split_machines(machines)
+    local first, second = throughput.split_machines(machines --[[@as integer]]) -- `machines` is a whole count here: the infinite one is left out above
     local from_first, from_second = taken_in_turns(first, one_lane), taken_in_turns(second, one_lane)
     return winding == "split" and from_first + from_second or 2 * math.min(from_first, from_second)
   end

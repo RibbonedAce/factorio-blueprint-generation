@@ -124,6 +124,7 @@ end
 local function input_rows(plants, facing)
   ---@type integer|nil  set in the loop below (the check of the editor does not follow a loop)
   local first
+  ---@type integer|nil
   local last
   for _, box in ipairs(plants.boxes) do
     for _, tile in ipairs(box.production_type == "input" and box.tiles or {}) do
@@ -132,7 +133,8 @@ local function input_rows(plants, facing)
       first, last = math.min(first or at.y, at.y), math.max(last or at.y, at.y)
     end
   end
-  return assert(first, "fluid_plant: the plants take no fluid"), last
+  assert(first and last, "fluid_plant: the plants take no fluid")
+  return first, last
 end
 
 -- The row from the top of a plant turned to face the way given, not mirrored, of the one pipe connection of a fluid box, or nil when
@@ -340,7 +342,7 @@ local function input_request(request, column, facing)
   return {
     column = plants_column(plants),
     connections = connection_rows(plants, facing), inserters = 1,
-    inserter = request.item_inserter or request.inserter, pipe_to_ground = request.pipe_to_ground,
+    inserter = request.item_inserter or request.inserter, pipe_to_ground = assert(request.pipe_to_ground, "fluid_plant: plants that take an item and a fluid have an underground pipe"),
     pole = makers.pole, pole_reach = layout.pole_reach(makers.pole_supply_distance), pole_wire_distance = makers.pole_wire_distance,
     inserter_column = column + 3, tunnel_column = column + 1,
   }

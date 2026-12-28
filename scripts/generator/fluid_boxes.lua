@@ -50,7 +50,8 @@ local function connection_tile(connection, tiles)
   end
   local position = assert(connection.positions[1], "generator: the game does not give the position of a pipe connection of the machine")
   local step = assert(CONNECTION_STEPS[connection.direction], "generator: the game gives a pipe connection of the machine a direction other than north, east, south or west")
-  local on = {x = math.floor(tiles.width / 2 + position.x), y = math.floor(tiles.height / 2 + position.y)}
+  local centre = position --[[@as {x: number, y: number}]] -- the API also allows the array form {x, y}, which the game does not give a connection
+  local on = {x = math.floor(tiles.width / 2 + centre.x), y = math.floor(tiles.height / 2 + centre.y)}
   local beyond = {x = on.x + step.x, y = on.y + step.y}
   assert(on_machine(on, tiles) and not on_machine(beyond, tiles), string.format(
     "generator: a pipe connection of the machine is on the tile %d,%d and points to the tile %d,%d, which is not from a tile at the edge of the machine to one outside it (%s)",

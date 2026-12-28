@@ -122,7 +122,7 @@ function input_side.inserter_rows(column, connections, index, count)
   local first = index % 2 == 1 and #free - count + 1 or 1
   local rows, top = {}, output_side.machine_top(column, index)
   for position = first, first + count - 1 do
-    rows[#rows + 1] = top + free[position]
+    rows[#rows + 1] = top + assert(free[position], "input_side: a machine has a free row for each of its input inserters")
   end
   return rows
 end
