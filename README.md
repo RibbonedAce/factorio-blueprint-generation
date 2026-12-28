@@ -162,3 +162,5 @@ How the blueprints are laid out and what limits each recipe: [DEVELOPMENT.md](DE
 ---
 
 Licensed under the MIT License, see [LICENSE](LICENSE): use it however you like, as long as you keep the copyright notice and credit the original author.
+
+Almost all of the code was written by AI under the author's direction: see [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
