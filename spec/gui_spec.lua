@@ -30,14 +30,17 @@ describe("the window", function()
   -- keep what they are asked for, and give the box that a preview of ten tiles by five has. tests/preview_test.lua builds real ones in the game.
   local real_clear, real_empty, real_build = preview.clear, preview.empty, preview.build
   local cleared, emptied, built -- the keys of the players whose preview was cleared for good and the ones whose entities were taken off, in order; what the last preview was built for: {key, entities}
+  local BOX -- the box the stand-in gives for what it builds: a spec that needs another sets it
+  local FURTHEST = 0.12 -- the furthest out the preview's camera zooms: further out the view of the game's camera is black (scripts/preview.lua)
 
   before_each(function()
     cleared, emptied, built = {}, {}, nil
+    BOX = {left = -5, top = -2.5, right = 5, bottom = 2.5}
     preview.clear = function(key) cleared[#cleared + 1] = key end
     preview.empty = function(key) emptied[#emptied + 1] = key end
     preview.build = function(key, entities)
       built = {key = key, entities = entities}
-      return {surface_index = 7, box = {left = -5, top = -2.5, right = 5, bottom = 2.5}, count = #entities}
+      return {surface_index = 7, box = BOX, count = #entities}
     end
     unlock_by_making = false
     print_log = true
@@ -233,9 +236,9 @@ describe("the window", function()
 
   it("has the Refresh button at the bottom right of the preview panel, apart from the Generate button, which is in the main panel", function()
     local bottom = preview_panel().children[#preview_panel().children]
-    local button = bottom.children[#bottom.children]
+    local button, space = bottom.children[#bottom.children], bottom.children[#bottom.children - 1]
 
-    assert.are.same({"empty-widget", true}, {bottom.children[1].type, bottom.children[1].style.horizontally_stretchable})
+    assert.are.same({"empty-widget", true}, {space.type, space.style.horizontally_stretchable})
     assert.are.same({"button", "blueprint-generation-refresh", {"blueprint-generation.preview-refresh"}}, {button.type, button.name, button.caption})
     assert.is_nil(find(frame.children[1], "blueprint-generation-refresh"))
     assert.is_nil(find(preview_panel(), "blueprint-generation-generate"))
@@ -256,10 +259,174 @@ describe("the window", function()
 
     local expected = generator.generate("iron-plate", 30, player.force)
     assert.are.same({1, #expected.entities}, {built.key, #built.entities})
-    local camera, position, zoom = preview_camera(), preview.fit({left = -5, top = -2.5, right = 5, bottom = 2.5}, 400)
+    local camera, position, zoom = preview_camera(), preview.fit(BOX, preview.view_for(player.display_resolution, player.display_scale))
     assert.are.same({true, 7, {x = 0, y = 0}, zoom}, {camera.visible, camera.surface_index, camera.position, camera.zoom})
     assert.are.same({false, false}, {find(frame, "blueprint-generation-preview-hint").visible, preview_message().visible})
     assert.are.same({x = 0, y = 0}, position)
+  end)
+
+  -- The buttons that move the camera.
+  local function control(id)
+    return find(frame, "blueprint-generation-preview-control-" .. id)
+  end
+
+  local function presses(id)
+    gui.on_click({element = control(id), player_index = 1})
+  end
+
+  local CONTROLS = {"zoom-in", "zoom-out", "fit", "left", "up", "down", "right"}
+
+  it("has the buttons that move the camera in a row under the view, at the left of the Refresh button, out of use until a blueprint is shown", function()
+    local bottom = preview_panel().children[#preview_panel().children]
+    local names, enabled = {}, {}
+    for index, id in ipairs(CONTROLS) do
+      local button = bottom.children[index]
+      names[index], enabled[index] = button.name, button.enabled
+      assert.are.same({"button", {"blueprint-generation.preview-" .. id}, {"blueprint-generation.preview-" .. id .. "-tip"}}, {button.type, button.caption, button.tooltip})
+    end
+
+    local expected = {}
+    for index, id in ipairs(CONTROLS) do
+      expected[index] = "blueprint-generation-preview-control-" .. id
+    end
+    assert.are.same(expected, names)
+    assert.are.same({false, false, false, false, false, false, false}, enabled)
+  end)
+
+  it("makes the view as big as the screen allows: 0.6 of its height, or 0.45 of its width, between 400 and 800 wide, and three quarters of that high", function()
+    local function view_after(width, height, scale)
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes the window
+      player.display_resolution, player.display_scale = {width = width, height = height}, scale
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+      frame = player.gui.screen["blueprint-generation-frame"]
+      local holder = find(frame, "blueprint-generation-preview-view")
+      return {holder.style.width, holder.style.height, preview_camera().style.width, preview_camera().style.height}
+    end
+
+    assert.are.same({648, 486, 648, 486}, view_after(1920, 1080, 1))   -- 0.6 of the height
+    assert.are.same({432, 324, 432, 324}, view_after(1280, 720, 1))
+    assert.are.same({400, 300, 400, 300}, view_after(800, 600, 1))     -- the least
+    assert.are.same({800, 600, 800, 600}, view_after(3840, 2160, 1))   -- the most
+    assert.are.same({648, 486, 648, 486}, view_after(3840, 2160, 2))   -- the same screen at a GUI scale of 200%
+  end)
+
+  it("lets the buttons of the camera be pressed once a blueprint is shown, and not when the preview says why there is none", function()
+    clicks_refresh()
+    for _, id in ipairs(CONTROLS) do
+      assert.is_true(control(id).enabled, id)
+    end
+
+    picks_recipe(nil)
+    clicks_refresh()
+    for _, id in ipairs(CONTROLS) do
+      assert.is_false(control(id).enabled, id)
+    end
+  end)
+
+  it("zooms the camera in and out from where it is, by the step of the module, and not past the most the game takes", function()
+    clicks_refresh()
+    local start = preview_camera().zoom
+
+    presses("zoom-in")
+    assert.are.equal(preview.zoomed(start, 1), preview_camera().zoom)
+    presses("zoom-out")
+    presses("zoom-out")
+    assert.are.equal(preview.zoomed(preview.zoomed(preview.zoomed(start, 1), -1), -1), preview_camera().zoom)
+    for _ = 1, 30 do
+      presses("zoom-in")
+    end
+    assert.are.equal(2, preview_camera().zoom)
+  end)
+
+  it("stops zooming out at the furthest the engine renders the world at, past which the view turns black, and comes in again from there", function()
+    clicks_refresh()
+    for _ = 1, 30 do
+      presses("zoom-in")
+    end
+    for _ = 1, 8 do
+      presses("zoom-out")
+    end
+    assert.are.equal(FURTHEST, preview_camera().zoom)
+
+    presses("zoom-out")
+    assert.are.equal(FURTHEST, preview_camera().zoom)
+    presses("zoom-in")
+    assert.are.equal(preview.zoomed(FURTHEST, 1), preview_camera().zoom)
+  end)
+
+  it("fits a blueprint too big for that at the furthest the engine renders the world at, from its middle, and Fit goes back to that", function()
+    BOX = {left = -400, top = -200, right = 400, bottom = 200}
+    clicks_refresh()
+    presses("zoom-in")
+    presses("right")
+
+    presses("fit")
+
+    assert.are.same({{x = 0, y = 0}, FURTHEST}, {preview_camera().position, preview_camera().zoom})
+  end)
+
+  it("does nothing, and does not fail, when the row of buttons or another element of the panel that is not a button of the camera is clicked", function()
+    clicks_refresh()
+    local camera = preview_camera()
+    local position, zoom = camera.position, camera.zoom
+
+    for _, name in ipairs({"blueprint-generation-preview-bottom", "blueprint-generation-preview-view", "blueprint-generation-preview-panel", "blueprint-generation-preview-camera"}) do
+      assert.has_no.errors(function() gui.on_click({element = find(frame, name), player_index = 1}) end, name)
+    end
+
+    assert.are.same({position, zoom}, {camera.position, camera.zoom})
+  end)
+
+  it("moves the camera across and up and down, a quarter of what it shows, and leaves the zoom", function()
+    clicks_refresh()
+    local camera = preview_camera()
+    local position, zoom, view = camera.position, camera.zoom, preview.view_for(player.display_resolution, player.display_scale)
+
+    presses("right")
+    assert.are.same({preview.panned(position, zoom, view, 1, 0), zoom}, {camera.position, camera.zoom})
+    presses("down")
+    presses("left")
+    presses("left")
+    presses("up")
+    presses("up")
+    local expected = preview.panned(preview.panned(preview.panned(preview.panned(preview.panned(preview.panned(position, zoom, view, 1, 0), zoom, view, 0, 1),
+      zoom, view, -1, 0), zoom, view, -1, 0), zoom, view, 0, -1), zoom, view, 0, -1)
+    assert.are.same({expected, zoom}, {camera.position, camera.zoom})
+    assert.is_true(camera.position.x < position.x and camera.position.y < position.y)
+  end)
+
+  it("goes back to the fit of the blueprint, where the camera was and how far it was zoomed, when Fit is pressed after zooming and moving", function()
+    clicks_refresh()
+    local camera = preview_camera()
+    local position, zoom = camera.position, camera.zoom
+    presses("zoom-in")
+    presses("right")
+    presses("up")
+
+    presses("fit")
+
+    assert.are.same({position, zoom}, {camera.position, camera.zoom})
+  end)
+
+  it("keeps the fit of the new blueprint, not the old one, for Fit after Refresh is pressed again", function()
+    clicks_refresh()
+    presses("zoom-in")
+    BOX = {left = -20, top = -10, right = 20, bottom = 10} -- the next blueprint is bigger
+    clicks_refresh()
+    local _, zoom = preview.fit(BOX, preview.view_for(player.display_resolution, player.display_scale))
+    presses("zoom-out")
+    presses("fit")
+
+    assert.are.equal(zoom, preview_camera().zoom)
+  end)
+
+  it("does nothing when a button of the camera is pressed with the camera out of sight", function()
+    local camera = preview_camera()
+    local position, zoom = camera.position, camera.zoom
+
+    assert.has_no.errors(function() presses("zoom-in") presses("left") presses("fit") end)
+
+    assert.are.same({position, zoom}, {camera.position, camera.zoom})
   end)
 
   it("leaves the window open and the cursor alone when Refresh is pressed, as it only shows the blueprint", function()

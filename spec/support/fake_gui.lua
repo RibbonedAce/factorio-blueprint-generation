@@ -48,13 +48,16 @@ function fake_gui.element(params, parent)
   end})
 end
 
--- A player of a force, with an empty screen and a cursor that takes a blueprint: what is printed to the player is kept in `printed`,
+-- A player of a force, with an empty screen of 1920 x 1080 at 100% and a cursor that takes a blueprint: what is printed to the player is kept in `printed`,
 -- and the entities put on the cursor in `cursor_stack.entities`.
 ---@param force table
 ---@return table
 function fake_gui.player(force)
   local printed, cursor = {}, {}
-  local player = {index = 1, force = force, printed = printed, cursor_stack = cursor, gui = {screen = fake_gui.element({name = "screen"})}}
+  local player = {
+    index = 1, force = force, printed = printed, cursor_stack = cursor, gui = {screen = fake_gui.element({name = "screen"})},
+    display_resolution = {width = 1920, height = 1080}, display_scale = 1,
+  }
   function player.print(message)
     printed[#printed + 1] = message
   end

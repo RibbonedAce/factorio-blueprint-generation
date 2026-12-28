@@ -3,7 +3,7 @@
 -- floor of lab tiles and in daylight, and a camera in the window looks at them (scripts/gui_preview.lua). The surface is cleared when the window closes, so that the
 -- entities are not kept in the saved game. They belong to a force of their own, whose research is all done, so that the blueprint's entities can be built and what
 -- the player's force has made or built (the statistics that the unlock policy of what is made reads) is not changed by a preview. Everything that needs the game
--- runs in event handlers, never while control.lua is first loading; `preview.fit` and `preview.extent_of` need none.
+-- runs in event handlers, never while control.lua is first loading; `preview.extent_of`, `preview.view_for`, `preview.fit`, `preview.zoomed` and `preview.panned` need none.
 
 local preview = {}
 
@@ -13,7 +13,15 @@ local PIXELS_PER_TILE = 32 -- what the camera shows of a tile at a zoom of 1
 local MARGIN = 2 -- tiles left round what is shown
 local CHUNK = 32 -- tiles
 local CHUNK_MARGIN = 10 -- tiles that are generated beyond the entities, for the size of the biggest of them (the rocket silo is 9 x 9)
-local MIN_ZOOM, MAX_ZOOM = 0.05, 2
+-- The zooms the preview allows. Further out than the least the engine draws the chart (map) view instead of the world (the furthest game view of
+-- `LuaPlayer.zoom_limits`, which can be set as a fixed zoom or from the shape of the window, or not at all), which is black for the surface of a preview, which nobody
+-- has charted: the view went black at a zoom of 0.078 and not at 0.117, so the least is a little above the last.
+local MIN_ZOOM, MAX_ZOOM = 0.12, 2
+local ZOOM_STEP = 1.5 -- times, for each press of a zoom button
+local PAN_STEP = 0.25 -- of what the view shows, for each press of an arrow
+local MIN_VIEW, MAX_VIEW = 400, 800 -- pixels, the width of the view
+local VIEW_OF_HEIGHT, VIEW_OF_WIDTH = 0.6, 0.45 -- of the screen
+local VIEW_RATIO = 0.75 -- the height of the view, of its width
 
 ---@class bpgen.PreviewBox
 ---@field left number
@@ -40,16 +48,53 @@ function preview.extent_of(entities)
   return box
 end
 
--- Where a camera that is `view_size` pixels wide and high has to look, and how far it has to zoom, for a box to fill it with a little round it: the middle of the box
--- and a zoom within what the game's camera takes. The camera shows 32 pixels of a tile at a zoom of 1.
+---@class bpgen.PreviewView
+---@field width number  in pixels
+---@field height number  in pixels
+
+-- How big the view of the preview is, from the screen of the player: the width is the smaller of 0.6 of the height and 0.45 of the width of the screen, in the pixels
+-- the game's GUI uses (the screen less its scale), between 400 and 800, and the height is 0.75 of it: a blueprint is more often wide than high, and the main panel
+-- is beside it. The screen is `LuaPlayer.display_resolution` and `LuaPlayer.display_scale`.
+---@param resolution {width: number, height: number}  of the screen, in pixels
+---@param scale number  of the game's GUI, 1 for 100%
+---@return bpgen.PreviewView
+function preview.view_for(resolution, scale)
+  local width = math.min(resolution.height * VIEW_OF_HEIGHT, resolution.width * VIEW_OF_WIDTH) / scale
+  width = math.floor(math.min(math.max(width, MIN_VIEW), MAX_VIEW))
+  return {width = width, height = math.floor(width * VIEW_RATIO)}
+end
+
+-- Where a camera with a view of that size has to look, and how far it has to zoom, for a box to fill it with a little round it: the middle of the box and the zoom at
+-- which both the width and the height of the box fit, within the zooms the preview allows (a box too big for the furthest is shown from its middle, and the arrows
+-- reach the rest). The camera shows 32 pixels of a tile at a zoom of 1.
 ---@param box bpgen.PreviewBox  in tiles
----@param view_size number  in pixels
+---@param view bpgen.PreviewView
 ---@return MapPosition position
 ---@return number zoom
-function preview.fit(box, view_size)
-  local size = math.max(box.right - box.left, box.bottom - box.top) + 2 * MARGIN
-  local zoom = view_size / (size * PIXELS_PER_TILE)
+function preview.fit(box, view)
+  local wide, high = box.right - box.left + 2 * MARGIN, box.bottom - box.top + 2 * MARGIN
+  local zoom = math.min(view.width / wide, view.height / high) / PIXELS_PER_TILE
   return {x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2}, math.min(math.max(zoom, MIN_ZOOM), MAX_ZOOM)
+end
+
+-- The zoom after one press of a zoom button: 1.5 times as much to come in, or a third less to go out, within the zooms the preview allows.
+---@param zoom number
+---@param way integer  1 to come in, -1 to go out
+---@return number
+function preview.zoomed(zoom, way)
+  return math.min(math.max(zoom * ZOOM_STEP ^ way, MIN_ZOOM), MAX_ZOOM)
+end
+
+-- Where the camera looks after one press of an arrow: a quarter of what the view shows at that zoom, to the side or up or down.
+---@param position MapPosition  where it looks, in tiles
+---@param zoom number
+---@param view bpgen.PreviewView
+---@param across integer  -1 to the left, 1 to the right, 0 neither
+---@param down integer  -1 up, 1 down, 0 neither
+---@return MapPosition
+function preview.panned(position, zoom, view, across, down)
+  local scale = PAN_STEP / (PIXELS_PER_TILE * zoom)
+  return {x = position.x + across * view.width * scale, y = position.y + down * view.height * scale}
 end
 
 -- The force the entities of the previews belong to: made the first time it is asked for, with every technology researched.

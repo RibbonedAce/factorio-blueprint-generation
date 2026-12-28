@@ -101,6 +101,10 @@ local function every_message()
     machine_locked = messages.machine_locked("assembling-machine-1"),
   }
   all.option_move_up, all.option_move_down = messages_options.option_move_up(), messages_options.option_move_down()
+  for _, id in ipairs(messages.PREVIEW_CONTROLS) do -- the buttons of the camera of the preview, and the tooltip of each
+    all["preview_" .. id] = messages.preview_control(id)
+    all["preview_" .. id .. "_tip"] = messages.preview_control_tip(id)
+  end
   for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/options.lua)
     if option.section then
       all["section_" .. option.section .. "_closed"] = messages_options.section_toggle(option.section, false)
@@ -196,6 +200,7 @@ describe("messages", function()
     local WINDOW_TEXT_KEYS = {
       "window-title", "recipe-label", "rate-label", "generate", "preview-refresh", "preview-hint", "close", "max-rate", "max-rate-none", "max-rate-no-pick", "max-rate-no-product",
       "section-toggle-closed", "section-toggle-open", "option-move-up", "option-move-down",
+      "preview-zoom-in", "preview-zoom-out", "preview-fit", "preview-left", "preview-up", "preview-down", "preview-right",
     }
 
     it("keeps the words of the window to three or fewer: its rows, its buttons, and each choice and thing of its options", function()

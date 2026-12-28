@@ -9,6 +9,7 @@ local config = require("scripts.config")
 local generator = require("scripts.generator")
 local gui_options = require("scripts.gui_options")
 local gui_preview = require("scripts.gui_preview")
+local gui_window = require("scripts.gui_window")
 local messages = require("scripts.messages")
 local options = require("scripts.options")
 local preview = require("scripts.preview")
@@ -21,8 +22,7 @@ local gui = {}
 -- They never change while the game runs, so file-level `local` constants like
 -- these are safe (only variables that CHANGE at runtime cause multiplayer desyncs).
 local SHORTCUT_NAME = shortcut.NAME
-local FRAME_NAME = "blueprint-generation-frame" -- the window: the main panel at the left and the preview panel (scripts/gui_preview.lua) at the right
-local MAIN_NAME = "blueprint-generation-main" -- the main panel, the flow that holds the rows below, the options and the buttons
+local FRAME_NAME, MAIN_NAME = gui_window.FRAME_NAME, gui_window.MAIN_NAME -- the window, and the main panel in it that holds the rows below, the options and the buttons
 local RECIPE_ROW_NAME = "blueprint-generation-recipe-row" -- the first row: the words, the picker of the recipe and, next to it, the picker of the product
 local RECIPE_BUTTON_NAME = "blueprint-generation-recipe"
 local PRODUCT_ROW_NAME = "blueprint-generation-product-row" -- next to the recipe: the picker of the product, for a recipe that makes several
@@ -39,32 +39,9 @@ local OPTION_PREFIX, CHECK_PREFIX, RANK_PREFIX = gui_options.OPTION_PREFIX, gui_
 local TOGGLE_PREFIX, SECTION_PREFIX = gui_options.TOGGLE_PREFIX, gui_options.SECTION_PREFIX
 local saved_choices, chosen_in, kept_in, show_ranking = gui_options.saved_choices, gui_options.chosen_in, gui_options.kept_in, gui_options.show_ranking
 
--- The main panel of the window, which holds everything the player enters and the buttons that act on it.
----@param frame LuaGuiElement  our window
----@return LuaGuiElement
-local function main_of(frame)
-  return frame[MAIN_NAME]
-end
-
--- Whether a window is built as this version builds it, with the main panel and the preview panel. The saved game keeps the elements of a window, so one that an older
--- version left open is still there after a load, with its elements where the code no longer looks for them.
----@param frame LuaGuiElement  a window of ours
----@return boolean
-local function is_current(frame)
-  return frame[MAIN_NAME] ~= nil and frame[gui_preview.PANEL_NAME] ~= nil
-end
-
--- The window of the player, when there is one built as this version builds it. One of an older version is taken down, with nothing of it kept, and nil is given.
----@param player LuaPlayer
----@return LuaGuiElement|nil
-local function window_of(player)
-  local frame = player.gui.screen[FRAME_NAME]
-  if frame and not is_current(frame) then
-    frame.destroy()
-    return nil
-  end
-  return frame
-end
+-- The main panel of the window, whether a window is one this version built (an older version may have left one open in the saved game) and the window of a player,
+-- which is none for an old one: scripts/gui_window.lua.
+local main_of, is_current, window_of = gui_window.main_of, gui_window.is_current, gui_window.window_of
 
 -- The name of the recipe the player picked, or nil when nothing is picked. The picker is a "recipe" picker, whose value is the
 -- name of the recipe.
@@ -276,7 +253,7 @@ local function open_window(player)
   local buttons = main.add{type = "flow", direction = "horizontal"}
   buttons.add{type = "button", name = CLOSE_BUTTON_NAME, caption = messages.close()}
   buttons.add{type = "button", name = GENERATE_BUTTON_NAME, caption = messages.generate()}
-  gui_preview.add(frame) -- at the right of the main panel, and there for as long as the window is
+  gui_preview.add(frame, player) -- at the right of the main panel, there for as long as the window is
 
   -- Makes the Esc and E keys close our window (this raises on_gui_closed).
   player.opened = frame
@@ -474,6 +451,15 @@ local function toggle_section(button)
   gui_options.toggle_section(main_of(frame), button.name:sub(#TOGGLE_PREFIX + 1))
 end
 
+-- The player pressed a button that moves the camera of the preview: do what it says in the window it is in. None for a button in a window an older version left open.
+---@param button LuaGuiElement
+local function press_preview_control(button)
+  local frame = window_above(button)
+  if frame then
+    gui_preview.control(frame, button.name:sub(#gui_preview.CONTROL_PREFIX + 1))
+  end
+end
+
 -- Any GUI button anywhere was clicked. Only react to our own buttons.
 ---@param event EventData.on_gui_click
 function gui.on_click(event)
@@ -487,6 +473,8 @@ function gui.on_click(event)
     generate_blueprint(player)
   elseif name == gui_preview.REFRESH_NAME then
     refresh_preview(player)
+  elseif gui_preview.is_control(name) then
+    press_preview_control(event.element)
   elseif name == CLOSE_BUTTON_NAME then
     close_window(player)
   elseif name:sub(1, #RANK_PREFIX) == RANK_PREFIX then

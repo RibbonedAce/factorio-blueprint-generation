@@ -92,6 +92,23 @@ function messages.preview_hint()
   return text("preview-hint")
 end
 
+-- The buttons under the view of the preview that move its camera, by the id each is named by: zoom in and out, back to the fit, and the four arrows.
+messages.PREVIEW_CONTROLS = {"zoom-in", "zoom-out", "fit", "left", "up", "down", "right"}
+
+-- What is on a button of the camera of the preview: a sign, or a word for the fit.
+---@param id string  one of `messages.PREVIEW_CONTROLS`
+---@return LocalisedString
+function messages.preview_control(id)
+  return text("preview-" .. id)
+end
+
+-- What the tooltip of a button of the camera of the preview says.
+---@param id string  one of `messages.PREVIEW_CONTROLS`
+---@return LocalisedString
+function messages.preview_control_tip(id)
+  return text("preview-" .. id .. "-tip")
+end
+
 -- At the right of the rate field when no item is picked.
 ---@return LocalisedString
 function messages.max_rate_no_pick()
