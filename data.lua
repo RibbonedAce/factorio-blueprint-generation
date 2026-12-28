@@ -30,5 +30,9 @@ data:extend({
     icon_size = 56,
     small_icon = "__blueprint-generation__/graphics/icons/shortcut-toolbar/mip/blueprint-generation-x24.png",
     small_icon_size = 24,
+
+    -- The colour of the button in the shortcut bar. "blue" is the one the base game gives its own blueprint shortcuts (the new blueprint and the new
+    -- blueprint book), so this one sits with them.
+    style = "blue",
   },
 })
