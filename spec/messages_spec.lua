@@ -40,6 +40,8 @@ local function every_message()
     rate_label = messages.rate_label(),
     preview_refresh = messages.preview_refresh(),
     preview_hint = messages.preview_hint(),
+    preview_auto = messages.preview_auto(),
+    preview_auto_tip = messages.preview_auto_tip(),
     tooltip_rate = messages_options.tooltip("rate"),
     max_rate_none = messages.max_rate_none(),
     max_rate_no_product = messages.max_rate_no_product(),
@@ -198,7 +200,7 @@ describe("messages", function()
     -- The text the window shows in its rows and on its buttons is a few words (the longer explanation is in the tooltip of each row's information icon): at most three. The
     -- messages that say why a blueprint cannot be made, the tooltips and the name of the mod's shortcut are not among them. A place for a value is one word.
     local WINDOW_TEXT_KEYS = {
-      "window-title", "recipe-label", "rate-label", "generate", "preview-refresh", "preview-hint", "close", "max-rate", "max-rate-none", "max-rate-no-pick", "max-rate-no-product",
+      "window-title", "recipe-label", "rate-label", "generate", "preview-refresh", "preview-hint", "preview-auto", "close", "max-rate", "max-rate-none", "max-rate-no-pick", "max-rate-no-product",
       "section-toggle-closed", "section-toggle-open", "option-move-up", "option-move-down",
       "preview-zoom-in", "preview-zoom-out", "preview-fit", "preview-left", "preview-up", "preview-down", "preview-right",
     }

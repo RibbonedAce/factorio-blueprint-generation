@@ -16,6 +16,7 @@ function fake_gui.element(params, parent)
     element[key] = value
   end
   element.parent = parent
+  element.tags = element.tags or {} -- the real element's `tags`: an empty table when none were given
   element.style = {} -- the real element's `style`: what the window sets on it (width, height, padding, ...) is kept here
   element.children = children -- the real element's `children`: its child elements, in order
   function element.add(child_params)

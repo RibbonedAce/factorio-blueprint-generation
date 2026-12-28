@@ -8,7 +8,9 @@
 local config = require("scripts.config")
 local generator = require("scripts.generator")
 local gui_options = require("scripts.gui_options")
+local gui_pickers = require("scripts.gui_pickers")
 local gui_preview = require("scripts.gui_preview")
+local gui_ranking = require("scripts.gui_ranking")
 local gui_window = require("scripts.gui_window")
 local messages = require("scripts.messages")
 local options = require("scripts.options")
@@ -23,10 +25,8 @@ local gui = {}
 -- these are safe (only variables that CHANGE at runtime cause multiplayer desyncs).
 local SHORTCUT_NAME = shortcut.NAME
 local FRAME_NAME, MAIN_NAME = gui_window.FRAME_NAME, gui_window.MAIN_NAME -- the window, and the main panel in it that holds the rows below, the options and the buttons
-local RECIPE_ROW_NAME = "blueprint-generation-recipe-row" -- the first row: the words, the picker of the recipe and, next to it, the picker of the product
-local RECIPE_BUTTON_NAME = "blueprint-generation-recipe"
-local PRODUCT_ROW_NAME = "blueprint-generation-product-row" -- next to the recipe: the picker of the product, for a recipe that makes several
-local PRODUCT_BUTTON_NAME = "blueprint-generation-product"
+local RECIPE_ROW_NAME, RECIPE_BUTTON_NAME = gui_pickers.RECIPE_ROW_NAME, gui_pickers.RECIPE_BUTTON_NAME -- the first row, and the picker of the recipe in it
+local PRODUCT_ROW_NAME, PRODUCT_BUTTON_NAME = gui_pickers.PRODUCT_ROW_NAME, gui_pickers.PRODUCT_BUTTON_NAME -- next to it, the picker of the product of a recipe that makes several
 local RATE_ROW_NAME = "blueprint-generation-rate-row" -- the second row: the words, the rate field, the most it can be, and the "(i)"
 local RATE_FIELD_NAME = "blueprint-generation-rate"
 local MAX_RATE_LABEL_NAME = "blueprint-generation-max-rate"
@@ -41,32 +41,11 @@ local saved_choices, chosen_in, kept_in, show_ranking = gui_options.saved_choice
 
 -- The main panel of the window, whether a window is one this version built (an older version may have left one open in the saved game) and the window of a player,
 -- which is none for an old one: scripts/gui_window.lua.
-local main_of, is_current, window_of = gui_window.main_of, gui_window.is_current, gui_window.window_of
+local main_of, is_current, window_of, window_above = gui_window.main_of, gui_window.is_current, gui_window.window_of, gui_window.window_above
 
--- The name of the recipe the player picked, or nil when nothing is picked. The picker is a "recipe" picker, whose value is the
--- name of the recipe.
----@param frame LuaGuiElement  our window
----@return string|nil
-local function picked_name(frame)
-  return main_of(frame)[RECIPE_ROW_NAME][RECIPE_BUTTON_NAME].elem_value --[[@as string|nil]]
-end
-
--- The name of the product the player picked of a recipe that makes several, or nil when there is no picker of one or nothing is
--- picked in it. The picker is a picker of items or of fluids, whose value is the name.
----@param frame LuaGuiElement  our window
----@return string|nil
-local function picked_product(frame)
-  local button = main_of(frame)[RECIPE_ROW_NAME][PRODUCT_ROW_NAME][PRODUCT_BUTTON_NAME]
-  return button and button.elem_value --[[@as string|nil]]
-end
-
--- Whether the recipe makes several things and the player has picked none of them.
----@param frame LuaGuiElement  our window
----@param recipe_name string
----@return boolean
-local function lacks_product(frame, recipe_name)
-  return recipes.product_choice(recipe_name) ~= nil and picked_product(frame) == nil
-end
+-- What the pickers of the recipe and the product hold, and putting the second next to the first: scripts/gui_pickers.lua.
+local picked_name, picked_product, lacks_product = gui_pickers.picked_name, gui_pickers.picked_product, gui_pickers.lacks_product
+local listed, show_product_picker = gui_pickers.listed, gui_pickers.show_product_picker
 
 -- What the player left in the window when it was last closed, which it shows again when it opens, for each player, in the saved game (`storage`): the recipe, the
 -- product, the rate as it was typed, and the sections that were open. The choices of the options are kept apart, as they change (`gui_options.saved_choices`). Nothing
@@ -76,6 +55,7 @@ end
 ---@field product string|nil  nil: none was picked
 ---@field rate string
 ---@field sections table<string, true>
+---@field auto boolean|nil  whether the box of the automatic refresh was checked (nil for a window kept before there was one)
 
 ---@param player LuaPlayer
 ---@return bpgen.SavedWindow|nil
@@ -91,7 +71,7 @@ local function keep_window(player, frame)
   storage.window_state = storage.window_state or {}
   storage.window_state[player.index] = {
     recipe = picked_name(frame), product = picked_product(frame), rate = main_of(frame)[RATE_ROW_NAME][RATE_FIELD_NAME].text,
-    sections = gui_options.open_sections(main_of(frame)),
+    sections = gui_options.open_sections(main_of(frame)), auto = gui_preview.auto_on(frame),
   }
 end
 
@@ -112,45 +92,6 @@ local function close_window(player)
   local frame = window_of(player)
   if frame then
     take_down(player, frame)
-  end
-end
-
--- The wanted name when it is one of the names, else nil.
----@param names string[]
----@param wanted string|nil
----@return string|nil
-local function listed(names, wanted)
-  for _, name in ipairs(names) do
-    if name == wanted then
-      return name
-    end
-  end
-  return nil
-end
-
--- Put next to the picker of the recipe the picker of the product, with no words of its own, for a recipe picked that makes several (see `recipes.product_choice`);
--- leave its place empty and out of sight for any other. The product is the one to start with, or, when the window is opened again with the recipe it was closed
--- with (`saved`), the one the player left, which may be none.
----@param frame LuaGuiElement  our window
----@param saved? bpgen.SavedWindow
-local function show_product_picker(frame, saved)
-  local row = main_of(frame)[RECIPE_ROW_NAME][PRODUCT_ROW_NAME]
-  row.clear()
-  local recipe_name = picked_name(frame)
-  local choice = recipe_name and recipes.product_choice(recipe_name)
-  row.visible = choice ~= nil
-  if not choice then
-    return
-  end
-  local button = row.add{
-    type = "choose-elem-button",
-    name = PRODUCT_BUTTON_NAME,
-    elem_type = choice.type,
-    elem_filters = {{filter = "name", name = choice.names}},
-  }
-  button.elem_value = choice.default
-  if saved and saved.recipe == recipe_name then
-    button.elem_value = listed(choice.names, saved.product)
   end
 end
 
@@ -202,6 +143,7 @@ local function open_window(player)
     name = FRAME_NAME,
     caption = messages.window_title(),
     direction = "horizontal",
+    tags = {layout = gui_window.LAYOUT}, -- what tells it from a window an older build left open (see `gui_window.is_current`)
   }
   frame.auto_center = true
   local main = frame.add{type = "flow", name = MAIN_NAME, direction = "vertical"}
@@ -254,6 +196,7 @@ local function open_window(player)
   buttons.add{type = "button", name = CLOSE_BUTTON_NAME, caption = messages.close()}
   buttons.add{type = "button", name = GENERATE_BUTTON_NAME, caption = messages.generate()}
   gui_preview.add(frame, player) -- at the right of the main panel, there for as long as the window is
+  gui_preview.set_auto(frame, saved ~= nil and saved.auto == true) -- as it was left; the preview is made when the window is shown (`gui.on_shortcut`)
 
   -- Makes the Esc and E keys close our window (this raises on_gui_closed).
   player.opened = frame
@@ -280,14 +223,24 @@ local function make_blueprint(player, frame)
   return generator.generate(recipe_name, rate, player.force, picked_product(frame), generator_options(frame, player))
 end
 
+-- Whether the player typed in the rate field since the preview was last made, which waits for Enter or a click away from the field: kept for each player.
+---@param player LuaPlayer
+---@param pending boolean
+local function set_rate_pending(player, pending)
+  storage.rate_pending = storage.rate_pending or {}
+  storage.rate_pending[player.index] = pending or nil
+end
+
 -- Make the blueprint again, as Generate does, and show it in the preview panel instead of putting it on the cursor: built on the surface of the preview, which the
--- camera looks at. When it cannot be made the panel says why, and the entities that were in it are taken away (the chunks stay, for the next one).
+-- camera looks at. When it cannot be made the panel says why, and the entities that were in it are taken away (the chunks stay, for the next one). It shows the rate
+-- as typed, so nothing is left waiting for it.
 ---@param player LuaPlayer
 local function refresh_preview(player)
   local frame = window_of(player)
   if not frame then
     return
   end
+  set_rate_pending(player, false)
   local result, error_message = make_blueprint(player, frame)
   if not result then
     preview.empty(player.index)
@@ -295,6 +248,44 @@ local function refresh_preview(player)
     return
   end
   gui_preview.show_built(frame, preview.build(player.index, result.entities))
+end
+
+-- Make the preview again if the box of the automatic refresh is checked.
+---@param player LuaPlayer
+local function refresh_if_auto(player)
+  local frame = window_of(player)
+  if frame and gui_preview.auto_on(frame) then
+    refresh_preview(player)
+  end
+end
+
+-- Something that the blueprint is made of changed (the recipe, the product or an option): show the maximum rate it gives, and make the preview again if it is asked to.
+---@param player LuaPlayer
+---@param frame LuaGuiElement  our window
+local function after_change(player, frame)
+  update_max_rate(frame, player)
+  refresh_if_auto(player)
+end
+
+-- The rate that was typed is done with, as the player pressed Enter or clicked away from the field: make the preview again if it is asked to, once, and not for each
+-- key. What was typed is not waiting for anything after that, whether the preview was made or not.
+---@param player LuaPlayer
+local function flush_rate(player)
+  if storage.rate_pending and storage.rate_pending[player.index] then
+    refresh_if_auto(player)
+    set_rate_pending(player, false)
+  end
+end
+
+-- What a click does to the preview of a rate that was typed, for the click on the element with this name. Not for what has a refresh, or none, of its own: the field
+-- itself, Refresh, the box of the automatic refresh, Generate and Close.
+---@param player LuaPlayer
+---@param name string
+local function flush_rate_on_click(player, name)
+  local own = name == RATE_FIELD_NAME or name == gui_preview.REFRESH_NAME or name == gui_preview.AUTO_NAME or name == GENERATE_BUTTON_NAME or name == CLOSE_BUTTON_NAME
+  if not own then
+    flush_rate(player)
+  end
 end
 
 -- Read what the player entered, generate the blueprint and put it on their cursor.
@@ -360,63 +351,7 @@ function gui.on_shortcut(event)
     return
   end
   open_window(player)
-end
-
--- The option that is a list and has that id, or nil.
----@param id string
----@return bpgen.Option|nil
-local function ranked_option(id)
-  for _, option in ipairs(options.list) do
-    if option.id == id and option.ranking then
-      return option
-    end
-  end
-  return nil
-end
-
--- Our window, when the element stands somewhere in it (in a row, in the flow of a section, in a table: the elements of the window are in rows), else nil: the
--- parents of the element are looked through up to the screen. A window of an older version (see `is_current`) is not one: what is pressed in it is left alone, and
--- the shortcut, Esc and the buttons that act on the window take it down.
----@param element LuaGuiElement
----@return LuaGuiElement|nil
-local function window_above(element)
-  local holder = element.parent
-  while holder and holder.name ~= FRAME_NAME do
-    holder = holder.parent
-  end
-  return holder and is_current(holder) and holder or nil
-end
-
--- The flow of the list a button is in (the button stands in the table of its rows, in the flow of the list) and our window that holds it, or nil for a button that
--- is not in our window.
----@param button LuaGuiElement
----@return LuaGuiElement|nil flow
----@return LuaGuiElement|nil frame
-local function ranking_flow_of(button)
-  local flow = button.parent and button.parent.parent
-  local frame = flow and window_above(flow)
-  if frame then
-    return flow, frame
-  end
-  return nil
-end
-
--- What a button that moves a thing of a list is for: the option, the thing, which way (-1 up, 1 down), the flow of the list and our window; nil for any other
--- button. The button stands in the table of the rows of the list, in the flow of the list, which stands in the window.
----@param button LuaGuiElement
----@return bpgen.Option|nil option
----@return string|nil thing
----@return integer|nil offset
----@return LuaGuiElement|nil flow
----@return LuaGuiElement|nil frame
-local function ranking_move_of(button)
-  local option_id, thing, way = button.name:sub(#RANK_PREFIX + 1):match("^([^/]+)/([^/]+)/(%a+)$")
-  local option = option_id and ranked_option(option_id)
-  local flow, frame = ranking_flow_of(button)
-  if not (option and flow) then
-    return nil
-  end
-  return option, thing, way == "up" and -1 or 1, flow, frame
+  refresh_if_auto(player) -- the box was left checked: the preview is there when the window is
 end
 
 -- The player pressed a button that moves a thing of a list up or down: put it one place on in the list, keep the order for the next time the window opens, and
@@ -424,7 +359,7 @@ end
 ---@param player LuaPlayer
 ---@param button LuaGuiElement
 local function move_in_ranking(player, button)
-  local option, thing, offset, flow, frame = ranking_move_of(button)
+  local option, thing, offset, flow, frame = gui_ranking.move_of(button)
   if not (option and flow and frame) then
     return -- some other mod's button
   end
@@ -437,7 +372,7 @@ local function move_in_ranking(player, button)
   end
   show_ranking(flow, option, order)
   saved_choices(player)[option.id] = order
-  update_max_rate(frame, player)
+  after_change(player, frame)
 end
 
 -- The player pressed the button of a section: show the options of the section if they are out of sight and hide them if they are shown, with the sign on the
@@ -469,6 +404,7 @@ function gui.on_click(event)
     return
   end
 
+  flush_rate_on_click(player, name) -- a click away from the rate field ends what was typed in it
   if name == GENERATE_BUTTON_NAME then
     generate_blueprint(player)
   elseif name == gui_preview.REFRESH_NAME then
@@ -503,7 +439,7 @@ local function keep_chosen(player, frame)
   for _, option in ipairs(options.list) do
     saved[option.id] = chosen[option.id]
   end
-  update_max_rate(frame, player)
+  after_change(player, frame)
 end
 
 -- Our window, when the element is the button of an option that picks an item, which stands in it, else nil.
@@ -533,7 +469,7 @@ function gui.on_elem_changed(event)
     show_product_picker(frame)
     show_options_for(frame)
   end
-  update_max_rate(frame, player)
+  after_change(player, frame)
 end
 
 -- The player chose another choice in the drop-down of an option: keep it for the next time the window opens, and show the maximum rate it gives.
@@ -548,16 +484,54 @@ function gui.on_selection_changed(event)
   keep_chosen(player, frame --[[@as LuaGuiElement]])
 end
 
--- The player checked or unchecked a checkbox of an option: keep what is checked for the next time the window opens, and show the maximum rate it gives.
+-- The player checked or unchecked the box of the automatic refresh: checking it makes the preview now. What it was left at is kept when the window closes.
+---@param player LuaPlayer
+---@param box LuaGuiElement
+local function auto_toggled(player, box)
+  if box.state then
+    refresh_preview(player)
+  end
+end
+
+-- The player checked or unchecked a checkbox of an option: keep what is checked for the next time the window opens, and show the maximum rate it gives. Or the box of
+-- the automatic refresh, which is another thing.
 ---@param event EventData.on_gui_checked_state_changed
 function gui.on_checked_state_changed(event)
   local element, player = event.element, game.get_player(event.player_index)
   local frame = window_above(element)
+  if player and frame and element.name == gui_preview.AUTO_NAME then
+    return auto_toggled(player, element)
+  end
   local ours = frame and element.name:sub(1, #CHECK_PREFIX) == CHECK_PREFIX
   if not (player and ours) then
     return -- some other mod's checkbox
   end
   keep_chosen(player, frame --[[@as LuaGuiElement]])
+end
+
+-- Whether an element is the rate field of our window, in a window this version built.
+---@param element LuaGuiElement
+---@return boolean
+local function is_rate_field(element)
+  return element.name == RATE_FIELD_NAME and window_above(element) ~= nil
+end
+
+-- The player typed in the rate field: only note that it is not done with, as the preview is not made for each key.
+---@param event EventData.on_gui_text_changed
+function gui.on_text_changed(event)
+  local player = game.get_player(event.player_index)
+  if player and is_rate_field(event.element) then
+    set_rate_pending(player, true)
+  end
+end
+
+-- The player pressed Enter in the rate field: it is done with.
+---@param event EventData.on_gui_confirmed
+function gui.on_confirmed(event)
+  local player = game.get_player(event.player_index)
+  if player and is_rate_field(event.element) then
+    flush_rate(player)
+  end
 end
 
 -- The player pressed Esc or E while our window was open.

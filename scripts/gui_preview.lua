@@ -25,6 +25,7 @@ local ZOOM_WAYS = {["zoom-in"] = 1, ["zoom-out"] = -1}
 local MOVES = {left = {-1, 0}, right = {1, 0}, up = {0, -1}, down = {0, 1}}
 
 gui_preview.REFRESH_NAME = "blueprint-generation-refresh"
+gui_preview.AUTO_NAME = "blueprint-generation-preview-auto" -- the checkbox of the automatic refresh, at the left of the Refresh button
 gui_preview.PANEL_NAME = PANEL_NAME
 gui_preview.CONTROL_PREFIX = CONTROL_PREFIX
 
@@ -65,8 +66,23 @@ local function add_bottom_row(panel)
     }
     button.style.width, button.style.height, button.style.padding = id == "fit" and 40 or CONTROL_SIZE, CONTROL_SIZE, 0
   end
-  bottom.add{type = "empty-widget"}.style.horizontally_stretchable = true -- pushes the Refresh button to the right
+  bottom.add{type = "empty-widget"}.style.horizontally_stretchable = true -- pushes the checkbox and the Refresh button to the right
+  bottom.add{type = "checkbox", name = gui_preview.AUTO_NAME, caption = messages.preview_auto(), tooltip = messages.preview_auto_tip(), state = false}
   bottom.add{type = "button", name = gui_preview.REFRESH_NAME, caption = messages.preview_refresh()}
+end
+
+-- Whether the box at the left of Refresh is checked: the preview is made again after each change.
+---@param frame LuaGuiElement  our window
+---@return boolean
+function gui_preview.auto_on(frame)
+  return frame[PANEL_NAME][BOTTOM_NAME][gui_preview.AUTO_NAME].state
+end
+
+-- Check or uncheck the box of the automatic refresh, which does not refresh by itself: the caller does (as a click on the box does).
+---@param frame LuaGuiElement  our window
+---@param on boolean
+function gui_preview.set_auto(frame, on)
+  frame[PANEL_NAME][BOTTOM_NAME][gui_preview.AUTO_NAME].state = on
 end
 
 -- Add the preview panel to the window: the view, as big as the player's screen allows, with the camera out of sight and the hint in sight, and under it the row of the

@@ -33,6 +33,10 @@ script.on_event(defines.events.on_gui_selection_state_changed, gui.on_selection_
 -- The player checked or unchecked a checkbox (the options of the window).
 script.on_event(defines.events.on_gui_checked_state_changed, gui.on_checked_state_changed)
 
+-- The player typed in the rate field, and pressed Enter in it. The preview of a window that makes it again after each change waits for the second (or a click away).
+script.on_event(defines.events.on_gui_text_changed, gui.on_text_changed)
+script.on_event(defines.events.on_gui_confirmed, gui.on_confirmed)
+
 -- The player pressed Esc or E while our window was open.
 script.on_event(defines.events.on_gui_closed, gui.on_closed)
 

@@ -92,6 +92,18 @@ function messages.preview_hint()
   return text("preview-hint")
 end
 
+-- The checkbox at the left of the Refresh button: whether the preview is made again after each change.
+---@return LocalisedString
+function messages.preview_auto()
+  return text("preview-auto")
+end
+
+-- What the tooltip of that checkbox says.
+---@return LocalisedString
+function messages.preview_auto_tip()
+  return text("preview-auto-tip")
+end
+
 -- The buttons under the view of the preview that move its camera, by the id each is named by: zoom in and out, back to the fit, and the four arrows.
 messages.PREVIEW_CONTROLS = {"zoom-in", "zoom-out", "fit", "left", "up", "down", "right"}
 

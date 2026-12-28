@@ -29,17 +29,17 @@ describe("the window", function()
   -- The preview (scripts/preview.lua) builds entities on a surface of the game, which the stand-in game has none of: the window is given stand-ins for what it calls, which
   -- keep what they are asked for, and give the box that a preview of ten tiles by five has. tests/preview_test.lua builds real ones in the game.
   local real_clear, real_empty, real_build = preview.clear, preview.empty, preview.build
-  local cleared, emptied, built -- the keys of the players whose preview was cleared for good and the ones whose entities were taken off, in order; what the last preview was built for: {key, entities}
+  local cleared, emptied, built, builds -- the keys of the players whose preview was cleared for good and the ones whose entities were taken off, in order; what the last preview was built for: {key, entities}; how many previews were built
   local BOX -- the box the stand-in gives for what it builds: a spec that needs another sets it
   local FURTHEST = 0.12 -- the furthest out the preview's camera zooms: further out the view of the game's camera is black (scripts/preview.lua)
 
   before_each(function()
-    cleared, emptied, built = {}, {}, nil
+    cleared, emptied, built, builds = {}, {}, nil, 0
     BOX = {left = -5, top = -2.5, right = 5, bottom = 2.5}
     preview.clear = function(key) cleared[#cleared + 1] = key end
     preview.empty = function(key) emptied[#emptied + 1] = key end
     preview.build = function(key, entities)
-      built = {key = key, entities = entities}
+      built, builds = {key = key, entities = entities}, builds + 1
       return {surface_index = 7, box = BOX, count = #entities}
     end
     unlock_by_making = false
@@ -236,9 +236,10 @@ describe("the window", function()
 
   it("has the Refresh button at the bottom right of the preview panel, apart from the Generate button, which is in the main panel", function()
     local bottom = preview_panel().children[#preview_panel().children]
-    local button, space = bottom.children[#bottom.children], bottom.children[#bottom.children - 1]
+    local button, box, space = bottom.children[#bottom.children], bottom.children[#bottom.children - 1], bottom.children[#bottom.children - 2]
 
     assert.are.same({"empty-widget", true}, {space.type, space.style.horizontally_stretchable})
+    assert.are.equal("blueprint-generation-preview-auto", box.name) -- the box of the automatic refresh is the one at the left of Refresh
     assert.are.same({"button", "blueprint-generation-refresh", {"blueprint-generation.preview-refresh"}}, {button.type, button.name, button.caption})
     assert.is_nil(find(frame.children[1], "blueprint-generation-refresh"))
     assert.is_nil(find(preview_panel(), "blueprint-generation-generate"))
@@ -504,6 +505,223 @@ describe("the window", function()
     assert.is_nil(built)
   end)
 
+  -- The box of the automatic refresh, and the changes the preview follows when it is checked.
+  local function auto_box()
+    return find(frame, "blueprint-generation-preview-auto")
+  end
+
+  local function belts_option()
+    return find(frame, "blueprint-generation-option-belts")
+  end
+
+  local function checks_auto(on)
+    auto_box().state = on
+    gui.on_checked_state_changed({element = auto_box(), player_index = 1})
+  end
+
+  local function types_rate(text)
+    rate_field().text = text
+    gui.on_text_changed({element = rate_field(), player_index = 1})
+  end
+
+  local function confirms_rate()
+    gui.on_confirmed({element = rate_field(), player_index = 1})
+  end
+
+  -- A click on a part of the window that does nothing of its own: the line under the rate field.
+  local function clicks_away()
+    gui.on_click({element = find(frame, "blueprint-generation-status"), player_index = 1})
+  end
+
+  -- The box checked, with the preview that checking it makes forgotten, so that a spec counts the previews that what it does makes.
+  local function auto_on()
+    checks_auto(true)
+    builds = 0
+  end
+
+  it("has the box of the automatic refresh immediately left of the Refresh button, unchecked to start with, with a word and a tooltip", function()
+    local box = auto_box()
+    local bottom = box.parent
+
+    assert.are.same({"checkbox", false, {"blueprint-generation.preview-auto"}, {"blueprint-generation.preview-auto-tip"}}, {box.type, box.state, box.caption, box.tooltip})
+    assert.are.equal("blueprint-generation-refresh", bottom.children[#bottom.children].name)
+    assert.are.equal(box, bottom.children[#bottom.children - 1])
+  end)
+
+  it("makes the preview when the box is checked, and not when it is unchecked", function()
+    checks_auto(true)
+    assert.are.same({1, 7}, {builds, preview_camera().surface_index})
+    assert.is_true(preview_camera().visible)
+
+    checks_auto(false)
+    assert.are.equal(1, builds)
+  end)
+
+  it("makes the preview with what the main panel says when the box is checked, and says why when it cannot be made", function()
+    picks_recipe(nil)
+
+    checks_auto(true)
+
+    assert.are.same({0, {"blueprint-generation.error-no-pick"}, true}, {builds, preview_message().caption, preview_message().visible})
+  end)
+
+  it("makes no preview by itself for a change while the box is not checked", function()
+    picks_recipe("iron-gear-wheel")
+    types_rate("90")
+    confirms_rate()
+    clicks_away()
+    belts_option().selected_index = 2
+    gui.on_selection_changed({element = belts_option(), player_index = 1})
+
+    assert.are.equal(0, builds)
+  end)
+
+  it("makes the preview again after the recipe is changed, once for each change", function()
+    auto_on()
+
+    picks_recipe("iron-gear-wheel")
+    assert.are.equal(1, builds)
+    picks_recipe("iron-plate")
+    assert.are.equal(2, builds)
+  end)
+
+  it("makes the preview again after the product is changed", function()
+    picks_recipe(ADVANCED)
+    auto_on()
+
+    picks(product_picker(), "light-oil")
+
+    assert.are.equal(1, builds)
+  end)
+
+  it("makes the preview again after an option is changed: a choice in a drop-down, and a thing of a list moved", function()
+    auto_on()
+
+    belts_option().selected_index = 2
+    gui.on_selection_changed({element = belts_option(), player_index = 1})
+    assert.are.equal(1, builds)
+
+    gui.on_click({element = find(frame, "blueprint-generation-rank-modules/speed/up"), player_index = 1})
+    assert.are.equal(2, builds)
+  end)
+
+  it("does not make the preview for each key typed in the rate field", function()
+    auto_on()
+
+    types_rate("1")
+    types_rate("12")
+    types_rate("125")
+
+    assert.are.equal(0, builds)
+  end)
+
+  it("makes the preview once when Enter is pressed in the rate field after typing in it, with the rate typed", function()
+    auto_on()
+    types_rate("125")
+
+    confirms_rate()
+
+    assert.are.same({1, "125"}, {builds, rate_field().text})
+    assert.are.same(generator.generate("iron-plate", 125, player.force).entities, built.entities)
+  end)
+
+  it("makes the preview once when something else in the window is clicked after typing in the rate field", function()
+    auto_on()
+    types_rate("125")
+
+    clicks_away()
+
+    assert.are.equal(1, builds)
+    clicks_away()
+    assert.are.equal(1, builds) -- nothing was typed since
+  end)
+
+  it("makes the preview once, not twice, when Enter and a click away follow each other, and when Refresh is pressed after typing", function()
+    auto_on()
+    types_rate("125")
+    confirms_rate()
+    clicks_away()
+    assert.are.equal(1, builds)
+
+    types_rate("130")
+    clicks_refresh()
+    clicks_away()
+    assert.are.equal(2, builds)
+  end)
+
+  it("makes no preview for a click away when nothing was typed, or for Enter in the field with nothing typed", function()
+    auto_on()
+
+    clicks_away()
+    confirms_rate()
+    gui.on_click({element = rate_field(), player_index = 1})
+
+    assert.are.equal(0, builds)
+  end)
+
+  it("does not make the preview for a click on the rate field itself, which is the player getting into it", function()
+    auto_on()
+    types_rate("12")
+
+    gui.on_click({element = rate_field(), player_index = 1})
+
+    assert.are.equal(0, builds)
+  end)
+
+  it("forgets what was typed without making the preview when the box is not checked, so that checking it later makes it once and not again", function()
+    types_rate("125")
+    clicks_away()
+    assert.are.equal(0, builds)
+
+    checks_auto(true)
+    assert.are.equal(1, builds)
+    clicks_away()
+    assert.are.equal(1, builds)
+  end)
+
+  it("does not make the preview again for a click on Generate or Close after typing, which have no use for it", function()
+    auto_on()
+    types_rate("125")
+
+    clicks_generate()
+
+    assert.are.equal(0, builds)
+  end)
+
+  it("keeps the box as it was left for the next time the window opens, and makes the preview when it opens with the box checked", function()
+    checks_auto(true)
+    builds = 0
+
+    reopens_window()
+    frame = player.gui.screen["blueprint-generation-frame"]
+
+    assert.are.same({true, 1}, {auto_box().state, builds})
+    assert.is_true(preview_camera().visible)
+  end)
+
+  it("opens with the box unchecked, and no preview made, when it was left unchecked or kept before there was a box", function()
+    reopens_window()
+    frame = player.gui.screen["blueprint-generation-frame"]
+    assert.are.same({false, 0}, {auto_box().state, builds})
+
+    storage.window_state[1].auto = nil
+    reopens_window()
+    frame = player.gui.screen["blueprint-generation-frame"]
+    assert.are.same({false, 0}, {auto_box().state, builds})
+  end)
+
+  it("leaves the typing in the rate field of a window an older version left open alone", function()
+    local old = player.gui.screen.add{type = "frame", name = "blueprint-generation-frame", direction = "vertical"} -- with no layout number, as an older build made it
+    local field = old.add{type = "textfield", name = "blueprint-generation-rate"}
+
+    assert.has_no.errors(function()
+      gui.on_text_changed({element = field, player_index = 1})
+      gui.on_confirmed({element = field, player_index = 1})
+    end)
+
+    assert.are.equal(0, builds)
+  end)
+
   -- A window as the version before the preview built it, which a saved game can still have open: its rows are in the frame itself, with no main panel and no preview
   -- panel. It takes the place of the window the spec opened.
   local function opens_an_old_window()
@@ -518,6 +736,46 @@ describe("the window", function()
     cleared, emptied = {}, {}
     return old
   end
+
+  -- A window as the build before the checkbox of the automatic refresh built it: it has the main panel and the preview panel, but its row under the view has another name
+  -- and no checkbox, and it carries no layout number. It takes the place of the window the spec opened.
+  local function opens_the_window_of_the_build_before()
+    if player.gui.screen["blueprint-generation-frame"] then
+      gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes the new one
+    end
+    local old = player.gui.screen.add{type = "frame", name = "blueprint-generation-frame", direction = "horizontal"}
+    old.add{type = "flow", name = "blueprint-generation-main"}
+    local panel = old.add{type = "frame", name = "blueprint-generation-preview-panel"}
+    panel.add{type = "flow", name = "blueprint-generation-preview-control-row"}
+    cleared, emptied = {}, {}
+    return old
+  end
+
+  it("builds the window with the layout number that tells it from one an older build left open", function()
+    assert.are.equal(require("scripts.gui_window").LAYOUT, frame.tags.layout)
+  end)
+
+  it("takes the window of the build before down when it is closed with Esc or E, though it has both panels: it has no row under the view as this version builds it", function()
+    local old = opens_the_window_of_the_build_before()
+
+    assert.has_no.errors(function() gui.on_closed({element = old, player_index = 1}) end)
+
+    assert.are.same({true, {}}, {player.gui.screen["blueprint-generation-frame"] == nil, cleared})
+  end)
+
+  it("opens a new window in place of the window of the build before when the shortcut is pressed, and acts on none of its buttons", function()
+    local old = opens_the_window_of_the_build_before()
+    for _, name in ipairs({"blueprint-generation-refresh", "blueprint-generation-generate", "blueprint-generation-close"}) do
+      assert.has_no.errors(function() gui.on_click({element = {name = name, parent = old}, player_index = 1}) end, name)
+      assert.is_nil(player.gui.screen["blueprint-generation-frame"], name)
+      old = opens_the_window_of_the_build_before()
+    end
+
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+
+    local new = player.gui.screen["blueprint-generation-frame"]
+    assert.are.same({true, require("scripts.gui_window").LAYOUT, 0}, {new ~= old, new.tags.layout, builds})
+  end)
 
   it("takes a window an older version left open down when it is closed with Esc or E, without an error, and keeps nothing of it", function()
     local old = opens_an_old_window() -- closing the new window for it keeps what that one showed
