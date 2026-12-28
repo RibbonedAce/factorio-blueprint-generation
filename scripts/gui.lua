@@ -36,16 +36,6 @@ local OPTION_PREFIX, CHECK_PREFIX, RANK_PREFIX = gui_options.OPTION_PREFIX, gui_
 local TOGGLE_PREFIX, SECTION_PREFIX = gui_options.TOGGLE_PREFIX, gui_options.SECTION_PREFIX
 local saved_choices, chosen_in, kept_in, show_ranking = gui_options.saved_choices, gui_options.chosen_in, gui_options.kept_in, gui_options.show_ranking
 
--- Remove our window if it is open. `player.gui.screen[FRAME_NAME]` looks up a
--- direct child of the screen by name; it is nil when there is no such child.
----@param player LuaPlayer
-local function close_window(player)
-  local frame = player.gui.screen[FRAME_NAME]
-  if frame then
-    frame.destroy()
-  end
-end
-
 -- The name of the recipe the player picked, or nil when nothing is picked. The picker is a "recipe" picker, whose value is the
 -- name of the recipe.
 ---@param frame LuaGuiElement  our window
@@ -71,10 +61,62 @@ local function lacks_product(frame, recipe_name)
   return recipes.product_choice(recipe_name) ~= nil and picked_product(frame) == nil
 end
 
--- Put next to the picker of the recipe the picker of the product, with the product to start with picked and no words of its own, for a recipe picked that
--- makes several (see `recipes.product_choice`); leave its place empty and out of sight for any other.
+-- What the player left in the window when it was last closed, which it shows again when it opens, for each player, in the saved game (`storage`): the recipe, the
+-- product, the rate as it was typed, and the sections that were open. The choices of the options are kept apart, as they change (`gui_options.saved_choices`). Nothing
+-- is kept for a player who has not closed the window yet, whose window starts with the recipe the mod is set to start with and a rate of 60.
+---@class bpgen.SavedWindow
+---@field recipe string|nil  nil: none was picked
+---@field product string|nil  nil: none was picked
+---@field rate string
+---@field sections table<string, true>
+
+---@param player LuaPlayer
+---@return bpgen.SavedWindow|nil
+local function saved_window(player)
+  storage.window_state = storage.window_state or {}
+  return storage.window_state[player.index]
+end
+
+-- Keep what the window shows (the recipe, the product, the rate and the open sections) for the next time it opens.
+---@param player LuaPlayer
 ---@param frame LuaGuiElement  our window
-local function show_product_picker(frame)
+local function keep_window(player, frame)
+  storage.window_state = storage.window_state or {}
+  storage.window_state[player.index] = {
+    recipe = picked_name(frame), product = picked_product(frame), rate = frame[RATE_ROW_NAME][RATE_FIELD_NAME].text, sections = gui_options.open_sections(frame),
+  }
+end
+
+-- Remove our window if it is open, keeping what it shows for the next time. `player.gui.screen[FRAME_NAME]` looks up a direct child of the screen by name; it is nil
+-- when there is no such child.
+---@param player LuaPlayer
+local function close_window(player)
+  local frame = player.gui.screen[FRAME_NAME]
+  if frame then
+    keep_window(player, frame)
+    frame.destroy()
+  end
+end
+
+-- The wanted name when it is one of the names, else nil.
+---@param names string[]
+---@param wanted string|nil
+---@return string|nil
+local function listed(names, wanted)
+  for _, name in ipairs(names) do
+    if name == wanted then
+      return name
+    end
+  end
+  return nil
+end
+
+-- Put next to the picker of the recipe the picker of the product, with no words of its own, for a recipe picked that makes several (see `recipes.product_choice`);
+-- leave its place empty and out of sight for any other. The product is the one to start with, or, when the window is opened again with the recipe it was closed
+-- with (`saved`), the one the player left, which may be none.
+---@param frame LuaGuiElement  our window
+---@param saved? bpgen.SavedWindow
+local function show_product_picker(frame, saved)
   local row = frame[RECIPE_ROW_NAME][PRODUCT_ROW_NAME]
   row.clear()
   local recipe_name = picked_name(frame)
@@ -90,6 +132,9 @@ local function show_product_picker(frame)
     elem_filters = {{filter = "name", name = choice.names}},
   }
   button.elem_value = choice.default
+  if saved and saved.recipe == recipe_name then
+    button.elem_value = listed(choice.names, saved.product)
+  end
 end
 
 -- What the generator is given for what the window has chosen and for the mod settings of the player: the policies of the choices and of the settings (see
@@ -162,20 +207,22 @@ local function open_window(player)
     elem_type = "recipe",
     elem_filters = generator.picker_filters(player.force, on_offer),
   }
-  -- The player can still change or clear it. The default only shows when it is on offer.
-  for _, name in ipairs(generator.recipes_on_offer(player.force, on_offer)) do
-    if name == config.default_recipe then
-      recipe_button.elem_value = name
-    end
+  -- The player can still change or clear it. What shows is the recipe the window was closed with (none if it was closed with none), or the default one the first
+  -- time; either only when it is on offer, as the picker takes no other.
+  local saved = saved_window(player)
+  local wanted = config.default_recipe
+  if saved then
+    wanted = saved.recipe
   end
+  recipe_button.elem_value = listed(generator.recipes_on_offer(player.force, on_offer), wanted)
   recipe_row.add{type = "flow", name = PRODUCT_ROW_NAME, direction = "horizontal"} -- the picker of the product goes here, next to the one of the recipe
-  show_product_picker(frame)
+  show_product_picker(frame, saved)
 
   -- The rate: the words, the field, the most it can be, and the "(i)" that says what the rate is of. A line under the row says why a recipe cannot be made.
   local rate_row = frame.add{type = "flow", name = RATE_ROW_NAME, direction = "horizontal"}
   rate_row.style.vertical_align = "center"
   gui_options.add_label(rate_row, messages.rate_label())
-  local rate_field = rate_row.add{type = "textfield", name = RATE_FIELD_NAME, text = "60", numeric = true, allow_decimal = true}
+  local rate_field = rate_row.add{type = "textfield", name = RATE_FIELD_NAME, text = saved and saved.rate or "60", numeric = true, allow_decimal = true}
   rate_field.style.width = 64
   rate_row.add{type = "label", name = MAX_RATE_LABEL_NAME}
   gui_options.add_info(rate_row, "rate")
@@ -183,6 +230,7 @@ local function open_window(player)
   status.style.single_line, status.style.maximal_width = false, 320 -- a message of several words wraps and does not stretch the window
 
   gui_options.add_all(frame, player, {module_tiers = generator.unlocked_module_tiers(player.force, on_offer)})
+  gui_options.open_again(frame, saved and saved.sections or {})
   show_options_for(frame)
   update_max_rate(frame, player)
 
@@ -462,8 +510,9 @@ end
 -- The player pressed Esc or E while our window was open.
 ---@param event EventData.on_gui_closed
 function gui.on_closed(event)
-  local element = event.element
-  if element and element.valid and element.name == FRAME_NAME then
+  local element, player = event.element, game.get_player(event.player_index)
+  if player and element and element.valid and element.name == FRAME_NAME then
+    keep_window(player, element)
     element.destroy()
   end
 end

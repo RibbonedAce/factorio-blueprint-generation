@@ -11,7 +11,7 @@ local fake_gui = {}
 ---@param parent? table
 ---@return table
 function fake_gui.element(params, parent)
-  local element, children = {visible = true}, {}
+  local element, children = {visible = true, valid = true}, {} -- the real element's `valid`: false once it is destroyed
   for key, value in pairs(params) do
     element[key] = value
   end
@@ -36,6 +36,7 @@ function fake_gui.element(params, parent)
     end
   end
   function element.destroy()
+    element.valid = false
     parent.remove_child(element)
   end
   return setmetatable(element, {__index = function(_, key)

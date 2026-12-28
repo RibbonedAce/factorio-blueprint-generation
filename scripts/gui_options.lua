@@ -294,6 +294,33 @@ function gui_options.show_for(frame, kind)
   end
 end
 
+-- The sections of the window that are open now, by their id, for the window to keep (see `gui_options.open_again`).
+---@param frame LuaGuiElement  our window
+---@return table<string, true>
+function gui_options.open_sections(frame)
+  local open = {}
+  for _, option in ipairs(options.list) do
+    local flow = option.section and frame[SECTION_PREFIX .. option.section]
+    if flow and flow.visible then
+      open[option.section] = true
+    end
+  end
+  return open
+end
+
+-- Open the sections of a window just built that were open when it was last closed. A section that is no longer there, or whose button is out of sight (what it is for
+-- is not unlocked), stays closed.
+---@param frame LuaGuiElement  our window
+---@param open table<string, true>
+function gui_options.open_again(frame, open)
+  for section_id in pairs(open) do
+    local button = frame[TOGGLE_PREFIX .. section_id]
+    if button and button.visible then
+      gui_options.toggle_section(frame, section_id)
+    end
+  end
+end
+
 -- Show the options of a section if they are out of sight and hide them if they are shown, with the sign on its button to match.
 ---@param frame LuaGuiElement  our window
 ---@param section_id string

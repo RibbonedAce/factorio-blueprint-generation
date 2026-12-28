@@ -100,6 +100,102 @@ describe("the window", function()
     assert.are.same({require("scripts.messages").basics_missing({"inserter"})}, player.printed)
   end)
 
+  -- The window closed and opened again, as the shortcut does it, for the recipe, the rate and the rest to be kept in between.
+  local function reopens_window()
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes it
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+    frame = player.gui.screen["blueprint-generation-frame"]
+  end
+
+  local function recipe_picker()
+    return find(frame, "blueprint-generation-recipe")
+  end
+
+  local function rate_field()
+    return find(frame, "blueprint-generation-rate")
+  end
+
+  it("starts with the recipe the mod is set to start with and a rate of 60 the first time", function()
+    assert.are.same({require("scripts.config").default_recipe, "60"}, {recipe_picker().elem_value, rate_field().text})
+  end)
+
+  it("shows the recipe, the product and the rate it was closed with when it is opened again", function()
+    picks_recipe(ADVANCED)
+    picks(product_picker(), "light-oil")
+    rate_field().text = "125"
+
+    reopens_window()
+
+    assert.are.same({ADVANCED, "light-oil", "125"}, {recipe_picker().elem_value, product_picker().elem_value, rate_field().text})
+  end)
+
+  it("shows no recipe when it was closed with none, and no product when it was closed with none", function()
+    picks_recipe(ADVANCED)
+    picks(product_picker(), nil)
+    reopens_window()
+    assert.are.same({ADVANCED, nil}, {recipe_picker().elem_value, product_picker().elem_value})
+
+    picks_recipe(nil)
+    reopens_window()
+    assert.are.same({nil, false}, {recipe_picker().elem_value, product_row().visible})
+  end)
+
+  it("keeps a rate that was cleared as it was, empty", function()
+    rate_field().text = ""
+
+    reopens_window()
+
+    assert.are.equal("", rate_field().text)
+  end)
+
+  it("shows the recipe, the product and the rate after a blueprint is made, which closes the window", function()
+    picks_recipe(ADVANCED)
+    picks(product_picker(), "heavy-oil")
+    rate_field().text = "30"
+
+    clicks_generate()
+    assert.is_nil(player.gui.screen["blueprint-generation-frame"])
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+    frame = player.gui.screen["blueprint-generation-frame"]
+
+    assert.are.same({ADVANCED, "heavy-oil", "30"}, {recipe_picker().elem_value, product_picker().elem_value, rate_field().text})
+  end)
+
+  it("keeps what it shows when it is closed with the Esc or the E key, as when the shortcut closes it", function()
+    picks_recipe(ADVANCED)
+    rate_field().text = "7"
+
+    gui.on_closed({element = frame, player_index = 1})
+    assert.is_nil(player.gui.screen["blueprint-generation-frame"])
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+    frame = player.gui.screen["blueprint-generation-frame"]
+
+    assert.are.same({ADVANCED, "7"}, {recipe_picker().elem_value, rate_field().text})
+  end)
+
+  it("does not show a recipe it was closed with that the picker no longer offers, but an empty picker", function()
+    picks_recipe(ADVANCED)
+    local without = {}
+    for name, recipe in pairs(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES)) do
+      without[name] = name ~= ADVANCED and recipe or nil
+    end
+    _G.prototypes = oil_game.the_game{recipes = without, module_tiers = 3}
+
+    reopens_window()
+
+    assert.are.same({nil, false}, {recipe_picker().elem_value, product_row().visible})
+  end)
+
+  it("keeps it for each player apart", function()
+    picks_recipe(ADVANCED)
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes it, keeping it for player 1
+    player.index = 2
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 2})
+    frame = player.gui.screen["blueprint-generation-frame"]
+
+    assert.are.same({require("scripts.config").default_recipe, "60"}, {recipe_picker().elem_value, rate_field().text})
+  end)
+
   it("puts the words, the picker of the recipe and the place of the picker of the product in one row, the product next to the recipe", function()
     local row = find(frame, "blueprint-generation-recipe-row")
 
@@ -482,14 +578,39 @@ describe("the window", function()
       assert.are.same({3, 1, 1}, {policies.module_tier.tier_for(3), policies.module_tier.tier_for(2), policies.module_tier.tier_for(1)})
     end)
 
-    it("is closed again when the window is opened again, with the choices as they were left", function()
+    it("is open again when the window is opened again after it was left open, with the choices as they were left", function()
       presses_modules_button()
       sets_tier("2", false)
 
       reopens()
 
-      assert.are.equal(false, modules_section().visible)
+      assert.are.same({true, {"blueprint-generation.section-toggle-open", {"blueprint-generation.section-modules"}}},
+        {modules_section().visible, modules_button().caption})
       assert.are.same({true, false, true}, tier_states())
+    end)
+
+    it("is closed again when the window is opened again after it was left closed", function()
+      presses_modules_button()
+      presses_modules_button()
+
+      reopens()
+
+      assert.are.equal(false, modules_section().visible)
+    end)
+
+    it("stays closed, though it was left open, while the force has unlocked no module, as its button is out of sight", function()
+      presses_modules_button()
+      local locked = {}
+      for _, kind in ipairs({"speed", "efficiency", "productivity"}) do
+        for tier = 1, 3 do
+          locked[#locked + 1] = builders.module_name(kind, tier)
+        end
+      end
+      player.force = builders.fake_force{locked = locked}
+
+      reopens()
+
+      assert.are.same({false, false}, {modules_button().visible, modules_section().visible})
     end)
 
     it("leaves the buttons of other mods alone", function()
