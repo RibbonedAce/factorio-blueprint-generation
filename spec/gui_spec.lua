@@ -31,6 +31,7 @@ describe("the window", function()
   local real_clear, real_empty, real_build = preview.clear, preview.empty, preview.build
   local cleared, emptied, built, builds -- the keys of the players whose preview was cleared for good and the ones whose entities were taken off, in order; what the last preview was built for: {key, entities}; how many previews were built
   local BOX -- the box the stand-in gives for what it builds: a spec that needs another sets it
+  local multiplayer -- what the stand-in game says of whether it is a multiplayer game
   local FURTHEST = 0.12 -- the furthest out the preview's camera zooms: further out the view of the game's camera is black (scripts/preview.lua)
 
   before_each(function()
@@ -49,7 +50,8 @@ describe("the window", function()
       recipes = builders.merged(builders.merged(oil_game.RECIPES, oil_game.CRACKING_RECIPES), {[ADVANCED] = advanced}), module_tiers = 3,
     }
     player = fake_gui.player(builders.fake_force{})
-    _G.game = {get_player = function() return player end}
+    multiplayer = false
+    _G.game = {get_player = function() return player end, is_multiplayer = function() return multiplayer end}
     _G.storage = {}
     _G.settings = {get_player_settings = function()
       return {[options.UNLOCK_SETTING] = {value = unlock_by_making}, [options.LOG_SETTING] = {value = print_log}}
@@ -823,6 +825,49 @@ describe("the window", function()
     end)
 
     assert.is_not_nil(player.gui.screen["blueprint-generation-frame"])
+  end)
+
+  it("takes the window the save was made with down on the first tick after a single player save is loaded, and shows what it showed when it is opened again", function()
+    _G.game.players = {[1] = player}
+    picks_recipe("iron-gear-wheel")
+    rate_field().text = "90"
+
+    gui.on_loaded()
+
+    assert.are.same({true, {1}}, {player.gui.screen["blueprint-generation-frame"] == nil, cleared})
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
+    frame = player.gui.screen["blueprint-generation-frame"]
+    assert.are.same({"iron-gear-wheel", "90"}, {recipe_picker().elem_value, rate_field().text})
+  end)
+
+  it("takes the window of an older build down on the first tick after a single player save is loaded, with nothing read from it", function()
+    _G.game.players = {[1] = player}
+    local old = player.gui.screen.add{type = "frame", name = "blueprint-generation-frame", direction = "vertical"} -- with no layout number
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes the current one
+
+    gui.on_loaded()
+
+    assert.is_false(old.valid)
+    assert.is_nil(player.gui.screen["blueprint-generation-frame"])
+  end)
+
+  it("leaves the window alone when a save is loaded in multiplayer, where a player who joins runs the first tick alone and a change would put the game out of step", function()
+    _G.game.players = {[1] = player}
+    multiplayer = true
+
+    gui.on_loaded()
+
+    assert.are.same({true, {}}, {player.gui.screen["blueprint-generation-frame"] ~= nil, cleared})
+  end)
+
+  it("empties the preview of a player who has no window when a single player save is loaded, and fails for none", function()
+    _G.game.players = {[1] = player}
+    gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1}) -- closes the window the spec opened
+    cleared = {}
+
+    assert.has_no.errors(function() gui.on_loaded() end)
+
+    assert.are.same({1}, cleared)
   end)
 
   it("takes the window down, an older one too, and empties the preview of each player, when the configuration of the game or of the mods changes", function()

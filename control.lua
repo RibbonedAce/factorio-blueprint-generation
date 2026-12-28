@@ -43,6 +43,15 @@ script.on_event(defines.events.on_gui_closed, gui.on_closed)
 -- The mod's version, or the game's or another mod's, changed since the save was made: a window an older version left open is taken down.
 script.on_configuration_changed(gui.on_configuration_changed)
 
+-- A save was loaded: the window it was saved with is taken down (in single player), so that none of an older build is left to be pressed. `on_load` may not touch the
+-- game, so it only has the first tick after it do that, once.
+script.on_load(function()
+  script.on_nth_tick(1, function()
+    script.on_nth_tick(1, nil)
+    gui.on_loaded()
+  end)
+end)
+
 -- The tests that run in the game itself (see factorio-test.json and "Tests in the game" in DEVELOPMENT.md): they load only when the Factorio Test mod is
 -- active and this mod is the one selected for testing, never in a normal game. The list holds the module names of the test files (a file in tests/ is
 -- named "tests.the_file"). `tests.cover_sweep_test` and `tests.recipe_sweep_test` are not in the list: they make the cases of tests/cases.lua and tests/recipe_cases.lua again (see .agents/verification.md).

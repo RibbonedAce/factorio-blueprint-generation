@@ -548,14 +548,31 @@ function gui.on_closed(event)
   end
 end
 
--- The mod or the game changed since the save was made: a window left open is taken down, and each player's preview surface cleared. What the window kept stays.
+-- Take down the window a player left in the saved game, keeping what it showed for the next time (an older build's window, which cannot be read, is only destroyed),
+-- or, for a player with no window, clear their preview surface, which a window that was open when the game was saved may have left entities on.
+---@param player LuaPlayer
+local function close_stale(player)
+  local frame = window_of(player)
+  if frame then
+    take_down(player, frame)
+  else
+    preview.clear(player.index)
+  end
+end
+
+-- The mod or the game changed since the save was made: the windows left open are taken down, and each player's preview surface cleared.
 function gui.on_configuration_changed()
   for _, player in pairs(game.players) do
-    local frame = player.gui.screen[FRAME_NAME]
-    if frame then
-      frame.destroy()
-    end
-    preview.clear(player.index)
+    close_stale(player)
+  end
+end
+
+-- The first tick after a save was loaded (`control.lua` has this called once from `script.on_load`, which may not touch the game): in single player the window left
+-- open in the save is taken down, so that no window of an older build is there to be pressed. The game raises no event for a player when a save is loaded in single
+-- player. In multiplayer nothing happens: a player who joins loads the save and runs this alone, and changing a window on one peer would put the game out of step.
+function gui.on_loaded()
+  if not game.is_multiplayer() then
+    gui.on_configuration_changed()
   end
 end
 
