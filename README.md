@@ -144,7 +144,7 @@ How the blueprints are laid out and what limits each recipe: [DEVELOPMENT.md](DE
 ### 0.3: GUI and Options
 - [X] Add specific options tied to belt, inserter, machine, modules, etc. used in blueprint
 - [X] Liven up shortcut button and GUI layout
-- [ ] Add visual preview of blueprint in GUI
+- [X] Add visual preview of blueprint in GUI
 
 ### 0.4: Space Age
 - [ ] Add check for Space Age vs. base game
