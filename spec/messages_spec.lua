@@ -8,6 +8,7 @@
 
 local builders = require("spec.support.builders")
 local messages = require("scripts.messages")
+local messages_options = require("scripts.messages_options")
 local messages_outputs = require("scripts.messages_outputs")
 local options = require("scripts.options")
 
@@ -37,7 +38,8 @@ local function every_message()
     window_title = messages.window_title(),
     recipe_label = messages.recipe_label(),
     rate_label = messages.rate_label(),
-    product_label = messages.product_label(),
+    tooltip_rate = messages_options.tooltip("rate"),
+    max_rate_none = messages.max_rate_none(),
     max_rate_no_product = messages.max_rate_no_product(),
     no_product = messages.no_product(),
     close = messages.close(),
@@ -96,21 +98,22 @@ local function every_message()
     basics_missing = messages.basics_missing({"transport-belt", "inserter"}),
     machine_locked = messages.machine_locked("assembling-machine-1"),
   }
-  all.option_move_up, all.option_move_down = messages.option_move_up(), messages.option_move_down()
+  all.option_move_up, all.option_move_down = messages_options.option_move_up(), messages_options.option_move_down()
   for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/options.lua)
     if option.section then
-      all["section_" .. option.section .. "_closed"] = messages.section_toggle(option.section, false)
-      all["section_" .. option.section .. "_open"] = messages.section_toggle(option.section, true)
+      all["section_" .. option.section .. "_closed"] = messages_options.section_toggle(option.section, false)
+      all["section_" .. option.section .. "_open"] = messages_options.section_toggle(option.section, true)
     end
-    all["option_" .. option.id] = messages.option_label(option.id)
+    all["option_" .. option.id] = messages_options.option_label(option.id)
+    all["tooltip_" .. option.id] = messages_options.tooltip(option.id)
     for _, choice in ipairs(option.choices or {}) do
-      all["option_" .. option.id .. "_" .. choice.id] = messages.option_choice(option.id, choice.id)
+      all["option_" .. option.id .. "_" .. choice.id] = messages_options.option_choice(option.id, choice.id)
     end
     for place, thing in ipairs(option.ranking or {}) do
-      all["option_" .. option.id .. "_" .. thing] = messages.option_place(option.id, thing, place)
+      all["option_" .. option.id .. "_" .. thing] = messages_options.option_place(option.id, thing, place)
     end
     for _, thing in ipairs(option.checks or {}) do
-      all["option_" .. option.id .. "_" .. thing] = messages.option_choice(option.id, thing)
+      all["option_" .. option.id .. "_" .. thing] = messages_options.option_choice(option.id, thing)
     end
   end
   return all
@@ -184,6 +187,50 @@ describe("messages", function()
       table.sort(unused)
 
       assert.are.same({}, unused)
+    end)
+
+    -- The text the window shows in its rows and on its buttons is a few words (the longer explanation is in the tooltip of each row's information icon): at most three. The
+    -- messages that say why a blueprint cannot be made, the tooltips and the name of the mod's shortcut are not among them. A place for a value is one word.
+    local WINDOW_TEXT_KEYS = {
+      "window-title", "recipe-label", "rate-label", "generate", "close", "max-rate", "max-rate-none", "max-rate-no-pick", "max-rate-no-product",
+      "section-toggle-closed", "section-toggle-open", "option-move-up", "option-move-down",
+    }
+
+    it("keeps the words of the window to three or fewer: its rows, its buttons, and each choice and thing of its options", function()
+      local texts, keys = locale_texts(), {}
+      for _, key in ipairs(WINDOW_TEXT_KEYS) do
+        keys[#keys + 1] = key
+      end
+      for key in pairs(texts) do
+        if key:match("^option%-") or key:match("^section%-%a+$") then
+          keys[#keys + 1] = key
+        end
+      end
+
+      local too_long = {}
+      for _, key in ipairs(keys) do
+        local _, words = (texts[key] or ""):gsub("%S+", "")
+        if words > 3 then
+          too_long[#too_long + 1] = string.format("%s has %d words", key, words)
+        end
+      end
+      table.sort(too_long)
+
+      assert.are.same({}, too_long)
+    end)
+
+    it("has a tooltip for the rate and for each option, which say more than the row does", function()
+      local texts, ids, missing = locale_texts(), {"rate"}, {}
+      for _, option in ipairs(options.list) do
+        ids[#ids + 1] = option.id
+      end
+      for _, id in ipairs(ids) do
+        if not texts["tooltip-" .. id] then
+          missing[#missing + 1] = id
+        end
+      end
+
+      assert.are.same({}, missing)
     end)
   end)
 

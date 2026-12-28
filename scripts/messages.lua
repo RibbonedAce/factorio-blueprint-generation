@@ -68,55 +68,7 @@ function messages.rate_label()
   return text("rate-label")
 end
 
--- Above the picker of the product of a recipe that makes several.
----@return LocalisedString
-function messages.product_label()
-  return text("product-label")
-end
-
--- Above the drop-down of an option (see scripts/options.lua); its words are `option-<id>` in the locale.
----@param option_id string
----@return LocalisedString
-function messages.option_label(option_id)
-  return text("option-" .. option_id)
-end
-
--- The button that opens and closes a section of the window (see `bpgen.Option.section`): the words of the section (`section-<id>` in the locale) with a sign
--- before them that says what pressing it does, "[+]" to open it and "[-]" to close it.
----@param section_id string
----@param open boolean  whether the section is open now
----@return LocalisedString
-function messages.section_toggle(section_id, open)
-  return text(open and "section-toggle-open" or "section-toggle-closed", text("section-" .. section_id))
-end
-
--- One thing of a list the player puts in order (see scripts/options.lua), with its place in it: "2. Most speed"; its words are those of `messages.option_choice`.
----@param option_id string
----@param thing_id string
----@param place integer
----@return LocalisedString
-function messages.option_place(option_id, thing_id, place)
-  return {"", place .. ". ", text("option-" .. option_id .. "-" .. thing_id)} --[[@as LocalisedString]]
-end
-
--- The buttons that move a thing of a list the player puts in order (see scripts/options.lua) up and down.
----@return LocalisedString
-function messages.option_move_up()
-  return text("option-move-up")
-end
-
----@return LocalisedString
-function messages.option_move_down()
-  return text("option-move-down")
-end
-
--- One choice in the drop-down of an option, or one thing of its list; its words are `option-<id>-<choice>` in the locale.
----@param option_id string
----@param choice_id string
----@return LocalisedString
-function messages.option_choice(option_id, choice_id)
-  return text("option-" .. option_id .. "-" .. choice_id)
-end
+-- The words of the options and of the "(i)" of each row are in scripts/messages_options.lua.
 
 ---@return LocalisedString
 function messages.close()
@@ -128,23 +80,29 @@ function messages.generate()
   return text("generate")
 end
 
--- The line under the rate field when no item is picked.
+-- At the right of the rate field when no item is picked.
 ---@return LocalisedString
 function messages.max_rate_no_pick()
   return text("max-rate-no-pick")
 end
 
--- The line under the rate field when the recipe makes several things and no product is picked.
+-- At the right of the rate field when the recipe makes several things and no product is picked.
 ---@return LocalisedString
 function messages.max_rate_no_product()
   return text("max-rate-no-product")
 end
 
--- The line under the rate field: the most one blueprint can make a minute.
+-- At the right of the rate field: the most one blueprint can make a minute.
 ---@param max_rate number
 ---@return LocalisedString
 function messages.max_rate(max_rate)
   return text("max-rate", most_text(max_rate))
+end
+
+-- At the right of the rate field when the recipe cannot be made at all: the line under it says why.
+---@return LocalisedString
+function messages.max_rate_none()
+  return text("max-rate-none")
 end
 
 -- What the player did wrong in the window --------------------------------------

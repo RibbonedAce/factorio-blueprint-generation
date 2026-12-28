@@ -20,11 +20,14 @@ local gui = {}
 -- these are safe (only variables that CHANGE at runtime cause multiplayer desyncs).
 local SHORTCUT_NAME = shortcut.NAME
 local FRAME_NAME = "blueprint-generation-frame"
+local RECIPE_ROW_NAME = "blueprint-generation-recipe-row" -- the first row: the words, the picker of the recipe and, next to it, the picker of the product
 local RECIPE_BUTTON_NAME = "blueprint-generation-recipe"
-local PRODUCT_ROW_NAME = "blueprint-generation-product-row" -- under the recipe: the picker of the product, for a recipe that makes several
+local PRODUCT_ROW_NAME = "blueprint-generation-product-row" -- next to the recipe: the picker of the product, for a recipe that makes several
 local PRODUCT_BUTTON_NAME = "blueprint-generation-product"
+local RATE_ROW_NAME = "blueprint-generation-rate-row" -- the second row: the words, the rate field, the most it can be, and the "(i)"
 local RATE_FIELD_NAME = "blueprint-generation-rate"
 local MAX_RATE_LABEL_NAME = "blueprint-generation-max-rate"
+local STATUS_NAME = "blueprint-generation-status" -- under the rate row, shown only when the recipe cannot be made: why
 local GENERATE_BUTTON_NAME = "blueprint-generation-generate"
 local CLOSE_BUTTON_NAME = "blueprint-generation-close"
 
@@ -48,7 +51,7 @@ end
 ---@param frame LuaGuiElement  our window
 ---@return string|nil
 local function picked_name(frame)
-  return frame[RECIPE_BUTTON_NAME].elem_value --[[@as string|nil]]
+  return frame[RECIPE_ROW_NAME][RECIPE_BUTTON_NAME].elem_value --[[@as string|nil]]
 end
 
 -- The name of the product the player picked of a recipe that makes several, or nil when there is no picker of one or nothing is
@@ -56,7 +59,7 @@ end
 ---@param frame LuaGuiElement  our window
 ---@return string|nil
 local function picked_product(frame)
-  local button = frame[PRODUCT_ROW_NAME][PRODUCT_BUTTON_NAME]
+  local button = frame[RECIPE_ROW_NAME][PRODUCT_ROW_NAME][PRODUCT_BUTTON_NAME]
   return button and button.elem_value --[[@as string|nil]]
 end
 
@@ -68,11 +71,11 @@ local function lacks_product(frame, recipe_name)
   return recipes.product_choice(recipe_name) ~= nil and picked_product(frame) == nil
 end
 
--- Put in the row under the recipe the picker of the product, with the product to start with picked, for a recipe picked that
--- makes several (see `recipes.product_choice`); leave the row empty and out of sight for any other.
+-- Put next to the picker of the recipe the picker of the product, with the product to start with picked and no words of its own, for a recipe picked that
+-- makes several (see `recipes.product_choice`); leave its place empty and out of sight for any other.
 ---@param frame LuaGuiElement  our window
 local function show_product_picker(frame)
-  local row = frame[PRODUCT_ROW_NAME]
+  local row = frame[RECIPE_ROW_NAME][PRODUCT_ROW_NAME]
   row.clear()
   local recipe_name = picked_name(frame)
   local choice = recipe_name and recipes.product_choice(recipe_name)
@@ -80,7 +83,6 @@ local function show_product_picker(frame)
   if not choice then
     return
   end
-  row.add{type = "label", caption = messages.product_label()}
   local button = row.add{
     type = "choose-elem-button",
     name = PRODUCT_BUTTON_NAME,
@@ -107,21 +109,23 @@ local function show_options_for(frame)
   gui_options.show_for(frame, recipe_name and recipes.product_kind(recipe_name))
 end
 
--- Show, under the rate field, the most one blueprint of the picked recipe can make
--- per minute (or why that cannot be made). The text is read from the game's
--- data each time, so it follows the belt, inserters and recipe in the current game,
+-- Show, at the right of the rate field, the most one blueprint of the picked recipe can make per minute, in a few words; when it cannot be made, "none" there
+-- and, in the line under the row, why. The numbers are read from the game's data each time, so they follow the belt, inserters and recipe in the current game,
 -- and the options chosen and the mod settings of the player.
 ---@param frame LuaGuiElement  our window
 ---@param player LuaPlayer  who has it open: the force it is for, and the settings it is read with
 local function update_max_rate(frame, player)
   local recipe_name = picked_name(frame) -- nil if nothing picked
-  local label = frame[MAX_RATE_LABEL_NAME]
+  local label, status = frame[RATE_ROW_NAME][MAX_RATE_LABEL_NAME], frame[STATUS_NAME]
+  status.visible = false
   if not recipe_name then
     label.caption = messages.max_rate_no_pick()
   elseif lacks_product(frame, recipe_name) then
     label.caption = messages.max_rate_no_product()
   else
-    label.caption = generator.max_rate_message(recipe_name, player.force, picked_product(frame), generator_options(frame, player))
+    local max_rate, problem = generator.max_rate(recipe_name, player.force, picked_product(frame), generator_options(frame, player))
+    label.caption = max_rate and messages.max_rate(max_rate) or messages.max_rate_none()
+    status.caption, status.visible = problem, max_rate == nil
   end
 end
 
@@ -149,8 +153,10 @@ local function open_window(player)
   -- not change what a force has unlocked). The same goes for the tiers of module of the options of the modules, which are shown for the tiers it has unlocked.
   local player_settings = settings.get_player_settings(player)
   local on_offer = {policies = options.setting_policies(function(name) return player_settings[name].value end)}
-  frame.add{type = "label", caption = messages.recipe_label()}
-  local recipe_button = frame.add{
+  local recipe_row = frame.add{type = "flow", name = RECIPE_ROW_NAME, direction = "horizontal"}
+  recipe_row.style.vertical_align = "center"
+  gui_options.add_label(recipe_row, messages.recipe_label())
+  local recipe_button = recipe_row.add{
     type = "choose-elem-button",
     name = RECIPE_BUTTON_NAME,
     elem_type = "recipe",
@@ -162,18 +168,19 @@ local function open_window(player)
       recipe_button.elem_value = name
     end
   end
-  frame.add{type = "flow", name = PRODUCT_ROW_NAME, direction = "vertical"}
+  recipe_row.add{type = "flow", name = PRODUCT_ROW_NAME, direction = "horizontal"} -- the picker of the product goes here, next to the one of the recipe
   show_product_picker(frame)
 
-  frame.add{type = "label", caption = messages.rate_label()}
-  frame.add{type = "label", name = MAX_RATE_LABEL_NAME}
-  frame.add{
-    type = "textfield",
-    name = RATE_FIELD_NAME,
-    text = "60",
-    numeric = true,
-    allow_decimal = true,
-  }
+  -- The rate: the words, the field, the most it can be, and the "(i)" that says what the rate is of. A line under the row says why a recipe cannot be made.
+  local rate_row = frame.add{type = "flow", name = RATE_ROW_NAME, direction = "horizontal"}
+  rate_row.style.vertical_align = "center"
+  gui_options.add_label(rate_row, messages.rate_label())
+  local rate_field = rate_row.add{type = "textfield", name = RATE_FIELD_NAME, text = "60", numeric = true, allow_decimal = true}
+  rate_field.style.width = 64
+  rate_row.add{type = "label", name = MAX_RATE_LABEL_NAME}
+  gui_options.add_info(rate_row, "rate")
+  local status = frame.add{type = "label", name = STATUS_NAME, visible = false}
+  status.style.single_line, status.style.maximal_width = false, 320 -- a message of several words wraps and does not stretch the window
 
   gui_options.add_all(frame, player, {module_tiers = generator.unlocked_module_tiers(player.force, on_offer)})
   show_options_for(frame)
@@ -196,7 +203,7 @@ local function generate_blueprint(player)
   end
 
   local recipe_name = picked_name(frame)              -- nil if nothing picked
-  local rate = tonumber(frame[RATE_FIELD_NAME].text) -- nil if the box is empty
+  local rate = tonumber(frame[RATE_ROW_NAME][RATE_FIELD_NAME].text) -- nil if the box is empty
 
   if not recipe_name then
     player.print(messages.no_pick())
@@ -280,18 +287,20 @@ local function ranked_option(id)
   return nil
 end
 
--- Our window, when the element stands in it or in the flow of one of its sections (the elements of an option do), else nil.
+-- Our window, when the element stands somewhere in it (in a row, in the flow of a section, in a table: the elements of the window are in rows), else nil: the
+-- parents of the element are looked through up to the screen.
 ---@param element LuaGuiElement
 ---@return LuaGuiElement|nil
 local function window_above(element)
   local holder = element.parent
-  if holder and holder.name:sub(1, #SECTION_PREFIX) == SECTION_PREFIX then
+  while holder and holder.name ~= FRAME_NAME do
     holder = holder.parent
   end
-  return holder and holder.name == FRAME_NAME and holder or nil
+  return holder
 end
 
--- The flow of the list a button is in (the button stands in the table of its rows) and our window that holds it, or nil for a button that is not in our window.
+-- The flow of the list a button is in (the button stands in the table of its rows, in the flow of the list) and our window that holds it, or nil for a button that
+-- is not in our window.
 ---@param button LuaGuiElement
 ---@return LuaGuiElement|nil flow
 ---@return LuaGuiElement|nil frame
@@ -347,8 +356,8 @@ end
 -- button to match.
 ---@param button LuaGuiElement
 local function toggle_section(button)
-  local frame = button.parent
-  if not (frame and frame.name == FRAME_NAME) then
+  local frame = window_above(button)
+  if not frame then
     return -- some other mod's button
   end
   gui_options.toggle_section(frame, button.name:sub(#TOGGLE_PREFIX + 1))
@@ -374,17 +383,14 @@ function gui.on_click(event)
   end
 end
 
--- Our window, when the element is one of its two pickers (the one of the product stands in a row of its own), else nil.
+-- Our window, when the element is one of its two pickers (the one of the product stands next to the one of the recipe, in the same row), else nil.
 ---@param element LuaGuiElement
 ---@return LuaGuiElement|nil
 local function window_of_picker(element)
-  local parent = element.parent
-  if element.name == PRODUCT_BUTTON_NAME then
-    parent = parent and parent.parent
-  elseif element.name ~= RECIPE_BUTTON_NAME then
+  if element.name ~= PRODUCT_BUTTON_NAME and element.name ~= RECIPE_BUTTON_NAME then
     return nil
   end
-  return parent and parent.name == FRAME_NAME and parent or nil
+  return window_above(element)
 end
 
 -- Keep what the window shows as chosen in every option for the next time it opens (what is not chosen in an option, as with a button left empty, is kept as
@@ -441,13 +447,11 @@ function gui.on_selection_changed(event)
   keep_chosen(player, frame --[[@as LuaGuiElement]])
 end
 
--- The player checked or unchecked a checkbox of an option: keep what is checked for the next time the window opens, and show the maximum rate it gives. A
--- checkbox stands in the flow of its row, which stands in our window or in the flow of a section.
+-- The player checked or unchecked a checkbox of an option: keep what is checked for the next time the window opens, and show the maximum rate it gives.
 ---@param event EventData.on_gui_checked_state_changed
 function gui.on_checked_state_changed(event)
   local element, player = event.element, game.get_player(event.player_index)
-  local row = element.parent
-  local frame = row and window_above(row)
+  local frame = window_above(element)
   local ours = frame and element.name:sub(1, #CHECK_PREFIX) == CHECK_PREFIX
   if not (player and ours) then
     return -- some other mod's checkbox

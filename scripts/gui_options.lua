@@ -3,21 +3,29 @@
 -- the window, showing the ones that go with the kind of product the recipe picked makes, and opening and closing the sections that hold some of them. Split from
 -- scripts/gui.lua, which keeps the window and its events. Everything here runs in event handlers, never while control.lua is first loading.
 
-local messages = require("scripts.messages")
+local messages_options = require("scripts.messages_options")
 local options = require("scripts.options")
 
 local gui_options = {}
 
 -- Names of the elements of the options, written once so a typo can't hide in a string (see scripts/gui.lua for the others).
 local OPTION_PREFIX = "blueprint-generation-option-" -- the drop-down of an option (scripts/options.lua), or the list or the row of checkboxes of one, is named by it and the id of the option
-local CAPTION_PREFIX = "blueprint-generation-caption-" -- the words above an option: this and the id of the option, so that they can be hidden with it
+local ROW_PREFIX = "blueprint-generation-row-" -- the row of an option, which holds its words, its element and its "(i)": this and the id of the option, so that all of it can be hidden at once
+local INFO_PREFIX = "blueprint-generation-info-" -- the information icon of a row, whose tooltip says more than the row's few words: this and the id of the option (or "rate")
+local INFO_SPRITE = "info" -- the base game's information icon, a sprite prototype of its own (the blue "i")
 local CHECK_PREFIX = "blueprint-generation-check-" -- a checkbox of a row of them: this, the id of the option and the thing, with "/" between
 local RANK_PREFIX = "blueprint-generation-rank-" -- a button that moves a thing of a list: this, the id of the option, the thing and "up" or "down", with "/" between
 local TOGGLE_PREFIX = "blueprint-generation-toggle-" -- the button that opens and closes a section of options (see `bpgen.Option.section`): this and the id of the section
 local SECTION_PREFIX = "blueprint-generation-section-" -- the flow of the options of a section, which its button shows and hides: this and the id of the section
 
+-- How wide the words at the left of a row are (so that what follows them starts in the same column in every row), and the size of the small buttons that move a thing
+-- of a list.
+local LABEL_WIDTH = 64
+local MOVE_BUTTON_WIDTH, MOVE_BUTTON_HEIGHT = 28, 24
+
 gui_options.OPTION_PREFIX, gui_options.CHECK_PREFIX, gui_options.RANK_PREFIX = OPTION_PREFIX, CHECK_PREFIX, RANK_PREFIX
-gui_options.TOGGLE_PREFIX, gui_options.SECTION_PREFIX = TOGGLE_PREFIX, SECTION_PREFIX
+gui_options.TOGGLE_PREFIX, gui_options.SECTION_PREFIX, gui_options.INFO_PREFIX = TOGGLE_PREFIX, SECTION_PREFIX, INFO_PREFIX
+gui_options.LABEL_WIDTH, gui_options.INFO_SPRITE = LABEL_WIDTH, INFO_SPRITE
 
 -- What the player chose in each option, by the id of the option: the id of the choice of a drop-down, the order of the things of a list. It is kept between
 -- openings of the window, for each player, in the saved game (`storage`), so that the options stay as they were left.
@@ -70,12 +78,20 @@ local function chosen_of(option, element, for_saving)
   return option.choices[element.selected_index].id
 end
 
--- The element that the elements of an option stand in: the flow of its section, or the window itself for an option that is in no section.
+-- The element that the row of an option stands in: the flow of its section, or the window itself for an option that is in no section.
 ---@param frame LuaGuiElement  our window
 ---@param option bpgen.Option
 ---@return LuaGuiElement
 local function holder_of(frame, option)
   return option.section and frame[SECTION_PREFIX .. option.section] or frame
+end
+
+-- The row of an option: the flow that holds its words, its element and its "(i)".
+---@param frame LuaGuiElement  our window
+---@param option bpgen.Option
+---@return LuaGuiElement
+local function row_of(frame, option)
+  return holder_of(frame, option)[ROW_PREFIX .. option.id]
 end
 
 -- What the window shows as chosen in each option, by the id of the option (see `chosen_of`); an option with nothing picked is not in it.
@@ -85,7 +101,7 @@ end
 local function read_choices(frame, for_saving)
   local chosen = {}
   for _, option in ipairs(options.list) do
-    chosen[option.id] = chosen_of(option, holder_of(frame, option)[OPTION_PREFIX .. option.id], for_saving)
+    chosen[option.id] = chosen_of(option, row_of(frame, option)[OPTION_PREFIX .. option.id], for_saving)
   end
   return chosen
 end
@@ -104,9 +120,19 @@ function gui_options.kept_in(frame)
   return read_choices(frame, true)
 end
 
--- Put in the flow of a list one row for each thing, in `order`: its place, its words, and the buttons that move it up and down (the first has none to go up, the
--- last none to go down). The rows are those of a table of three columns, so that the words, the Up buttons and the Down buttons each stand in a column of their
--- own, which does not change width when the order does. The order is kept in the tags of the flow.
+-- Add a small button that moves a thing of a list, as wide as its one sign, in the table of the rows.
+---@param rows LuaGuiElement  the table of the list
+---@param name string
+---@param caption LocalisedString
+---@param enabled boolean
+local function add_move_button(rows, name, caption, enabled)
+  local button = rows.add{type = "button", name = name, caption = caption, enabled = enabled}
+  button.style.width, button.style.height, button.style.padding = MOVE_BUTTON_WIDTH, MOVE_BUTTON_HEIGHT, 0
+end
+
+-- Put in the flow of a list one row for each thing, in `order`: its place and its words, and the small buttons that move it up and down, "^" and "v" (the first has
+-- none to go up, the last none to go down). The rows are those of a table of three columns, so that the words, the Up buttons and the Down buttons each stand in a
+-- column of their own, which does not change width when the order does. The order is kept in the tags of the flow.
 ---@param flow LuaGuiElement  the flow of the list, named by the option
 ---@param option bpgen.Option
 ---@param order string[]
@@ -115,10 +141,10 @@ function gui_options.show_ranking(flow, option, order)
   flow.tags = {order = order}
   local rows = flow.add{type = "table", column_count = 3}
   for index, thing in ipairs(order) do
-    rows.add{type = "label", caption = messages.option_place(option.id, thing, index)}
+    rows.add{type = "label", caption = messages_options.option_place(option.id, thing, index)}.style.minimal_width = LABEL_WIDTH
     local stem = RANK_PREFIX .. option.id .. "/" .. thing .. "/"
-    rows.add{type = "button", name = stem .. "up", caption = messages.option_move_up(), enabled = index > 1}
-    rows.add{type = "button", name = stem .. "down", caption = messages.option_move_down(), enabled = index < #order}
+    add_move_button(rows, stem .. "up", messages_options.option_move_up(), index > 1)
+    add_move_button(rows, stem .. "down", messages_options.option_move_down(), index < #order)
   end
 end
 
@@ -129,7 +155,7 @@ end
 local function add_dropdown(holder, option, saved)
   local items = {}
   for index, choice in ipairs(option.choices) do
-    items[index] = messages.option_choice(option.id, choice.id)
+    items[index] = messages_options.option_choice(option.id, choice.id)
   end
   local _, selected = options.choice_of(option, saved)
   holder.add{type = "drop-down", name = OPTION_PREFIX .. option.id, items = items, selected_index = selected}
@@ -158,7 +184,7 @@ local function add_checks(holder, option, saved, unlocked)
   end
   for _, thing in ipairs(option.checks) do
     flow.add{
-      type = "checkbox", name = CHECK_PREFIX .. option.id .. "/" .. thing, caption = messages.option_choice(option.id, thing), state = checked[thing] == true,
+      type = "checkbox", name = CHECK_PREFIX .. option.id .. "/" .. thing, caption = messages_options.option_choice(option.id, thing), state = checked[thing] == true,
       visible = option.check_shown == nil or option.check_shown(thing, unlocked),
     }
   end
@@ -188,42 +214,83 @@ local function section_flow(frame, section_id, unlocked)
     return flow
   end
   frame.add{
-    type = "button", name = TOGGLE_PREFIX .. section_id, caption = messages.section_toggle(section_id, false), visible = options.section_shown(section_id, unlocked),
+    type = "button", name = TOGGLE_PREFIX .. section_id, caption = messages_options.section_toggle(section_id, false), visible = options.section_shown(section_id, unlocked),
   }
   return frame.add{type = "flow", name = SECTION_PREFIX .. section_id, direction = "vertical", visible = false}
 end
 
--- Add the element of each option, as the player left it, each in the flow of its section when it has one.
+-- Add the words at the left of a row, a few of them, as wide as the words of every other row so that what follows them starts in the same column.
+---@param parent LuaGuiElement
+---@param caption LocalisedString
+function gui_options.add_label(parent, caption)
+  parent.add{type = "label", caption = caption}.style.minimal_width = LABEL_WIDTH
+end
+
+-- Add the base game's information icon (the blue "i", the sprite `info`) at the end of a row, whose tooltip says more than the row's few words (`tooltip-<id>` in the
+-- locale).
+---@param parent LuaGuiElement
+---@param id string  of an option, or "rate"
+function gui_options.add_info(parent, id)
+  parent.add{type = "sprite", name = INFO_PREFIX .. id, sprite = INFO_SPRITE, tooltip = messages_options.tooltip(id)}
+end
+
+-- Add the element of an option to its row, as the player left it.
+---@param row LuaGuiElement  the row of the option, or what it holds
+---@param option bpgen.Option
+---@param saved string|string[]|nil
+---@param unlocked bpgen.Unlocked
+local function add_element(row, option, saved, unlocked)
+  if option.ranking then
+    add_ranking(row, option, saved --[[@as string[]|nil]])
+  elseif option.checks then
+    add_checks(row, option, saved --[[@as string[]|nil]], unlocked)
+  elseif option.elem then
+    add_picker(row, option, saved --[[@as string|nil]])
+  else
+    add_dropdown(row, option, saved --[[@as string|nil]])
+  end
+end
+
+-- Add the row of an option: its few words at the left, its element, and its "(i)" at the right, all in one row. A list of things the player puts in order is the
+-- exception: its words and "(i)" are a row of their own, with the list under them, whose rows have each thing and its buttons side by side.
+---@param holder LuaGuiElement  the window, or the flow of the section of the option
+---@param option bpgen.Option
+---@param saved string|string[]|nil
+---@param unlocked bpgen.Unlocked
+local function add_row(holder, option, saved, unlocked)
+  local row = holder.add{type = "flow", name = ROW_PREFIX .. option.id, direction = option.ranking and "vertical" or "horizontal"}
+  row.style.vertical_align = "center"
+  if option.ranking then
+    local header = row.add{type = "flow", direction = "horizontal"}
+    gui_options.add_label(header, messages_options.option_label(option.id))
+    gui_options.add_info(header, option.id)
+    add_element(row, option, saved, unlocked)
+  else
+    gui_options.add_label(row, messages_options.option_label(option.id))
+    add_element(row, option, saved, unlocked)
+    gui_options.add_info(row, option.id)
+  end
+end
+
+-- Add the row of each option, as the player left it, each in the flow of its section when it has one.
 ---@param frame LuaGuiElement  our window
 ---@param player LuaPlayer
 ---@param unlocked bpgen.Unlocked  what the player's force has unlocked, which decides what is shown
 function gui_options.add_all(frame, player, unlocked)
   local saved = gui_options.saved_choices(player)
   for _, option in ipairs(options.list) do
-    local holder = option.section and section_flow(frame, option.section, unlocked) or frame
-    holder.add{type = "label", name = CAPTION_PREFIX .. option.id, caption = messages.option_label(option.id)}
-    if option.ranking then
-      add_ranking(holder, option, saved[option.id] --[[@as string[]|nil]])
-    elseif option.checks then
-      add_checks(holder, option, saved[option.id] --[[@as string[]|nil]], unlocked)
-    elseif option.elem then
-      add_picker(holder, option, saved[option.id] --[[@as string|nil]])
-    else
-      add_dropdown(holder, option, saved[option.id] --[[@as string|nil]])
-    end
+    add_row(option.section and section_flow(frame, option.section, unlocked) or frame, option, saved[option.id], unlocked)
   end
 end
 
 -- Show the options that go with the kind of product the picked recipe makes (an item or a fluid: the chest for an item, the tank for a fluid) and hide the ones
--- that go with the other kind, with their words. An option for every kind is always shown; with no recipe picked (`kind` is nil) the others are hidden. What a
--- hidden option holds is kept, and ignored by a blueprint of the other kind.
+-- that go with the other kind, each with its whole row. An option for every kind is always shown; with no recipe picked (`kind` is nil) the others are hidden.
+-- What a hidden option holds is kept, and ignored by a blueprint of the other kind.
 ---@param frame LuaGuiElement  our window
 ---@param kind "item"|"fluid"|nil  of the product of the recipe picked
 function gui_options.show_for(frame, kind)
   for _, option in ipairs(options.list) do
-    local shown, holder = option.product == nil or option.product == kind, holder_of(frame, option)
-    holder[CAPTION_PREFIX .. option.id].visible = shown
-    holder[OPTION_PREFIX .. option.id].visible = shown
+    row_of(frame, option).visible = option.product == nil or option.product == kind
   end
 end
 
@@ -233,7 +300,7 @@ end
 function gui_options.toggle_section(frame, section_id)
   local flow = frame[SECTION_PREFIX .. section_id]
   flow.visible = not flow.visible
-  frame[TOGGLE_PREFIX .. section_id].caption = messages.section_toggle(section_id, flow.visible)
+  frame[TOGGLE_PREFIX .. section_id].caption = messages_options.section_toggle(section_id, flow.visible)
 end
 
 return gui_options

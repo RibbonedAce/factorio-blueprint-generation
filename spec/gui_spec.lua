@@ -48,12 +48,26 @@ describe("the window", function()
     _G.settings = nil
   end)
 
+  -- The element of that name anywhere under the window, looking through the children of each (the elements of the window are in rows).
+  local function find(element, name)
+    if rawget(element, "name") == name then
+      return element
+    end
+    for _, child in ipairs(element.children) do
+      local found = find(child, name)
+      if found then
+        return found
+      end
+    end
+    return nil
+  end
+
   local function product_row()
-    return frame["blueprint-generation-product-row"]
+    return find(frame, "blueprint-generation-product-row")
   end
 
   local function product_picker()
-    return product_row()["blueprint-generation-product"]
+    return find(product_row(), "blueprint-generation-product")
   end
 
   local function picks(picker, value)
@@ -62,15 +76,18 @@ describe("the window", function()
   end
 
   local function picks_recipe(name)
-    picks(frame["blueprint-generation-recipe"], name)
+    picks(find(frame, "blueprint-generation-recipe"), name)
   end
 
   local function clicks_generate()
     gui.on_click({element = {name = "blueprint-generation-generate"}, player_index = 1})
   end
 
+  -- What the window says of the most a blueprint can make: the words at the right of the rate field, or, when the recipe cannot be made, the line under it that
+  -- says why.
   local function max_rate_line()
-    return frame["blueprint-generation-max-rate"].caption
+    local status = find(frame, "blueprint-generation-status")
+    return status.visible and status.caption or find(frame, "blueprint-generation-max-rate").caption
   end
 
   it("does not open for a force that cannot build a basic part yet, and says which, in the second before the game greys the shortcut out", function()
@@ -81,6 +98,53 @@ describe("the window", function()
 
     assert.is_nil(player.gui.screen["blueprint-generation-frame"])
     assert.are.same({require("scripts.messages").basics_missing({"inserter"})}, player.printed)
+  end)
+
+  it("puts the words, the picker of the recipe and the place of the picker of the product in one row, the product next to the recipe", function()
+    local row = find(frame, "blueprint-generation-recipe-row")
+
+    assert.are.same({"label", "choose-elem-button", "flow"}, {row.children[1].type, row.children[2].type, row.children[3].type})
+    assert.are.same({"blueprint-generation-recipe", "blueprint-generation-product-row"}, {row.children[2].name, row.children[3].name})
+    assert.are.same({"blueprint-generation.recipe-label"}, row.children[1].caption)
+  end)
+
+  it("puts the picker of the product next to the one of the recipe with no words of its own", function()
+    picks_recipe(ADVANCED)
+
+    assert.are.equal(1, #product_row().children)
+    assert.are.same({"choose-elem-button"}, {product_row().children[1].type})
+    assert.are.equal(find(frame, "blueprint-generation-recipe-row"), product_row().parent)
+  end)
+
+  it("puts the words, the field, the most it can be and the information icon of the rate in one row", function()
+    local row = find(frame, "blueprint-generation-rate-row")
+
+    assert.are.same({"label", "textfield", "label", "sprite"}, {row.children[1].type, row.children[2].type, row.children[3].type, row.children[4].type})
+    assert.are.same({"blueprint-generation-rate", "blueprint-generation-max-rate", "blueprint-generation-info-rate"},
+      {row.children[2].name, row.children[3].name, row.children[4].name})
+    assert.are.same({"info", {"blueprint-generation.tooltip-rate"}}, {row.children[4].sprite, row.children[4].tooltip})
+  end)
+
+  it("shows the most at the right of the rate field, and no line under the row, for a recipe that can be made", function()
+    local status = find(frame, "blueprint-generation-status")
+
+    assert.are.same({false, generator.max_rate_message("iron-plate", player.force)}, {status.visible, find(frame, "blueprint-generation-max-rate").caption})
+  end)
+
+  it("says none at the right of the rate field and why in the line under the row, for a recipe that cannot be made", function()
+    player.force = builders.fake_force{locked = {"iron-plate"}}
+
+    picks_recipe("iron-plate")
+
+    local status = find(frame, "blueprint-generation-status")
+    assert.are.same({true, {"blueprint-generation.max-rate-none"}, generator.max_rate_message("iron-plate", player.force)},
+      {status.visible, find(frame, "blueprint-generation-max-rate").caption, status.caption})
+  end)
+
+  it("lets the line under the row wrap, so that a long message does not stretch the window", function()
+    local style = find(frame, "blueprint-generation-status").style
+
+    assert.are.same({false, true}, {style.single_line, style.maximal_width ~= nil})
   end)
 
   it("has no picker of a product for the recipe it starts with, which makes one thing", function()
@@ -158,7 +222,7 @@ describe("the window", function()
 
   describe("its options", function()
     local belts_dropdown = function()
-      return frame["blueprint-generation-option-belts"]
+      return find(frame, "blueprint-generation-option-belts")
     end
 
     -- The player picks a choice in the drop-down of the belts, as the game does it: the selected index changes, and the handler of the change is called.
@@ -178,6 +242,32 @@ describe("the window", function()
       generator.generate = real
       return seen.options
     end
+
+    -- The row of an option, which holds its words, its element and its (i).
+    local function row_of(id)
+      return find(frame, "blueprint-generation-row-" .. id)
+    end
+
+    it("puts the words, the element and the information icon of an option that is not a list in one row, side by side", function()
+      for _, id in ipairs({"belts", "module-tiers", "product-chest", "product-tank"}) do
+        local row, icon = row_of(id), row_of(id).children[#row_of(id).children]
+        assert.are.equal("horizontal", row.direction, id)
+        assert.are.same({"label", "sprite", "info"}, {row.children[1].type, icon.type, icon.sprite}, id)
+        assert.are.same({"blueprint-generation.option-" .. id}, row.children[1].caption, id)
+        assert.are.same({"blueprint-generation.tooltip-" .. id}, icon.tooltip, id)
+        assert.are.equal("blueprint-generation-option-" .. id, row.children[2].name, id)
+      end
+    end)
+
+    it("puts the words and the information icon of the list of the effects of a module in a row of their own, with the list under them", function()
+      local row = row_of("modules")
+
+      assert.are.equal("vertical", row.direction)
+      assert.are.same({"flow", "flow"}, {row.children[1].type, row.children[2].type})
+      assert.are.same({"label", "sprite"}, {row.children[1].children[1].type, row.children[1].children[2].type})
+      assert.are.same({"blueprint-generation.tooltip-modules"}, row.children[1].children[2].tooltip)
+      assert.are.equal("blueprint-generation-option-modules", row.children[2].name)
+    end)
 
     it("has a drop-down for each option, with the default choice selected", function()
       assert.are.same({"drop-down", 2, 1}, {belts_dropdown().type, #belts_dropdown().items, belts_dropdown().selected_index})
@@ -209,20 +299,6 @@ describe("the window", function()
 
       assert.are.equal(2, belts_dropdown().selected_index)
     end)
-
-    -- The element of that name anywhere under the window, looking through the children of each.
-    local function find(element, name)
-      if rawget(element, "name") == name then
-        return element
-      end
-      for _, child in ipairs(element.children) do
-        local found = find(child, name)
-        if found then
-          return found
-        end
-      end
-      return nil
-    end
 
     local function modules_flow()
       return find(frame, "blueprint-generation-option-modules")
@@ -256,6 +332,14 @@ describe("the window", function()
       assert.is_true(module_button("productivity", "down").enabled)
       assert.is_true(module_button("pollution", "up").enabled)
       assert.is_false(module_button("pollution", "down").enabled)
+    end)
+
+    it("moves the effects of a module with small buttons that show a sign, each in the row of its effect", function()
+      local up, down = module_button("speed", "up"), module_button("speed", "down")
+
+      assert.are.same({{"blueprint-generation.option-move-up"}, {"blueprint-generation.option-move-down"}}, {up.caption, down.caption})
+      assert.are.same({28, 24}, {up.style.width, up.style.height})
+      assert.are.equal(up.parent, down.parent) -- the table that holds the rows of the list
     end)
 
     it("shows each effect with its place in the list", function()
@@ -370,13 +454,13 @@ describe("the window", function()
       assert.are.same({"button", {"blueprint-generation.section-toggle-closed", {"blueprint-generation.section-modules"}}},
         {modules_button().type, modules_button().caption})
       assert.are.same({"flow", false}, {modules_section().type, modules_section().visible})
-      assert.are.equal(modules_flow(), modules_section()["blueprint-generation-option-modules"])
-      assert.are.equal(find(frame, "blueprint-generation-option-module-tiers"), modules_section()["blueprint-generation-option-module-tiers"])
+      assert.are.equal(modules_flow(), find(modules_section(), "blueprint-generation-option-modules"))
+      assert.are.equal(find(frame, "blueprint-generation-option-module-tiers"), find(modules_section(), "blueprint-generation-option-module-tiers"))
     end)
 
     it("leaves the other options in the window itself, outside the section", function()
-      assert.is_not_nil(frame["blueprint-generation-option-belts"])
-      assert.is_nil(modules_section()["blueprint-generation-option-belts"])
+      assert.is_not_nil(belts_dropdown())
+      assert.is_nil(find(modules_section(), "blueprint-generation-option-belts"))
     end)
 
     it("shows the options of the modules when its button is pressed, and hides them when it is pressed again, with the sign on the button to match", function()
@@ -550,7 +634,7 @@ describe("the window", function()
 
     -- The button that picks the chest of the product.
     local function chest_button()
-      return frame["blueprint-generation-option-product-chest"]
+      return find(frame, "blueprint-generation-option-product-chest")
     end
 
     -- An item of the game that places an entity of `width` x `width` tiles, as the fake game takes it.
@@ -577,7 +661,7 @@ describe("the window", function()
 
     -- The button that picks the tank of the fluid product.
     local function tank_button()
-      return frame["blueprint-generation-option-product-tank"]
+      return find(frame, "blueprint-generation-option-product-tank")
     end
 
     it("has a button that picks a tank, empty to start with, which offers the storage tanks", function()
@@ -665,11 +749,11 @@ describe("the window", function()
       assert.are.same(expected, max_rate_line())
     end)
 
-    -- Whether the button of an option and its words are shown, for each of the ids.
+    -- Whether the row of an option, with its words and its element, is shown, for each of the ids.
     local function shown(...)
       local states = {}
       for _, id in ipairs({...}) do
-        states[#states + 1] = find(frame, "blueprint-generation-option-" .. id).visible and find(frame, "blueprint-generation-caption-" .. id).visible
+        states[#states + 1] = find(frame, "blueprint-generation-row-" .. id).visible
       end
       return states
     end
