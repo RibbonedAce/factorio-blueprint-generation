@@ -11,7 +11,7 @@
 -- game's own localised names, so call these only from event handlers: `prototypes` does
 -- not exist while control.lua is first loading.
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 
 local messages = {}
 
@@ -68,7 +68,7 @@ function messages.rate_label()
   return text("rate-label")
 end
 
--- The words of the options and of the "(i)" of each row are in scripts/messages_options.lua.
+-- The words of the options and of the "(i)" of each row are in scripts/messages/options.lua.
 
 ---@return LocalisedString
 function messages.close()
@@ -478,7 +478,7 @@ function messages.ready(made, product, raws, belts)
   return text("generated-with-belts", messages.number(made), messages.item(product), amounts_list(raws), comma_list(items))
 end
 
--- The message of a blueprint that is ready, with a line that its product leaves on two belts (scripts/split_belts.lua).
+-- The message of a blueprint that is ready, with a line that its product leaves on two belts (scripts/layout/split_belts.lua).
 ---@param message LocalisedString
 ---@return LocalisedString
 function messages.on_two_belts(message)

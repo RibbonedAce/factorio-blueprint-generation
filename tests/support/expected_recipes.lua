@@ -1,7 +1,7 @@
 -- tests/support/expected_recipes.lua
 -- What the generator is to derive from the base game's recipes for the special cases (the oils, uranium, the barrels), written out here so that the
 -- tests of the derivation (tests/recipe_graph_test.lua and its siblings) check it against values of their own. The generator names none of these:
--- it reads the recipes of the game (scripts/generator/recipe_roles.lua, recipe_makers.lua and recipe_choices.lua).
+-- it reads the recipes of the game (scripts/generator/recipes/roles.lua, scripts/generator/recipes/makers.lua and scripts/generator/recipes/choices.lua).
 
 local expected = {}
 

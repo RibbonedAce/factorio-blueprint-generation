@@ -6,7 +6,7 @@
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local rows = require("scripts.layout.rows")
 local tracer = require("spec.support.belt_tracer")
 local validator = require("spec.support.blueprint_validator")

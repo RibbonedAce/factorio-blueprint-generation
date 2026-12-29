@@ -1,13 +1,13 @@
 -- spec/shortcut_spec.lua
--- Whether the shortcut that opens the window is available to a player (scripts/shortcut.lua): it is once the player's force can build the weakest part of
+-- Whether the shortcut that opens the window is available to a player (scripts/gui/shortcut.lua): it is once the player's force can build the weakest part of
 -- each kind that every blueprint is built of, by the rule of the player's mod settings, and asked again every second, when a player comes in and when they change
 -- the setting. On the stand-in game, with a stand-in for a player that keeps whether the shortcut is available.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
 
 local builders = require("spec.support.builders")
-local options = require("scripts.options")
-local shortcut = require("scripts.shortcut")
+local options = require("scripts.core.options")
+local shortcut = require("scripts.gui.shortcut")
 
 local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force
 

@@ -7,7 +7,7 @@
 
 local generator = require("scripts.generator")
 local parts = require("scripts.generator.parts")
-local part_machines = require("scripts.generator.part_machines")
+local part_machines = require("scripts.generator.parts.machines")
 local placed = require("tests.support.placed")
 local unlock = require("tests.support.unlock")
 

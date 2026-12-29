@@ -1,12 +1,12 @@
 -- spec/fluid_row_spec.lua
--- The row of machines that take a fluid and give one (see scripts/fluid_row.lua), drawn for a machine of 5 x 5 whose connections are the
+-- The row of machines that take a fluid and give one (see scripts/layout/plants/fluid_row.lua), drawn for a machine of 5 x 5 whose connections are the
 -- ones of the oil refinery: the fluids it takes at columns 1 and 3 under it, the fluids it gives at columns 0, 2 and 4 above it.
--- Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/grid.lua).
+-- Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local fluid_row = require("scripts.fluid_row")
+local grid = require("scripts.core.grid")
+local fluid_row = require("scripts.layout.plants.fluid_row")
 local validator = require("spec.support.blueprint_validator")
 
 local NAMES = builders.NAMES

@@ -1,5 +1,5 @@
 -- spec/generator/module_depth_spec.lua
--- The tier of module a row takes by how far it is from the final product (scripts/generator/module_tiers.lua): the step of the recipe picked takes the best tier
+-- The tier of module a row takes by how far it is from the final product (scripts/generator/game/module_tiers.lua): the step of the recipe picked takes the best tier
 -- the force has researched, the steps that make what it takes the tier below, and every step below those the first tier. The beacons of a row hold the modules
 -- of the row.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
@@ -7,11 +7,11 @@
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
 
 local builders = require("spec.support.builders")
-local game_data = require("scripts.generator.game_data")
+local game_data = require("scripts.generator.game.game_data")
 local generator = require("scripts.generator")
-local module_data = require("scripts.generator.module_data")
-local module_tiers = require("scripts.generator.module_tiers")
-local policies = require("scripts.generator.policies")
+local module_data = require("scripts.generator.game.module_data")
+local module_tiers = require("scripts.generator.game.module_tiers")
+local policies = require("scripts.generator.parts.policies")
 
 local a_recipe = builders.a_recipe
 local a_machine = builders.a_machine

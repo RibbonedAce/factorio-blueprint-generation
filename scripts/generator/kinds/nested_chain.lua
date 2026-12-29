@@ -2,17 +2,17 @@
 -- The kind of an item that plants make from two items made on belts and a fluid that a chain of its own makes (see `item_fluid_chain.build_nested`),
 -- also as a part of another blueprint. Part of the generator (scripts/generator.lua).
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 local planner = require("scripts.planner")
-local inputs = require("scripts.inputs")
-local item_fluid_chain = require("scripts.item_fluid_chain")
-local plants_block = require("scripts.plants_block")
+local inputs = require("scripts.layout.inputs.inputs")
+local item_fluid_chain = require("scripts.layout.plants.item_fluid_chain")
+local plants_block = require("scripts.layout.plants.plants_block")
 local accounting = require("scripts.generator.accounting")
-local belt_tiers = require("scripts.generator.belt_tiers")
+local belt_tiers = require("scripts.generator.belts.belt_tiers")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
 local job_reader = require("scripts.generator.job_reader")
-local recipe_tree = require("scripts.generator.recipe_tree")
+local recipe_tree = require("scripts.generator.recipes.tree")
 local stage_checks = require("scripts.generator.stage_checks")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")

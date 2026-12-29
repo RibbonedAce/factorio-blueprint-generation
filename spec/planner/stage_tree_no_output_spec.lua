@@ -1,7 +1,7 @@
 -- spec/planner/stage_tree_no_output_spec.lua
 -- A stage whose machines hand nothing out (`bpgen.InserterLimits.max_output` of 0: the rocket silo, which keeps the rocket parts it makes and no
 -- inserter can take them) has no output inserters, runs as fast as its input side feeds it and has no output belt whose lane could limit it
--- (scripts/planner/inserter_flow.lua and scripts/planner/belt_lanes.lua).
+-- (scripts/planner/belts/inserter_flow.lua and scripts/planner/belts/belt_lanes.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

@@ -2,15 +2,15 @@
 -- The pipes and wires that join the columns of a row: the links from the blocks that make a fluid, the trunks of pipes and the pumps where the fluids
 -- come in, and the poles that join the columns into one network. Part of the rows (scripts/layout/rows.lua).
 
-local constants = require("scripts.constants")
-local corner_entries = require("scripts.corner_entries")
-local entity_list = require("scripts.entity_list")
-local grid = require("scripts.grid")
-local inputs = require("scripts.inputs")
+local constants = require("scripts.core.constants")
+local corner_entries = require("scripts.layout.inputs.corner_entries")
+local entity_list = require("scripts.core.entity_list")
+local grid = require("scripts.core.grid")
+local inputs = require("scripts.layout.inputs.inputs")
 local layout = require("scripts.layout")
-local pipe_spread = require("scripts.pipe_spread")
-local poles = require("scripts.poles")
-local shared_names = require("scripts.shared_names")
+local pipe_spread = require("scripts.layout.rows.pipe_spread")
+local poles = require("scripts.layout.finishing.poles")
+local shared_names = require("scripts.core.shared_names")
 local column_tree = require("scripts.layout.rows.column_tree")
 local trunk_pumps = require("scripts.layout.rows.trunk_pumps")
 
@@ -212,7 +212,7 @@ local MOST_PIPES_OF_A_PUMP = 320
 local PIPE_REACH = constants.PIPE_REACH
 
 -- The first entry of the pipes of the blocks made apart is this many rows above the first row of the blueprint, so that the display panel of the
--- belt that comes in at its first row has room (see scripts/labels.lua).
+-- belt that comes in at its first row has room (see scripts/layout/finishing/labels.lua).
 local ENTRY_TOP = -2
 
 -- The trunk of the pipes of a column that takes its fluid from the pump of the water inlet, in the frame of its block; nil for a column that takes no
@@ -383,7 +383,7 @@ function pipes_and_poles.add_water_inlet(entities, columns, names)
   return add({name = names.pole, position = grid.position(left, row - 1)})
 end
 
--- Wires the poles of the columns into one network (see scripts/poles.lua).
+-- Wires the poles of the columns into one network (see scripts/layout/finishing/poles.lua).
 ---@param columns bpgen.Column[]  at least one has a pole
 ---@param bridge? bpgen.PoleBridge  to put poles between two that are further apart than a wire reaches
 ---@param extra bpgen.Entity[]  the poles of the pumps (of the water inlet and of the entries of the blocks), which join them too, each alone
@@ -490,7 +490,7 @@ end
 
 -- Brings in the pipes of the blocks made apart, and the trunks of the columns given with them, at the top left corner where the belts come in:
 -- each fluid once (see `join_one_fluid`), on a row of its own above the blueprint (above the pipe of the water inlet, when it has one) and down to
--- where it starts, under the belts that run over its column with an underground pipe (see scripts/corner_entries.lua). A row longer than a
+-- where it starts, under the belts that run over its column with an underground pipe (see scripts/layout/inputs/corner_entries.lua). A row longer than a
 -- pipeline may be has pumps along it. Gives the entries, from the top.
 ---@param entities bpgen.Entity[]
 ---@param columns bpgen.Column[]  with their places

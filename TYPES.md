@@ -21,7 +21,7 @@ flowchart LR
   gui -->|"recipe, rate, force"| generator["generator.lua"]
   prototypes[("game prototypes")] -->|"recipes, machines, belt speed"| generator
 
-  generator -->|"RecipeLookup"| chain["chain.lua"]
+  generator -->|"RecipeLookup"| chain["planner/chain.lua"]
   chain -->|"ChainStage tree"| generator
   generator -->|"TreeRequest: StageTree of StageRequest"| planner["planner.lua"]
   planner -->|"PlanTree of Plan"| generator
@@ -29,72 +29,72 @@ flowchart LR
   generator -->|"StageLayout tree with Feed, PlantsBlock, SharedNames, InputOptions"| rows["layout/rows.lua"]
   rows -->|"StageLayout, Names"| layout["layout.lua"]
   layout -->|"Block"| rows
-  rows -->|"FeedLeaf list, lane size"| feeds["feeds.lua"]
+  rows -->|"FeedLeaf list, lane size"| feeds["layout/inputs/feeds.lua"]
   feeds -->|"FeedPlan"| rows
-  rows -->|"FeedPlan, SharedNames, reach"| inputs["inputs.lua"]
+  rows -->|"FeedPlan, SharedNames, reach"| inputs["layout/inputs/inputs.lua"]
   inputs -->|"NewEntity list, Supply list, row where each belt ends"| rows
-  rows -->|"pole groups, PoleBridge"| poles["poles.lua"]
+  rows -->|"pole groups, PoleBridge"| poles["layout/finishing/poles.lua"]
   poles -->|"wires on poles, bridge poles"| rows
   rows -->|"Entity list, Supply list"| generator
   generator -->|"Entity list, Supply list, StageLayout, Job"| finishing["generator/finishing.lua"]
-  finishing -->|"Entity list, Supply list, LabelOptions"| labels["labels.lua"]
+  finishing -->|"Entity list, Supply list, LabelOptions"| labels["layout/finishing/labels.lua"]
   labels -->|"display panels added to the Entity list"| finishing
-  finishing -->|"Entity list, LightOptions"| lights["lights.lua"]
+  finishing -->|"Entity list, LightOptions"| lights["layout/finishing/lights.lua"]
   lights -->|"lamps added to the Entity list"| finishing
   finishing -->|"panels and lamps added to the Entity list"| generator
-  rows -->|"EntryStart list, EntryOptions"| corner_entries["corner_entries.lua"]
+  rows -->|"EntryStart list, EntryOptions"| corner_entries["layout/inputs/corner_entries.lua"]
   corner_entries -->|"pipes (some underground) added to the Entity list, the entries"| rows
 
   generator -->|"FluidRowRequest"| planner
   planner -->|"FluidRowPlan"| generator
-  generator -->|"FluidRowBuild: FluidBox list, FluidRows, SharedNames"| fluid_row["fluid_row.lua"]
+  generator -->|"FluidRowBuild: FluidBox list, FluidRows, SharedNames"| fluid_row["layout/plants/fluid_row.lua"]
   fluid_row -->|"Entity list"| generator
   generator -->|"CrackingRequest"| planner
   planner -->|"CrackingPlan"| generator
-  generator -->|"CrackingBuild"| cracking["cracking.lua"]
+  generator -->|"CrackingBuild"| cracking["layout/oil/cracking.lua"]
   cracking -->|"Entity list, where the fluids come in, pole groups"| generator
-  cracking -->|"LeftoverBuild"| leftovers["leftovers.lua"]
-  leftovers -->|"OutputSideRequest"| output_side["output_side.lua"]
+  cracking -->|"LeftoverBuild"| leftovers["layout/oil/leftovers.lua"]
+  leftovers -->|"OutputSideRequest"| output_side["layout/output_side.lua"]
   leftovers -->|"plants, output side, unloaders added to the Entity list; pole groups"| cracking
   generator -->|"CentrifugeRequest"| planner
   planner -->|"CentrifugePlan"| generator
-  generator -->|"CentrifugesBuild"| centrifuges["centrifuges.lua"]
+  generator -->|"CentrifugesBuild"| centrifuges["layout/uranium/centrifuges.lua"]
   centrifuges -->|"OutputSideRequest, with the item each output inserter is set to"| output_side
   output_side -->|"inserters, poles, winding belt added to the Entity list"| centrifuges
   centrifuges -->|"EntryStart"| corner_entries
   corner_entries -->|"the entry of the ore belt added to the Entity list"| centrifuges
-  centrifuges -->|"PairsRequest, when the column has pairs that make more of the product"| kovarex["kovarex.lua"]
+  centrifuges -->|"PairsRequest, when the column has pairs that make more of the product"| kovarex["layout/uranium/kovarex.lua"]
   kovarex -->|"pairs of machines, their inserters, red and green wires and poles added to the Entity list; the poles"| centrifuges
   centrifuges -->|"Entity list, where the ore comes in"| generator
   generator -->|"FluidPlantRequest"| planner
   planner -->|"FluidPlantPlan"| generator
-  generator -->|"EntryStart list"| corner_entries["corner_entries.lua"]
+  generator -->|"EntryStart list"| corner_entries["layout/inputs/corner_entries.lua"]
   corner_entries -->|"pipes added to the Entity list, the entries"| generator
-  generator -->|"FluidPlantBuild: two FluidRowBuild's worth of machines, inserter, belt"| fluid_plant["fluid_plant.lua"]
-  fluid_plant -->|"OutputSideRequest"| output_side["output_side.lua"]
+  generator -->|"FluidPlantBuild: two FluidRowBuild's worth of machines, inserter, belt"| fluid_plant["layout/plants/fluid_plant.lua"]
+  fluid_plant -->|"OutputSideRequest"| output_side["layout/output_side.lua"]
   output_side -->|"inserters, poles, belt added to the Entity list; the column the belt ends in"| fluid_plant
-  fluid_plant -->|"InputSideRequest"| input_side["input_side.lua"]
+  fluid_plant -->|"InputSideRequest"| input_side["layout/input_side.lua"]
   input_side -->|"underground pipes, inserters, poles added to the Entity list; the poles"| fluid_plant
   layout -->|"InputSideRequest"| input_side
   input_side -->|"underground pipes, inserters, poles added to the Entity list"| layout
   fluid_plant -->|"Entity list"| generator
   generator -->|"ItemFluidPlantsRequest"| planner
   planner -->|"ItemFluidPlantsPlan"| generator
-  generator -->|"ItemFluidChainBuild: FluidPlantBuild, BeltsBlock, ItemFluidPlantsBuild, BandRequest"| item_fluid_chain["item_fluid_chain.lua"]
-  item_fluid_chain -->|"EntryStart list, InputOptions, SharedNames"| shared_band["shared_band.lua"]
-  shared_band -->|"BandLeaf list as FeedLeaf"| feeds["feeds.lua"]
+  generator -->|"ItemFluidChainBuild: FluidPlantBuild, BeltsBlock, ItemFluidPlantsBuild, BandRequest"| item_fluid_chain["layout/plants/item_fluid_chain.lua"]
+  item_fluid_chain -->|"EntryStart list, InputOptions, SharedNames"| shared_band["layout/inputs/shared_band.lua"]
+  shared_band -->|"BandLeaf list as FeedLeaf"| feeds["layout/inputs/feeds.lua"]
   shared_band -->|"SharedBand: moved starts, Supply list"| item_fluid_chain
   item_fluid_chain -->|"ItemFluidChain: Entity list, entries"| generator
   generator -->|"NestedChainBuild: two BeltsBlocks, ItemFluidChainBlock, ItemFluidPlantsBuild, BandRequest"| item_fluid_chain
   item_fluid_chain -->|"NestedChain: Entity list, entries"| generator
 
-  generator -->|"what fluid_plant, item_fluid_chain, fluid_row or centrifuges built, the fluid of each pipe, the feed of each belt, sizes"| plants_block["plants_block.lua"]
+  generator -->|"what fluid_plant, item_fluid_chain, fluid_row or centrifuges built, the fluid of each pipe, the feed of each belt, sizes"| plants_block["layout/plants/plants_block.lua"]
   plants_block -->|"PlantsBlock"| generator
   generator -->|"PlannedStage tree"| accounting["generator/accounting.lua"]
   accounting -->|"RawAmount list, StageSummary list, the Demand of each PlannedStage"| generator
-  generator -->|"a machine prototype, its size"| fluid_boxes["generator/fluid_boxes.lua"]
+  generator -->|"a machine prototype, its size"| fluid_boxes["generator/game/fluid_boxes.lua"]
   fluid_boxes -->|"FluidBox list"| generator
-  generator -->|"a raw item, the belt, its Feed"| belts_blocks["generator/belts_blocks.lua"]
+  generator -->|"a raw item, the belt, its Feed"| belts_blocks["generator/belts/belts_blocks.lua"]
   belts_blocks -->|"BeltsBlock"| generator
 
   generator -->|"RawAmount, StageSummary, belts"| messages["messages.lua"]
@@ -124,7 +124,7 @@ flowchart TD
   kinds_cracking --> config & corner_entries & cracking & finishing & game_data & grid & inputs & layout & messages & module_data & planner & poles & recipe_tree & kinds_fluid_row & kinds_fluid_plant
   cracking --> constants & entity_list & grid & layout & leftovers
   leftovers --> entity_list & grid & output_side
-  stage_checks["generator/stage_checks"] --> chain & constants & game_data & input_side & layout & messages & split_belts["split_belts.lua"]
+  stage_checks["generator/stage_checks"] --> chain & constants & game_data & input_side & layout & messages & split_belts["layout/split_belts.lua"]
   kinds_belts --> accounting & dispatch & finishing & job_reader & layout & messages & planner & recipe_tree & rows & stage_checks
   kinds_fluid_row --> config & corner_entries & finishing & fluid_row & game_data & grid & inputs & layout & messages & planner & plants_block & poles & recipe_tree
   kinds_fluid_plant --> config & constants & finishing & fluid_plant & fluid_row & game_data & layout & messages & output_side & planner & plants_block & recipe_tree & kinds_fluid_row
@@ -132,20 +132,20 @@ flowchart TD
   kinds_item_fluid_chain --> job_reader & layout & messages & planner & plants_block & recipe_tree & rows & stage_checks & kinds_belts & kinds_fluid_plant & kinds_fluid_row
   kinds_nested_chain --> accounting & constants & finishing & inputs & item_fluid_chain & job_reader & messages & planner & plants_block & recipe_tree & stage_checks
   kinds_nested_chain --> kinds_belts & kinds_fluid_plant & kinds_fluid_row & kinds_item_fluid_chain
-  game_data["generator/game_data"] --> config
-  game_data --> fluid_boxes["generator/fluid_boxes"]
+  game_data["generator/game/game_data"] --> config
+  game_data --> fluid_boxes["generator/game/fluid_boxes"]
   game_data --> inputs
   game_data --> messages
   game_data --> planner
-  recipe_tree["generator/recipe_tree"] --> chain
+  recipe_tree["generator/recipes/tree"] --> chain
   recipe_tree --> config
   recipe_tree --> game_data
   recipe_tree --> recipes
-  generator --> pump_limit["generator/pump_limit"]
+  generator --> pump_limit["generator/game/pump_limit"]
   pump_limit --> constants
   pump_limit --> dispatch
   pump_limit --> job_reader
-  recipe_tree --> module_data["generator/module_data"]
+  recipe_tree --> module_data["generator/game/module_data"]
   recipe_tree --> messages
   module_data --> config
   module_data --> planner
@@ -164,7 +164,7 @@ flowchart TD
   finishing --> labels
   finishing --> lights
   plants_block --> grid
-  belts_blocks["generator/belts_blocks"] --> entity_list
+  belts_blocks["generator/belts/belts_blocks"] --> entity_list
   belts_blocks --> grid
   item_fluid_chain --> item_fluid_plants
   item_fluid_chain --> fluid_plant
@@ -236,13 +236,13 @@ flowchart TD
   builder --> entity_list
   builder --> input_side
   builder --> output_side
-  builder --> split_belts["split_belts.lua"]
+  builder --> split_belts["layout/split_belts.lua"]
   builder --> weave
-  builder_belts["layout/builder_belts"] --> builder
+  builder_belts["layout/builder/belts"] --> builder
   builder_belts --> grid
   builder_belts --> output_side
   builder_belts --> split_belts
-  builder_machines["layout/builder_machines"] --> builder
+  builder_machines["layout/builder/machines"] --> builder
   builder_machines --> grid
   builder_machines --> input_side
   builder_machines --> output_side
@@ -259,17 +259,17 @@ flowchart TD
   input_side --> output_side
   input_side --> weave
   input_side --> grid
-  weave --> weave_poles["weave_poles.lua"]
+  weave --> weave_poles["layout/weave/poles.lua"]
   planner --> throughput["planner/throughput"]
-  planner --> belt_lanes["planner/belt_lanes"]
-  planner --> fluid_blocks["planner/fluid_blocks"]
-  planner --> item_fluid_blocks["planner/item_fluid_blocks"]
-  planner --> planner_cracking["planner/cracking"]
+  planner --> belt_lanes["planner/belts/belt_lanes"]
+  planner --> fluid_blocks["planner/fluids/fluid_blocks"]
+  planner --> item_fluid_blocks["planner/fluids/item_fluid_blocks"]
+  planner --> planner_cracking["planner/fluids/cracking"]
   planner_cracking --> constants & modules & throughput & fluid_blocks & fluid_shared
-  planner --> planner_centrifuges["planner/centrifuges"]
-  planner_centrifuges --> constants & throughput & planner_kovarex["planner/kovarex"]
+  planner --> planner_centrifuges["planner/uranium/centrifuges"]
+  planner_centrifuges --> constants & throughput & planner_kovarex["planner/uranium/kovarex"]
   planner_kovarex --> constants
-  fluid_blocks --> fluid_shared["planner/fluid_shared"]
+  fluid_blocks --> fluid_shared["planner/fluids/fluid_shared"]
   item_fluid_blocks --> fluid_shared
   item_fluid_blocks --> throughput
   item_fluid_blocks --> inserter_flow
@@ -279,7 +279,7 @@ flowchart TD
   planner --> stage_tree["planner/stage_tree"]
   planner --> chain_requests["planner/chain_requests"]
   chain_requests --> stage_tree
-  inserter_flow["planner/inserter_flow"] --> throughput
+  inserter_flow["planner/belts/inserter_flow"] --> throughput
   belt_lanes --> throughput
   belt_lanes --> inserter_flow
   fluid_blocks --> throughput
@@ -1177,41 +1177,41 @@ classDiagram
 | Where | Types |
 |---|---|
 | `scripts/types.lua` (cross module) | SharedNames, Names, MachineChoice, BeltTier, ProductChoice, Production, ChainStage, RecipeItem, Recipe, InserterLimits, StageRequest, BlockRequest, BlockCoproduct, ChainRequest, StageTree, TreeRequest, PlanTree, PlanRequest, PlanInput, Belts, Plan, Position, Tile, Wire, Shape, StageLayout, RawSupplier, Feed, FeedItem, BlockOptions, Block, FuelFeed, RawBelt, WeaveTile, WeavePlan, RawAmount, StageSummary, NewEntity, InsertPlan, Entity, InputOptions, LightOptions, LabelOptions, Supply, PoleBridge, FeedLeaf, Trunk, Feeder, PureBelt, FeedPlan, MachineColumn, BeltTile, WindingRequest, OutputSideRequest, InputSideRequest, FluidBox, FluidRows, FluidRowRequest, FluidRowPlan, FluidRowBuild, FluidPlantRequest, FluidPlantPlan, FluidPlantBuild, InserterRates, CentrifugeRequest, EnrichmentRequest, PairRates, CentrifugePlan, CrackingStep, SteamRequest, CrackingRequest, LeftoverRequest, CrackingColumn, LeftoverPlan, BoilersPlan, CrackingPlan, CrackingMachines, LeftoverBuild, LiquefactionBuild, CrackingBuild, MakerSupply, BlockProduct, ItemFluidPlantsRequest, HandInserter, ItemFluidPlantsPlan, ItemFluidPlantsBuild, ItemFluidPlantsBlock, BeltsBlock, BandRequest, ItemFluidChainBuild, ItemFluidChainPlaces, ItemFluidChainBlock, ItemFluidChain, NestedChainBuild, NestedChainPlaces, NestedChainBlock, NestedChain, PlantsBlock, Generated; the aliases ChainReason, RecipeLookup, PlanReason |
-| `scripts/config.lua` | Config, CrackingRecipes |
+| `scripts/core/config.lua` | Config, CrackingRecipes |
 | `scripts/generator/dispatch.lua` | Kind, PairsToSeed, PlannedBlock |
 | `scripts/generator/kinds/belts.lua` | PlannedStage |
 | `scripts/generator/kinds/item_fluid_chain.lua` | ChainLimit, ItemFluidChainPlans |
 | `scripts/generator/kinds/nested_chain.lua` | NestedChainPlans, NestedPart |
-| `scripts/generator/game_data.lua` | EnergySource, InserterData |
-| `scripts/generator/steam_data.lua` | BoilerData |
-| `scripts/generator/fluid_boxes.lua` | MachineTiles |
-| `scripts/generator/module_data.lua` | Module, AvailableModules |
+| `scripts/generator/game/game_data.lua` | EnergySource, InserterData |
+| `scripts/generator/game/steam_data.lua` | BoilerData |
+| `scripts/generator/game/fluid_boxes.lua` | MachineTiles |
+| `scripts/generator/game/module_data.lua` | Module, AvailableModules |
 | `scripts/planner/modules.lua` | StepModules, FilledModules |
-| `scripts/generator/recipe_tree.lua` | Candidate, StageData |
+| `scripts/generator/recipes/tree.lua` | Candidate, StageData |
 | `scripts/generator/job_reader.lua` | Job |
 | `scripts/generator/arrangements.lua` | Arrangement, ChainParts, NestedParts, MadeFluid |
 | `scripts/generator/accounting.lua` | Demand, DemandTotals |
-| `scripts/planner/inserter_flow.lua` | InputInserters, MachineRates |
+| `scripts/planner/belts/inserter_flow.lua` | InputInserters, MachineRates |
 | `scripts/planner/stage_tree.lua` | StageContext, Sizes |
-| `scripts/planner/double_lanes.lua` | DoubledLanes |
+| `scripts/planner/belts/double_lanes.lua` | DoubledLanes |
 | `scripts/planner/plain_stages.lua` | PlainTools |
-| `scripts/planner/cracking.lua` | CrackingFlows |
-| `scripts/centrifuges.lua` | CentrifugesBuild, PairsBuild, ColumnTail |
-| `scripts/kovarex.lua` | PairsColumns, PairsRequest |
-| `scripts/cracking.lua` | CrackingShape |
-| `scripts/liquefaction.lua` | LiquefactionFrame |
-| `scripts/cracking_pipes.lua` | CrackingDraw |
-| `scripts/leftovers.lua` | LeftoverPlace |
-| `scripts/chain.lua` | MadeIngredient |
+| `scripts/planner/fluids/cracking.lua` | CrackingFlows |
+| `scripts/layout/uranium/centrifuges.lua` | CentrifugesBuild, PairsBuild, ColumnTail |
+| `scripts/layout/uranium/kovarex.lua` | PairsColumns, PairsRequest |
+| `scripts/layout/oil/cracking.lua` | CrackingShape |
+| `scripts/layout/oil/liquefaction.lua` | LiquefactionFrame |
+| `scripts/layout/oil/cracking/pipes.lua` | CrackingDraw |
+| `scripts/layout/oil/leftovers.lua` | LeftoverPlace |
+| `scripts/planner/chain.lua` | MadeIngredient |
 | `scripts/layout/builder.lua` | Geometry, Place, Poles, SharedBelt, Builder |
 | `scripts/layout/rows/column_tree.lua` | Column |
 | `scripts/layout/rows/arcs.lua` | Arc |
 | `scripts/layout/rows/mixed_belts.lua` | RawRun |
 | `scripts/layout/rows/pipes_and_poles.lua` | Trunk |
-| `scripts/inputs.lua` | Band |
-| `scripts/poles.lua` | PolePair |
-| `scripts/output_side.lua` | WindingTiles |
-| `scripts/split_belts.lua` | SplitPair |
-| `scripts/corner_entries.lua` | EntryStart, EntryOptions, Entry |
-| `scripts/pipe_spread.lua` | PipeTile |
-| `scripts/shared_band.lua` | BandLeaf, SharedBand |
+| `scripts/layout/inputs/inputs.lua` | Band |
+| `scripts/layout/finishing/poles.lua` | PolePair |
+| `scripts/layout/output_side.lua` | WindingTiles |
+| `scripts/layout/split_belts.lua` | SplitPair |
+| `scripts/layout/inputs/corner_entries.lua` | EntryStart, EntryOptions, Entry |
+| `scripts/layout/rows/pipe_spread.lua` | PipeTile |
+| `scripts/layout/inputs/shared_band.lua` | BandLeaf, SharedBand |

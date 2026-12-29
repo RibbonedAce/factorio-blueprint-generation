@@ -1,13 +1,13 @@
 -- tests/made_unlock_test.lua
--- What counts as unlocked with the mod setting of the player that asks for what the force has made (scripts/generator/production.lua, `policies.unlock_when_made`),
+-- What counts as unlocked with the mod setting of the player that asks for what the force has made (scripts/generator/game/production.lua, `policies.unlock_when_made`),
 -- on the game's own prototypes and statistics: the setting exists and is off to start with, a force that has made nothing is refused a recipe whose machine it has
 -- made none of, what it has crafted or built is used, and a force that has made every item gets the blueprint the researched force gets.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
 local messages = require("scripts.messages")
-local options = require("scripts.options")
-local policies = require("scripts.generator.policies")
+local options = require("scripts.core.options")
+local policies = require("scripts.generator.parts.policies")
 local placed = require("tests.support.placed")
 local unlock = require("tests.support.unlock")
 

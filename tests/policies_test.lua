@@ -1,13 +1,13 @@
 -- tests/policies_test.lua
--- The policies of the generator (scripts/generator/policies.lua) on the game's own prototypes: a policy given to a call changes which belt, machine,
+-- The policies of the generator (scripts/generator/parts/policies.lua) on the game's own prototypes: a policy given to a call changes which belt, machine,
 -- module and recipe the blueprint is made with, where the default policies (the golden file of tests/generation_test.lua) make what they always did, and the
 -- call after it, with none, feels nothing of it.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local policies = require("scripts.generator.policies")
-local recipe_makers = require("scripts.generator.recipe_makers")
-local recipe_tree = require("scripts.generator.recipe_tree")
+local policies = require("scripts.generator.parts.policies")
+local recipe_makers = require("scripts.generator.recipes.makers")
+local recipe_tree = require("scripts.generator.recipes.tree")
 local placed = require("tests.support.placed")
 local unlock = require("tests.support.unlock")
 

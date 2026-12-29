@@ -3,7 +3,7 @@
 -- machines a flow of items needs, how many a lane serves, and when an output belt winds. Pure maths on plain numbers, like the rest of the planner
 -- (scripts/planner.lua).
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 
 local throughput = {}
 
@@ -20,7 +20,7 @@ local EPSILON = constants.EPSILON
 -- layout.lua); the product then travels on both lanes.
 local WINDING_OUTPUT_INSERTERS = constants.WINDING_OUTPUT_INSERTERS
 
--- The names of the input belts of a stage, in order: a, b and c are woven, and d is the belt the rows between the machines take (see scripts/weave_gap.lua).
+-- The names of the input belts of a stage, in order: a, b and c are woven, and d is the belt the rows between the machines take (see scripts/layout/weave/gap.lua).
 throughput.BELT_LETTERS = {"a", "b", "c", "d"}
 
 -- Add up how many of `item_name` one craft of the recipe makes.
@@ -172,7 +172,7 @@ function throughput.for_rate(request, rate)
   return marked
 end
 
--- How the output belt of machines winds for `inserters` output inserters each (see scripts/output_side.lua): "double" for two, which fill a
+-- How the output belt of machines winds for `inserters` output inserters each (see scripts/layout/output_side.lua): "double" for two, which fill a
 -- lane each, "paired" for one when `one_inserter_pairs` (the machines go in twos and fill the lanes in turn), and nil for a plain belt with
 -- the product on one lane. The assembling machines pair with a fast or a bulk inserter, the plants that make an item with a plain one.
 ---@param inserters integer
@@ -190,7 +190,7 @@ end
 
 -- How many machines' worth of product an output belt takes at the most, when one lane takes `one_lane` of them (a fraction): one lane's
 -- worth on a plain belt, where the product is on one lane, two lanes' worth on a winding belt, and four on the two belts of a split
--- output ("split", see scripts/split_belts.lua, and "transfer" when the next column takes the two belts). With two output inserters per machine
+-- output ("split", see scripts/layout/split_belts.lua, and "transfer" when the next column takes the two belts). With two output inserters per machine
 -- the winding belt gives each inserter a lane: an inserter that finds its lane full waits, and the machine's other inserter, on the other
 -- lane, takes the rest (owner, 2026-11-13; the game has not shown it), so the belt takes two lanes' worth, whichever of the lanes fills
 -- first. (A machine whose outer lane is full is then held to what its one other inserter moves, so near the most the belt carries the

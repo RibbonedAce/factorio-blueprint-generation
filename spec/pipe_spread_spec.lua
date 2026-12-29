@@ -1,11 +1,11 @@
 -- spec/pipe_spread_spec.lua
--- How far across the pipes joined to the start of an entry reach (see scripts/pipe_spread.lua). Positions are TILES: the top-left tile an
--- entity covers, with y growing down (see scripts/grid.lua).
+-- How far across the pipes joined to the start of an entry reach (see scripts/layout/rows/pipe_spread.lua). Positions are TILES: the top-left tile an
+-- entity covers, with y growing down (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local pipe_spread = require("scripts.pipe_spread")
+local grid = require("scripts.core.grid")
+local pipe_spread = require("scripts.layout.rows.pipe_spread")
 
 local NAMES = builders.NAMES
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west

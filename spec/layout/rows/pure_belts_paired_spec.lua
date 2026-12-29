@@ -1,6 +1,6 @@
 -- spec/layout/rows/pure_belts_paired_spec.lua
 -- A column of machines in twos, with one output inserter each, whose product another column takes on both lanes of its belt a, with
--- the other ingredient alone on belt b (scripts/layout/rows.lua and rows/arcs.lua, with scripts/planner/double_lanes.lua): the cables of the
+-- the other ingredient alone on belt b (scripts/layout/rows.lua and rows/arcs.lua, with scripts/planner/belts/double_lanes.lua): the cables of the
 -- circuits. The trees are in spec/support/rows_helpers.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 

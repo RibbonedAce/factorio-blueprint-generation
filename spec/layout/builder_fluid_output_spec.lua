@@ -1,11 +1,11 @@
 -- spec/layout/builder_fluid_output_spec.lua
 -- A column of machines that give a fluid by a pipe besides the item on their belt (the machine that empties a barrel gives its fluid back and the barrel),
--- which goes into chests at the end of the belt (scripts/layout/builder_fluid_output.lua). Positions are tiles, as in spec/layout_spec.lua.
+-- which goes into chests at the end of the belt (scripts/layout/builder/fluid_output.lua). Positions are tiles, as in spec/layout_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local picture = require("spec.support.picture")
 local validator = require("spec.support.blueprint_validator")
 

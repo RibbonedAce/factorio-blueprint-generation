@@ -1,15 +1,15 @@
 -- spec/item_fluid_chain_spec.lua
 -- The blueprint of a recipe that takes items and a fluid, that puts the belts part (a block of furnaces), the plants part and the final plants
--- into one (see scripts/item_fluid_chain.lua). Positions are TILES: the top-left tile an entity covers, with y growing down (see
--- scripts/grid.lua). The plants part is drawn for 2 refineries of 5 x 5 and 3 plants of 3 x 3 that take two fluids (see
+-- into one (see scripts/layout/plants/item_fluid_chain.lua). Positions are TILES: the top-left tile an entity covers, with y growing down (see
+-- scripts/core/grid.lua). The plants part is drawn for 2 refineries of 5 x 5 and 3 plants of 3 x 3 that take two fluids (see
 -- spec/fluid_plant_spec.lua): their belt is the column 14 and it ends in the row 8, and the refineries end in the row 9. The belts part is a
 -- stand-in: a furnace of 2 x 2 with an inserter on each side and a belt on each, the belt of raw items first (the column 0), the product belt
 -- the column 5 (rows 0 to 3). The final plants are drawn for 2 plants of 3 x 3 (see spec/item_fluid_plants_spec.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local item_fluid_chain = require("scripts.item_fluid_chain")
+local grid = require("scripts.core.grid")
+local item_fluid_chain = require("scripts.layout.plants.item_fluid_chain")
 local validator = require("spec.support.blueprint_validator")
 
 local NAMES = builders.NAMES

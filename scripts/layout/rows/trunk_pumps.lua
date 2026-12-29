@@ -1,11 +1,11 @@
 -- scripts/layout/rows/trunk_pumps.lua
 -- Where pumps break the trunk of pipes that runs down beside the underground pipes of a column that draws from the pipe of a block (the
 -- lubricant of the electric engine units), when the run of pipes would span further than a pipeline may: the game stops the flow of a longer
--- one, and a pump ends a run (the rows of the entries have pumps along them for the same reason, see scripts/corner_entries.lua). A pump
+-- one, and a pump ends a run (the rows of the entries have pumps along them for the same reason, see scripts/layout/inputs/corner_entries.lua). A pump
 -- takes two tiles of the trunk, facing down, the way the fluid goes from the block, between two of the underground pipes of the machines, at a
 -- place that a pole of the blueprint powers already. Part of the rows (scripts/layout/rows.lua). Pure.
 
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 
 local trunk_pumps = {}
 

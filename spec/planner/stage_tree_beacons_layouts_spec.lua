@@ -4,7 +4,7 @@
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
-local belt_lanes = require("scripts.planner.belt_lanes")
+local belt_lanes = require("scripts.planner.belts.belt_lanes")
 local beacons = require("scripts.planner.beacons")
 local planner = require("scripts.planner")
 local builders = require("spec.support.builders")

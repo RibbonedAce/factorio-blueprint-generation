@@ -1,6 +1,6 @@
 -- spec/planner/centrifuges_spec.lua
 -- The machines that split one item into two by chance (uranium ore into uranium-235 and uranium-238): how many a rate of the rarer item
--- needs, the inserters they get, and the most a belt of ore feeds (scripts/planner/centrifuges.lua).
+-- needs, the inserters they get, and the most a belt of ore feeds (scripts/planner/uranium/centrifuges.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

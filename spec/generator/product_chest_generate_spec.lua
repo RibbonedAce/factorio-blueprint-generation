@@ -1,5 +1,5 @@
 -- spec/generator/product_chest_generate_spec.lua
--- The blueprint of a recipe with the chest the player picked for its product (see scripts/generator/product_chest.lua), made by the generator on the
+-- The blueprint of a recipe with the chest the player picked for its product (see scripts/generator/output/product_chest.lua), made by the generator on the
 -- stand-in game: the chest where the one inserter drops, the ring of inserters for more, the warning when four of them move less than the blueprint makes, and
 -- the chests that cannot be used.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
@@ -8,9 +8,9 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
-local grid = require("scripts.grid")
-local messages_outputs = require("scripts.messages_outputs")
-local policies = require("scripts.generator.policies")
+local grid = require("scripts.core.grid")
+local messages_outputs = require("scripts.messages.outputs")
+local policies = require("scripts.generator.parts.policies")
 
 local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force
 local count_named, entities_named = builders.count_named, builders.entities_named

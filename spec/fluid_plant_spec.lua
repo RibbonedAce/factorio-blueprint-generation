@@ -1,14 +1,14 @@
 -- spec/fluid_plant_spec.lua
--- A plant of machines that make an item from a fluid, with the machines that make the fluid (see scripts/fluid_plant.lua), drawn for
+-- A plant of machines that make an item from a fluid, with the machines that make the fluid (see scripts/layout/plants/fluid_plant.lua), drawn for
 -- refineries of 5 x 5 that give gas (a pipe connection at the columns 0, 2 and 4 above them, as they face north) and chemical plants of
 -- 3 x 3 that take it (one at the columns 0 and 2 above them). Positions are TILES: the top-left tile an entity covers, with y growing
--- down (see scripts/grid.lua). The refineries are turned and stand in the columns 2 to 6, with the pipe that brings the crude oil in
+-- down (see scripts/core/grid.lua). The refineries are turned and stand in the columns 2 to 6, with the pipe that brings the crude oil in
 -- at the column 1 and the one that takes the gas out at the column 7; the plants are east of that pipe, in the columns 8 to 10.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local fluid_plant = require("scripts.fluid_plant")
+local grid = require("scripts.core.grid")
+local fluid_plant = require("scripts.layout.plants.fluid_plant")
 local validator = require("spec.support.blueprint_validator")
 
 local NAMES = builders.NAMES

@@ -32,7 +32,7 @@ describe("generator", function()
     end)
   end)
 
-  describe("whether the product of a step may leave on two belts (see scripts/split_belts.lua)", function()
+  describe("whether the product of a step may leave on two belts (see scripts/layout/split_belts.lua)", function()
     local function may_split(job, size)
       return stage_checks.can_split_output(job, size or 3)
     end

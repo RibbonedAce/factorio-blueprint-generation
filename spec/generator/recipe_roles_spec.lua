@@ -1,13 +1,13 @@
 -- spec/generator/recipe_roles_spec.lua
--- The rules for the other products of a recipe (scripts/generator/recipe_roles.lua) on small hand-made games: the converters and their order, the
+-- The rules for the other products of a recipe (scripts/generator/recipes/roles.lua) on small hand-made games: the converters and their order, the
 -- recipe that turns what is left into one item (the fewest stacks, then the fewest raw items from outside), and what no rule allows. The base game's
 -- own recipes are checked in the game (tests/recipe_roles_test.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global
 
 local builders = require("spec.support.builders")
-local recipe_roles = require("scripts.generator.recipe_roles")
-local policies = require("scripts.generator.policies")
+local recipe_roles = require("scripts.generator.recipes.roles")
+local policies = require("scripts.generator.parts.policies")
 
 local a_recipe, amount_of, fluid_of = builders.a_recipe, builders.amount_of, builders.fluid_of
 

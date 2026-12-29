@@ -1,13 +1,13 @@
 -- spec/generator/machine_gate_spec.lua
--- Which machines a recipe is made in, and whether a force can build them (scripts/generator/machine_gate.lua): the recipe's own and those of every step of its
+-- Which machines a recipe is made in, and whether a force can build them (scripts/generator/game/machine_gate.lua): the recipe's own and those of every step of its
 -- tree, and the recipes the picker of the window offers to a force (`generator.recipes_on_offer`), on the stand-in game.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
-local machine_gate = require("scripts.generator.machine_gate")
-local policies = require("scripts.generator.policies")
+local machine_gate = require("scripts.generator.game.machine_gate")
+local policies = require("scripts.generator.parts.policies")
 
 local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force
 

@@ -277,7 +277,7 @@ describe("rows", function()
     end
 
     -- Gadgets from iron plates, cables, stone bricks and (in the last two shapes) gears, with their ingredients on woven belts,
-    -- in every shape the weave has (see scripts/weave.lua), the suppliers listed in either order. Three belts need the
+    -- in every shape the weave has (see scripts/layout/weave.lua), the suppliers listed in either order. Three belts need the
     -- medium pole.
     local woven_shapes = {
       {

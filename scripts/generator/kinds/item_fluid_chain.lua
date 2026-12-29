@@ -1,32 +1,32 @@
 -- scripts/generator/kinds/item_fluid_chain.lua
--- The kind of a recipe that takes items and a fluid, one item made in plants and the other on belts (scripts/item_fluid_chain.lua), also as a part of
+-- The kind of a recipe that takes items and a fluid, one item made in plants and the other on belts (scripts/layout/plants/item_fluid_chain.lua), also as a part of
 -- another blueprint. Part of the generator (scripts/generator.lua).
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 local planner = require("scripts.planner")
 local layout = require("scripts.layout")
-local inputs = require("scripts.inputs")
+local inputs = require("scripts.layout.inputs.inputs")
 local rows = require("scripts.layout.rows")
-local fluid_row = require("scripts.fluid_row")
-local item_fluid_chain = require("scripts.item_fluid_chain")
-local item_fluid_plants = require("scripts.item_fluid_plants")
-local plants_block = require("scripts.plants_block")
+local fluid_row = require("scripts.layout.plants.fluid_row")
+local item_fluid_chain = require("scripts.layout.plants.item_fluid_chain")
+local item_fluid_plants = require("scripts.layout.plants.item_fluid_plants")
+local plants_block = require("scripts.layout.plants.plants_block")
 local accounting = require("scripts.generator.accounting")
-local belt_flow = require("scripts.generator.belt_flow")
-local belt_tiers = require("scripts.generator.belt_tiers")
-local belts_blocks = require("scripts.generator.belts_blocks")
+local belt_flow = require("scripts.generator.belts.belt_flow")
+local belt_tiers = require("scripts.generator.belts.belt_tiers")
+local belts_blocks = require("scripts.generator.belts.belts_blocks")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
-local game_data = require("scripts.generator.game_data")
-local recipe_choices = require("scripts.generator.recipe_choices")
+local game_data = require("scripts.generator.game.game_data")
+local recipe_choices = require("scripts.generator.recipes.choices")
 local job_reader = require("scripts.generator.job_reader")
-local recipe_tree = require("scripts.generator.recipe_tree")
+local recipe_tree = require("scripts.generator.recipes.tree")
 local stage_checks = require("scripts.generator.stage_checks")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 local belts_kind = require("scripts.generator.kinds.belts")
-local module_data = require("scripts.generator.module_data")
-local shared_names = require("scripts.shared_names")
+local module_data = require("scripts.generator.game.module_data")
+local shared_names = require("scripts.core.shared_names")
 
 local item_fluid_chain_kind = {}
 
@@ -315,7 +315,7 @@ end
 
 -- The block of the steps that make the second item of a chain, made apart (see `bpgen.BeltsBlock`): its entities, its poles, the tile of the end
 -- of its product belt and where its belt of raw items comes in, with what the belt takes in the design that brings in one belt of each material
--- (the band that does that is the whole blueprint's, see scripts/shared_band.lua, so the block is the one the original design draws). Also gives
+-- (the band that does that is the whole blueprint's, see scripts/layout/inputs/shared_band.lua, so the block is the one the original design draws). Also gives
 -- the layout it was made from.
 ---@param job bpgen.Job  the job of the steps on belts
 ---@param planned bpgen.PlannedStage  with its `demand`
@@ -497,7 +497,7 @@ local function chain_belts(job, plans, inlets, things)
 end
 
 -- The fluid asked for, made from two items and a fluid: the blueprint of the plants that make the first item (with the machines that make
--- the fluid they take), the steps that make the second on belts, and the plants of the fluid (see scripts/item_fluid_chain.lua), and the words
+-- the fluid they take), the steps that make the second on belts, and the plants of the fluid (see scripts/layout/plants/item_fluid_chain.lua), and the words
 -- for the player.
 ---@param job bpgen.Job
 ---@return bpgen.Generated|nil

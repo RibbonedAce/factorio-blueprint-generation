@@ -1,5 +1,5 @@
 -- spec/layout/builder_weave_beacons_spec.lua
--- A column of machines that take from woven belts (scripts/weave.lua) with a beacon between the two machines of each pair (scripts/layout/builder.lua):
+-- A column of machines that take from woven belts (scripts/layout/weave.lua) with a beacon between the two machines of each pair (scripts/layout/builder.lua):
 -- the pattern of the belts with the rows of the beacons in it, the poles, and what each inserter takes. Positions are tiles, as in
 -- spec/layout/builder_belts_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see

@@ -4,7 +4,7 @@
 
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local picture = require("spec.support.picture")
 local validator = require("spec.support.blueprint_validator")
 

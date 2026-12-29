@@ -1,11 +1,11 @@
 -- spec/generator/recipe_graph_spec.lua
--- The graph of the recipes (scripts/generator/recipe_graph.lua) on small hand-made games: who makes and takes what, the recipes that take apart what
+-- The graph of the recipes (scripts/generator/recipes/graph.lua) on small hand-made games: who makes and takes what, the recipes that take apart what
 -- another puts together, which things are raw, and which raws are free. The base game's own recipes are checked in the game (tests/recipe_graph_test.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_true`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global
 
 local builders = require("spec.support.builders")
-local recipe_graph = require("scripts.generator.recipe_graph")
+local recipe_graph = require("scripts.generator.recipes.graph")
 
 local a_recipe, amount_of, chance_of, fluid_of = builders.a_recipe, builders.amount_of, builders.chance_of, builders.fluid_of
 

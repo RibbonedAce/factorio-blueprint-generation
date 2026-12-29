@@ -6,7 +6,7 @@
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
 
-local chain = require("scripts.chain")
+local chain = require("scripts.planner.chain")
 local builders = require("spec.support.builders")
 
 local amount_of = builders.amount_of

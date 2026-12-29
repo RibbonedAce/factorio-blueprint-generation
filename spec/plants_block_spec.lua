@@ -1,15 +1,15 @@
 -- spec/plants_block_spec.lua
--- The blocks that make an item in plants or a fluid in machines, as the columns of a recipe take them (see scripts/plants_block.lua): the builders of
+-- The blocks that make an item in plants or a fluid in machines, as the columns of a recipe take them (see scripts/layout/plants/plants_block.lua): the builders of
 -- plastic bar (`fluid_plant.build_block`), of explosives and the sulfuric acid (`item_fluid_chain.build_block`), of battery
 -- (`item_fluid_chain.build_nested_block`), of the row of refineries (`fluid_row.build`) and of the column of centrifuges (`centrifuges.build_block`) are
 -- called with the stand-ins of their own specs (refineries of 5 x 5 and chemical plants of 3 x 3), and the module is asked for the block.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local fluid_plant = require("scripts.fluid_plant")
-local grid = require("scripts.grid")
-local item_fluid_chain = require("scripts.item_fluid_chain")
-local plants_block = require("scripts.plants_block")
+local fluid_plant = require("scripts.layout.plants.fluid_plant")
+local grid = require("scripts.core.grid")
+local item_fluid_chain = require("scripts.layout.plants.item_fluid_chain")
+local plants_block = require("scripts.layout.plants.plants_block")
 
 local NAMES = builders.NAMES
 local south = defines.direction.south
@@ -150,7 +150,7 @@ describe("plants_block", function()
     -- Two refineries as `fluid_row.build` and `fluid_row.turn` leave them: the pipe that brings in the crude oil in column 1, the machines in
     -- columns 2 to 6 and the pipe the gas leaves by in column 7, with the poles in column 0.
     local function row_of_refineries(count)
-      local fluid_row = require("scripts.fluid_row")
+      local fluid_row = require("scripts.layout.plants.fluid_row")
       local entities, entries = fluid_row.build{
         machine = "oil-refinery", recipe = "basic-oil-processing", size = 5, count = count, boxes = refinery_boxes(), rows = {inputs = 5, outputs = -1},
         pipe = NAMES.pipe, pole = NAMES.pole, pole_supply_distance = 2.5, pole_wire_distance = 7.5,
@@ -189,7 +189,7 @@ describe("plants_block", function()
   end)
 
   describe("of_centrifuges", function()
-    local centrifuges = require("scripts.centrifuges")
+    local centrifuges = require("scripts.layout.uranium.centrifuges")
     local CENTRIFUGE_SIZES = {centrifuge = 3}
 
     -- What `centrifuges.build_block` is asked for: `count` machines that make uranium-235 and uranium-238 from ore, with the chests of the excess.

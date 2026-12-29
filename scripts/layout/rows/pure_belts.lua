@@ -2,9 +2,9 @@
 -- The way a row brings in one belt of each material, an item on both lanes, through a band along the top (`rows.build_pure`). Part of the rows
 -- (scripts/layout/rows.lua).
 
-local entity_list = require("scripts.entity_list")
-local feeds = require("scripts.feeds")
-local inputs = require("scripts.inputs")
+local entity_list = require("scripts.core.entity_list")
+local feeds = require("scripts.layout.inputs.feeds")
+local inputs = require("scripts.layout.inputs.inputs")
 local column_tree = require("scripts.layout.rows.column_tree")
 local arcs = require("scripts.layout.rows.arcs")
 local pipes_and_poles = require("scripts.layout.rows.pipes_and_poles")

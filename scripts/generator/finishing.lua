@@ -1,17 +1,17 @@
 -- scripts/generator/finishing.lua
 -- The finishing touches of a blueprint that is laid out: the display panels beside what comes in at the top left corner and the lamps, when the
--- job asks for them (see scripts/labels.lua and scripts/lights.lua). Pure, like scripts/generator/accounting.lua: it reads the names and the wishes of the
+-- job asks for them (see scripts/layout/finishing/labels.lua and scripts/layout/finishing/lights.lua). Pure, like scripts/generator/accounting.lua: it reads the names and the wishes of the
 -- job and moves nothing.
 
-local belt_names = require("scripts.belt_names")
-local constants = require("scripts.constants")
-local inputs = require("scripts.inputs")
-local labels = require("scripts.labels")
-local lights = require("scripts.lights")
+local belt_names = require("scripts.generator.belts.names")
+local constants = require("scripts.core.constants")
+local inputs = require("scripts.layout.inputs.inputs")
+local labels = require("scripts.layout.finishing.labels")
+local lights = require("scripts.layout.finishing.lights")
 local planner = require("scripts.planner")
-local product_chest = require("scripts.generator.product_chest")
-local product_tank = require("scripts.generator.product_tank")
-local shared_names = require("scripts.shared_names")
+local product_chest = require("scripts.generator.output.product_chest")
+local product_tank = require("scripts.generator.output.product_tank")
+local shared_names = require("scripts.core.shared_names")
 
 local finishing = {}
 
@@ -34,7 +34,7 @@ local function chest_inserters(job)
   return found
 end
 
--- Puts the product into the chest the player picked, when the job has one (see scripts/generator/product_chest.lua): in place of the open end of the belt of
+-- Puts the product into the chest the player picked, when the job has one (see scripts/generator/output/product_chest.lua): in place of the open end of the belt of
 -- product, which is why it comes before the labels and the lamps, which keep clear of what stands there. When the inserters at the chest move less than the
 -- blueprint makes, the job's chest says so (`bpgen.Job.output_chest`), for the generator to warn of.
 ---@param job bpgen.Job
@@ -56,7 +56,7 @@ function finishing.add_product_chest(job, entities, sizes, rate)
   end
 end
 
--- Puts the fluid the blueprint makes into the storage tank the player picked, when the job has one (see scripts/generator/product_tank.lua): at the open end of the
+-- Puts the fluid the blueprint makes into the storage tank the player picked, when the job has one (see scripts/generator/output/product_tank.lua): at the open end of the
 -- pipe the fluid leaves by, before the labels and the lamps, which keep clear of what stands there.
 ---@param job bpgen.Job
 ---@param entities bpgen.Entity[]
@@ -103,7 +103,7 @@ function finishing.machine_sizes_of(stage, sizes)
   return sizes
 end
 
--- Puts the display panels on the blueprint when the job asks for them (see scripts/labels.lua).
+-- Puts the display panels on the blueprint when the job asks for them (see scripts/layout/finishing/labels.lua).
 ---@param job bpgen.Job
 ---@param entities bpgen.Entity[]
 ---@param root bpgen.StageLayout  what the blueprint was laid out from
@@ -127,7 +127,7 @@ function finishing.add_labels(job, entities, root, supplies)
   })
 end
 
--- Puts the lamps on the blueprint when the job asks for them (see scripts/lights.lua).
+-- Puts the lamps on the blueprint when the job asks for them (see scripts/layout/finishing/lights.lua).
 ---@param job bpgen.Job
 ---@param entities bpgen.Entity[]
 ---@param root bpgen.StageLayout  what the blueprint was laid out from
@@ -151,7 +151,7 @@ function finishing.add_lights(job, entities, root, supplies)
 end
 
 -- Puts the lamps on a row of machines, or on plants with the machines that make their fluid, or on a chain of blocks, when the job asks for
--- them (see scripts/lights.lua). The tile a belt runs on to stays free, and so does the tile west of each entry of a pipe or a belt, where the
+-- them (see scripts/layout/finishing/lights.lua). The tile a belt runs on to stays free, and so does the tile west of each entry of a pipe or a belt, where the
 -- player joins it.
 ---@param job bpgen.Job
 ---@param entities bpgen.Entity[]
@@ -172,7 +172,7 @@ function finishing.add_row_lights(job, entities, inlets, sizes)
 end
 
 -- Puts a display panel beside each entry of a pipe or a belt that comes in at the top left corner, showing the fluid or the item, once
--- the force has unlocked the display panel (see scripts/labels.lua). An entry that `things` has nothing for goes without.
+-- the force has unlocked the display panel (see scripts/layout/finishing/labels.lua). An entry that `things` has nothing for goes without.
 ---@param job bpgen.Job
 ---@param entities bpgen.Entity[]
 ---@param inlets {key: string, x: integer, y: integer}[]  the entries; the one with the key "items" is a belt, the others are pipes

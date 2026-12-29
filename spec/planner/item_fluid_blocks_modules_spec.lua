@@ -1,5 +1,5 @@
 -- spec/planner/item_fluid_blocks_modules_spec.lua
--- The speed modules and the inserters of the plants of two items (scripts/planner/item_fluid_blocks.lua).
+-- The speed modules and the inserters of the plants of two items (scripts/planner/fluids/item_fluid_blocks.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

@@ -6,7 +6,7 @@
 -- Each test says which prototypes exist: the recipe it needs, and the furnace and
 -- belt speeds its numbers depend on. A furnace of speed 1 on a 3.2 s recipe makes
 -- 60 / 3.2 = 18.75 items a minute. Which items can be generated is decided by
--- scripts/config.lua, so the tests use `iron-plate` and `stone-brick` for the two
+-- scripts/core/config.lua, so the tests use `iron-plate` and `stone-brick` for the two
 -- recipe shapes; the shapes, not the names, are what is being tested. The electric
 -- shapes (no fuel) use `iron-gear-wheel`, the one electric product, as a label.
 --

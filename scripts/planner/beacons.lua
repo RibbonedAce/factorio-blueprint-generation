@@ -12,8 +12,8 @@
 -- (`beacons.beside_pairs`). That column takes none when it also has woven input belts, which the layout does not draw together with them. Part of
 -- the planner (scripts/planner.lua).
 
-local constants = require("scripts.constants")
-local belt_lanes = require("scripts.planner.belt_lanes")
+local constants = require("scripts.core.constants")
+local belt_lanes = require("scripts.planner.belts.belt_lanes")
 local lone_machine = require("scripts.planner.lone_machine")
 
 local beacons = {}

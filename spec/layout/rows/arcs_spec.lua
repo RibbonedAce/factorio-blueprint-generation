@@ -6,7 +6,7 @@
 local builders = require("spec.support.builders")
 local rows = require("scripts.layout.rows")
 local arcs = require("scripts.layout.rows.arcs")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local helpers = require("spec.support.rows_helpers")
 
 local NAMES = builders.NAMES
@@ -98,7 +98,7 @@ describe("rows", function()
   end)
 
   describe("three ingredients on woven belts, one on each of three belts", function()
-    -- The final column takes its belts from the woven pattern of scripts/weave.lua: belt a in the inner column, next to its
+    -- The final column takes its belts from the woven pattern of scripts/layout/weave.lua: belt a in the inner column, next to its
     -- inserters, belt b two columns west of it (with the column of the taps between) and belt c four columns west. The
     -- belts come up from the arcs, as the long-handed belt b did, and end under the first tile of the pattern. Three belts
     -- need the medium pole.

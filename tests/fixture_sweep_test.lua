@@ -6,7 +6,7 @@
 ---@diagnostic disable: undefined-global  -- describe, test, before_each ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local recipes = require("scripts.recipes")
+local recipes = require("scripts.generator.recipes.unlocked")
 local unlock = require("tests.support.unlock")
 
 -- Generates the recipe, as a line that says how it stopped, or nil when it was built or refused.

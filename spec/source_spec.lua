@@ -103,7 +103,7 @@ describe("source", function()
       local names, sorted, has_config = {}, {}, false
       for _, file in ipairs(files) do
         names[#names + 1], sorted[#sorted + 1] = file.name, file.name
-        has_config = has_config or file.name == "config.lua"
+        has_config = has_config or file.name == "core/config.lua"
       end
       table.sort(sorted)
       assert.are.same({sorted, true}, {names, has_config})

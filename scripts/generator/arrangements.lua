@@ -1,15 +1,15 @@
 -- scripts/generator/arrangements.lua
 -- How the recipe of a step is laid out and what its layout needs of the game: the kind of blueprint it gets (belts, plants, a chain of them, the
 -- cracking of an oil recipe), the parts it splits into and the steps that make the fluids its plants take. Reads recipes through the tree of
--- scripts/generator/recipe_tree.lua and gives `bpgen.Arrangement`s, which scripts/generator/job_reader.lua puts in a job. Part of the generator
+-- scripts/generator/recipes/tree.lua and gives `bpgen.Arrangement`s, which scripts/generator/job_reader.lua puts in a job. Part of the generator
 -- (scripts/generator.lua).
 
 local planner = require("scripts.planner")
 local messages = require("scripts.messages")
-local recipe_choices = require("scripts.generator.recipe_choices")
-local recipe_tree = require("scripts.generator.recipe_tree")
-local part_boilers = require("scripts.generator.part_boilers")
-local steam_data = require("scripts.generator.steam_data")
+local recipe_choices = require("scripts.generator.recipes.choices")
+local recipe_tree = require("scripts.generator.recipes.tree")
+local part_boilers = require("scripts.generator.parts.boilers")
+local steam_data = require("scripts.generator.game.steam_data")
 
 local arrangements = {}
 

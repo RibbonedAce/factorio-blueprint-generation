@@ -4,7 +4,7 @@
 -- hide behind the same mistake elsewhere.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 
 describe("grid", function()
   describe("position", function()

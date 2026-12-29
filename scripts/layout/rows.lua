@@ -43,7 +43,7 @@
 -- another belt feeds it, which would put its ingredients on the belt of raw items above it.
 --
 -- A final column that eats more than two ingredients takes from two or three belts, woven so that every machine's plain
--- inserters take from all of them (scripts/weave.lua): belt a is the inner column, next to the inserters, belt b comes up two
+-- inserters take from all of them (scripts/layout/weave.lua): belt a is the inner column, next to the inserters, belt b comes up two
 -- columns west of it and belt c four (the column between is the taps, with the poles). Each belt comes up from the arc of its
 -- first product to the tile under the first tile of the weave, which the block says (`bpgen.Block.trunk_rows`).
 -- Where the blueprint cannot weave belts (the splitters and underground belts are not researched), it takes from two belts at
@@ -70,7 +70,7 @@
 -- Two ways to bring in the raw items. `rows.build` is the original: a belt for every chain, with the
 -- ore on one lane and the fuel on the other, as described above. `rows.build_pure` is the design that
 -- takes one belt of each material, one item on both lanes (.agents/inputs-plan.md): the chains start
--- lower, under a band along the top (scripts/inputs.lua) where scripts/feeds.lua's trunks are made from
+-- lower, under a band along the top (scripts/layout/inputs/inputs.lua) where scripts/layout/inputs/feeds.lua's trunks are made from
 -- the belts that come in, with splitters and underground belts. It needs both of those researched.
 --
 -- This file holds the public functions. The work is in the modules of scripts/layout/rows/: column_tree (the columns and where they stand), arcs (the

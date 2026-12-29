@@ -10,8 +10,8 @@ local fake_gui = require("spec.support.fake_gui")
 local generator = require("scripts.generator")
 local gui = require("scripts.gui")
 local oil_game = require("spec.support.oil_game")
-local options = require("scripts.options")
-local preview = require("scripts.preview")
+local options = require("scripts.core.options")
+local preview = require("scripts.gui.surface")
 
 local a_recipe, fluid_of = builders.a_recipe, builders.fluid_of
 
@@ -26,13 +26,13 @@ describe("the window", function()
   local unlock_by_making = false -- the value of the mod setting of the player that asks for what the force has made; a spec sets it before it opens the window
   local print_log = true -- the value of the mod setting that asks for the message after a blueprint is made, which is on to start with, as the game gives it
 
-  -- The preview (scripts/preview.lua) builds entities on a surface of the game, which the stand-in game has none of: the window is given stand-ins for what it calls, which
+  -- The preview (scripts/gui/surface.lua) builds entities on a surface of the game, which the stand-in game has none of: the window is given stand-ins for what it calls, which
   -- keep what they are asked for, and give the box that a preview of ten tiles by five has. tests/preview_test.lua builds real ones in the game.
   local real_clear, real_empty, real_build = preview.clear, preview.empty, preview.build
   local cleared, emptied, built, builds -- the keys of the players whose preview was cleared for good and the ones whose entities were taken off, in order; what the last preview was built for: {key, entities}; how many previews were built
   local BOX -- the box the stand-in gives for what it builds: a spec that needs another sets it
   local multiplayer -- what the stand-in game says of whether it is a multiplayer game
-  local FURTHEST = 0.12 -- the furthest out the preview's camera zooms: further out the view of the game's camera is black (scripts/preview.lua)
+  local FURTHEST = 0.12 -- the furthest out the preview's camera zooms: further out the view of the game's camera is black (scripts/gui/surface.lua)
 
   before_each(function()
     cleared, emptied, built, builds = {}, {}, nil, 0
@@ -135,7 +135,7 @@ describe("the window", function()
   end
 
   it("starts with the recipe the mod is set to start with and a rate of 60 the first time", function()
-    assert.are.same({require("scripts.config").default_recipe, "60"}, {recipe_picker().elem_value, rate_field().text})
+    assert.are.same({require("scripts.core.config").default_recipe, "60"}, {recipe_picker().elem_value, rate_field().text})
   end)
 
   it("shows the recipe, the product and the rate it was closed with when it is opened again", function()
@@ -212,7 +212,7 @@ describe("the window", function()
     gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 2})
     frame = player.gui.screen["blueprint-generation-frame"]
 
-    assert.are.same({require("scripts.config").default_recipe, "60"}, {recipe_picker().elem_value, rate_field().text})
+    assert.are.same({require("scripts.core.config").default_recipe, "60"}, {recipe_picker().elem_value, rate_field().text})
   end)
 
   local function clicks_refresh()
@@ -447,7 +447,7 @@ describe("the window", function()
 
     clicks_refresh()
 
-    local policies = require("scripts.generator.policies")
+    local policies = require("scripts.generator.parts.policies")
     local expected = generator.generate("iron-plate", 60, player.force, nil, {policies = {belt = policies.shipped.belt.slowest}})
     assert.are.same(expected.entities, built.entities)
   end)
@@ -754,7 +754,7 @@ describe("the window", function()
   end
 
   it("builds the window with the layout number that tells it from one an older build left open", function()
-    assert.are.equal(require("scripts.gui_window").LAYOUT, frame.tags.layout)
+    assert.are.equal(require("scripts.gui.window").LAYOUT, frame.tags.layout)
   end)
 
   it("takes the window of the build before down when it is closed with Esc or E, though it has both panels: it has no row under the view as this version builds it", function()
@@ -776,7 +776,7 @@ describe("the window", function()
     gui.on_shortcut({prototype_name = "blueprint-generation-open", player_index = 1})
 
     local new = player.gui.screen["blueprint-generation-frame"]
-    assert.are.same({true, require("scripts.gui_window").LAYOUT, 0}, {new ~= old, new.tags.layout, builds})
+    assert.are.same({true, require("scripts.gui.window").LAYOUT, 0}, {new ~= old, new.tags.layout, builds})
   end)
 
   it("takes a window an older version left open down when it is closed with Esc or E, without an error, and keeps nothing of it", function()
@@ -1060,13 +1060,13 @@ describe("the window", function()
     it("gives the generator the policy of the choice made", function()
       chooses_belts(2)
 
-      assert.are.equal(require("scripts.generator.policies").shipped.belt.slowest, options_given_on_generate().policies.belt)
+      assert.are.equal(require("scripts.generator.parts.policies").shipped.belt.slowest, options_given_on_generate().policies.belt)
     end)
 
     it("shows the most the choice made gives", function()
       chooses_belts(2)
 
-      local options = {policies = {belt = require("scripts.generator.policies").shipped.belt.slowest}}
+      local options = {policies = {belt = require("scripts.generator.parts.policies").shipped.belt.slowest}}
       assert.are.same(generator.max_rate_message("iron-plate", player.force, nil, options), max_rate_line())
     end)
 
@@ -1167,7 +1167,7 @@ describe("the window", function()
     it("shows the most the order gives under the rate field", function()
       presses("productivity", "down")
 
-      local options = {policies = {module = require("scripts.generator.policies").module_ranking({"speed", "productivity", "energy", "pollution"})}}
+      local options = {policies = {module = require("scripts.generator.parts.policies").module_ranking({"speed", "productivity", "energy", "pollution"})}}
       assert.are.same(generator.max_rate_message("iron-plate", player.force, nil, options), max_rate_line())
     end)
 
@@ -1403,7 +1403,7 @@ describe("the window", function()
     it("shows the most the tiers checked give under the rate field", function()
       sets_tier("2", false)
 
-      local options = {policies = {module_tier = require("scripts.generator.policies").module_tiers({1, 3})}}
+      local options = {policies = {module_tier = require("scripts.generator.parts.policies").module_tiers({1, 3})}}
       assert.are.same(generator.max_rate_message("iron-plate", player.force, nil, options), max_rate_line())
     end)
 
@@ -1527,7 +1527,7 @@ describe("the window", function()
 
       picks(chest_button(), "warehouse")
 
-      assert.are.same(require("scripts.messages_outputs").product_chest_size("warehouse"), max_rate_line())
+      assert.are.same(require("scripts.messages.outputs").product_chest_size("warehouse"), max_rate_line())
     end)
 
     it("gives the generator no policy of what is unlocked while the mod setting of the player is off, which is its default", function()
@@ -1548,7 +1548,7 @@ describe("the window", function()
       _G.game.surfaces = {nauvis = {}}
       picks_recipe("iron-plate")
 
-      local policies = require("scripts.generator.policies")
+      local policies = require("scripts.generator.parts.policies")
       local expected = generator.max_rate_message("iron-plate", player.force, nil, {policies = {unlock = policies.unlock_when_made(true)}})
 
       assert.are.same(expected, max_rate_line())

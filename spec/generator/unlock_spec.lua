@@ -1,5 +1,5 @@
 -- spec/generator/unlock_spec.lua
--- What counts as unlocked for the parts a blueprint is built of (scripts/generator/parts.lua, scripts/generator/production.lua), by the unlock policy of
+-- What counts as unlocked for the parts a blueprint is built of (scripts/generator/parts.lua, scripts/generator/game/production.lua), by the unlock policy of
 -- `policies.unlock_when_made`: researched by default, and, with the policy, made at least once by the force (crafted or built), on any surface, on the stand-in game.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
@@ -9,7 +9,7 @@ local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
 local messages = require("scripts.messages")
 local parts = require("scripts.generator.parts")
-local policies = require("scripts.generator.policies")
+local policies = require("scripts.generator.parts.policies")
 
 local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force
 local count_named = builders.count_named

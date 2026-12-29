@@ -1,8 +1,8 @@
 -- spec/options_spec.lua
--- The options the window offers (scripts/options.lua) and the policies each choice, or each order of a list, stands for.
+-- The options the window offers (scripts/core/options.lua) and the policies each choice, or each order of a list, stands for.
 
-local options = require("scripts.options")
-local policies = require("scripts.generator.policies")
+local options = require("scripts.core.options")
+local policies = require("scripts.generator.parts.policies")
 
 -- The options of one kind: those that are a drop-down, those that are a list put in order, or those that are a row of checkboxes.
 ---@param kind "choices"|"ranking"|"checks"

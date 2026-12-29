@@ -1,18 +1,18 @@
 -- scripts/generator/kinds/centrifuges.lua
 -- The kind of an item that machines make two of from one raw item by chance (the uranium-235 of uranium processing, with the uranium-238 that
 -- is left): a column of centrifuges with the belt of ore, the inserters that put the excess into chests and the belt of both items
--- (scripts/centrifuges.lua). The rate is of the item the recipe makes less of. Part of the generator (scripts/generator.lua).
+-- (scripts/layout/uranium/centrifuges.lua). The rate is of the item the recipe makes less of. Part of the generator (scripts/generator.lua).
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 local planner = require("scripts.planner")
 local layout = require("scripts.layout")
-local centrifuges = require("scripts.centrifuges")
-local kovarex = require("scripts.kovarex")
-local plants_block = require("scripts.plants_block")
+local centrifuges = require("scripts.layout.uranium.centrifuges")
+local kovarex = require("scripts.layout.uranium.kovarex")
+local plants_block = require("scripts.layout.plants.plants_block")
 local messages = require("scripts.messages")
-local game_data = require("scripts.generator.game_data")
-local belt_flow = require("scripts.generator.belt_flow")
-local module_data = require("scripts.generator.module_data")
+local game_data = require("scripts.generator.game.game_data")
+local belt_flow = require("scripts.generator.belts.belt_flow")
+local module_data = require("scripts.generator.game.module_data")
 local finishing = require("scripts.generator.finishing")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 

@@ -1,13 +1,13 @@
 -- tests/product_chest_test.lua
--- The chest the player picks for the product of a blueprint (scripts/generator/product_chest.lua) on the game's own prototypes: the filter of the button that
+-- The chest the player picks for the product of a blueprint (scripts/generator/output/product_chest.lua) on the game's own prototypes: the filter of the button that
 -- picks it, the chest where the one inserter of one machine drops, the ring of inserters at the end of the belt of several, the chest of every kind of blueprint
 -- that makes an item, what the product does when it runs, and the blueprints that have none to give it to.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local messages_outputs = require("scripts.messages_outputs")
-local options = require("scripts.options")
-local policies = require("scripts.generator.policies")
+local messages_outputs = require("scripts.messages.outputs")
+local options = require("scripts.core.options")
+local policies = require("scripts.generator.parts.policies")
 local placed = require("tests.support.placed")
 local unlock = require("tests.support.unlock")
 

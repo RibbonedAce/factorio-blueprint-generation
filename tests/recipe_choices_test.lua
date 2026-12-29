@@ -1,11 +1,11 @@
 -- tests/recipe_choices_test.lua
--- What the generator reads of the recipes (scripts/generator/recipe_choices.lua) against what the base game has (tests/support/expected_recipes.lua), over
+-- What the generator reads of the recipes (scripts/generator/recipes/choices.lua) against what the base game has (tests/support/expected_recipes.lua), over
 -- every fluid and every recipe of the game and not only the ones that file lists: a thing the derivation finds that the file does not name fails too.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local expected = require("tests.support.expected_recipes")
-local recipe_choices = require("scripts.generator.recipe_choices")
-local recipe_graph = require("scripts.generator.recipe_graph")
+local recipe_choices = require("scripts.generator.recipes.choices")
+local recipe_graph = require("scripts.generator.recipes.graph")
 
 -- The names of a table of tables, sorted, as one text.
 ---@param keyed table<string, any>

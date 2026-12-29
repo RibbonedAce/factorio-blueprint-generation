@@ -1,10 +1,10 @@
 -- spec/planner/inserter_flow_spec.lua
--- How many inserters feed and empty a machine, and which kind (scripts/planner/inserter_flow.lua).
+-- How many inserters feed and empty a machine, and which kind (scripts/planner/belts/inserter_flow.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
 local planner = require("scripts.planner")
-local inserter_flow = require("scripts.planner.inserter_flow")
+local inserter_flow = require("scripts.planner.belts.inserter_flow")
 local builders = require("spec.support.builders")
 
 local amount_of = builders.amount_of

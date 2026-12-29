@@ -1,12 +1,12 @@
 -- spec/planner/kovarex_spec.lua
 -- The pairs of machines that make more of the product from the excess of a column of centrifuges (the uranium-235 from the uranium-238, by the
 -- Kovarex process): what one machine does, how many ore machines and pairs a rate needs, the most one belt of ore gives, and the two tiers of
--- inserter (the links between the machines of a pair, the feeds and the exports) (scripts/planner/kovarex.lua and scripts/planner/centrifuges.lua).
+-- inserter (the links between the machines of a pair, the feeds and the exports) (scripts/planner/uranium/kovarex.lua and scripts/planner/uranium/centrifuges.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
 local planner = require("scripts.planner")
-local kovarex = require("scripts.planner.kovarex")
+local kovarex = require("scripts.planner.uranium.kovarex")
 
 describe("planner", function()
   -- Uranium processing as the game's average amounts give it, times `scale` (a productivity bonus): 10 ore in 12 seconds make 0.007 of

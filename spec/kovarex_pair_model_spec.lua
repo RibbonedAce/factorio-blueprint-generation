@@ -1,5 +1,5 @@
 -- spec/kovarex_pair_model_spec.lua
--- What a pair of centrifuges that make more uranium-235 does over time (scripts/kovarex.lua), as spec/support/kovarex_pair_model.lua plays it
+-- What a pair of centrifuges that make more uranium-235 does over time (scripts/layout/uranium/kovarex.lua), as spec/support/kovarex_pair_model.lua plays it
 -- out from the entities the generator builds: the stock it keeps (put in by hand, split between its two machines, since a hand puts 148 at most into
 -- an input), the one uranium-235 a craft it lets leave, the seed it is started with, what the links and the wires of the two colours do, a belt of
 -- the product that is full for a while, the limits of the machines (inserters stop at 80 in an input, a full output takes nothing from an
@@ -9,7 +9,7 @@
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local kovarex = require("scripts.kovarex")
+local kovarex = require("scripts.layout.uranium.kovarex")
 local model = require("spec.support.kovarex_pair_model")
 
 local names = builders.NAMES

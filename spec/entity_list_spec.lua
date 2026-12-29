@@ -1,8 +1,8 @@
 -- spec/entity_list_spec.lua
--- How an entity gets its number as it is added to the entity list of a blueprint (see scripts/entity_list.lua).
+-- How an entity gets its number as it is added to the entity list of a blueprint (see scripts/core/entity_list.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local entity_list = require("scripts.entity_list")
+local entity_list = require("scripts.core.entity_list")
 
 describe("entity_list", function()
   describe("merge", function()

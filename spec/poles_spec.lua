@@ -1,12 +1,12 @@
 -- spec/poles_spec.lua
--- Joining the poles of the columns of a blueprint into one network (see scripts/poles.lua). Positions are tiles
--- (see scripts/grid.lua): a pole on tile (7, 0) is at position (7.5, 0.5). A wire is stored once, on the pole it
+-- Joining the poles of the columns of a blueprint into one network (see scripts/layout/finishing/poles.lua). Positions are tiles
+-- (see scripts/core/grid.lua): a pole on tile (7, 0) is at position (7.5, 0.5). A wire is stored once, on the pole it
 -- starts from, as {from number, connector, to number, connector}.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local poles = require("scripts.poles")
+local grid = require("scripts.core.grid")
+local poles = require("scripts.layout.finishing.poles")
 
 local NAMES = builders.NAMES
 local CONNECTOR = defines.wire_connector_id.pole_copper

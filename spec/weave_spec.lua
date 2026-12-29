@@ -1,5 +1,5 @@
 -- spec/weave_spec.lua
--- The pattern of the woven input belts of a column of 3 x 3 machines (scripts/weave.lua), drawn the way the other specs draw
+-- The pattern of the woven input belts of a column of 3 x 3 machines (scripts/layout/weave.lua), drawn the way the other specs draw
 -- layouts (spec/support/picture.lua): the belts run down, row 0 is the row of the first inserter. The columns drawn are the
 -- tile columns -4 to 1: the trunk of belt c, where it goes under, the trunk of belt b, the taps, the inner column and the
 -- inserters. ( ) are the entrance and the exit of an underground belt that goes east, n u of one that goes down, S the two
@@ -8,7 +8,7 @@
 -- goes west).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local weave = require("scripts.weave")
+local weave = require("scripts.layout.weave")
 
 local FIRST_COLUMN, LAST_COLUMN = -4, 1
 

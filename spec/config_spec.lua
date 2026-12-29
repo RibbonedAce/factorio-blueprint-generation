@@ -3,7 +3,7 @@
 -- written out here on purpose, so changing one in config.lua is a deliberate act.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local config = require("scripts.config")
+local config = require("scripts.core.config")
 
 describe("config", function()
   describe("the length of the pipes", function()

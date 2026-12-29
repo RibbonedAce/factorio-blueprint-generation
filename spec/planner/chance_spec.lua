@@ -1,11 +1,11 @@
 -- spec/planner/chance_spec.lua
 -- How many crafts it takes to be 95 % sure of a product that a craft makes only some of the time (the uranium-235 of uranium processing), and how
--- many times more that is than the average says (scripts/planner/chance.lua), and what it does to the machines of uranium processing that are a
--- part of a larger blueprint (scripts/planner/centrifuges.lua).
+-- many times more that is than the average says (scripts/planner/uranium/chance.lua), and what it does to the machines of uranium processing that are a
+-- part of a larger blueprint (scripts/planner/uranium/centrifuges.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
-local chance = require("scripts.planner.chance")
+local chance = require("scripts.planner.uranium.chance")
 local planner = require("scripts.planner")
 
 describe("chance", function()

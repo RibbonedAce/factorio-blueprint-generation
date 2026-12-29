@@ -1,5 +1,5 @@
 -- tests/fixtures/bpgen-fixture-no-oil/data-final-fixes.lua
--- The recipes of `scripts/config.lua` that have to do with oil are not in the game: the fluids and items stay, the recipes that make them do not.
+-- The recipes of `scripts/core/config.lua` that have to do with oil are not in the game: the fluids and items stay, the recipes that make them do not.
 
 local remove = require("__bpgen-fixture-lib__.remove")
 

@@ -1,13 +1,13 @@
 -- spec/generator/basics_spec.lua
--- The weakest part of each kind that every blueprint is built of (scripts/generator/basics.lua), found in the stand-in game without naming them, and which of them a
+-- The weakest part of each kind that every blueprint is built of (scripts/generator/parts/basics.lua), found in the stand-in game without naming them, and which of them a
 -- force cannot build yet, researched or, with the unlock policy of `policies.unlock_when_made`, made. The machines are not among them (spec/generator/machine_gate_spec.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
-local basics = require("scripts.generator.basics")
-local policies = require("scripts.generator.policies")
+local basics = require("scripts.generator.parts.basics")
+local policies = require("scripts.generator.parts.policies")
 
 local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force
 

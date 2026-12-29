@@ -1,12 +1,12 @@
 -- spec/generator/recipe_tree_enrichment_spec.lua
 -- The recipe that makes more of the item a step's rate is of from the excess of the step's machines (the Kovarex process for uranium-235, named by
--- `recipe_choices.enrichment`): read once the force has unlocked it (scripts/generator/recipe_tree.lua).
+-- `recipe_choices.enrichment`): read once the force has unlocked it (scripts/generator/recipes/tree.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
 
 local builders = require("spec.support.builders")
-local recipe_tree = require("scripts.generator.recipe_tree")
+local recipe_tree = require("scripts.generator.recipes.tree")
 local uranium_game = require("spec.support.uranium_game")
 
 local fake_force = builders.fake_force

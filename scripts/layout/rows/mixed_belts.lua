@@ -2,7 +2,7 @@
 -- The original way a row brings in its raw items, a belt for each chain with the ore on one lane and the fuel on the other (`rows.build`). Part of
 -- the rows (scripts/layout/rows.lua).
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 local column_tree = require("scripts.layout.rows.column_tree")
 local arcs = require("scripts.layout.rows.arcs")
 local pipes_and_poles = require("scripts.layout.rows.pipes_and_poles")
@@ -126,7 +126,7 @@ end
 
 -- The first row of a block made apart: under every belt of raw items that comes down at or east of its west edge, its own included: they run
 -- along the rows above, the one furthest east on the top row, and the ones east of the edge pass over some of the block. A block with a pipe leaves a
--- row free under them, where the underground pipe from above comes out of the ground (see scripts/corner_entries.lua).
+-- row free under them, where the underground pipe from above comes out of the ground (see scripts/layout/inputs/corner_entries.lua).
 ---@param column bpgen.Column
 ---@param runs bpgen.RawRun[]
 ---@return integer

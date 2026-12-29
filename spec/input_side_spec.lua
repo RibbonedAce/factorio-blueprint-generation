@@ -1,13 +1,13 @@
 -- spec/input_side_spec.lua
--- The input side of a column of machines that take a fluid through pipe connections on the side they face (see scripts/input_side.lua), for
+-- The input side of a column of machines that take a fluid through pipe connections on the side they face (see scripts/layout/input_side.lua), for
 -- the assembling machine that makes concrete and the chemical plants. Positions are TILES: the top-left tile an entity covers, with y growing
--- down (see scripts/grid.lua). The pictures show the columns 0 to 6: 1 the tunnel column (`w` the end of an underground pipe that opens
+-- down (see scripts/core/grid.lua). The pictures show the columns 0 to 6: 1 the tunnel column (`w` the end of an underground pipe that opens
 -- west, `+` a pole), 2 the belt, 3 the inserters and the ends that open east (`e`), 4 to 6 the machines. The machines are 3 x 3.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local input_side = require("scripts.input_side")
+local grid = require("scripts.core.grid")
+local input_side = require("scripts.layout.input_side")
 local picture = require("spec.support.picture")
 
 local NAMES = builders.NAMES

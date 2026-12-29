@@ -5,7 +5,7 @@
 -- layout, so each example shows every coordinate it relies on.
 --
 -- Coordinates are tiles: (x, y) is the top-left tile an entity covers, with y
--- growing downward (see scripts/grid.lua). The 2x2 furnace at (2, 0) covers
+-- growing downward (see scripts/core/grid.lua). The 2x2 furnace at (2, 0) covers
 -- tiles x 2 to 3 and y 0 to 1. An inserter at (1, 0) facing west picks up from
 -- tile (0, 0) and drops onto tile (2, 0).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
@@ -593,7 +593,7 @@ describe("blueprint validator", function()
     end
 
     local function machine(tile_x, tile_y)
-      return {name = "assembling-machine-2", position = require("scripts.grid").position(tile_x, tile_y, 3, 3), direction = west}
+      return {name = "assembling-machine-2", position = require("scripts.core.grid").position(tile_x, tile_y, 3, 3), direction = west}
     end
 
     it("reports no problems when an underground pipe joins the fluid connection of a machine to a pipe that is open", function()
@@ -758,7 +758,7 @@ describe("blueprint validator", function()
     -- faces east, so its output is beside the pipe at (0, 1) and its input, (-3, 1), is where the fluid comes in. The pole at
     -- (-1, 0) powers it.
     local function pump(tile_x, tile_y, direction)
-      return {name = builders.NAMES.pump, position = require("scripts.grid").position(tile_x, tile_y, 2, 1), direction = direction}
+      return {name = builders.NAMES.pump, position = require("scripts.core.grid").position(tile_x, tile_y, 2, 1), direction = direction}
     end
 
     it("reports no problems when a pump faces the trunk of pipes, powered by a pole", function()
@@ -810,7 +810,7 @@ describe("blueprint validator", function()
     -- A pump down a trunk of pipes covers the tiles (0, 2) and (0, 3) and faces south: its input is the pipe at (0, 1), which the machine's
     -- underground pipes join, and its output the pipe at (0, 4). It joins nothing on its sides.
     local function pump_down(tile_x, tile_y)
-      return {name = builders.NAMES.pump, position = require("scripts.grid").position(tile_x, tile_y, 1, 2), direction = south}
+      return {name = builders.NAMES.pump, position = require("scripts.core.grid").position(tile_x, tile_y, 1, 2), direction = south}
     end
 
     it("reports no problems when a pump faces down a trunk of pipes, powered by a pole beside it", function()
@@ -864,7 +864,7 @@ describe("blueprint validator", function()
     end
 
     local function machine(direction)
-      return {name = "valve", position = require("scripts.grid").position(0, 1), direction = direction}
+      return {name = "valve", position = require("scripts.core.grid").position(0, 1), direction = direction}
     end
 
     it("reports no problems when each fluid has its pipes, which are open at an end", function()
@@ -971,7 +971,7 @@ describe("blueprint validator", function()
     end)
 
     describe("machines that name the network of their pipes, so that one takes what the other gives", function()
-      local grid = require("scripts.grid")
+      local grid = require("scripts.core.grid")
 
       local function catalog_with_two()
         local catalog = a_catalog{}
@@ -1002,7 +1002,7 @@ describe("blueprint validator", function()
     end)
 
     describe("machines that take two fluids, a box for each, and that are mirrored", function()
-      local grid = require("scripts.grid")
+      local grid = require("scripts.core.grid")
 
       -- The machine is 3 x 3, with a connection of the box "left" above its column 0 and one of "right" above its column 2 as it faces
       -- north; the tap gives into the network "left", through a pipe at tile (0, 0).
@@ -1066,7 +1066,7 @@ describe("blueprint validator", function()
 
     it("counts the runs on either side of a pump apart", function()
       local list = pipes_along({}, 0, 199)
-      list[#list + 1] = {name = "pump", position = require("scripts.grid").position(200, 0, 2, 1), direction = east}
+      list[#list + 1] = {name = "pump", position = require("scripts.core.grid").position(200, 0, 2, 1), direction = east}
       list[#list + 1] = pole(200, 1)
 
       assert.are.same({}, problems_of(pipes_along(list, 202, 400)))
@@ -1086,7 +1086,7 @@ describe("blueprint validator", function()
 
     it("counts the runs above and under a pump that faces down apart", function()
       local list = pipes_down({}, 0, 199)
-      list[#list + 1] = {name = "pump", position = require("scripts.grid").position(0, 200, 1, 2), direction = south}
+      list[#list + 1] = {name = "pump", position = require("scripts.core.grid").position(0, 200, 1, 2), direction = south}
       list[#list + 1] = pole(1, 201)
 
       assert.are.same({}, problems_of(pipes_down(list, 202, 400)))

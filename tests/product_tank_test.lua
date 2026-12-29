@@ -1,13 +1,13 @@
 -- tests/product_tank_test.lua
--- The storage tank the player picks for a fluid a blueprint makes (scripts/generator/product_tank.lua) on the game's own prototypes: the filter of the button that
+-- The storage tank the player picks for a fluid a blueprint makes (scripts/generator/output/product_tank.lua) on the game's own prototypes: the filter of the button that
 -- picks it, the tank at the end of the pipe of the product of every kind of blueprint that makes a fluid, the fluid reaching it when it runs, and the blueprints
 -- that have no pipe of product to give it to.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local messages_outputs = require("scripts.messages_outputs")
-local options = require("scripts.options")
-local policies = require("scripts.generator.policies")
+local messages_outputs = require("scripts.messages.outputs")
+local options = require("scripts.core.options")
+local policies = require("scripts.generator.parts.policies")
 local placed = require("tests.support.placed")
 local unlock = require("tests.support.unlock")
 

@@ -6,7 +6,7 @@
 -- by the test itself (`a_catalog{pole_wire_reach = 7}`), never left to a default
 -- that the reader cannot see. Defaults are only for things the test does not care about.
 
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 
 local builders = {}
 
@@ -74,7 +74,7 @@ end
 
 --------------------------------------------------------------------------------
 -- Blueprint entities. Positions are given as TILES: the top-left tile the entity
--- covers (see scripts/grid.lua), so `furnace(2, 0)` covers tiles x 2 to 3 and
+-- covers (see scripts/core/grid.lua), so `furnace(2, 0)` covers tiles x 2 to 3 and
 -- y 0 to 1. The entity's centre position, which Factorio wants, is worked out
 -- for you. Entity numbers are added by `blueprint_of`. Fractions are allowed to
 -- build entities that are NOT lined up with the grid: `inserter(0.75, 0, ...)`.
@@ -333,7 +333,7 @@ function builders.rows_in_column(entities, name, column)
 end
 
 -- The rows from the top of the blueprint (the row 0) down of the entities with the name, in a column, in order: what is in the blueprint
--- and not the pipes that bring the start of a pipe to the corner above it (see scripts/pipe_entries.lua).
+-- and not the pipes that bring the start of a pipe to the corner above it (see scripts/layout/inputs/corner_entries.lua).
 ---@param entities bpgen.Entity[]
 ---@param name string
 ---@param column integer

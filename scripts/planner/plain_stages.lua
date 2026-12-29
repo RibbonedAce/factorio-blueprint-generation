@@ -4,7 +4,7 @@
 -- design is worked out again with such stages built plain, as they are in the plain design. What the design makes is not changed: the stages
 -- stay wide where the rate needs them. Part of the planner (scripts/planner.lua).
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 
 local plain_stages = {}
 

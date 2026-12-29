@@ -1,6 +1,6 @@
 -- spec/planner/stage_tree_split_spec.lua
 -- The root stage puts its product on two belts when the rate asks more than one belt takes and its limits allow it
--- (scripts/planner/stage_tree.lua, scripts/split_belts.lua).
+-- (scripts/planner/stage_tree.lua, scripts/layout/split_belts.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

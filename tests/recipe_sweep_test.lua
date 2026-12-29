@@ -7,7 +7,7 @@
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local recipes = require("scripts.recipes")
+local recipes = require("scripts.generator.recipes.unlocked")
 local unlock = require("tests.support.unlock")
 
 -- A number as the cases write it: three significant digits.

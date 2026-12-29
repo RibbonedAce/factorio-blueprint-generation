@@ -1,6 +1,6 @@
 -- spec/item_fluid_plants_spec.lua
--- The plants that make a fluid from two items and a fluid, with the belt, the pipes and the poles beside them (see scripts/item_fluid_plants.lua).
--- Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/grid.lua). The plants are chemical plants of
+-- The plants that make a fluid from two items and a fluid, with the belt, the pipes and the poles beside them (see scripts/layout/plants/item_fluid_plants.lua).
+-- Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/core/grid.lua). The plants are chemical plants of
 -- 3 x 3 that take what they eat at two connections above them as they face north (the columns 0 and 2) and give what they make at two
 -- connections under them. The blueprint of the module is in the frame of its trunk: the trunk of the water is the column 0, the tunnels the
 -- column 1, the belt the column 2, the inserters the column 3, the plants the columns 4 to 6, the pipe of the acid the column 7 and the poles
@@ -8,9 +8,9 @@
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local item_fluid_plants = require("scripts.item_fluid_plants")
-local poles = require("scripts.poles")
+local grid = require("scripts.core.grid")
+local item_fluid_plants = require("scripts.layout.plants.item_fluid_plants")
+local poles = require("scripts.layout.finishing.poles")
 local validator = require("spec.support.blueprint_validator")
 
 local NAMES = builders.NAMES

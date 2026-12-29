@@ -62,7 +62,7 @@
 -- Lanes are "left" and "right" of the way a belt runs. Like the validator, this reads
 -- the table `defines`, so a test must define it first.
 
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 
 local tracer = {}
 

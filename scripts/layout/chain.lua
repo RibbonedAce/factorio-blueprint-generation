@@ -2,13 +2,13 @@
 -- The columns of a chain, one for each stage, side by side and joined by their belts and by wire, and the blueprint of one column on its own.
 -- Part of the layout (scripts/layout.lua).
 
-local constants = require("scripts.constants")
-local split_belts = require("scripts.split_belts")
+local constants = require("scripts.core.constants")
+local split_belts = require("scripts.layout.split_belts")
 local Builder = require("scripts.layout.builder")
 -- each of these adds its methods to Builder
-require("scripts.layout.builder_belts")
-require("scripts.layout.builder_machines")
-require("scripts.layout.builder_fluid_output")
+require("scripts.layout.builder.belts")
+require("scripts.layout.builder.machines")
+require("scripts.layout.builder.fluid_output")
 
 local chain = {}
 

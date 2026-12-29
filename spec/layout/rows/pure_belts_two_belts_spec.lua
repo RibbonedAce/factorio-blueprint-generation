@@ -1,7 +1,7 @@
 -- spec/layout/rows/pure_belts_two_belts_spec.lua
 -- A column of machines whose product leaves on two belts (`bpgen.Shape.output_split`), which the column that eats it takes on two of its three
 -- woven belts, a and b, with the other ingredient alone on belt c (scripts/layout/rows.lua, rows/column_tree.lua and rows/arcs.lua, with
--- scripts/planner/double_lanes.lua): the cables of the circuits. The trees are in spec/support/rows_helpers.lua.
+-- scripts/planner/belts/double_lanes.lua): the cables of the circuits. The trees are in spec/support/rows_helpers.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")

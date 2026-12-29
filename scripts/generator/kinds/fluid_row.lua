@@ -1,23 +1,23 @@
 -- scripts/generator/kinds/fluid_row.lua
--- The kind of a product that is a fluid made from a fluid: a row of machines with a pipe along each side (scripts/fluid_row.lua), also as the part of
+-- The kind of a product that is a fluid made from a fluid: a row of machines with a pipe along each side (scripts/layout/plants/fluid_row.lua), also as the part of
 -- another blueprint that makes its fluid. Part of the generator (scripts/generator.lua).
 
-local config = require("scripts.config")
-local constants = require("scripts.constants")
+local config = require("scripts.core.config")
+local constants = require("scripts.core.constants")
 local planner = require("scripts.planner")
-local poles = require("scripts.poles")
+local poles = require("scripts.layout.finishing.poles")
 local layout = require("scripts.layout")
-local inputs = require("scripts.inputs")
-local fluid_row = require("scripts.fluid_row")
-local plants_block = require("scripts.plants_block")
-local grid = require("scripts.grid")
-local corner_entries = require("scripts.corner_entries")
+local inputs = require("scripts.layout.inputs.inputs")
+local fluid_row = require("scripts.layout.plants.fluid_row")
+local plants_block = require("scripts.layout.plants.plants_block")
+local grid = require("scripts.core.grid")
+local corner_entries = require("scripts.layout.inputs.corner_entries")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
-local game_data = require("scripts.generator.game_data")
-local recipe_tree = require("scripts.generator.recipe_tree")
-local module_data = require("scripts.generator.module_data")
-local shared_names = require("scripts.shared_names")
+local game_data = require("scripts.generator.game.game_data")
+local recipe_tree = require("scripts.generator.recipes.tree")
+local module_data = require("scripts.generator.game.module_data")
+local shared_names = require("scripts.core.shared_names")
 
 local fluid_row_kind = {}
 

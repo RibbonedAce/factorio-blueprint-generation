@@ -7,7 +7,7 @@ How the code and the tests are written, so that a new piece looks like the old o
 - **Tiles.** A position becomes a tile only through `grid.top_left_tile` and a tile becomes a position only through `grid.position`: no `+ 0.5` or `- 0.5` on a position anywhere else. A set of tiles is named with `grid.key(x, y)` and filled with `grid.taken_tiles(entities, size_of)`; no module writes a key or a loop over the tiles an entity covers of its own. `lights.taken_tiles` adds to that set the tile ahead of each belt and the tile behind each inlet.
 - **Directions.** The four directions are named once at the top of a file (`local north, east, south, west = defines.direction.north, ...`), never `defines.direction.north` in the middle of the code.
 - **Entity numbers.** `entity_list.append(list, entity)` adds an entity and gives it its number. The one other place that touches numbers is `rows.lua`, which shifts the numbers and the wires of a block by an offset when it takes the block into the blueprint.
-- **Numbers two modules share** are written once: `scripts/constants.lua` (`EPSILON`, `LANES_PER_BELT`, `WINDING_MACHINE_SIZE`, `WINDING_OUTPUT_INSERTERS`), and the widths of the woven and piped columns (`weave.WIDTH`, `weave.PIPED_WIDTH`, `layout.PIPE_COLUMNS`). `chain.input_count` counts what a stage takes from other stages and belts, for the chain and for the generator.
+- **Numbers two modules share** are written once: `scripts/core/constants.lua` (`EPSILON`, `LANES_PER_BELT`, `WINDING_MACHINE_SIZE`, `WINDING_OUTPUT_INSERTERS`), and the widths of the woven and piped columns (`weave.WIDTH`, `weave.PIPED_WIDTH`, `layout.PIPE_COLUMNS`). `chain.input_count` counts what a stage takes from other stages and belts, for the chain and for the generator.
 - **Buildings.** `can_build(force, name)` in `generator.lua` says whether a force can build something, and says no without a force or a name. The lamp, the display panel, the fast inserter, the splitter and the underground belt are checked with it.
 - **Lists.** Append with `list[#list + 1] = item`; `table.insert` only to put an item at a place (`table.insert(list, 1, item)`).
 - **Names.**
@@ -56,7 +56,7 @@ Each change to `scripts/` was checked by hashing every blueprint of every produc
 ## Left as it is
 
 - The two builders of the window in `gui.lua` (see Functions above).
-- The validator, the belt tracer and the picture of `spec/support/` have their own tile keys and convert positions themselves: they are an independent check of the layout and do not use `scripts/grid.lua`.
+- The validator, the belt tracer and the picture of `spec/support/` have their own tile keys and convert positions themselves: they are an independent check of the layout and do not use `scripts/core/grid.lua`.
 - The validator's catalog says `supply_radius` and `wire_reach` where `scripts/` says `supply_distance` and `wire_distance` (and the game `supply_area_distance` and `max_wire_distance`): the catalog is the validator's own description of an entity, and `builders.lua` translates.
 - `inputs.footprint` takes any entity that is not a splitter, a pump or a machine for one tile: belts, inserters, poles, pipes, lamps and panels.
 - About a fifth of the `it`s hold two or more assertions about one behaviour (mostly in the specs of the planner and the layout), which the test style allows.

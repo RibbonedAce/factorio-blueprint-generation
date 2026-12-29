@@ -1,7 +1,7 @@
 -- spec/layout_spec.lua
 -- What the furnace-column layout builds. Positions are TILES read off the diagram
 -- at the top of scripts/layout.lua (the top-left tile an entity covers, y growing
--- down; see scripts/grid.lua): x = 0 input belt, 1 input inserters, 2 furnace
+-- down; see scripts/core/grid.lua): x = 0 input belt, 1 input inserters, 2 furnace
 -- (covering columns 2 and 3), 4 output inserters, 5 output belt. Every furnace is
 -- two tiles tall, so furnace number i (from 0) starts at y = 2i.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see

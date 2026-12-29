@@ -8,7 +8,7 @@
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local recipes = require("scripts.recipes")
+local recipes = require("scripts.generator.recipes.unlocked")
 local unlock = require("tests.support.unlock")
 
 -- The states swept, and the shares of a recipe's most that are tried (and the most just above, which is refused, and rate 1).

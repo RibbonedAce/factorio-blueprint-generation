@@ -1,6 +1,6 @@
 -- spec/planner/belt_lanes_splits_spec.lua
 -- The ingredients of a recipe with three or more of them, split between woven or long-handed input belts
--- (scripts/planner/belt_lanes.lua).
+-- (scripts/planner/belts/belt_lanes.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
@@ -38,7 +38,7 @@ describe("planner", function()
 
   describe("plan_tree, for a recipe with three or more ingredients, which take woven input belts", function()
     -- A plain inserter moves 50.4 items a minute. A machine has one input slot less than its size on a single belt, and as
-    -- many as its size when its belts are woven (see scripts/weave.lua), which the planner shares between the belts, at least
+    -- many as its size when its belts are woven (see scripts/layout/weave.lua), which the planner shares between the belts, at least
     -- one each.
     local three_slots = {items_per_minute = 50.4, max_input = 2, max_woven_input = 3, max_output = 2}
 

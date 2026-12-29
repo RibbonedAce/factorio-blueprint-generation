@@ -1,5 +1,5 @@
 -- spec/centrifuges_beacons_spec.lua
--- The column of centrifuges with beacons (scripts/centrifuges.lua and scripts/kovarex.lua): the ore machines with a beacon between the two machines of
+-- The column of centrifuges with beacons (scripts/layout/uranium/centrifuges.lua and scripts/layout/uranium/kovarex.lua): the ore machines with a beacon between the two machines of
 -- each pair of them, and the pairs of the Kovarex process with a beacon between one pair and the next only. Where the beacons stand, what they reach, and
 -- that the blueprint is one the validator and the tracer find sound.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
@@ -8,8 +8,8 @@
 local builders = require("spec.support.builders")
 local validator = require("spec.support.blueprint_validator")
 local tracer = require("spec.support.belt_tracer")
-local centrifuges = require("scripts.centrifuges")
-local grid = require("scripts.grid")
+local centrifuges = require("scripts.layout.uranium.centrifuges")
+local grid = require("scripts.core.grid")
 
 local south, west = defines.direction.south, defines.direction.west
 local names = builders.NAMES

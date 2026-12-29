@@ -1,5 +1,5 @@
 -- spec/centrifuges_spec.lua
--- A column of centrifuges that make two items from one raw item (scripts/centrifuges.lua): where each machine, belt, inserter, chest and pole
+-- A column of centrifuges that make two items from one raw item (scripts/layout/uranium/centrifuges.lua): where each machine, belt, inserter, chest and pole
 -- stands, which items ride which lane of the belts, and that the blueprint is one the validator and the tracer find sound.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the entity is nil
@@ -7,8 +7,8 @@
 local builders = require("spec.support.builders")
 local validator = require("spec.support.blueprint_validator")
 local tracer = require("spec.support.belt_tracer")
-local centrifuges = require("scripts.centrifuges")
-local grid = require("scripts.grid")
+local centrifuges = require("scripts.layout.uranium.centrifuges")
+local grid = require("scripts.core.grid")
 
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
 local names = builders.NAMES

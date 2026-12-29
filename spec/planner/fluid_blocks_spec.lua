@@ -1,5 +1,5 @@
 -- spec/planner/fluid_blocks_spec.lua
--- The rows of machines that make a fluid and the plants they feed (scripts/planner/fluid_blocks.lua).
+-- The rows of machines that make a fluid and the plants they feed (scripts/planner/fluids/fluid_blocks.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

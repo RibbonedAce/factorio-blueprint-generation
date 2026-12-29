@@ -1,10 +1,10 @@
 -- spec/preview_spec.lua
--- The parts of the preview (scripts/preview.lua) that need no game: how far apart the entities of a blueprint are, how big the view is for a screen, where a camera has
+-- The parts of the preview (scripts/gui/surface.lua) that need no game: how far apart the entities of a blueprint are, how big the view is for a screen, where a camera has
 -- to look and how far it has to zoom to show a box, and what the buttons that zoom and move it do. What the game does with them, the entities built on a surface of their
 -- own, is checked in the real game (tests/preview_test.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local preview = require("scripts.preview")
+local preview = require("scripts.gui.surface")
 
 local SQUARE = {width = 400, height = 400}
 

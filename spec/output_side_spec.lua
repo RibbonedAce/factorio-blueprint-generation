@@ -1,12 +1,12 @@
 -- spec/output_side_spec.lua
 -- The output side of a column of machines: where the inserters, the poles and the belt go, for the assembling machines of scripts/layout.lua
--- and the plants that make an item (see scripts/output_side.lua). Positions are TILES: the top-left tile an entity covers, with y growing
--- down (see scripts/grid.lua). The machines are 3 x 3 unless the test says otherwise.
+-- and the plants that make an item (see scripts/layout/output_side.lua). Positions are TILES: the top-left tile an entity covers, with y growing
+-- down (see scripts/core/grid.lua). The machines are 3 x 3 unless the test says otherwise.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local output_side = require("scripts.output_side")
+local grid = require("scripts.core.grid")
+local output_side = require("scripts.layout.output_side")
 
 local NAMES = builders.NAMES
 local east, south, west = defines.direction.east, defines.direction.south, defines.direction.west

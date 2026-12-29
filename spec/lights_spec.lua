@@ -1,11 +1,11 @@
 -- spec/lights_spec.lua
--- What the lamps of a blueprint are and where they stand (see scripts/lights.lua). Positions are TILES, read off
--- the pictures: the top-left tile an entity covers, with y growing down (see scripts/grid.lua).
+-- What the lamps of a blueprint are and where they stand (see scripts/layout/finishing/lights.lua). Positions are TILES, read off
+-- the pictures: the top-left tile an entity covers, with y growing down (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local lights = require("scripts.lights")
+local grid = require("scripts.core.grid")
+local lights = require("scripts.layout.finishing.lights")
 
 local NAMES = builders.NAMES
 

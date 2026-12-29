@@ -1,15 +1,15 @@
 -- spec/plants_beacons_spec.lua
--- Plants with a beacon between the two plants of each pair (scripts/fluid_plant.lua and scripts/item_fluid_plants.lua): the rows of a beacon between
+-- Plants with a beacon between the two plants of each pair (scripts/layout/plants/fluid_plant.lua and scripts/layout/plants/item_fluid_plants.lua): the rows of a beacon between
 -- them, in the column of the plants, past which the pipes, the belts and the poles run, as the machines of a column of assembling machines have them
--- (scripts/output_side.lua). Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/grid.lua). The plants are chemical
+-- (scripts/layout/output_side.lua). Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/core/grid.lua). The plants are chemical
 -- plants of 3 x 3 and the refineries 5 x 5, with the connections the specs of both modules give them.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local fluid_plant = require("scripts.fluid_plant")
-local item_fluid_plants = require("scripts.item_fluid_plants")
-local poles = require("scripts.poles")
+local grid = require("scripts.core.grid")
+local fluid_plant = require("scripts.layout.plants.fluid_plant")
+local item_fluid_plants = require("scripts.layout.plants.item_fluid_plants")
+local poles = require("scripts.layout.finishing.poles")
 local validator = require("spec.support.blueprint_validator")
 
 local NAMES = builders.NAMES

@@ -1,10 +1,10 @@
 -- spec/layout/builder_machines_spec.lua
--- The machines, inserters and poles of a column (scripts/layout/builder_machines.lua). Positions are tiles, as in spec/layout_spec.lua.
+-- The machines, inserters and poles of a column (scripts/layout/builder/machines.lua). Positions are tiles, as in spec/layout_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local picture = require("spec.support.picture")
 local tracer = require("spec.support.belt_tracer")
 local validator = require("spec.support.blueprint_validator")

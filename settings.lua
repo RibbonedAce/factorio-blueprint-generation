@@ -1,6 +1,6 @@
 -- settings.lua
 -- The mod settings of the player (Settings > Mod settings > Per player), read each time the window asks the generator for something (see scripts/gui.lua and
--- `options.setting_policies` in scripts/options.lua). A setting is the choice of one player and is kept by the game; the choices of the window are kept by the mod
+-- `options.setting_policies` in scripts/core/options.lua). A setting is the choice of one player and is kept by the game; the choices of the window are kept by the mod
 -- (`storage.option_choices`). The words of each are in the locale file, under [mod-setting-name] and [mod-setting-description].
 
 data:extend({

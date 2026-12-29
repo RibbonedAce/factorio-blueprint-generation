@@ -8,7 +8,7 @@
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global
 
 local builders = require("spec.support.builders")
-local config = require("scripts.config")
+local config = require("scripts.core.config")
 
 local a_machine, a_recipe, amount_of, fluid_of = builders.a_machine, builders.a_recipe, builders.amount_of, builders.fluid_of
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west
@@ -464,7 +464,7 @@ end
 
 -- The catalog of a blueprint of cracked oil, for both poles: the refinery, the plants of each cracking and those of the solid fuel (told
 -- apart by `named`) with a network of pipes for each fluid, underground pipes whose ends may close a run of pipes (see
--- scripts/cracking.lua), and the chests.
+-- scripts/layout/oil/cracking.lua), and the chests.
 ---@return table
 function oil_game.cracking_catalog()
   local entries = oil_game.with_medium_pole(oil_game.catalog())

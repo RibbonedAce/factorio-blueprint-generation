@@ -5,16 +5,16 @@
 -- handlers: `prototypes` does not exist while control.lua is first loading.
 
 local messages = require("scripts.messages")
-local messages_outputs = require("scripts.messages_outputs")
-local recipes = require("scripts.recipes")
+local messages_outputs = require("scripts.messages.outputs")
+local recipes = require("scripts.generator.recipes.unlocked")
 local job_reader = require("scripts.generator.job_reader")
-local basics = require("scripts.generator.basics")
-local belt_tiers = require("scripts.generator.belt_tiers")
+local basics = require("scripts.generator.parts.basics")
+local belt_tiers = require("scripts.generator.belts.belt_tiers")
 local dispatch = require("scripts.generator.dispatch")
-local machine_gate = require("scripts.generator.machine_gate")
-local part_modules = require("scripts.generator.part_modules")
-local pump_limit = require("scripts.generator.pump_limit")
-local policies = require("scripts.generator.policies")
+local machine_gate = require("scripts.generator.game.machine_gate")
+local part_modules = require("scripts.generator.parts.modules")
+local pump_limit = require("scripts.generator.game.pump_limit")
+local policies = require("scripts.generator.parts.policies")
 
 -- what each kind of job can do (see `bpgen.Kind`), by its name
 dispatch.kinds.belts = require("scripts.generator.kinds.belts")
@@ -87,9 +87,9 @@ local function warned_of_chest(job, rate_per_minute, generated, problem)
 end
 
 ---@class bpgen.GenerateOptions  what the player chose, which changes how a blueprint is made and not what it makes
----@field policies? table<bpgen.PolicyArea, bpgen.Policy>  the policies in place of the default ones, by area (see scripts/generator/policies.lua)
+---@field policies? table<bpgen.PolicyArea, bpgen.Policy>  the policies in place of the default ones, by area (see scripts/generator/parts/policies.lua)
 
--- The weakest part of each kind that every blueprint is built of (see scripts/generator/basics.lua) that the force cannot build yet, which the window is not
+-- The weakest part of each kind that every blueprint is built of (see scripts/generator/parts/basics.lua) that the force cannot build yet, which the window is not
 -- offered until it can. Empty when it can build them all.
 ---@param force LuaForce
 ---@param options? bpgen.GenerateOptions

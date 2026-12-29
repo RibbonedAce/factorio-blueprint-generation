@@ -1,15 +1,15 @@
 -- spec/cracking_spec.lua
--- The layout of a source of fluids and of the crackings of its other fluids (scripts/cracking.lua), drawn for a source of the size and the pipe
+-- The layout of a source of fluids and of the crackings of its other fluids (scripts/layout/oil/cracking.lua), drawn for a source of the size and the pipe
 -- connections of the oil refinery and plants of those of the chemical plant, as the owner's hand-built blueprint of advanced oil processing does it.
--- Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/grid.lua).
+-- Positions are TILES: the top-left tile an entity covers, with y growing down (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local cracking = require("scripts.cracking")
-local grid = require("scripts.grid")
+local cracking = require("scripts.layout.oil.cracking")
+local grid = require("scripts.core.grid")
 local oil_game = require("spec.support.oil_game")
 local picture = require("spec.support.picture")
-local poles = require("scripts.poles")
+local poles = require("scripts.layout.finishing.poles")
 local validator = require("spec.support.blueprint_validator")
 
 local NAMES = builders.NAMES

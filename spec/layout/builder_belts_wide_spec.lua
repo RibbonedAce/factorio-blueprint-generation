@@ -1,10 +1,10 @@
 -- spec/layout/builder_belts_wide_spec.lua
--- Furnaces built wide (scripts/layout/builder_belts.lua and the builder). Positions are tiles, as in spec/layout_spec.lua.
+-- Furnaces built wide (scripts/layout/builder/belts.lua and the builder). Positions are tiles, as in spec/layout_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local picture = require("spec.support.picture")
 local tracer = require("spec.support.belt_tracer")
 local validator = require("spec.support.blueprint_validator")

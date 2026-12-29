@@ -1,29 +1,29 @@
 -- scripts/generator/kinds/fluid_plant.lua
--- The kind of an item that plants make from fluids, with the row of machines that makes one of them (scripts/fluid_plant.lua), also as a part of
+-- The kind of an item that plants make from fluids, with the row of machines that makes one of them (scripts/layout/plants/fluid_plant.lua), also as a part of
 -- another blueprint. Part of the generator (scripts/generator.lua).
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 local planner = require("scripts.planner")
 local layout = require("scripts.layout")
-local output_side = require("scripts.output_side")
-local fluid_row = require("scripts.fluid_row")
-local fluid_plant = require("scripts.fluid_plant")
-local plants_block = require("scripts.plants_block")
+local output_side = require("scripts.layout.output_side")
+local fluid_row = require("scripts.layout.plants.fluid_row")
+local fluid_plant = require("scripts.layout.plants.fluid_plant")
+local plants_block = require("scripts.layout.plants.plants_block")
 local accounting = require("scripts.generator.accounting")
-local belt_flow = require("scripts.generator.belt_flow")
+local belt_flow = require("scripts.generator.belts.belt_flow")
 local dispatch = require("scripts.generator.dispatch")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
-local game_data = require("scripts.generator.game_data")
+local game_data = require("scripts.generator.game.game_data")
 local job_reader = require("scripts.generator.job_reader")
-local recipe_tree = require("scripts.generator.recipe_tree")
+local recipe_tree = require("scripts.generator.recipes.tree")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
-local module_data = require("scripts.generator.module_data")
+local module_data = require("scripts.generator.game.module_data")
 
 local fluid_plant_kind = {}
 
 -- Whether a wire of the blueprint reaches from one pole beside the output inserters of the plants to the next, which stand where they do
--- beside the assembling machines (scripts/output_side.lua). That the pole reaches the inserters it stands beside is `poles_fit_row`'s
+-- beside the assembling machines (scripts/layout/output_side.lua). That the pole reaches the inserters it stands beside is `poles_fit_row`'s
 -- (two tiles: the plants come with a row of refineries, which needs the same), so it is not asked again. The final plants of a chain are
 -- the same machine as the plants of its first part, which are asked, so they are not asked again either.
 ---@param names bpgen.SharedNames
@@ -152,7 +152,7 @@ function fluid_plant_kind.maker_input(job)
 end
 
 -- How many output inserters the plants of a step may have: the two that the winding output belt serves for machines of 3 x 3, as for the
--- assembling machines (see scripts/output_side.lua); otherwise one.
+-- assembling machines (see scripts/layout/output_side.lua); otherwise one.
 ---@param stage bpgen.StageData
 ---@return integer
 function fluid_plant_kind.output_inserters_max(stage)

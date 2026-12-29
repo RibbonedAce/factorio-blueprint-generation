@@ -1,11 +1,11 @@
 -- spec/layout/builder_belts_split_spec.lua
--- A column of 3 x 3 machines whose product leaves on two belts (`bpgen.Shape.output_split`, scripts/split_belts.lua): the braid of the
+-- A column of 3 x 3 machines whose product leaves on two belts (`bpgen.Shape.output_split`, scripts/layout/split_belts.lua): the braid of the
 -- owner's blueprint .agents/prototypes/lanes-3x3-6in-4out.txt. Positions are tiles, as in spec/layout_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local picture = require("spec.support.picture")
 local tracer = require("spec.support.belt_tracer")
 local validator = require("spec.support.blueprint_validator")

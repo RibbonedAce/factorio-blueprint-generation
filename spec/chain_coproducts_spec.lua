@@ -1,10 +1,10 @@
 -- spec/chain_coproducts_spec.lua
 -- Two made ingredients of a step that one recipe makes together (the uranium-235 and the uranium-238 of uranium processing) are one step of the
--- chain, not two columns of the same machines (see `grouped` in scripts/chain.lua).
+-- chain, not two columns of the same machines (see `grouped` in scripts/planner/chain.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
 
-local chain = require("scripts.chain")
+local chain = require("scripts.planner.chain")
 local builders = require("spec.support.builders")
 
 local amount_of = builders.amount_of

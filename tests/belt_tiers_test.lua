@@ -1,5 +1,5 @@
 -- tests/belt_tiers_test.lua
--- The belts of each place (scripts/generator/belt_tiers.lua, .agents/belt-tiers-plan.md) on the game's own prototypes: a sample of the cover (every
+-- The belts of each place (scripts/generator/belts/belt_tiers.lua, .agents/belt-tiers-plan.md) on the game's own prototypes: a sample of the cover (every
 -- fifth built case of tests/cases.lua, from every state of research and every layout it has: woven belts, a split output, a belt of fuel, belts built
 -- wide) is generated with a policy that gives each belt the slowest tier that carries what it carries, placed in the real game, and asked what is wrong
 -- with it (tests/support/oracle.lua). A tier that did not carry its flow would not show here (that is the flow tests' and the planner's), but a belt, an
@@ -7,8 +7,8 @@
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local belt_tiers = require("scripts.generator.belt_tiers")
-local policies = require("scripts.generator.policies")
+local belt_tiers = require("scripts.generator.belts.belt_tiers")
+local policies = require("scripts.generator.parts.policies")
 local placed = require("tests.support.placed")
 local unlock = require("tests.support.unlock")
 

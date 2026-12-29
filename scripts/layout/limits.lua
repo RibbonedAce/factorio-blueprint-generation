@@ -2,14 +2,14 @@
 -- What a column of machines can hold: how far a pole reaches, the most inserters on a side of a machine, the sizes of machine the layout powers
 -- and the most woven belts. Part of the layout (scripts/layout.lua), whose public functions these are.
 
-local constants = require("scripts.constants")
-local input_side = require("scripts.input_side")
-local output_side = require("scripts.output_side")
-local weave = require("scripts.weave")
+local constants = require("scripts.core.constants")
+local input_side = require("scripts.layout.input_side")
+local output_side = require("scripts.layout.output_side")
+local weave = require("scripts.layout.weave")
 
 local limits = {}
 
--- The output belt winds (see the diagram in scripts/layout.lua) for machines of 3 x 3 with this many output inserters (scripts/output_side.lua).
+-- The output belt winds (see the diagram in scripts/layout.lua) for machines of 3 x 3 with this many output inserters (scripts/layout/output_side.lua).
 local WINDING_OUTPUT_INSERTERS = constants.WINDING_OUTPUT_INSERTERS
 
 -- The 9 is the rocket silo, whose poles stand in the column of its inserters, with poles between them where they are further apart than a wire reaches
@@ -89,7 +89,7 @@ function limits.supports_machine_size(machine_size)
   return machine_size ~= nil and machine_size >= SMALLEST_MACHINE_SIZE and machine_size == math.floor(machine_size)
 end
 
--- The most inserters the input side of a machine gets when it takes from two or three woven belts (see scripts/weave.lua):
+-- The most inserters the input side of a machine gets when it takes from two or three woven belts (see scripts/layout/weave.lua):
 -- every row of a machine of 3 x 3, since the poles stand beside the belts and not beside the machines, and the three rows of the pattern
 -- of the rocket silo, whose other rows have no inserter. Nil for a machine the pattern is not drawn for.
 ---@param machine_size integer
@@ -110,7 +110,7 @@ function limits.max_fluid_inserters(machine_size, connections)
   return machine_size == weave.MACHINE_SIZE and free > 0 and free or nil
 end
 
--- The most belts a column of machines can take from, woven (see scripts/weave.lua), when its pole powers the inserters
+-- The most belts a column of machines can take from, woven (see scripts/layout/weave.lua), when its pole powers the inserters
 -- `pole_reach` rows away: three belts with one inserter each leave few free tiles for poles, which only a pole that reaches
 -- three rows serves, and two belts get by with two. One means none: the pole cannot power the inserters beside woven belts.
 ---@param pole_reach integer  how many rows each way the pole powers (see `layout.pole_reach`)
@@ -123,7 +123,7 @@ function limits.most_woven_belts(pole_reach)
 end
 
 -- The most belts a column of machines of 3 x 3 can take from, when it takes a fourth belt from the rows between its machines (belt d: see
--- scripts/weave_gap.lua) besides the woven ones: four where the three woven belts are drawn, since the inserters of the fourth belt stand in the
+-- scripts/layout/weave/gap.lua) besides the woven ones: four where the three woven belts are drawn, since the inserters of the fourth belt stand in the
 -- rows of a pair of machines and need the poles of the beacon's rows, and the same as `limits.most_woven_belts` for a pole that reaches less.
 ---@param pole_reach integer  how many rows each way the pole powers (see `layout.pole_reach`)
 ---@return integer

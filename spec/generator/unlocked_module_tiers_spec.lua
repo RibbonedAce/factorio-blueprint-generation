@@ -6,7 +6,7 @@
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
-local policies = require("scripts.generator.policies")
+local policies = require("scripts.generator.parts.policies")
 
 local fake_force, module_name = builders.fake_force, builders.module_name
 

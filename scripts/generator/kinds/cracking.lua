@@ -4,29 +4,29 @@
 -- those fluids (`recipe_choices.cracked_supply`: lubricant, the two crackings and the solid fuel of light and of heavy oil), whose plants are
 -- the consumer of that blueprint, of the kind `cracking_fit.consumer_kind_of` says: the oil recipe's column of
 -- machines (the source), the columns that crack, the consumer's plants and the plants of the leftover, planned by
--- scripts/planner/cracking.lua and laid out by scripts/cracking.lua, with what comes in by pipe at the top left corner. Coal
--- liquefaction has the boilers that make the steam its source takes (found in the game by scripts/generator/part_boilers.lua, read by scripts/generator/steam_data.lua)
--- and a belt of coal that comes in with the pipes (scripts/liquefaction.lua). Part of the generator (scripts/generator.lua).
+-- scripts/planner/fluids/cracking.lua and laid out by scripts/layout/oil/cracking.lua, with what comes in by pipe at the top left corner. Coal
+-- liquefaction has the boilers that make the steam its source takes (found in the game by scripts/generator/parts/boilers.lua, read by scripts/generator/game/steam_data.lua)
+-- and a belt of coal that comes in with the pipes (scripts/layout/oil/liquefaction.lua). Part of the generator (scripts/generator.lua).
 
-local config = require("scripts.config")
-local constants = require("scripts.constants")
+local config = require("scripts.core.config")
+local constants = require("scripts.core.constants")
 local planner = require("scripts.planner")
-local cracking = require("scripts.cracking")
-local corner_entries = require("scripts.corner_entries")
-local poles = require("scripts.poles")
-local grid = require("scripts.grid")
-local inputs = require("scripts.inputs")
+local cracking = require("scripts.layout.oil.cracking")
+local corner_entries = require("scripts.layout.inputs.corner_entries")
+local poles = require("scripts.layout.finishing.poles")
+local grid = require("scripts.core.grid")
+local inputs = require("scripts.layout.inputs.inputs")
 local layout = require("scripts.layout")
-local liquefaction = require("scripts.liquefaction")
-local plants_block = require("scripts.plants_block")
+local liquefaction = require("scripts.layout.oil.liquefaction")
+local plants_block = require("scripts.layout.plants.plants_block")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
-local game_data = require("scripts.generator.game_data")
-local recipe_tree = require("scripts.generator.recipe_tree")
-local module_data = require("scripts.generator.module_data")
+local game_data = require("scripts.generator.game.game_data")
+local recipe_tree = require("scripts.generator.recipes.tree")
+local module_data = require("scripts.generator.game.module_data")
 local fluid_row_kind = require("scripts.generator.kinds.fluid_row")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
-local shared_names = require("scripts.shared_names")
+local shared_names = require("scripts.core.shared_names")
 
 local cracking_kind = {}
 
@@ -49,7 +49,7 @@ local fluids_by_box, product_box, amount_in = cracking_fit.fluids_by_box, cracki
 
 -- The reason the belts and the boilers of coal liquefaction cannot be built, as a message for the player, or nil: the boiler, the splitter
 -- and the underground belt exist, the force can build the last two, and the underground belt spans as far as the hop of the belt of the
--- refineries (see scripts/liquefaction.lua).
+-- refineries (see scripts/layout/oil/liquefaction.lua).
 ---@param job bpgen.CrackingJob
 ---@return LocalisedString|nil
 local function liquefaction_problem(job)

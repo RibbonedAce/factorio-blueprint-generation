@@ -1,12 +1,12 @@
 -- spec/generator/recipe_tree_spec.lua
--- The tree of recipes behind a product, and the recipe the player picks (scripts/generator/recipe_tree.lua).
+-- The tree of recipes behind a product, and the recipe the player picks (scripts/generator/recipes/tree.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
 
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
-local config = require("scripts.config")
+local config = require("scripts.core.config")
 local validator = require("spec.support.blueprint_validator")
 local helpers = require("spec.support.generator_helpers")
 

@@ -1,11 +1,11 @@
 -- spec/generator/product_tank_spec.lua
--- The storage tank at the open end of the pipe of the product (see scripts/generator/product_tank.lua): which way it stands, and where it goes when something is in
--- the way. Positions are TILES (see scripts/grid.lua).
+-- The storage tank at the open end of the pipe of the product (see scripts/generator/output/product_tank.lua): which way it stands, and where it goes when something is in
+-- the way. Positions are TILES (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, ...) the editor cannot see
 
-local entity_list = require("scripts.entity_list")
-local grid = require("scripts.grid")
-local product_tank = require("scripts.generator.product_tank")
+local entity_list = require("scripts.core.entity_list")
+local grid = require("scripts.core.grid")
+local product_tank = require("scripts.generator.output.product_tank")
 
 local north, east = defines.direction.north, defines.direction.east
 

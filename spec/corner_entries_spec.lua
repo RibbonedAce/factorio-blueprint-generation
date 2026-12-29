@@ -1,11 +1,11 @@
 -- spec/corner_entries_spec.lua
--- The pipes that take the start of each pipe the player connects to the top left corner (see scripts/corner_entries.lua). Positions are
--- TILES: the top-left tile an entity covers, with y growing down (see scripts/grid.lua).
+-- The pipes that take the start of each pipe the player connects to the top left corner (see scripts/layout/inputs/corner_entries.lua). Positions are
+-- TILES: the top-left tile an entity covers, with y growing down (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local corner_entries = require("scripts.corner_entries")
+local grid = require("scripts.core.grid")
+local corner_entries = require("scripts.layout.inputs.corner_entries")
 
 -- The tiles of the pipes, sorted by row and then by column.
 local function pipe_tiles(entities)

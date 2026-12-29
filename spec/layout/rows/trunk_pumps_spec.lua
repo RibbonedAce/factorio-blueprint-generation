@@ -1,10 +1,10 @@
 -- spec/layout/rows/trunk_pumps_spec.lua
 -- Where pumps break a trunk of pipes that runs further than a pipeline may (scripts/layout/rows/trunk_pumps.lua): the rows are plain numbers,
--- and a place is a pair of rows in the column of the trunk (the top-left tile of an entity, y growing down; see scripts/grid.lua).
+-- and a place is a pair of rows in the column of the trunk (the top-left tile of an entity, y growing down; see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local trunk_pumps = require("scripts.layout.rows.trunk_pumps")
 
 local NAMES = builders.NAMES

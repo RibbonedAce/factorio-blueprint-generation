@@ -1,11 +1,11 @@
 -- tests/recipe_roles_test.lua
--- What the generator derives of the recipes (scripts/generator/recipe_roles.lua) against what the base game has (tests/support/expected_recipes.lua): for
+-- What the generator derives of the recipes (scripts/generator/recipes/roles.lua) against what the base game has (tests/support/expected_recipes.lua): for
 -- each recipe that makes several things, the converters, the recipe that turns what is left into one item and the product the picker starts with. The
 -- recipes are the base game's, which this test names (the generator names none).
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local expected_recipes = require("tests.support.expected_recipes")
-local recipe_roles = require("scripts.generator.recipe_roles")
+local recipe_roles = require("scripts.generator.recipes.roles")
 
 local OIL_RECIPES = {"advanced-oil-processing", "coal-liquefaction"}
 local OIL_PRODUCTS = {"petroleum-gas", "light-oil", "heavy-oil"}

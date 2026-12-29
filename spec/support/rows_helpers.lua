@@ -1,10 +1,10 @@
 -- spec/support/rows_helpers.lua
 -- What the specs of the rows share (spec/layout/rows_spec.lua and spec/layout/rows/): small trees of stages, and lookups in the result.
 -- Positions are TILES read off the diagrams in the small trees below (the top-left tile an entity covers, y growing down; see
--- scripts/grid.lua).
+-- scripts/core/grid.lua).
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local rows = require("scripts.layout.rows")
 local NAMES = builders.NAMES
 
@@ -58,7 +58,7 @@ local function assemblers(machine, count, input_inserters, output_inserters, sup
   }
 end
 
--- An assembler whose machines take from two or three woven belts (see scripts/weave.lua), with the inserters on each belt
+-- An assembler whose machines take from two or three woven belts (see scripts/layout/weave.lua), with the inserters on each belt
 -- that `counts` says, by belt. The belt each supplier rides is its `belt` ("a" when it has none). `machine` says which
 -- assembler it is, for the tracer.
 local function woven_assembler(count, counts, suppliers, machine)
@@ -106,7 +106,7 @@ local function silo(count, suppliers, machine)
 end
 
 -- The same column of silos for a blueprint that can weave its belts: a plain inserter for each of the two woven belts, in the three rows of the
--- pattern of the weave (scripts/weave.lua), whatever the other rows of the machines show.
+-- pattern of the weave (scripts/layout/weave.lua), whatever the other rows of the machines show.
 local function woven_silo(count, suppliers, machine)
   return {
     machine_count = count, machine = machine or "silo",

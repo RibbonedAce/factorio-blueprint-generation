@@ -1,6 +1,6 @@
 -- spec/planner/fluid_blocks_beacons_spec.lua
 -- The rows of machines that make a fluid, the plants that make an item from a fluid, and the plants of two items and a fluid, with a beacon between the two
--- machines of each pair (scripts/planner/fluid_blocks.lua, scripts/planner/item_fluid_blocks.lua and scripts/planner/beacons.lua). A column of three
+-- machines of each pair (scripts/planner/fluids/fluid_blocks.lua, scripts/planner/fluids/item_fluid_blocks.lua and scripts/planner/beacons.lua). A column of three
 -- machines or fewer without beacons is built without them; a column that needs more is worked out again at the speed a beacon gives, and is built so when
 -- that takes fewer machines. The last machine of an odd number has no beacon and is counted at its plain speed.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see

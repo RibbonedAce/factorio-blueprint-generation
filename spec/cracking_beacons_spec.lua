@@ -1,11 +1,11 @@
 -- spec/cracking_beacons_spec.lua
 -- Where the refineries and the chemical plants of the oil layouts stand when a beacon stands between the two machines of each pair of them
--- (scripts/cracking_source.lua and scripts/cracking_plants.lua). Rows are tile rows from the top of the blueprint.
+-- (scripts/layout/oil/cracking/source.lua and scripts/layout/oil/cracking/plants.lua). Rows are tile rows from the top of the blueprint.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local cracking_plants = require("scripts.cracking_plants")
-local cracking_source = require("scripts.cracking_source")
-local grid = require("scripts.grid")
+local cracking_plants = require("scripts.layout.oil.cracking.plants")
+local cracking_source = require("scripts.layout.oil.cracking.source")
+local grid = require("scripts.core.grid")
 
 local BEACON = {name = "beacon", modules = {}}
 

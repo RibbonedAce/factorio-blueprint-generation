@@ -1,12 +1,12 @@
 -- spec/generator/product_chest_spec.lua
--- The chest at the end of the belt of product (see scripts/generator/product_chest.lua): a chest where the one inserter drops, or a ring of inserters of
--- the right speed around a chest at the end of the belt. Positions are TILES (see scripts/grid.lua).
+-- The chest at the end of the belt of product (see scripts/generator/output/product_chest.lua): a chest where the one inserter drops, or a ring of inserters of
+-- the right speed around a chest at the end of the belt. Positions are TILES (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local output_side = require("scripts.output_side")
-local product_chest = require("scripts.generator.product_chest")
+local grid = require("scripts.core.grid")
+local output_side = require("scripts.layout.output_side")
+local product_chest = require("scripts.generator.output.product_chest")
 
 local NAMES = builders.NAMES
 local north, east, south, west = defines.direction.north, defines.direction.east, defines.direction.south, defines.direction.west

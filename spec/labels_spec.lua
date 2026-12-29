@@ -1,11 +1,11 @@
 -- spec/labels_spec.lua
--- Where the display panels of the belts that come in stand, and what they show (see scripts/labels.lua). Positions are
--- TILES, read off the pictures: the top-left tile an entity covers, with y growing down (see scripts/grid.lua).
+-- Where the display panels of the belts that come in stand, and what they show (see scripts/layout/finishing/labels.lua). Positions are
+-- TILES, read off the pictures: the top-left tile an entity covers, with y growing down (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
-local labels = require("scripts.labels")
+local grid = require("scripts.core.grid")
+local labels = require("scripts.layout.finishing.labels")
 
 local NAMES = builders.NAMES
 

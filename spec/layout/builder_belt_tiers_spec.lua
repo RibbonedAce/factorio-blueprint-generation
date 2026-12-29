@@ -1,11 +1,11 @@
 -- spec/layout/builder_belt_tiers_spec.lua
--- A column of a chain drawn with another tier of belts for one of its belts (`bpgen.StageLayout.belt_tiers`, scripts/layout/builder_belts.lua): only the
+-- A column of a chain drawn with another tier of belts for one of its belts (`bpgen.StageLayout.belt_tiers`, scripts/layout/builder/belts.lua): only the
 -- belts of that kind change their name, nothing moves, and the belts that have no tier of their own keep the blueprint's. A belt has one tier from end to end.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 
 local NAMES = builders.NAMES
 

@@ -1,16 +1,16 @@
 -- spec/liquefaction_spec.lua
--- The layout of coal liquefaction (scripts/liquefaction.lua, drawn with scripts/cracking.lua): the boilers, the belts of coal, the pipes of
+-- The layout of coal liquefaction (scripts/layout/oil/liquefaction.lua, drawn with scripts/layout/oil/cracking.lua): the boilers, the belts of coal, the pipes of
 -- steam and of heavy oil and the inserters west of the refineries, after the owner's hand-built blueprint, and the pipes that take what
 -- the refineries make east of them as the layout of advanced oil processing does. Positions are TILES: the top-left tile an entity covers,
--- with y growing down (see scripts/grid.lua).
+-- with y growing down (see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local cracking = require("scripts.cracking")
-local grid = require("scripts.grid")
+local cracking = require("scripts.layout.oil.cracking")
+local grid = require("scripts.core.grid")
 local oil_game = require("spec.support.oil_game")
 local picture = require("spec.support.picture")
-local poles = require("scripts.poles")
+local poles = require("scripts.layout.finishing.poles")
 local tracer = require("spec.support.belt_tracer")
 local validator = require("spec.support.blueprint_validator")
 

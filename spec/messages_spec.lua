@@ -8,9 +8,9 @@
 
 local builders = require("spec.support.builders")
 local messages = require("scripts.messages")
-local messages_options = require("scripts.messages_options")
-local messages_outputs = require("scripts.messages_outputs")
-local options = require("scripts.options")
+local messages_options = require("scripts.messages.options")
+local messages_outputs = require("scripts.messages.outputs")
+local options = require("scripts.core.options")
 
 local PREFIX = "blueprint-generation."
 local LOCALE_FILE = "locale/en/blueprint-generation.cfg"
@@ -107,7 +107,7 @@ local function every_message()
     all["preview_" .. id] = messages.preview_control(id)
     all["preview_" .. id .. "_tip"] = messages.preview_control_tip(id)
   end
-  for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/options.lua)
+  for _, option in ipairs(options.list) do -- the words of each option and of each of its choices or things (scripts/core/options.lua)
     if option.section then
       all["section_" .. option.section .. "_closed"] = messages_options.section_toggle(option.section, false)
       all["section_" .. option.section .. "_open"] = messages_options.section_toggle(option.section, true)

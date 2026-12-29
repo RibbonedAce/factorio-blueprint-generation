@@ -4,8 +4,8 @@
 
 local messages = require("scripts.messages")
 local planner = require("scripts.planner")
-local game_data = require("scripts.generator.game_data")
-local recipe_tree = require("scripts.generator.recipe_tree")
+local game_data = require("scripts.generator.game.game_data")
+local recipe_tree = require("scripts.generator.recipes.tree")
 local accounting = require("scripts.generator.accounting")
 local arrangements = require("scripts.generator.arrangements")
 
@@ -18,9 +18,9 @@ local in_order = accounting.in_order
 -- for, the tree of steps that makes it with their machines, and the game's numbers.
 ---@class bpgen.Job
 ---@field item_name string  the product of the recipe the player picked, or the one of its products picked (of a recipe that makes several)
----@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"|"centrifuges"  how it is laid out (centrifuges are the column of machines of scripts/centrifuges.lua, which make two items from one raw item by chance; a nested chain is the blueprint of `item_fluid_chain.build_nested`: an item made from two items on belts and a fluid that a chain of its own makes; an item fluid chain is the blueprint of scripts/item_fluid_chain.lua, a fluid made from two items and a fluid, one item made in plants and the other on belts; cracking is the blueprint of scripts/cracking.lua, a recipe whose other products are cracked into the one asked for); the others: columns of machines with belts, a row of machines that make a fluid from a fluid (see scripts/fluid_row.lua), or plants that make an item from a fluid with the machines that make the fluid (see scripts/fluid_plant.lua)
+---@field kind "belts"|"fluid_row"|"fluid_plant"|"item_fluid_chain"|"nested_chain"|"cracking"|"centrifuges"  how it is laid out (centrifuges are the column of machines of scripts/layout/uranium/centrifuges.lua, which make two items from one raw item by chance; a nested chain is the blueprint of `item_fluid_chain.build_nested`: an item made from two items on belts and a fluid that a chain of its own makes; an item fluid chain is the blueprint of scripts/layout/plants/item_fluid_chain.lua, a fluid made from two items and a fluid, one item made in plants and the other on belts; cracking is the blueprint of scripts/layout/oil/cracking.lua, a recipe whose other products are cracked into the one asked for); the others: columns of machines with belts, a row of machines that make a fluid from a fluid (see scripts/layout/plants/fluid_row.lua), or plants that make an item from a fluid with the machines that make the fluid (see scripts/layout/plants/fluid_plant.lua)
 ---@field source? bpgen.StageData  of cracking: the step of the oil recipe, for the product its blueprint makes
----@field boilers? bpgen.BoilerData  of cracking: the boilers that make the steam the oil recipe takes (coal liquefaction, see scripts/generator/steam_data.lua); nil for a recipe that takes none
+---@field boilers? bpgen.BoilerData  of cracking: the boilers that make the steam the oil recipe takes (coal liquefaction, see scripts/generator/game/steam_data.lua); nil for a recipe that takes none
 ---@field cracking? bpgen.StageData[]  of cracking: the steps that crack, in the order the fluids pass them (see `recipe_choices.cracking`)
 ---@field leftover? bpgen.StageData  of cracking: the step that turns the fluid left after them into an item, when the recipes of the game give one
 ---@field consumer? bpgen.StageData  of cracking: the step of the recipe picked, when it makes something of the oil recipe's product (see `recipe_choices.cracked_supply`)
@@ -45,15 +45,15 @@ local in_order = accounting.in_order
 ---@field can_split_belts boolean  whether the force has unlocked the splitter and the underground belt and the game has them (nothing is known without a force)
 ---@field force? LuaForce  whose research decides what the blueprint is built of; the chest for an item is chosen from it (see `game_data.chest_for`)
 ---@field lamp_supply_distance? number  how far a pole powers, when the blueprint gets lamps (the force has unlocked the small lamp); nil: no lamps
----@field labels boolean  whether the belts the player brings in get display panels (see scripts/labels.lua)
+---@field labels boolean  whether the belts the player brings in get display panels (see scripts/layout/finishing/labels.lua)
 ---@field row_labels boolean  whether the start of the pipe that brings the fluid into a row of machines that make a fluid gets a display panel (the force has unlocked the display panel)
----@field input_options? bpgen.InputOptions  asks for the design that brings in one belt of each material (see scripts/inputs.lua); nil for the original design, a belt of raw items for every chain
----@field one_product_belt? boolean  set on the job of a part whose item goes on to another part of the blueprint: it leaves on one belt, never split over two (see scripts/split_belts.lua)
+---@field input_options? bpgen.InputOptions  asks for the design that brings in one belt of each material (see scripts/layout/inputs/inputs.lua); nil for the original design, a belt of raw items for every chain
+---@field one_product_belt? boolean  set on the job of a part whose item goes on to another part of the blueprint: it leaves on one belt, never split over two (see scripts/layout/split_belts.lua)
 ---@field output_chest? {name: string, capacity?: number}  the chest the product goes into, when the player picked one and the blueprint has a belt of product (see `game_data.product_chest_of`): the entity to build, and, once the blueprint is made, what its inserters move a minute when that is less than the blueprint makes (the generator warns of it). The table is shared by the jobs made from this one (`job_reader.part_of`), which write to it
 ---@field output_tank? bpgen.OutputTank  the storage tank the fluid product goes into, when the player picked one and the product leaves by a pipe (see `game_data.product_tank_of`)
 ---@field tiered? boolean  set on the job of a part made in plants (or of a blueprint of the kinds that are one) that has the belts of a tier of its own, one for all of them (see `belt_tiers.tiered_part`): its `names` and `belt_speed` are that tier's, and it may not be able to make what the blueprint's own belts can
 
--- A job for one part of a blueprint that is made of several (see scripts/item_fluid_chain.lua): this job with the fields given instead, such as another
+-- A job for one part of a blueprint that is made of several (see scripts/layout/plants/item_fluid_chain.lua): this job with the fields given instead, such as another
 -- step as its root and a rate of its own. It reads everything else from this job.
 ---@param job bpgen.Job
 ---@param fields table
@@ -127,7 +127,7 @@ local function arranged(job, rate_per_minute, arrangement, force)
   return with_chain_job(job, force)
 end
 
--- The arrangements that make an item in a block, which a step of a recipe can be made in (see scripts/plants_block.lua): from fluids, or, in
+-- The arrangements that make an item in a block, which a step of a recipe can be made in (see scripts/layout/plants/plants_block.lua): from fluids, or, in
 -- a column of centrifuges, two items from one raw item (the uranium-235 and the uranium-238 of the fuel cell).
 local PLANTS_KINDS = {fluid_plant = true, item_fluid_chain = true, nested_chain = true, centrifuges = true}
 

@@ -1,10 +1,10 @@
 -- spec/band_flows_spec.lua
--- What each belt of the top band carries on its busiest lane (scripts/band_flows.lua), against numbers worked by hand: the band's belts that the player
+-- What each belt of the top band carries on its busiest lane (scripts/layout/inputs/band_flows.lua), against numbers worked by hand: the band's belts that the player
 -- brings in carry one item on both lanes, a trunk with two items carries one on each lane, and after a splitter a belt carries what the leaves beyond it
 -- take.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local band_flows = require("scripts.band_flows")
+local band_flows = require("scripts.layout.inputs.band_flows")
 
 -- A leaf that takes ore and fuel.
 local function furnace_leaf(ore, ore_per_minute, coal_per_minute)

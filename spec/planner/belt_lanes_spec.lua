@@ -1,5 +1,5 @@
 -- spec/planner/belt_lanes_spec.lua
--- Which lanes of the belts of a stage carry what, and the furnaces built wide (scripts/planner/belt_lanes.lua).
+-- Which lanes of the belts of a stage carry what, and the furnaces built wide (scripts/planner/belts/belt_lanes.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

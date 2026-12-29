@@ -3,7 +3,7 @@
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 local layout = require("scripts.layout")
 
 local NAMES = builders.NAMES

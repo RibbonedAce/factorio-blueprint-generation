@@ -19,7 +19,7 @@
 --   ?         an entity this module does not know
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 
 local picture = {}
 

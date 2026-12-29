@@ -1,13 +1,13 @@
 -- scripts/generator/cracking_fit.lua
--- Whether the steps of a job of the kind "cracking" (scripts/generator/kinds/cracking.lua) are what the layouts of scripts/cracking.lua draw: the machines
+-- Whether the steps of a job of the kind "cracking" (scripts/generator/kinds/cracking.lua) are what the layouts of scripts/layout/oil/cracking.lua draw: the machines
 -- of the oil refinery's and the chemical plant's shapes, and recipes that put their fluids in the boxes the layout has pipes at. Also which steps a job has,
 -- in the order of the columns of its plan, and what kind of consumer it has. Part of the generator (scripts/generator.lua). Pure, but for the pole and
 -- the machines it reads from the game through its siblings.
 
-local cracking = require("scripts.cracking")
+local cracking = require("scripts.layout.oil.cracking")
 local layout = require("scripts.layout")
-local game_data = require("scripts.generator.game_data")
-local recipe_tree = require("scripts.generator.recipe_tree")
+local game_data = require("scripts.generator.game.game_data")
+local recipe_tree = require("scripts.generator.recipes.tree")
 local fluid_plant_kind = require("scripts.generator.kinds.fluid_plant")
 
 local cracking_fit = {}

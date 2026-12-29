@@ -13,20 +13,20 @@
 ---@field pole string  the pole of the blueprint: the best pole found in the game that the force has unlocked (the medium electric pole, else the small one)
 ---@field pole_supply_distance number  how far from its centre that pole powers, in tiles, as the game says (2.5 for a small pole, 3.5 for a medium one)
 ---@field pole_wire_distance number  the longest wire that pole holds, in tiles, as the game says (7.5 for a small pole, 9 for a medium one)
----@field tiers? bpgen.BeltTierNames[]  the belts, undergrounds and splitters of every tier a blueprint is drawn with, when it is drawn with more than one (see scripts/belt_names.lua); nil when it is drawn with the one in `belt`, `underground` and `splitter`
+---@field tiers? bpgen.BeltTierNames[]  the belts, undergrounds and splitters of every tier a blueprint is drawn with, when it is drawn with more than one (see scripts/generator/belts/names.lua); nil when it is drawn with the one in `belt`, `underground` and `splitter`
 ---@field tier_of? table<bpgen.BeltWhich, bpgen.BeltTierNames>  of the names of one column: the tier of each belt it draws that has one of its own (see `Builder:belt_names`); a belt not listed is drawn with `belt`, `underground` and `splitter`
 ---@field long_inserter? string  the long-handed inserter, for a machine that takes from a second input belt that is not woven with the first
 ---@field fast_inserter? string  the fast inserter, for a machine whose side needs more than one plain inserter moves
 ---@field bulk_inserter? string  the bulk inserter, for a machine whose side needs more than one fast inserter moves
 ---@field splitter? string  the splitter, for the input design that brings in one belt of each material
 ---@field underground? string  the underground belt, for the same design
----@field lamp? string  the small lamp, for the lights of the blueprint (see scripts/lights.lua)
+---@field lamp? string  the small lamp, for the lights of the blueprint (see scripts/layout/finishing/lights.lua)
 ---@field pipe? string  the pipe, for the trunk of pipes of a step that takes a fluid
 ---@field pipe_to_ground? string  the underground pipe, which brings the fluid under the belts to the machines of such a step
 ---@field pipe_to_ground_reach? integer  the most tiles an underground pipe spans, from one end to the other, as the game says (10 for the base game's)
 ---@field pump? string  the pump at the water inlet, which moves the fluid through the pipes
 ---@field pipeline_tiles? integer  how many tiles a run of pipes may span along a side (`config.fluid_pipeline_tiles`)
----@field panel? string  the display panel that labels a belt the player brings in (see scripts/labels.lua)
+---@field panel? string  the display panel that labels a belt the player brings in (see scripts/layout/finishing/labels.lua)
 
 -- What `lights.taken_tiles` needs to know of the game: the tiles that hold something and the tiles that stay free.
 ---@class bpgen.TakenOptions
@@ -52,7 +52,7 @@
 ---@field machine string
 ---@field recipe? string  the recipe to set on the machines: an assembling machine has to be told, a furnace picks its own
 
----@class bpgen.ProductChoice  the products of a recipe that the player picks one of (see scripts/recipes.lua)
+---@class bpgen.ProductChoice  the products of a recipe that the player picks one of (see scripts/generator/recipes/unlocked.lua)
 ---@field type "item"|"fluid"  what the products all are, which says the kind of picker
 ---@field names string[]  the products, in the recipe's order
 ---@field default string  the one picked at the start
@@ -113,11 +113,11 @@
 ---@field fast_items_per_minute? number  what one fast inserter moves, when the game has them researched. A side takes the slowest tier (plain, fast, bulk) of which one inserter moves its flow, else as many of the best as it takes. Nil: no fast inserters
 ---@field bulk_items_per_minute? number  what one bulk inserter moves, when the game has them researched. Nil: no bulk inserters
 ---@field max_input integer  how many inserters the input side of a machine gets when it takes from one belt, and from two when the second is reached by long-handed inserters (plain and long-handed together)
----@field max_woven_input? integer  how many inserters the input side gets when it takes from woven belts (see scripts/weave.lua), at least one on each; nil when the belts are not woven: a machine then takes from belt a with plain inserters and from belt b, one column further out, with long-handed ones
+---@field max_woven_input? integer  how many inserters the input side gets when it takes from woven belts (see scripts/layout/weave.lua), at least one on each; nil when the belts are not woven: a machine then takes from belt a with plain inserters and from belt b, one column further out, with long-handed ones
 ---@field most_belts? integer  how many belts a machine may take from: three by default, two when the belts are woven and the poles of the blueprint reach two rows only (three woven belts need poles that reach three), and two for the long-handed inserters, which reach one belt over belt a
 ---@field max_output integer  how many inserters the output side of a machine gets; 0 for a machine that keeps what it makes (the rocket silo, whose rocket parts no inserter can take): it has no output side and no output belt, and runs as fast as its input side feeds it
 ---@field machine_size? integer  the machine's size in tiles, which decides whether its sides are full (a row of poles) and so whether its output belt can wind; nil when not said
----@field split_output? boolean  the layout can draw the output of these machines on two belts (scripts/split_belts.lua): machines of 3 x 3, the underground belt, poles that reach three rows, and a product that leaves the blueprint; the planner does it for the root stage, and for the stage that makes what a stage takes on two belts (`bpgen.DoubledLanes.two_belts`)
+---@field split_output? boolean  the layout can draw the output of these machines on two belts (scripts/layout/split_belts.lua): machines of 3 x 3, the underground belt, poles that reach three rows, and a product that leaves the blueprint; the planner does it for the root stage, and for the stage that makes what a stage takes on two belts (`bpgen.DoubledLanes.two_belts`)
 
 -- What the planner is told of a stage that is a block made apart.
 ---@class bpgen.BlockRequest
@@ -158,7 +158,7 @@
 ---@field root bpgen.StageTree  the stage that makes what the player wants
 ---@field most_per_minute? number  a limit from outside the planner on what the root can make a minute: the fluid it takes comes from a block that makes only so much
 ---@field second_belts? boolean  set by the planner alone, on its own copy: the stages that burn no fuel take a second ingredient belt where they gain from it (see `bpgen.StageRequest.wide`)
----@field double_lanes? integer  set by the planner alone, on its own copy: the stages that eat from two made items up to this many take the heaviest on both lanes of belt a and the others on belt b, and the stage that makes the heaviest puts it on both lanes of its output belt (see scripts/planner/double_lanes.lua)
+---@field double_lanes? integer  set by the planner alone, on its own copy: the stages that eat from two made items up to this many take the heaviest on both lanes of belt a and the others on belt b, and the stage that makes the heaviest puts it on both lanes of its output belt (see scripts/planner/belts/double_lanes.lua)
 ---@field split_output? boolean  set by the planner alone, on its own copy: the root stage puts its product on two belts, where its limits allow that (see `bpgen.InserterLimits.split_output`)
 ---@field transfer? boolean  set by the planner alone, on its own copy: a stage that feeds one that can take its product on two belts (see `belt_lanes.can_take_two`) puts it on two, where its limits allow that; with `double_lanes`, a stage that eats several made items takes the heaviest on two belts, a and b, and the others on c (see `bpgen.DoubledLanes.two_belts`)
 ---@field one_lane? boolean  set by the planner alone, on its own copy (the fluid plants' requests too): one lane carries the rate asked for, so no output belt winds to carry more (see `throughput.for_rate`)
@@ -174,7 +174,7 @@
 ---@field lane_items_per_minute number  what one belt lane carries
 
 -- Which ingredients ride which of the input belts of a stage. Where the layout can weave them (the limits give slots for
--- woven belts, see scripts/weave.lua) the plain or fast inserters of a machine take from all of them: belt `a` is the one that
+-- woven belts, see scripts/layout/weave.lua) the plain or fast inserters of a machine take from all of them: belt `a` is the one that
 -- goes under the others, `b` and `c` are tapped from their trunks. Where it cannot, belt `a` is next to the machines and plain
 -- inserters take from it, and belt `b` is one column further out and long-handed inserters take from it, over belt `a` (there
 -- is no belt `c`). Each belt has two lanes, one ingredient on each (a belt of raw items fills both lanes of its own). A stage
@@ -238,18 +238,18 @@
 ---@field input_inserters integer  inserters per machine that take from the column in front of them: for the input belt next to the machine, or all of them, on every belt, for woven belts (`input_belts`)
 ---@field input_tier? bpgen.InserterTier  the tier of those (plain when nil)
 ---@field long_inserters? integer  long-handed inserters per machine, in the rows under the plain ones, for a second belt one column further out (0 when nil); the two kinds together are at most `machine_size`
----@field input_belts? table<string, integer>  of a 3x3 machine, or of a rocket silo (9x9, with no pipe), that takes from two or three woven belts, which the column draws itself (see scripts/weave.lua): how many of its inserters take from each belt, by letter "a", "b" and "c"; at most 3 in all (the rows of the pattern). The poles stand beside the belts, so the input side may be full without rows of poles between the machines
+---@field input_belts? table<string, integer>  of a 3x3 machine, or of a rocket silo (9x9, with no pipe), that takes from two or three woven belts, which the column draws itself (see scripts/layout/weave.lua): how many of its inserters take from each belt, by letter "a", "b" and "c"; at most 3 in all (the rows of the pattern). The poles stand beside the belts, so the input side may be full without rows of poles between the machines
 ---@field output_inserters integer  per machine, at most `machine_size`; a 3x3 machine with two (and no pole rows) gets a winding output belt
 ---@field output_tier? bpgen.InserterTier  the tier of those (plain when nil)
 ---@field output_paired? boolean  the machines go in twos and the output belt winds, whatever the size of the machine and the inserter (plain, for a furnace), so that machines side by side fill a lane each and the product rides both lanes, also when the belt feeds another column; needs one output inserter and at least two machines
 ---@field output_plain? boolean  the output belt does not wind, since one lane carries what is asked for: the product stays on one lane (not for a column of paired machines or a split output)
----@field output_split? boolean  the product leaves on two belts, braided in the two columns of one winding belt (see scripts/split_belts.lua): 3 x 3 machines with one or two output inserters each, whose pairs go to the two belts in turn, in a column whose poles reach three rows
+---@field output_split? boolean  the product leaves on two belts, braided in the two columns of one winding belt (see scripts/layout/split_belts.lua): 3 x 3 machines with one or two output inserters each, whose pairs go to the two belts in turn, in a column whose poles reach three rows
 ---@field input_from_below? boolean  the ingredient comes on two belts from the column before, which run north up the west side of the column, woven (see `Builder:add_transfer`); `input_inserters` is 2, one for each belt
 ---@field powered_from_output? boolean  the inserters of the input side stand within reach of the poles beside the output side (a medium pole reaches the input inserters of a 2x2 machine from there), so the input side needs no poles of its own and may be full without rows of poles between the machines; the output side keeps a free tile for each machine. The generator sets it for every stage whose pole reaches (the medium pole, for a 2x2 machine)
 ---@field fuel_belt? boolean  the stage burns fuel and eats what the stage before it makes, which that stage puts on both lanes of the belt between them (it is built wide too): the fuel has a belt of its own, in a column beside the inserters (one column further east than usual) that goes under for two rows while the belt between the two stages detours through that column, so that two plain input inserters on every machine reach both (see `Builder:add_fuel_weave`); needs `output_paired` and `powered_from_output`
 ---@field fluid_input? boolean  the machines take a fluid in, through the side they face: the column faces them west, has a pipe in the row of each connection of its input side (an underground pipe from a trunk of pipes under the belts), and so its inserters stand in the rows that have none (see scripts/layout.lua); for a 3x3 machine, and the first column of a chain; `input_belts` is nil or two belts with one inserter each
 ---@field fluid_connections? integer[]  of a machine that takes a fluid: the rows from the top of a machine of the connections of what it takes, as it faces west (see `input_side.connection_rows`); the middle row, {1}, of an assembling machine when nil. A machine with a connection in its top and its bottom row (the chemical plant) has one row left for its inserter, so one input belt
----@field fluid_output? bpgen.FluidOutput  the machines give a fluid besides the item on their output belt (the barrel of a recipe that empties one): the column faces them west, has an underground pipe at each connection of its output side and a trunk of pipes east of the belt, and puts the item into chests at the end of the belt (see scripts/layout/builder_fluid_output.lua); for a 3 x 3 machine with one output inserter
+---@field fluid_output? bpgen.FluidOutput  the machines give a fluid besides the item on their output belt (the barrel of a recipe that empties one): the column faces them west, has an underground pipe at each connection of its output side and a trunk of pipes east of the belt, and puts the item into chests at the end of the belt (see scripts/layout/builder/fluid_output.lua); for a 3 x 3 machine with one output inserter
 ---@field modules? bpgen.InsertPlan[]  the modules each machine asks for (nil: none)
 ---@field beacon? bpgen.BeaconShape  a beacon between the two machines of each pair of the column (see `bpgen.MachineColumn.pair_gap`); the last machine of an odd number has none
 ---@field second_input_belt? boolean  the column draws its two input belts itself, woven (belt a goes under for two rows in the column beside the inserters while belt b, one column west, comes into it and goes back; `input_inserters` is 2), since they come down from the band: for a stage fed raw items that takes its second belt from there; the first column of a chain only
@@ -262,7 +262,7 @@
 ---@field belt_tiers? table<bpgen.BeltWhich, bpgen.BeltTier>  the tier of each belt this column draws that a policy gave one of its own (its output belt, "out", and its input belts "a", "b" and "c"); a belt not listed has the blueprint's
 ---@field inserter_names? {inserter: string, long_inserter: string, fast_inserter: string|nil, bulk_inserter: string|nil}  the inserters of this column, which the policy of the inserters chose for its row; the shared names' when nil
 ---@field shape bpgen.Shape  the machine size must be one `supports_machine_size` accepts
----@field belt? "a"|"b"|"c"  for a stage that is a supplier: which input belt of the stage that eats it the product rides ("a" when nil): belt a is next to the machines' inserters (the inner column of the weave, for woven belts), belt b one column further out for the long-handed inserters, or two columns further out for woven belts, and belt c four columns further out (see scripts/weave.lua)
+---@field belt? "a"|"b"|"c"  for a stage that is a supplier: which input belt of the stage that eats it the product rides ("a" when nil): belt a is next to the machines' inserters (the inner column of the weave, for woven belts), belt b one column further out for the long-handed inserters, or two columns further out for woven belts, and belt c four columns further out (see scripts/layout/weave.lua)
 ---@field second_belt? "b"|"c"  for a supplier whose product leaves on two belts (`Shape.output_split`) that the stage that eats it takes on two of its input belts: the second of them, the first being `belt` (see `bpgen.DoubledLanes.two_belts`)
 ---@field recipe? string  the recipe to set on the machines; nil for a machine that picks its own recipe (a furnace)
 ---@field suppliers? (bpgen.StageLayout|bpgen.RawSupplier)[]  what it eats: the stages whose products it eats, in the order of the recipe's ingredients, then the raw item that goes with them, if any; none or one in a chain, two when a recipe has two made ingredients or one made ingredient and a raw one (`rows.build` uses it; `layout.build_chain` ignores it)
@@ -336,7 +336,7 @@
 ---@field items? bpgen.InsertPlan[]  the items a machine asks for when it is built: its modules
 ---@field filters? {index: integer, name: string, quality: string, comparator: string}[]  of an inserter: the items it is set to take, as the game's blueprint says them
 ---@field use_filters? boolean  of an inserter: it takes only what `filters` names
----@field control_behavior? table  of an entity on a circuit network: what it reads and does with the signals, as the game's blueprint says it (the centrifuges read their contents, the inserters that empty their excess have a condition on it; see scripts/centrifuges.lua)
+---@field control_behavior? table  of an entity on a circuit network: what it reads and does with the signals, as the game's blueprint says it (the centrifuges read their contents, the inserters that empty their excess have a condition on it; see scripts/layout/uranium/centrifuges.lua)
 
 ---@class bpgen.InsertPlan  one item a blueprint entity asks for and the slots it goes in, as the game's `BlueprintInsertPlan`
 ---@field id {name: string}
@@ -362,7 +362,7 @@
 ---@field type? "item"|"fluid"  what `item` names, an item by default
 ---@field unlabelled? boolean  of the water inlet: it is listed so that a test can feed it, and has no display panel or lamp tile of a supply
 
--- What `scripts/poles.lua` needs to put poles between two that are further apart than a wire reaches: the blueprint's
+-- What `scripts/layout/finishing/poles.lua` needs to put poles between two that are further apart than a wire reaches: the blueprint's
 -- entities to add them to, which tiles are taken, and the pole's name and wire.
 ---@class bpgen.PoleBridge
 ---@field entities bpgen.Entity[]  the poles are added after the ones there, numbered
@@ -378,9 +378,9 @@
 ---@field first_row? integer  of a pipe that plants of another part stand beside: the row where they start, which the pipe spans from there down
 ---@field water? {x: integer, y: integer}  of a block that takes water: the end of the pipe that crosses to its plants along the top row, from which a pipe may go on east
 
--- A chain or the column of a raw item, as `scripts/feeds.lua` sees it.
+-- A chain or the column of a raw item, as `scripts/layout/inputs/feeds.lua` sees it.
 -- A part of a blueprint made apart from the columns of machines of a recipe, which stands among them as a column of its own: plants that make an
--- item from fluids and raw items, with the machines that make the fluids (see scripts/plants_block.lua). It is drawn in a frame whose column 0
+-- item from fluids and raw items, with the machines that make the fluids (see scripts/layout/plants/plants_block.lua). It is drawn in a frame whose column 0
 -- is its west edge and whose row 0 is its first row, and moved to its place whole.
 ---@class bpgen.PlantsBlock
 ---@field entities bpgen.Entity[]  numbered from 1, with the wires of its poles
@@ -434,7 +434,7 @@
 ---@field belts bpgen.PureBelt[]
 ---@field buses bpgen.PureBelt[]  the belts with two feeders or more, the one with the most feeders first
 
--- The woven input belts (see scripts/weave.lua) ------------------------------------
+-- The woven input belts (see scripts/layout/weave.lua) ------------------------------------
 
 -- What a tile is.
 ---@class bpgen.WeaveTile
@@ -454,11 +454,11 @@
 ---@field inserters {row: integer, belt: "a"|"b"|"c"}[]  where the inserters are, with the belt each takes from
 ---@field free_taps integer[]  the rows where the column of the poles holds nothing, which poles may take, from the first row up
 ---@field powered? {row: integer, belt: string}[]  of a column of machines bigger than the pattern (the rocket silo), whose poles stand beside the machines in the column of the inserters: the rows the poles must reach, the inserters and the middle row of each beacon, from the top; nil when the poles need reach only the inserters (`inserters`)
----@field gap_inserters? {row: integer, column: integer, pick: "north"|"south"}[]  of a plan with a fourth belt (belt d, see scripts/weave_gap.lua): the inserters in the rows between the machines, by tile column from the inner column, with the side of the inserter the belt is on, as the layout draws it (the belts run north)
+---@field gap_inserters? {row: integer, column: integer, pick: "north"|"south"}[]  of a plan with a fourth belt (belt d, see scripts/layout/weave/gap.lua): the inserters in the rows between the machines, by tile column from the inner column, with the side of the inserter the belt is on, as the layout draws it (the belts run north)
 ---@field first_row integer  the first row of any tile, which is -1 when belt a or a tap has to start before row 0
 ---@field starts table<"a"|"b"|"c"|"d", integer>  the row of the first tile of each belt, where the belt that brings it ends
 
--- The output side of a column of machines (scripts/output_side.lua) -------------------
+-- The output side of a column of machines (scripts/layout/output_side.lua) -------------------
 
 -- Where the machines of a column stand, from the top.
 ---@class bpgen.MachineColumn
@@ -467,8 +467,8 @@
 ---@field size integer  tiles a side of a machine
 ---@field count integer  how many machines
 ---@field pair_gap? integer  the rows added between the two machines of each pair (the first and the second, the third and the fourth, ...) for a beacon, `constants.BEACON_SIZE`; none when nil, and none after the last machine of an odd number, which has no partner
----@field between_pairs? boolean  with `pair_gap`: the rows are added between one pair and the next instead (above the third machine, the fifth, ...), where the two machines of a pair stand side by side (the column of a split output, scripts/split_belts.lua)
----@field lone_gap? boolean  with `pair_gap`, for a column of an odd number of machines whose rows hold the fourth belt (scripts/weave_gap.lua): the first machine has no partner and the rows are above it, then between the second and the third machine, and so on, in place of after the last machine of the pair before
+---@field between_pairs? boolean  with `pair_gap`: the rows are added between one pair and the next instead (above the third machine, the fifth, ...), where the two machines of a pair stand side by side (the column of a split output, scripts/layout/split_belts.lua)
+---@field lone_gap? boolean  with `pair_gap`, for a column of an odd number of machines whose rows hold the fourth belt (scripts/layout/weave/gap.lua): the first machine has no partner and the rows are above it, then between the second and the third machine, and so on, in place of after the last machine of the pair before
 
 -- A tile of the winding belt, or of the two belts of a split output.
 ---@class bpgen.BeltTile
@@ -498,7 +498,7 @@
 ---@field inserter_column integer  the tile column of the inserters; the belt is in the next one, or in the next two when it winds
 ---@field filter_of? fun(index: integer, number: integer): string|nil  the item the inserter number `number` (from 1, top to bottom) of machine number `index` (from 0) is set to take, when it is set to one; nil for no filter on any (see `output_side.lane_of` for the lane each fills)
 
--- The input side of a column of machines that take a fluid (scripts/input_side.lua) ----
+-- The input side of a column of machines that take a fluid (scripts/layout/input_side.lua) ----
 
 -- What `input_side` is asked for: a column of machines that face west and take a fluid by the pipe connections of the side they face, and
 -- items from a belt beside the inserters.
@@ -514,7 +514,7 @@
 ---@field inserter_column integer  the tile column beside the machines: the inserters, and the ends of the underground pipes that open east
 ---@field tunnel_column integer  the tile column on the other side of the belt (or belts): the ends that open west, and the poles
 
--- A row of machines that make a fluid from a fluid (scripts/fluid_row.lua) --------------
+-- A row of machines that make a fluid from a fluid (scripts/layout/plants/fluid_row.lua) --------------
 
 -- One fluid box of a machine, as plain data: where its pipes connect, for the machine facing north.
 -- The storage tank a fluid product goes into: the entity, the tiles on a side it covers and the tiles of its pipe connections as it faces north (from its top-left
@@ -562,7 +562,7 @@
 ---@field inserter_items_per_minute number  what the output inserter of a machine moves
 ---@field input_inserter_items_per_minute? number  what the input inserter of a machine moves, for a recipe that takes an item
 ---@field item_belt_items_per_minute? number  what the belt that brings the item in carries (both lanes), for a recipe that takes an item
----@field output_inserters_max? integer  how many output inserters a machine may get: 2 for the machines of 3 x 3 that the winding output belt serves (see scripts/output_side.lua), 1 (or nil) for the others
+---@field output_inserters_max? integer  how many output inserters a machine may get: 2 for the machines of 3 x 3 that the winding output belt serves (see scripts/layout/output_side.lua), 1 (or nil) for the others
 ---@field slower_speeds? number[]  of the plants: see `bpgen.StageRequest.slower_speeds`
 ---@field maker_slower_speeds? number[]  the same for the machines that make the fluid
 ---@field boosted_speed? number  of the plants: the speed of a plant that a beacon reaches (see `bpgen.StageRequest.boosted_speed`); nil when no beacon may be built
@@ -642,7 +642,7 @@
 ---@field speed_modules? integer  of a lone machine: see `bpgen.Plan.speed_modules`
 ---@field beaconed? boolean  whether a beacon stands between the two machines of each pair, which makes `output_per_minute` more than the machines would without
 
--- Machines that split one raw item into two by chance (scripts/planner/centrifuges.lua) --------------------
+-- Machines that split one raw item into two by chance (scripts/planner/uranium/centrifuges.lua) --------------------
 
 ---@class bpgen.InserterRates  what one inserter of each tier moves a minute, of the tiers there are
 ---@field plain? number
@@ -660,12 +660,12 @@
 ---@field rate_per_minute number  of the product
 ---@field other_rate_per_minute? number  of the other item, when the blueprint is asked for some of it too (the machines are then as many as the larger rate needs)
 ---@field other_taken_per_product? number  how many of the other item the step that takes the product takes for each one of it (the 19 uranium-238 of a fuel cell for its uranium-235), which it takes before the pairs of machines do; nil: no such step
----@field product_per_final? number  how much of the product one unit of what the whole blueprint makes takes (0.8 uranium-235 for a spidertron), when the machines are a part of a larger blueprint: the plan is then of as many crafts as make that with a chance of 95 %, for a product that comes by chance (see scripts/planner/chance.lua); nil: the machines are the blueprint, planned for the average
+---@field product_per_final? number  how much of the product one unit of what the whole blueprint makes takes (0.8 uranium-235 for a spidertron), when the machines are a part of a larger blueprint: the plan is then of as many crafts as make that with a chance of 95 %, for a product that comes by chance (see scripts/planner/uranium/chance.lua); nil: the machines are the blueprint, planned for the average
 ---@field lane_items_per_minute number  what one lane of a belt carries
 ---@field inserters bpgen.InserterRates  every tier the force has, which the inserter that takes the item in chooses from
 ---@field filtering bpgen.InserterRates  those of them that can be set to an item (every inserter of the game's data can), which the inserters that take the items out choose from
 ---@field unload_items_per_minute number  what one inserter moves from the end of a belt into a chest
----@field enrichment? bpgen.EnrichmentRequest  the recipe that makes more of the product from the excess, when the column has pairs of machines for it (scripts/planner/kovarex.lua)
+---@field enrichment? bpgen.EnrichmentRequest  the recipe that makes more of the product from the excess, when the column has pairs of machines for it (scripts/planner/uranium/kovarex.lua)
 
 ---@class bpgen.EnrichmentRequest  the recipe of the pairs of machines that turn the excess into more of the product (the Kovarex process)
 ---@field recipe bpgen.Recipe  two items in and the same two out, one of them in a larger amount (the product), with the amounts the modules of the machines make of them
@@ -789,7 +789,7 @@
 ---@field unloader? string  prototype name of those inserters
 ---@field chest? string
 
--- What `liquefaction` draws besides the source and the crackings (see scripts/liquefaction.lua): the boilers that make the steam of the
+-- What `liquefaction` draws besides the source and the crackings (see scripts/layout/oil/liquefaction.lua): the boilers that make the steam of the
 -- source, and the belts, the splitter and the inserters that bring the coal.
 ---@class bpgen.LiquefactionBuild
 ---@field boilers {machine: string, count: integer}  3 x 2, as the boiler: they stand facing east, one under the other
@@ -839,7 +839,7 @@
 ---@field output_inserter? string  prototype name of the output inserters, when not `inserter`
 ---@field item_inserter? string  prototype name of the inserter that takes the item in, when not `inserter`
 ---@field output_inserters? integer  how many output inserters each plant has, 1 or 2
----@field output_winds? boolean  the belt the inserters drop on winds (scripts/output_side.lua): two inserters for each plant, or one for each, the plants in twos; else a plain belt
+---@field output_winds? boolean  the belt the inserters drop on winds (scripts/layout/output_side.lua): two inserters for each plant, or one for each, the plants in twos; else a plain belt
 ---@field item_input? boolean  the plants take an item too, which comes in by a belt on their west side, with the pipes going under it (needs `pipe_to_ground`)
 ---@field pipe_to_ground? string  prototype name of the underground pipe, for plants that take two fluids or an item
 ---@field underground_reach? integer  the most tiles an underground pipe spans, from one end to the other, for plants that take two fluids
@@ -847,7 +847,7 @@
 ---@field belt string  prototype name of the belt the inserters drop on
 
 -- What `item_fluid_plants.build` is asked for: plants that make a fluid from two items and a fluid, with the belt, the pipes and the poles
--- beside them (see scripts/item_fluid_plants.lua).
+-- beside them (see scripts/layout/plants/item_fluid_plants.lua).
 ---@class bpgen.PlantsOfBuild
 ---@field machine string
 ---@field recipe string
@@ -862,7 +862,7 @@
 ---@field beacon? {name: string, modules: bpgen.InsertPlan[]}
 
 ---@class bpgen.ItemFluidPlantsBuild
----@field plants bpgen.PlantsOfBuild  the plants, with the pipe connections they have as they face north, and the beacon between the two plants of each pair when they have them; `item_output` when they make an item, which leaves each by an inserter onto a belt on their east side instead of by a pipe, and `output_winds` when that belt winds (scripts/output_side.lua), with `output_inserters` for each plant; `modules` what each asks for
+---@field plants bpgen.PlantsOfBuild  the plants, with the pipe connections they have as they face north, and the beacon between the two plants of each pair when they have them; `item_output` when they make an item, which leaves each by an inserter onto a belt on their east side instead of by a pipe, and `output_winds` when that belt winds (scripts/layout/output_side.lua), with `output_inserters` for each plant; `modules` what each asks for
 ---@field inserter string  prototype name of the inserter that takes the items from the belt into each plant (and the made item out)
 ---@field output_inserter? string  prototype name of the output inserters, when not `inserter`
 ---@field item_inserter? string  prototype name of the inserter that takes the items in, when not `inserter`
@@ -893,7 +893,7 @@
 ---@field raw {key: string, x: integer, y: integer, feed?: bpgen.Feed}[]  where the belts of raw items start, running south: the tile, and what the belt takes a minute when the band brings it (see `bpgen.BandRequest`)
 
 -- What `item_fluid_chain.build` is asked for: the three blocks.
--- What the band that brings in one belt of each material (scripts/shared_band.lua) is built with.
+-- What the band that brings in one belt of each material (scripts/layout/inputs/shared_band.lua) is built with.
 ---@class bpgen.BandRequest
 ---@field names bpgen.SharedNames  with the splitter, the underground belt and the underground pipe
 ---@field options bpgen.InputOptions

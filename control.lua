@@ -9,12 +9,12 @@
 -- dot instead of a slash) and gives back whatever that file `return`s. It may
 -- only be called here at the top of the file, never inside a handler.
 local gui = require("scripts.gui")
-local shortcut = require("scripts.shortcut")
+local shortcut = require("scripts.gui.shortcut")
 
 -- The shortcut-bar button was clicked.
 script.on_event(defines.events.on_lua_shortcut, gui.on_shortcut)
 
--- Whether the shortcut is available to a player depends on what their force can build (scripts/shortcut.lua): asked again every second, which the statistics
+-- Whether the shortcut is available to a player depends on what their force can build (scripts/gui/shortcut.lua): asked again every second, which the statistics
 -- of what a force has made need since they raise no event, and when a player is created or comes in or changes their mod setting.
 script.on_nth_tick(60, shortcut.on_second)
 script.on_event(defines.events.on_player_created, shortcut.on_player)

@@ -22,7 +22,7 @@ local belts_in = helpers.belts_in
 
 describe("rows", function()
   describe("the design that brings in one belt of each material", function()
-    -- Every chain and every raw column is fed by a belt that comes down from a trunk along the top (see scripts/inputs.lua),
+    -- Every chain and every raw column is fed by a belt that comes down from a trunk along the top (see scripts/layout/inputs/inputs.lua),
     -- so the columns start under that band, from column 4 + 4 for each bus. The pictures draw the furnaces as i (iron)
     -- and c (copper), the cable assemblers as O, the circuit assemblers as E and the pole assemblers as P.
     local GLYPHS = {

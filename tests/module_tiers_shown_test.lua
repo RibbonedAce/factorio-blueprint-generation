@@ -5,7 +5,7 @@
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local policies = require("scripts.generator.policies")
+local policies = require("scripts.generator.parts.policies")
 local unlock = require("tests.support.unlock")
 
 local WHEN_MADE = {policies = {unlock = policies.unlock_when_made(true)}}

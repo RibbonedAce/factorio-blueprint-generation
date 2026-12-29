@@ -1,13 +1,13 @@
 -- spec/inputs_spec.lua
--- The top band of a blueprint that takes one belt of each material (see the top of scripts/inputs.lua). The band
+-- The top band of a blueprint that takes one belt of each material (see the top of scripts/layout/inputs/inputs.lua). The band
 -- is laid out for leaves whose belts come down in tile columns the spec chooses, and drawn with
 -- spec/support/picture.lua; the diagrams in the comments are the expected pictures. x grows to the east, y down.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local feeds = require("scripts.feeds")
-local grid = require("scripts.grid")
-local inputs = require("scripts.inputs")
+local feeds = require("scripts.layout.inputs.feeds")
+local grid = require("scripts.core.grid")
+local inputs = require("scripts.layout.inputs.inputs")
 local picture = require("spec.support.picture")
 
 local NAMES = builders.NAMES

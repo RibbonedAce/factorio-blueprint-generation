@@ -2,7 +2,7 @@
 -- What the specs of the layout share (spec/layout_spec.lua and spec/layout/): they only look things up in the result.
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local tracer = require("spec.support.belt_tracer")
 local NAMES = builders.NAMES
 

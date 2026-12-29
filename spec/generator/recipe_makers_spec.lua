@@ -1,11 +1,11 @@
 -- spec/generator/recipe_makers_spec.lua
--- Which recipe makes a thing when several do (scripts/generator/recipe_makers.lua) on small hand-made games: which makers are eligible, the funnel
+-- Which recipe makes a thing when several do (scripts/generator/recipes/makers.lua) on small hand-made games: which makers are eligible, the funnel
 -- rule, dominance on the scarce raws, and the tie by name. The base game's own recipes are checked in the game (tests/recipe_makers_test.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global
 
 local builders = require("spec.support.builders")
-local recipe_makers = require("scripts.generator.recipe_makers")
+local recipe_makers = require("scripts.generator.recipes.makers")
 
 local a_recipe, amount_of, fluid_of = builders.a_recipe, builders.amount_of, builders.fluid_of
 

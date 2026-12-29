@@ -1,12 +1,12 @@
 -- spec/planner/centrifuges_beacons_spec.lua
 -- The column of centrifuges with beacons: the ore machines with a beacon between the two machines of each pair, and the pairs of the Kovarex process
--- with one between a pair and the next only (scripts/planner/centrifuges.lua, scripts/planner/kovarex.lua and scripts/planner/beacons.lua).
+-- with one between a pair and the next only (scripts/planner/uranium/centrifuges.lua, scripts/planner/uranium/kovarex.lua and scripts/planner/beacons.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
 local planner = require("scripts.planner")
 local beacons = require("scripts.planner.beacons")
-local kovarex = require("scripts.planner.kovarex")
+local kovarex = require("scripts.planner.uranium.kovarex")
 
 -- Uranium processing as the game's average amounts give it: 10 ore in 12 seconds make 0.007 of uranium-235 and 0.993 of uranium-238. A machine at
 -- speed 1 makes 5 crafts a minute: 0.035 and 4.965, and takes 50 ore; at the speed 2.5 a beacon of two speed modules 3 gives it, 0.0875 and

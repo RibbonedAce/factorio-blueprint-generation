@@ -1,6 +1,6 @@
 -- spec/picture_spec.lua
 -- The text pictures that other specs compare with their diagrams (see spec/support/picture.lua). Positions are tiles
--- (the top-left tile an entity covers, y growing down; see scripts/grid.lua).
+-- (the top-left tile an entity covers, y growing down; see scripts/core/grid.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
@@ -32,7 +32,7 @@ describe("picture", function()
   describe("pumps", function()
     local function pump(tile_x, tile_y, direction)
       local along_y = direction == north or direction == south
-      return {name = builders.NAMES.pump, position = require("scripts.grid").position(tile_x, tile_y, along_y and 1 or 2, along_y and 2 or 1), direction = direction}
+      return {name = builders.NAMES.pump, position = require("scripts.core.grid").position(tile_x, tile_y, along_y and 1 or 2, along_y and 2 or 1), direction = direction}
     end
 
     it("draws a pump that faces east on two tiles side by side, as along a row of pipes", function()

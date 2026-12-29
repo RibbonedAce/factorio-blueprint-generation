@@ -5,9 +5,9 @@
 -- The rules are the owner's (2026-11-29). A step that takes productivity modules gets them in every slot. Any other takes
 -- speed modules in every slot, except when one machine is enough: that machine takes as few speed modules as meet the
 -- rate, and efficiency modules in the slots left. A step whose policy of the modules ranks energy or pollution before speed (the player's choice, see
--- scripts/options.lua) takes efficiency modules in every slot.
+-- scripts/core/options.lua) takes efficiency modules in every slot.
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 
 local modules = {}
 

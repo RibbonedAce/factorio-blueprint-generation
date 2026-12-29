@@ -2,14 +2,14 @@
 -- Why a step of a recipe on belts cannot be built, and how many belts and inserters a step can take: its fuel, its items and its fluid against what
 -- the buildings and the force allow. Part of the generator (scripts/generator.lua).
 
-local constants = require("scripts.constants")
-local chain = require("scripts.chain")
+local constants = require("scripts.core.constants")
+local chain = require("scripts.planner.chain")
 local layout = require("scripts.layout")
-local split_belts = require("scripts.split_belts")
-local input_side = require("scripts.input_side")
+local split_belts = require("scripts.layout.split_belts")
+local input_side = require("scripts.layout.input_side")
 local messages = require("scripts.messages")
-local game_data = require("scripts.generator.game_data")
-local recipe_choices = require("scripts.generator.recipe_choices")
+local game_data = require("scripts.generator.game.game_data")
+local recipe_choices = require("scripts.generator.recipes.choices")
 
 local stage_checks = {}
 
@@ -54,7 +54,7 @@ local function fuel_problem(stage, has_inputs)
   return nil
 end
 
--- Whether the blueprint can weave input belts for a step that takes from more than one belt (see scripts/weave.lua): it is
+-- Whether the blueprint can weave input belts for a step that takes from more than one belt (see scripts/layout/weave.lua): it is
 -- of the design that brings in one belt of each material, whose splitters and underground belts the weave is made of, the
 -- underground belt spans the longest hop of the weave, and the pole of the blueprint reaches the inserters beside two belts.
 -- Without that a step takes its second belt with long-handed inserters, which every game has from the start.
@@ -65,7 +65,7 @@ function stage_checks.can_weave(job)
     and layout.most_woven_belts(layout.pole_reach(job.names.pole_supply_distance)) >= 2
 end
 
--- Whether the layout can draw the product of a step's machines on two belts (scripts/split_belts.lua): the design with one belt of each
+-- Whether the layout can draw the product of a step's machines on two belts (scripts/layout/split_belts.lua): the design with one belt of each
 -- material, whose underground belt the two need, machines of 3 x 3, a pole that reaches three rows, and a product that leaves the
 -- blueprint, which the item of a part does not (`bpgen.Job.one_product_belt`).
 ---@param job bpgen.Job

@@ -1,8 +1,8 @@
 -- spec/belt_names_spec.lua
--- Which names are belts, underground belts and splitters of a blueprint, for one tier and for several (scripts/belt_names.lua).
+-- Which names are belts, underground belts and splitters of a blueprint, for one tier and for several (scripts/generator/belts/names.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local belt_names = require("scripts.belt_names")
+local belt_names = require("scripts.generator.belts.names")
 
 describe("belt names", function()
   describe("of a blueprint drawn with one tier", function()

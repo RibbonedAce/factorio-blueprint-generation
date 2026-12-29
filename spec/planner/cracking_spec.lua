@@ -1,5 +1,5 @@
 -- spec/planner/cracking_spec.lua
--- The machines of a source of fluids and of the crackings that turn them into one (scripts/planner/cracking.lua).
+-- The machines of a source of fluids and of the crackings that turn them into one (scripts/planner/fluids/cracking.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

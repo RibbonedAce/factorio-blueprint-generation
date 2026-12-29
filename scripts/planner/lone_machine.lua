@@ -2,8 +2,8 @@
 -- A stage that one machine is enough for, which may need fewer speed modules than it has slots: the machine is worked out again at the slower
 -- speed. The same work gives the stage at any other speed (`lone_machine.context_at`). Part of the planner (scripts/planner.lua).
 
-local inserter_flow = require("scripts.planner.inserter_flow")
-local belt_lanes = require("scripts.planner.belt_lanes")
+local inserter_flow = require("scripts.planner.belts.inserter_flow")
+local belt_lanes = require("scripts.planner.belts.belt_lanes")
 local modules = require("scripts.planner.modules")
 
 local lone_machine = {}

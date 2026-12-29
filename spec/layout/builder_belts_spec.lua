@@ -1,10 +1,10 @@
 -- spec/layout/builder_belts_spec.lua
--- The output belt that winds and the woven input belts (scripts/layout/builder_belts.lua). Positions are tiles, as in spec/layout_spec.lua.
+-- The output belt that winds and the woven input belts (scripts/layout/builder/belts.lua). Positions are tiles, as in spec/layout_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local picture = require("spec.support.picture")
 local tracer = require("spec.support.belt_tracer")
 local validator = require("spec.support.blueprint_validator")
@@ -119,7 +119,7 @@ describe("layout", function()
   end)
 
   describe("woven input belts: 3 x 3 machines that take from two or three belts, with poles beside the belts", function()
-    -- The pattern is in scripts/weave.lua and drawn in spec/weave_spec.lua; here it stands in a column, drawn the way the belts
+    -- The pattern is in scripts/layout/weave.lua and drawn in spec/weave_spec.lua; here it stands in a column, drawn the way the belts
     -- run (north, up from the arcs of the columns that make what the machines eat) with the machines and the output side.
     -- The columns of the pictures are -5 to 5: -4 the trunk of belt c, -3 where it goes under, -2 the trunk of belt b, -1 the taps and the
     -- poles, 0 the inner column, 1 the input inserters, 2 to 4 the machine, 5 the output inserters. ^ > are belts, ( ) the entrance and

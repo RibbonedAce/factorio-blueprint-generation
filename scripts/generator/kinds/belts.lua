@@ -6,16 +6,16 @@ local planner = require("scripts.planner")
 local layout = require("scripts.layout")
 local rows = require("scripts.layout.rows")
 local accounting = require("scripts.generator.accounting")
-local belt_tiers = require("scripts.generator.belt_tiers")
+local belt_tiers = require("scripts.generator.belts.belt_tiers")
 local finishing = require("scripts.generator.finishing")
 local messages = require("scripts.messages")
-local game_data = require("scripts.generator.game_data")
+local game_data = require("scripts.generator.game.game_data")
 local job_reader = require("scripts.generator.job_reader")
-local recipe_tree = require("scripts.generator.recipe_tree")
+local recipe_tree = require("scripts.generator.recipes.tree")
 local dispatch = require("scripts.generator.dispatch")
 local stage_checks = require("scripts.generator.stage_checks")
-local module_data = require("scripts.generator.module_data")
-local fluid_output = require("scripts.generator.fluid_output")
+local module_data = require("scripts.generator.game.module_data")
+local fluid_output = require("scripts.generator.output.fluid_output")
 local stage_feeds = require("scripts.generator.stage_feeds")
 
 local belts_kind = {}
@@ -433,7 +433,7 @@ local function split_supplier_tier(planned)
   return nil
 end
 
--- The tiers of the belts a step's column draws that the policy of the belts gave one of their own (see scripts/generator/belt_tiers.lua): its output belt
+-- The tiers of the belts a step's column draws that the policy of the belts gave one of their own (see scripts/generator/belts/belt_tiers.lua): its output belt
 -- ("out"), the input belts of a step fed raw items ("a" and "b"), and the two belts it takes from a step whose output is split on two (they are the belts
 -- that step drew, so they have its tier). Nothing for a step with only belts of the blueprint's tier.
 ---@param planned bpgen.PlannedStage

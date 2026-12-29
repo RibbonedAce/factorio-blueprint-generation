@@ -3,11 +3,11 @@
 -- stand from west to east, the rows of the blocks made apart that feed them, and putting the blocks into the blueprint. Part of the rows
 -- (scripts/layout/rows.lua).
 
-local belt_names = require("scripts.belt_names")
-local grid = require("scripts.grid")
+local belt_names = require("scripts.generator.belts.names")
+local grid = require("scripts.core.grid")
 local layout = require("scripts.layout")
-local shared_names = require("scripts.shared_names")
-local weave = require("scripts.weave")
+local shared_names = require("scripts.core.shared_names")
+local weave = require("scripts.layout.weave")
 
 local column_tree = {}
 
@@ -30,9 +30,9 @@ local north = defines.direction.north
 ---@field parent? bpgen.Column
 ---@field block? bpgen.Block  not for a raw item
 ---@field arc? bpgen.Arc  not for the root
----@field woven? boolean  of a final column: whether it takes from two or three woven belts (see scripts/weave.lua), which stand west of its inner column, belt b two columns and belt c four columns west of belt a (one column, beside a pipe: `fluid`)
+---@field woven? boolean  of a final column: whether it takes from two or three woven belts (see scripts/layout/weave.lua), which stand west of its inner column, belt b two columns and belt c four columns west of belt a (one column, beside a pipe: `fluid`)
 ---@field fluid? boolean  of a final column: whether its machines take a fluid through a pipe in the middle row of their input side (see `bpgen.Shape.fluid_input`), with two columns for the pipes west of the belts, one when the pipe of its `supplier_column` stands beside them (`bpgen.Block.pipe_taps`)
----@field belts_used? integer  of a final column: how many input belts have ingredients on them (1 for a column with a belt a only; 2 for one whose second belt is reached by long-handed inserters or woven; 3 or 4 when woven, the fourth being the belt between the machines: scripts/weave_gap.lua)
+---@field belts_used? integer  of a final column: how many input belts have ingredients on them (1 for a column with a belt a only; 2 for one whose second belt is reached by long-handed inserters or woven; 3 or 4 when woven, the fourth being the belt between the machines: scripts/layout/weave/gap.lua)
 ---@field has_belt_b? boolean  of a final column that is not woven: whether a second input belt stands west of belt a, for its long-handed inserters
 ---@field wide_input? boolean  of a chain: whether its first stage is built wide, with a second input belt that comes down from the band west of belt a (see `bpgen.StageRequest.wide`; `rows.build_pure` only)
 ---@field second_leaf? bpgen.FeedLeaf  of a chain built wide: what its second input belt takes from the belts that come in

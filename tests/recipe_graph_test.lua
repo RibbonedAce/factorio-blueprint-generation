@@ -1,9 +1,9 @@
 -- tests/recipe_graph_test.lua
--- The graph of the recipes (scripts/generator/recipe_graph.lua) on the base game's own recipes, which this test names (the generator names none): which
+-- The graph of the recipes (scripts/generator/recipes/graph.lua) on the base game's own recipes, which this test names (the generator names none): which
 -- things are raw, and which raws are free. The rules are those of .agents/special-recipes-plan.md.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
-local recipe_graph = require("scripts.generator.recipe_graph")
+local recipe_graph = require("scripts.generator.recipes.graph")
 
 -- The raw things of the base game that the oil, the uranium and the barrels depend on.
 local RAW_ITEMS = {"coal", "iron-ore", "copper-ore", "stone", "uranium-ore", "wood"}

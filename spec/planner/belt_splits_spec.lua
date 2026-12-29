@@ -1,11 +1,11 @@
 -- spec/planner/belt_splits_spec.lua
--- Which input belt each ingredient of a stage rides (scripts/planner/belt_splits.lua), in particular that the items one supplier makes together
+-- Which input belt each ingredient of a stage rides (scripts/planner/belts/belt_splits.lua), in particular that the items one supplier makes together
 -- (the two uranium items of a column of centrifuges) stay on one belt. A stage is given with no limits on its inserters, so every way of
 -- splitting the ingredients runs its machine equally fast and the rules that decide between them are the ones under test.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the belts are nil
 
-local belt_splits = require("scripts.planner.belt_splits")
+local belt_splits = require("scripts.planner.belts.belt_splits")
 local builders = require("spec.support.builders")
 
 local amount_of = builders.amount_of

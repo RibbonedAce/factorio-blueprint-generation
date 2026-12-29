@@ -1,7 +1,7 @@
 -- spec/planner/stage_tree_coproducts_spec.lua
 -- `planner.plan_tree` and `planner.max_tree_rate` for a stage that takes two of its ingredients from one block made apart (a column of centrifuges makes
 -- the uranium-235 and the uranium-238 of a fuel cell): the block is asked for the one item, as much as makes enough of the other as well, and both
--- ride one belt, one on each lane (scripts/planner/stage_tree.lua, scripts/planner/belt_lanes.lua).
+-- ride one belt, one on each lane (scripts/planner/stage_tree.lua, scripts/planner/belts/belt_lanes.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

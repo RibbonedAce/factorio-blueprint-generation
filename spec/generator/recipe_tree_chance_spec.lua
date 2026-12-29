@@ -1,6 +1,6 @@
 -- spec/generator/recipe_tree_chance_spec.lua
 -- A recipe whose products come by chance (the uranium-235 and the uranium-238 of uranium processing): which product the rate is of, and what the
--- generator does when the game's average amount of a product leaves the chance out (scripts/generator/recipe_tree.lua).
+-- generator does when the game's average amount of a product leaves the chance out (scripts/generator/recipes/tree.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global
@@ -60,7 +60,7 @@ describe("generator", function()
       local result = generator.generate("uranium-fuel-cell", 1, without_kovarex())
 
       -- A fuel cell takes one uranium-235, which comes in 7 crafts of a thousand: the centrifuges are those that make it with a chance of 95 %
-      -- (427 crafts, not the 143 the average says), so 9 and not the 3 the average needs (see scripts/planner/chance.lua).
+      -- (427 crafts, not the 143 the average says), so 9 and not the 3 the average needs (see scripts/planner/uranium/chance.lua).
       assert.are.equal("uranium-fuel-cell: 1.05 per minute from 1 x stone-furnace, 9 x centrifuge, 1 x assembling-machine-2", result.description)
     end)
 

@@ -1,16 +1,16 @@
 -- tests/parts_test.lua
--- The discovery of parts (scripts/generator/parts.lua, part_inserters.lua, part_machines.lua, part_fuels.lua, part_boilers.lua and part_modules.lua) against
+-- The discovery of parts (scripts/generator/parts.lua and the files of scripts/generator/parts/: inserters, machines, fuels, boilers and modules) against
 -- the parts of the base game, which this test names (the generator names none): the parts found, in order, are the ones listed below, and the force can
 -- build a part by the rule of the generator (an item places the entity, a recipe makes the item) exactly when it could by the recipe of the entity's
 -- name, in every state of research of the cover. The rankings are those of .agents/factorio-test-plan.md.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local parts = require("scripts.generator.parts")
-local part_boilers = require("scripts.generator.part_boilers")
-local part_fuels = require("scripts.generator.part_fuels")
-local part_inserters = require("scripts.generator.part_inserters")
-local part_machines = require("scripts.generator.part_machines")
-local part_modules = require("scripts.generator.part_modules")
+local part_boilers = require("scripts.generator.parts.boilers")
+local part_fuels = require("scripts.generator.parts.fuels")
+local part_inserters = require("scripts.generator.parts.inserters")
+local part_machines = require("scripts.generator.parts.machines")
+local part_modules = require("scripts.generator.parts.modules")
 local unlock = require("tests.support.unlock")
 
 -- The parts of the base game, weakest first.

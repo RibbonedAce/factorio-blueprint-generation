@@ -2,11 +2,11 @@
 -- The plans of a tree of stages on belts: what each stage needs to make its share of the rate, the most one blueprint can make, and the plans of a
 -- chain of stages (a tree in which every stage is fed by the one before it). Part of the planner (scripts/planner.lua).
 
-local constants = require("scripts.constants")
+local constants = require("scripts.core.constants")
 local throughput = require("scripts.planner.throughput")
-local inserter_flow = require("scripts.planner.inserter_flow")
-local belt_lanes = require("scripts.planner.belt_lanes")
-local double_lanes = require("scripts.planner.double_lanes")
+local inserter_flow = require("scripts.planner.belts.inserter_flow")
+local belt_lanes = require("scripts.planner.belts.belt_lanes")
+local double_lanes = require("scripts.planner.belts.double_lanes")
 local lone_machine = require("scripts.planner.lone_machine")
 local beacons = require("scripts.planner.beacons")
 local plain_stages = require("scripts.planner.plain_stages")
@@ -83,7 +83,7 @@ end
 ---@field one_lane? boolean  one lane carries the rate asked for (`bpgen.TreeRequest.one_lane`), so the root's belt does not wind after all
 ---@field per_machine bpgen.MachineRates
 ---@field wide boolean  whether the stage is built wide (see `bpgen.StageRequest.wide`)
----@field paired boolean  whether the stage puts its product on both lanes of its output belt, for the stage that takes it so (see scripts/planner/double_lanes.lua)
+---@field paired boolean  whether the stage puts its product on both lanes of its output belt, for the stage that takes it so (see scripts/planner/belts/double_lanes.lua)
 ---@field split? "split"|"transfer"  set when the stage puts its product on two belts (see `belt_lanes.can_split`): "transfer" when the next column takes both
 ---@field two_in? boolean  whether the stage takes its ingredient from two belts, those of the stage that feeds it
 ---@field machines_worth number  how many machines' worth of work the belts of a column carry before a lane is full (not a whole number)
@@ -174,7 +174,7 @@ local function block_context(stage, request)
 end
 
 -- The request of a stage as it is built, which has one output inserter on each machine when it is `paired`, and how it takes its
--- heavier ingredient on both lanes, when the tree asks for that and the stage is of the kind (see scripts/planner/double_lanes.lua).
+-- heavier ingredient on both lanes, when the tree asks for that and the stage is of the kind (see scripts/planner/belts/double_lanes.lua).
 ---@param tree bpgen.StageTree
 ---@param request bpgen.TreeRequest
 ---@param paired? boolean
@@ -506,7 +506,7 @@ end
 -- item more, each on the one lane it travels on. With one or two ingredients they all
 -- ride the belt next to the machines (belt a). With more there are a second belt (b), and
 -- a third (c) for a stage whose belts are woven. Woven belts (b and c woven with belt a
--- so that plain inserters take from all of them: see scripts/weave.lua) are what the
+-- so that plain inserters take from all of them: see scripts/layout/weave.lua) are what the
 -- layout draws when it has the splitters and underground belts for them
 -- (`max_woven_input` is given); without them belt b is one column further out and
 -- long-handed inserters take from it over belt a, and there are two belts. The planner
@@ -516,7 +516,7 @@ end
 -- The plain design is tried first, then the stages built wide, then those with a second ingredient belt, and
 -- last, when the belts are woven, the stages that eat two made items, and after them those that eat three, take the
 -- heaviest of them on both lanes of belt a and the stage that makes it puts it on both lanes
--- (scripts/planner/double_lanes.lua): each only for a rate that the one before cannot make, so what an earlier design
+-- (scripts/planner/belts/double_lanes.lua): each only for a rate that the one before cannot make, so what an earlier design
 -- makes is planned as it was.
 --
 -- On success returns a tree of plans in the shape of the request's: for each stage

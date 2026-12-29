@@ -3,7 +3,7 @@
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.data = ...` is how a spec fakes the game's global
 
-local shortcut = require("scripts.shortcut")
+local shortcut = require("scripts.gui.shortcut")
 
 -- The prototypes the file gives to `data:extend`, in order.
 ---@return table[]

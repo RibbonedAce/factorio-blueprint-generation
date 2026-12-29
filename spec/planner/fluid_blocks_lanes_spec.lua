@@ -1,6 +1,6 @@
 -- spec/planner/fluid_blocks_lanes_spec.lua
 -- The plants whose product rides a paired winding belt: each lane gets as many of them as fill it
--- (scripts/planner/fluid_blocks.lua).
+-- (scripts/planner/fluids/fluid_blocks.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 

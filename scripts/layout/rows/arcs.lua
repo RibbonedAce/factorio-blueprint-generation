@@ -2,9 +2,9 @@
 -- The belts that take the products between the columns of a row: the row of each arc, the lane gadget and the belts that go up into the final
 -- columns, with the belt tiles themselves. Part of the rows (scripts/layout/rows.lua).
 
-local belt_names = require("scripts.belt_names")
-local entity_list = require("scripts.entity_list")
-local grid = require("scripts.grid")
+local belt_names = require("scripts.generator.belts.names")
+local entity_list = require("scripts.core.entity_list")
+local grid = require("scripts.core.grid")
 
 local arcs = {}
 

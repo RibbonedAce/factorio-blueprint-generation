@@ -1,5 +1,5 @@
 -- spec/support/kovarex_pair_model.lua
--- A model of what one pair of centrifuges that make uranium-235 of the uranium-238 (scripts/kovarex.lua) does over time, a tick at a time. Test
+-- A model of what one pair of centrifuges that make uranium-235 of the uranium-238 (scripts/layout/uranium/kovarex.lua) does over time, a tick at a time. Test
 -- tooling only: the game never loads this folder. The owner has seen a pair work in the game (2026-12-18, the first design, seeded with 40 and
 -- with 160; 2026-12-19, the design this builds, seeded with 40 in each machine, for over 20 minutes at 64 times the speed), but not the whole of
 -- what is listed in .agents/unverified.md: this is what the rules the owner read off the game say it does, which
@@ -37,7 +37,7 @@
 -- comes and is not taken waits on it), and to take what is put on it; the belt of the product takes all that is put on it unless `options.blocked`
 -- says it is full.
 
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 
 local model = {}
 

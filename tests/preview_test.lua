@@ -1,11 +1,11 @@
 -- tests/preview_test.lua
--- The preview of a blueprint (scripts/preview.lua) in the real game: the entities of a blueprint built for real, and not as ghosts, on a surface of their own for a
+-- The preview of a blueprint (scripts/gui/surface.lua) in the real game: the entities of a blueprint built for real, and not as ghosts, on a surface of their own for a
 -- player, for some of each kind of blueprint; that they belong to a force of their own, so that what the player's force has built is not changed; that building again
 -- replaces what was there, and that clearing one player's preview leaves another's. The camera that shows them is in the window, which a test of the game cannot open.
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local preview = require("scripts.preview")
+local preview = require("scripts.gui.surface")
 local unlock = require("tests.support.unlock")
 
 local PREVIEW_FORCE = "blueprint-generation-preview"

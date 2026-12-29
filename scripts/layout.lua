@@ -1,7 +1,7 @@
 -- scripts/layout.lua
 -- Turns "N machines" into the list of blueprint entities. Pure: it only builds
 -- tables (it reads the constant table `defines`, but never the game world).
--- Positions are written as TILES (see scripts/grid.lua): the top-left tile an
+-- Positions are written as TILES (see scripts/core/grid.lua): the top-left tile an
 -- entity covers, with y growing down the page.
 --
 -- The layout is one column of machines, drawn here as it looks from above
@@ -72,7 +72,7 @@
 --                                                      this inserter drops on the curve: the outer lane
 --
 -- The belt has a seam for every two inserters in adjacent rows, and one for an inserter alone (see
--- `Builder:add_winding_output_belt`, which asks scripts/output_side.lua for the tiles: the chemical plants that make an item have their
+-- `Builder:add_winding_output_belt`, which asks scripts/layout/output_side.lua for the tiles: the chemical plants that make an item have their
 -- output side drawn by it too); each machine's two inserters are one seam, so each machine fills both lanes.
 -- A first stub with no belt behind the tile it feeds would bend into a curve, so the belt starts in the inner column a
 -- tile higher. With one fast or bulk inserter on each machine (which moves what two plain ones do) the seams are made of the
@@ -84,7 +84,7 @@
 -- Past what one belt takes, the last column, or one whose next column takes two, puts its product on two belts
 -- (`Shape.output_split`): the pairs of machines go to
 -- the two belts in turn, and the belts braid down the two columns of the winding belt, one passing under a pair of the other's
--- machines by underground belts (scripts/split_belts.lua, with the picture). A column that eats that product and nothing else can
+-- machines by underground belts (scripts/layout/split_belts.lua, with the picture). A column that eats that product and nothing else can
 -- take both belts (`Shape.input_from_below`): under the braid the outer belt turns east and then north, the inner one goes round it
 -- a row lower, and they run north up the west side of the next column (`Builder:add_transfer`), woven as the two input belts of a
 -- column built wide are, mirrored from top to bottom (the picture is in `spec/layout/builder_belts_split_spec.lua`).
@@ -97,8 +97,8 @@
 -- trunk, and draws from that pipe). From the machines west the columns are: the inserters, with the end of the underground
 -- pipe that opens east in the middle row; the input belt; the tunnel column, with the end that opens west and the poles that power
 -- the inserters, two tiles away; and the trunk. With two woven belts the trunk of belt b, beside the inner column, is between the
--- belt and the tunnel column and the poles stand in the inner column (see scripts/weave.lua). The pictures are in
--- `spec/layout/builder_machines_fluid_spec.lua`. With one belt, `scripts/input_side.lua` draws the pipes, the inserters and the poles of
+-- belt and the tunnel column and the poles stand in the inner column (see scripts/layout/weave.lua). The pictures are in
+-- `spec/layout/builder_machines_fluid_spec.lua`. With one belt, `scripts/layout/input_side.lua` draws the pipes, the inserters and the poles of
 -- that side, the code that draws the west side of the chemical plants that take an item too (the connection is data there: the middle row here).
 --
 -- A column of furnaces that has to make more than one lane of plates is built wide (the planner decides, see
@@ -183,7 +183,7 @@
 --
 -- A machine that keeps what it makes (the rocket silo, 9 x 9, whose parts only a rocket takes: `bpgen.Geometry.output_count` is 0) has no
 -- output side: no output inserters, no poles and no belt east of the machines, and the column ends at them (`chain.lua` gives the rows
--- after it as an empty range). Its input side takes the three ingredients on two belts: woven (scripts/weave.lua, `weave.plan` with a size of 9: the
+-- after it as an empty range). Its input side takes the three ingredients on two belts: woven (scripts/layout/weave.lua, `weave.plan` with a size of 9: the
 -- pattern of three rows from the second row of each machine on, belt a plain in the other six), a plain inserter for each belt, with its poles in
 -- the column of the inserters and bridge poles where two are further than a wire apart (`weave_poles.beside_machines`); or, for a column that
 -- cannot weave, the original design, a plain and a long-handed inserter for each machine (belts a and b), whose poles beside the inserters power
@@ -248,7 +248,7 @@ layout.WEAVE_REACH = limits.WEAVE_REACH
 layout.LONG_HANDED_BELTS = limits.LONG_HANDED_BELTS
 layout.PIPE_COLUMNS = limits.PIPE_COLUMNS
 
----@diagnostic disable-next-line: duplicate-set-field -- the builder defines it (scripts/layout/builder_machines.lua) after this file has declared it
+---@diagnostic disable-next-line: duplicate-set-field -- the builder defines it (scripts/layout/builder/machines.lua) after this file has declared it
 layout.connect_poles = Builder.connect_poles
 
 layout.chain_block = chain.chain_block

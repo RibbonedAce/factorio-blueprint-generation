@@ -1,13 +1,13 @@
 -- tests/picker_test.lua
--- Which recipes the window offers, in the real game (scripts/recipes.lua): the recipes the force has unlocked and that are not hidden, and the
+-- Which recipes the window offers, in the real game (scripts/generator/recipes/unlocked.lua): the recipes the force has unlocked and that are not hidden, and the
 -- recipes the picker shows for the filters it is given, which the game itself works out (`prototypes.get_recipe_filtered` takes the filters of a
 -- `choose-elem-button` of recipes).
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
 local messages = require("scripts.messages")
-local policies = require("scripts.generator.policies")
-local recipes = require("scripts.recipes")
+local policies = require("scripts.generator.parts.policies")
+local recipes = require("scripts.generator.recipes.unlocked")
 
 ---@param list string[]
 ---@return table<string, true>

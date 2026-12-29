@@ -1,9 +1,9 @@
 -- spec/feeds_spec.lua
 -- Which belts feed which chains, for the input design that brings in one belt of each material (see
--- scripts/feeds.lua). A lane carries 450 items a minute in these specs, as the basic belt's does, and a belt two lanes.
+-- scripts/layout/inputs/feeds.lua). A lane carries 450 items a minute in these specs, as the basic belt's does, and a belt two lanes.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local feeds = require("scripts.feeds")
+local feeds = require("scripts.layout.inputs.feeds")
 
 local LANE = 450
 

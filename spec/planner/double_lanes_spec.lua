@@ -1,10 +1,10 @@
 -- spec/planner/double_lanes_spec.lua
 -- A stage that eats two made items takes the heavier of them on both lanes of its first input belt and the other alone on a second belt, and the
--- stage that makes the heavier puts it on both lanes of its output belt (scripts/planner/double_lanes.lua, with scripts/planner/stage_tree.lua).
+-- stage that makes the heavier puts it on both lanes of its output belt (scripts/planner/belts/double_lanes.lua, with scripts/planner/stage_tree.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the plan is nil
 
-local double_lanes = require("scripts.planner.double_lanes")
+local double_lanes = require("scripts.planner.belts.double_lanes")
 local planner = require("scripts.planner")
 local builders = require("spec.support.builders")
 

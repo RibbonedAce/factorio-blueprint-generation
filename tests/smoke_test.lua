@@ -5,7 +5,7 @@
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local generator = require("scripts.generator")
-local options = require("scripts.options")
+local options = require("scripts.core.options")
 
 describe("the mod in a real game", function()
   test("has the mod setting of the player that asks for the log after a blueprint is made, on to start with", function()

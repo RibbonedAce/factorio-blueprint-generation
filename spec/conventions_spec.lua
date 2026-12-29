@@ -51,13 +51,13 @@ describe("the code of scripts/", function()
   end)
 
   it("converts between positions and tiles only in grid.lua: no number added to or taken from the position of an entity", function()
-    local breaking = lines_breaking("%.position%.[xy]%s*[-+]%s*%d", {["grid.lua"] = true})
+    local breaking = lines_breaking("%.position%.[xy]%s*[-+]%s*%d", {["core/grid.lua"] = true})
 
     assert.are.same({}, breaking)
   end)
 
   it("converts between positions and tiles only in grid.lua: no number added to or taken from the centre of an entity", function()
-    local breaking = lines_breaking("centre%.[xy]%s*[-+]%s*%d", {["grid.lua"] = true})
+    local breaking = lines_breaking("centre%.[xy]%s*[-+]%s*%d", {["core/grid.lua"] = true})
 
     assert.are.same({}, breaking)
   end)
@@ -69,7 +69,7 @@ describe("the code of scripts/", function()
   end)
 
   it("has no tile key of its own: grid.key is the one", function()
-    local breaking = lines_breaking("^local function [%w_]*key%(", {["grid.lua"] = true})
+    local breaking = lines_breaking("^local function [%w_]*key%(", {["core/grid.lua"] = true})
 
     assert.are.same({}, breaking)
   end)
@@ -98,7 +98,7 @@ describe("the code of scripts/", function()
   end)
 
   it("numbers an entity only with entity_list.append, but for the numbers a block of entities gets when it is added to the blueprint", function()
-    local breaking = lines_breaking("entity_number%s*=[^=]", {["entity_list.lua"] = true, ["layout/rows/column_tree.lua"] = true})
+    local breaking = lines_breaking("entity_number%s*=[^=]", {["core/entity_list.lua"] = true, ["layout/rows/column_tree.lua"] = true})
 
     assert.are.same({}, breaking)
   end)
@@ -116,7 +116,7 @@ describe("the code of scripts/", function()
   end)
 
   it("keeps every module to about 600 lines, but for the types and the config", function()
-    local exceptions = {["types.lua"] = true, ["config.lua"] = true} -- declarations and settings, with no behaviour to split apart
+    local exceptions = {["types.lua"] = true, ["core/config.lua"] = true} -- declarations and settings, with no behaviour to split apart
     local breaking = {}
     for _, file in ipairs(FILES) do
       local lines = source.line_count(file.text)

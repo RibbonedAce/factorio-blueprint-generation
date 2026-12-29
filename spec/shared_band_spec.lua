@@ -1,13 +1,13 @@
 -- spec/shared_band_spec.lua
--- The band that brings in the belts of raw items of a blueprint made of several blocks (see the head of scripts/shared_band.lua). The blocks here are
+-- The band that brings in the belts of raw items of a blueprint made of several blocks (see the head of scripts/layout/inputs/shared_band.lua). The blocks here are
 -- columns of belts that run south, the tiles of their own belts of raw items, and are drawn with spec/support/picture.lua; the diagrams in the
 -- comments are the expected pictures. x grows to the east, y down.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local picture = require("spec.support.picture")
-local shared_band = require("scripts.shared_band")
+local shared_band = require("scripts.layout.inputs.shared_band")
 
 local NAMES = builders.NAMES
 local OPTIONS = {lane_items_per_minute = 450, underground_reach = 5}

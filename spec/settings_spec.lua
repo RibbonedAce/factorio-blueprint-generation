@@ -4,7 +4,7 @@
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: global-in-non-module  -- `_G.data = ...` is how a spec fakes the game's global
 
-local options = require("scripts.options")
+local options = require("scripts.core.options")
 
 local LOCALE_FILE = "locale/en/blueprint-generation.cfg"
 

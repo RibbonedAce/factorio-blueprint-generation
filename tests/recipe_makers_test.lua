@@ -1,13 +1,13 @@
 -- tests/recipe_makers_test.lua
--- Which recipe the generator derives to make a thing (scripts/generator/recipe_makers.lua) against what the base game has (tests/support/expected_recipes.lua):
+-- Which recipe the generator derives to make a thing (scripts/generator/recipes/makers.lua) against what the base game has (tests/support/expected_recipes.lua):
 -- the recipe that makes each item several recipes make, the tiers of the makers of a fluid and the recipe of a chain. The recipes are the base game's,
 -- which this test names (the generator names none).
 ---@diagnostic disable: undefined-global  -- describe, test ... are the globals of Factorio Test
 
 local expected = require("tests.support.expected_recipes")
-local recipe_graph = require("scripts.generator.recipe_graph")
-local recipe_makers = require("scripts.generator.recipe_makers")
-local recipe_roles = require("scripts.generator.recipe_roles")
+local recipe_graph = require("scripts.generator.recipes.graph")
+local recipe_makers = require("scripts.generator.recipes.makers")
+local recipe_roles = require("scripts.generator.recipes.roles")
 
 describe("the makers of the recipes", function()
   test("derive the recipe that makes each item that several recipes make", function()

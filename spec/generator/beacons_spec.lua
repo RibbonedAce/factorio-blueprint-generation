@@ -1,6 +1,6 @@
 -- spec/generator/beacons_spec.lua
 -- The beacons a blueprint has once the force has researched them: between the two machines of each pair of a column of more than three machines,
--- with the best speed module in both slots (scripts/generator.lua, scripts/generator/module_data.lua and scripts/planner/beacons.lua).
+-- with the best speed module in both slots (scripts/generator.lua, scripts/generator/game/module_data.lua and scripts/planner/beacons.lua).
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
 ---@diagnostic disable: global-in-non-module  -- `_G.prototypes = ...` is how a spec fakes the game's global (see spec/support/generator_helpers.lua)
@@ -149,7 +149,7 @@ describe("generator", function()
       ["pipe"] = a_recipe{energy = 0.5, ingredients = {amount_of(1, "iron-plate")}, products = {amount_of(1, "pipe")}},
       ["iron-plate"] = a_recipe{energy = 3.2, ingredients = {amount_of(1, "iron-ore")}, products = {amount_of(1, "iron-plate")}, category = "smelting"},
     }
-    local energy_first = require("scripts.generator.policies").module_ranking({"energy", "speed", "productivity", "pollution"})
+    local energy_first = require("scripts.generator.parts.policies").module_ranking({"energy", "speed", "productivity", "pollution"})
 
     local function game(energy_usage)
       _G.prototypes = builders.fake_prototypes{
@@ -209,7 +209,7 @@ describe("generator", function()
 
     -- A machine with productivity modules of tier 1 (+40 % energy each) uses 1.8 of its energy; the beacon takes 90 % of it away, to 0.9, which a pair saves
     -- 2 x 0.9 x `energy_usage` by.
-    local productivity_then_energy = require("scripts.generator.policies").module_ranking({"productivity", "energy", "speed", "pollution"})
+    local productivity_then_energy = require("scripts.generator.parts.policies").module_ranking({"productivity", "energy", "speed", "pollution"})
 
     local function gear_wheels(energy_usage)
       recipes["iron-gear-wheel"] = a_recipe{

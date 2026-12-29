@@ -1,11 +1,11 @@
 -- spec/weave_gap_spec.lua
--- The fourth belt of the woven input belts, belt d (scripts/weave_gap.lua): taken from the three rows between the two machines of each pair, which a
+-- The fourth belt of the woven input belts, belt d (scripts/layout/weave/gap.lua): taken from the three rows between the two machines of each pair, which a
 -- column of 3 x 3 machines has no beacon in. The plan is drawn from the source of the belts, so a gap follows every second machine, the last of an odd number
 -- having a gap of its own after it.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
-local weave = require("scripts.weave")
-local weave_gap = require("scripts.weave_gap")
+local weave = require("scripts.layout.weave")
+local weave_gap = require("scripts.layout.weave.gap")
 
 -- The patterns of belts a, b and c that a column with a fourth belt may have.
 local PATTERNS = {

@@ -8,11 +8,11 @@
 -- (a chain or one stage asked of it) and modules (the modules of the machines).
 
 local throughput = require("scripts.planner.throughput")
-local belt_lanes = require("scripts.planner.belt_lanes")
-local fluid_blocks = require("scripts.planner.fluid_blocks")
-local item_fluid_blocks = require("scripts.planner.item_fluid_blocks")
-local cracking = require("scripts.planner.cracking")
-local centrifuges = require("scripts.planner.centrifuges")
+local belt_lanes = require("scripts.planner.belts.belt_lanes")
+local fluid_blocks = require("scripts.planner.fluids.fluid_blocks")
+local item_fluid_blocks = require("scripts.planner.fluids.item_fluid_blocks")
+local cracking = require("scripts.planner.fluids.cracking")
+local centrifuges = require("scripts.planner.uranium.centrifuges")
 local stage_tree = require("scripts.planner.stage_tree")
 local chain_requests = require("scripts.planner.chain_requests")
 local modules = require("scripts.planner.modules")

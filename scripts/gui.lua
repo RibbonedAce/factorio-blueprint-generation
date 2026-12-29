@@ -8,18 +8,18 @@
 -- A GUI element is indexed by the name of a child (`frame[NAME]`), which the game allows and the editor's declaration of `LuaGuiElement` does not.
 ---@diagnostic disable: undefined-field
 
-local config = require("scripts.config")
+local config = require("scripts.core.config")
 local generator = require("scripts.generator")
-local gui_options = require("scripts.gui_options")
-local gui_pickers = require("scripts.gui_pickers")
-local gui_preview = require("scripts.gui_preview")
-local gui_ranking = require("scripts.gui_ranking")
-local gui_window = require("scripts.gui_window")
+local gui_options = require("scripts.gui.options")
+local gui_pickers = require("scripts.gui.pickers")
+local gui_preview = require("scripts.gui.preview")
+local gui_ranking = require("scripts.gui.ranking")
+local gui_window = require("scripts.gui.window")
 local messages = require("scripts.messages")
-local options = require("scripts.options")
-local preview = require("scripts.preview")
-local recipes = require("scripts.recipes")
-local shortcut = require("scripts.shortcut")
+local options = require("scripts.core.options")
+local preview = require("scripts.gui.surface")
+local recipes = require("scripts.generator.recipes.unlocked")
+local shortcut = require("scripts.gui.shortcut")
 
 local gui = {}
 
@@ -37,16 +37,16 @@ local STATUS_NAME = "blueprint-generation-status" -- under the rate row, shown o
 local GENERATE_BUTTON_NAME = "blueprint-generation-generate"
 local CLOSE_BUTTON_NAME = "blueprint-generation-close"
 
--- The names of the elements of the options, and what is done with them, are in scripts/gui_options.lua.
+-- The names of the elements of the options, and what is done with them, are in scripts/gui/options.lua.
 local OPTION_PREFIX, CHECK_PREFIX, RANK_PREFIX = gui_options.OPTION_PREFIX, gui_options.CHECK_PREFIX, gui_options.RANK_PREFIX
 local TOGGLE_PREFIX, SECTION_PREFIX = gui_options.TOGGLE_PREFIX, gui_options.SECTION_PREFIX
 local saved_choices, chosen_in, kept_in, show_ranking = gui_options.saved_choices, gui_options.chosen_in, gui_options.kept_in, gui_options.show_ranking
 
 -- The main panel of the window, whether a window is one this version built (an older version may have left one open in the saved game) and the window of a player,
--- which is none for an old one: scripts/gui_window.lua.
+-- which is none for an old one: scripts/gui/window.lua.
 local main_of, is_current, window_of, window_above = gui_window.main_of, gui_window.is_current, gui_window.window_of, gui_window.window_above
 
--- What the pickers of the recipe and the product hold, and putting the second next to the first: scripts/gui_pickers.lua.
+-- What the pickers of the recipe and the product hold, and putting the second next to the first: scripts/gui/pickers.lua.
 local picked_name, picked_product, lacks_product = gui_pickers.picked_name, gui_pickers.picked_product, gui_pickers.lacks_product
 local listed, show_product_picker = gui_pickers.listed, gui_pickers.show_product_picker
 
@@ -99,7 +99,7 @@ local function close_window(player)
 end
 
 -- What the generator is given for what the window has chosen and for the mod settings of the player: the policies of the choices and of the settings (see
--- scripts/options.lua).
+-- scripts/core/options.lua).
 ---@param frame LuaGuiElement  our window
 ---@param player LuaPlayer  whose mod settings are read
 ---@return bpgen.GenerateOptions
@@ -142,7 +142,7 @@ local function update_max_rate(frame, player)
   end
 end
 
--- Build the window: the main panel at the left and the preview panel (scripts/gui_preview.lua) at the right. Everything the player can type or pick is a child of the
+-- Build the window: the main panel at the left and the preview panel (scripts/gui/preview.lua) at the right. Everything the player can type or pick is a child of the
 -- main panel, found again by name, so the GUI remembers its state while open; what the options and the window were left with is kept between openings, in `storage`.
 ---@param player LuaPlayer
 local function open_window(player)

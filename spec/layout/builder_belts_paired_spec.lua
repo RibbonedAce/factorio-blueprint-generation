@@ -1,12 +1,12 @@
 -- spec/layout/builder_belts_paired_spec.lua
 -- Machines of 3 x 3 that burn no fuel built wide, like the electric furnace: one input inserter and one output inserter each, and an
--- output belt that winds in twos, so that the product rides both lanes (scripts/layout/builder.lua and builder_belts.lua). Positions are
+-- output belt that winds in twos, so that the product rides both lanes (scripts/layout/builder.lua and scripts/layout/builder/belts.lua). Positions are
 -- tiles, as in spec/layout_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 
 local builders = require("spec.support.builders")
 local layout = require("scripts.layout")
-local grid = require("scripts.grid")
+local grid = require("scripts.core.grid")
 local picture = require("spec.support.picture")
 local tracer = require("spec.support.belt_tracer")
 local validator = require("spec.support.blueprint_validator")

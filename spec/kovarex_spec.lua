@@ -1,12 +1,12 @@
 -- spec/kovarex_spec.lua
--- The pairs of centrifuges that make more uranium-235 of the uranium-238 (scripts/kovarex.lua): where the machines, inserters and poles of a pair
+-- The pairs of centrifuges that make more uranium-235 of the uranium-238 (scripts/layout/uranium/kovarex.lua): where the machines, inserters and poles of a pair
 -- stand, what each inserter is set to, and the wires: the red ones that tell the exports what the pair holds and the green ones that tell each feed
 -- what its machine holds. The column they stand under is in spec/centrifuges_spec.lua.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the entity is nil
 
 local builders = require("spec.support.builders")
-local kovarex = require("scripts.kovarex")
+local kovarex = require("scripts.layout.uranium.kovarex")
 
 local north, south, west = defines.direction.north, defines.direction.south, defines.direction.west
 local names = builders.NAMES

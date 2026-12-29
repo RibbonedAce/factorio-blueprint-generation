@@ -1,15 +1,15 @@
 -- scripts/layout/builder.lua
 -- One column of machines while it is built (`bpgen.Builder`): where its columns and rows are, worked out from the shapes of its machines, and the
--- plans of its input belts. scripts/layout/builder_belts.lua adds the methods that draw its belts and scripts/layout/builder_machines.lua those of
+-- plans of its input belts. scripts/layout/builder/belts.lua adds the methods that draw its belts and scripts/layout/builder/machines.lua those of
 -- the inserters, poles and pipes beside the machines. Part of the layout (scripts/layout.lua).
 
-local constants = require("scripts.constants")
-local entity_list = require("scripts.entity_list")
-local input_side = require("scripts.input_side")
-local output_side = require("scripts.output_side")
-local split_belts = require("scripts.split_belts")
-local shared_names = require("scripts.shared_names")
-local weave = require("scripts.weave")
+local constants = require("scripts.core.constants")
+local entity_list = require("scripts.core.entity_list")
+local input_side = require("scripts.layout.input_side")
+local output_side = require("scripts.layout.output_side")
+local split_belts = require("scripts.layout.split_belts")
+local shared_names = require("scripts.core.shared_names")
+local weave = require("scripts.layout.weave")
 local limits = require("scripts.layout.limits")
 
 local north = defines.direction.north
@@ -52,8 +52,8 @@ local WEAVE_PAIR_ROWS = 2 * WEAVE_ROWS + 1
 ---@field has_pole_rows boolean  machines are separated by rows of poles
 ---@field powered_from_output boolean  the poles beside the output side power the inserters of the input side too (see `bpgen.Shape.powered_from_output`)
 ---@field belt_counts? table<string, integer>  of a column that takes from two or three woven belts of its own (see `Shape.input_belts`), the inserters of a machine on each belt
----@field weave boolean  the column draws its two or three input belts woven (see scripts/weave.lua), which come up from the south
----@field gap_belt boolean  the column takes a fourth woven belt from the rows between its machines (see scripts/weave_gap.lua), where a beacon would stand; it has no beacons
+---@field weave boolean  the column draws its two or three input belts woven (see scripts/layout/weave.lua), which come up from the south
+---@field gap_belt boolean  the column takes a fourth woven belt from the rows between its machines (see scripts/layout/weave/gap.lua), where a beacon would stand; it has no beacons
 ---@field fluid_output? bpgen.FluidOutput  the machines give a fluid by pipes at the rows `fluid_output.rows` of their output side, and the item that rides the belt goes into chests (see `Shape.fluid_output`)
 ---@field fluid boolean  the machines take a fluid in through pipes at the rows `fluid_connections` of their input side (see `Shape.fluid_input`)
 ---@field fluid_connections? integer[]  of a column with a fluid: the rows from the top of a machine of the connections of what it takes
@@ -153,7 +153,7 @@ local function beacon_of(shape, machine_count)
   return machine_count >= (shape.output_split and 3 or 2) and shape.beacon or nil
 end
 
--- Whether the column takes a fourth belt from the rows between its machines (see scripts/weave_gap.lua): its woven belts say how many inserters take from belt d.
+-- Whether the column takes a fourth belt from the rows between its machines (see scripts/layout/weave/gap.lua): its woven belts say how many inserters take from belt d.
 ---@param shape bpgen.Shape
 ---@return boolean
 local function has_gap_belt(shape)
@@ -206,7 +206,7 @@ end
 -- is Lua's way of giving every builder these methods: when `builder:add_belts()`
 -- finds no `add_belts` in the builder itself, Lua looks it up in `Builder`. A
 -- builder only lives for one `layout.build` call and is never stored in the save.
----@class (partial) bpgen.Builder  declared again, as partial, by the files that add methods to it (scripts/layout/builder_belts.lua, builder_machines.lua, builder_fluid_output.lua)
+---@class (partial) bpgen.Builder  declared again, as partial, by the files that add methods to it (scripts/layout/builder/belts.lua, scripts/layout/builder/machines.lua, scripts/layout/builder/fluid_output.lua)
 ---@field entities bpgen.Entity[]  the blueprint so far
 ---@field geometry bpgen.Geometry
 ---@field names bpgen.Names
@@ -223,7 +223,7 @@ end
 ---@field winding_mirror? integer  while the winding belt that runs north is drawn: the sum of the rows a tile and its reflection are in (see `Builder:add_winding_tile`)
 ---@field pole_plan? {input: table<integer, integer>, output: table<integer, integer>}  the rows of the poles beside the machines, by machine number, once the machines are added (see `Builder:side_pole_plan`)
 ---@field before? bpgen.Builder  the column before this one in its chain, whose output belt this column's input belt is
----@field weave? bpgen.WeavePlan  of a column that takes from woven belts: the pattern for its machines (see scripts/weave.lua)
+---@field weave? bpgen.WeavePlan  of a column that takes from woven belts: the pattern for its machines (see scripts/layout/weave.lua)
 ---@field weave_pole_rows? integer[]  of such a column, the rows of the pattern where the poles beside the belts stand
 ---@field fluid_pole_rows? integer[]  of a column with a fluid and one input belt, the tile rows where the poles of the input side stand, in the tunnel column
 local Builder = {}
@@ -300,7 +300,7 @@ local function assert_weave_alone(geometry)
     "layout: a fourth belt goes between machines that have no beacons, no fluid and one product belt")
 end
 
--- Works out the pattern of the woven input belts of the column (see scripts/weave.lua) and where the poles beside them stand.
+-- Works out the pattern of the woven input belts of the column (see scripts/layout/weave.lua) and where the poles beside them stand.
 -- The pattern is for 3 x 3 machines (and, with no pipe, the rocket silo: its inserters in the rows of a pattern, belt a plain in the others) and for
 -- a column that draws its own input belts (the first of its block), with its poles beside the belts and not beside the output side (beside the
 -- machines, for the silo, which has no output side); machines with a pipe have the pattern of `weave.plan_with_pipes`.
@@ -327,7 +327,7 @@ function Builder:pole_rows_of(plan)
   return weave.pole_rows({inserters = plan.powered or plan.inserters, free_taps = plan.free_taps}, self.pole_reach, self.names.pole_wire_distance, plan.powered ~= nil)
 end
 
--- What `input_side` is asked for a column whose machines take a fluid (scripts/input_side.lua), the same code that draws the west side
+-- What `input_side` is asked for a column whose machines take a fluid (scripts/layout/input_side.lua), the same code that draws the west side
 -- of the chemical plants that take an item. The machines face west, where their connections of what they take are: those of an assembling
 -- machine are in the middle row, the row 1 of a machine of 3 x 3, the only size drawn (`plan_fluid`), and those of a chemical plant in its
 -- top and its bottom row (`Shape.fluid_connections`).
@@ -390,7 +390,7 @@ function Builder:machine_top(index)
   return output_side.machine_top(self:machine_column(), index)
 end
 
--- Where the machines of the column stand, for the code that decides where the inserters and the poles go (scripts/output_side.lua). A column
+-- Where the machines of the column stand, for the code that decides where the inserters and the poles go (scripts/layout/output_side.lua). A column
 -- with beacons has the rows of a beacon between the two machines of each pair, or between one pair and the next when its product leaves on two
 -- belts (`Shape.output_split`), whose pairs of machines stand side by side.
 ---@return bpgen.MachineColumn
@@ -570,7 +570,7 @@ function Builder:weave_step(row)
   return offset == WEAVE_ROWS and WEAVE_PLAIN_STEP or offset - WEAVE_ROWS - 1
 end
 
--- The tile row of row `row` of the pattern of the woven input belts (see scripts/weave.lua), which counts from the first row
+-- The tile row of row `row` of the pattern of the woven input belts (see scripts/layout/weave.lua), which counts from the first row
 -- the belts reach, in the way they run: here north, towards the first machine, since they come up from the arcs of the
 -- columns that make what the machines eat. Row 0 is the last row of the last machine.
 ---@param row integer

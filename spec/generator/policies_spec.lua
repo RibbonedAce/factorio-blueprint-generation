@@ -1,5 +1,5 @@
 -- spec/generator/policies_spec.lua
--- The policies of the generator (scripts/generator/policies.lua): what each area prefers by default, how a call of the generator runs with others in
+-- The policies of the generator (scripts/generator/parts/policies.lua): what each area prefers by default, how a call of the generator runs with others in
 -- place of the default ones, and that a policy given to `generator.generate` changes what is built, and the next call without it does not feel it.
 ---@diagnostic disable: undefined-field  -- luassert's `assert` has fields (`assert.are`, `assert.is_nil`, ...) the editor cannot see
 ---@diagnostic disable: need-check-nil  -- the assertion before each use fails the test first if the result is nil
@@ -8,7 +8,7 @@
 local builders = require("spec.support.builders")
 local generator = require("scripts.generator")
 local planner = require("scripts.planner")
-local policies = require("scripts.generator.policies")
+local policies = require("scripts.generator.parts.policies")
 local uranium_game = require("spec.support.uranium_game")
 
 local a_recipe, a_machine, amount_of, fake_force = builders.a_recipe, builders.a_machine, builders.amount_of, builders.fake_force

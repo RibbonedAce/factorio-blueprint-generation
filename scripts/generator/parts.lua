@@ -3,13 +3,13 @@
 -- modules, the entities that stand alone (a beacon, a lamp, a display panel, the pipes and the pump), and whether a force can build one. Each list
 -- goes from the weakest part, the one every blueprint can count on, to the best, ranked by the criteria of "Rankings" in
 -- .agents/factorio-test-plan.md: the criteria of the part, then its health, then its name (the first name in alphabetical order is the better).
--- The inserters are in scripts/generator/part_inserters.lua and the machines in scripts/generator/part_machines.lua.
+-- The inserters are in scripts/generator/parts/inserters.lua and the machines in scripts/generator/parts/machines.lua.
 -- Part of the generator (scripts/generator.lua). Every part a blueprint is built of is chosen from these lists and those of the other part modules
--- (scripts/generator/game_data.lua, recipe_tree.lua, steam_data.lua and module_data.lua). How the parts are ranked, and which of those a force can build is
--- used, is for the policy of each part (scripts/generator/policies.lua), the best by default.
+-- (scripts/generator/game/game_data.lua, scripts/generator/recipes/tree.lua, scripts/generator/game/steam_data.lua and scripts/generator/game/module_data.lua). How the parts are ranked, and which of those a force can build is
+-- used, is for the policy of each part (scripts/generator/parts/policies.lua), the best by default.
 
-local policies = require("scripts.generator.policies")
-local production = require("scripts.generator.production")
+local policies = require("scripts.generator.parts.policies")
+local production = require("scripts.generator.game.production")
 
 local parts = {}
 
@@ -205,7 +205,7 @@ function parts.can_build(force, entity_name)
 end
 
 -- The part of a ranked list (weakest first) that the policy of the area chooses among those the force can build, by name, or nil when it can build none
--- (nothing is known without a force). The best, unless a policy of the area says otherwise (see scripts/generator/policies.lua). `context` is what the caller
+-- (nothing is known without a force). The best, unless a policy of the area says otherwise (see scripts/generator/parts/policies.lua). `context` is what the caller
 -- knows of the place the part is for, which the policy may use.
 ---@param area bpgen.PolicyArea
 ---@param force LuaForce|nil
