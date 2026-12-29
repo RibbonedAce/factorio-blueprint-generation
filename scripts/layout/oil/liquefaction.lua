@@ -12,7 +12,7 @@
 -- boilers' belt and the refineries' belt. The refineries' belt goes under the pipes of steam (underground belts), and an inserter
 -- at each refinery takes the coal from it where it comes out of the ground.
 --
--- Drawn as spec/liquefaction_spec.lua draws it, the first twelve columns of two refineries (R, and r mirrored) and one boiler (B) from the
+-- Drawn as spec/layout/oil/liquefaction_spec.lua draws it, the first twelve columns of two refineries (R, and r mirrored) and one boiler (B) from the
 -- top left tile of the blueprint: = a pipe, w e t b the ends of an underground pipe (its opening faces west, east, north or south), v < the
 -- belts, S the splitter, [ ] and n u the two ends of an underground belt that runs west and south, } an inserter and + a pole. The
 -- water row is the first, and the row where the heavy oil goes round the third; the refineries and the boilers start in the fourth:

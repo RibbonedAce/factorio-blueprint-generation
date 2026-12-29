@@ -50,7 +50,7 @@
 --    .uv+u}  a        row 5: belt a comes up, and belt c; a pole in the tile that stays free
 --
 -- The tile columns are fixed, and so are the rows each belt shows, for a given number of inserters on each belt: the patterns
--- are drawn in `spec/weave_spec.lua`. The pattern asks for belt a to go under up to five tiles, and for poles that reach three
+-- are drawn in `spec/layout/weave_spec.lua`. The pattern asks for belt a to go under up to five tiles, and for poles that reach three
 -- rows when the three belts have one inserter each (the tiles that stay free are few).
 --
 -- A machine that takes a fluid has a pipe in the middle row of its input side (an underground pipe that comes in under the

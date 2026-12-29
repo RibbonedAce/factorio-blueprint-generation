@@ -3,7 +3,7 @@
 -- tooling only: the game never loads this folder. The owner has seen a pair work in the game (2026-12-18, the first design, seeded with 40 and
 -- with 160; 2026-12-19, the design this builds, seeded with 40 in each machine, for over 20 minutes at 64 times the speed), but not the whole of
 -- what is listed in .agents/unverified.md: this is what the rules the owner read off the game say it does, which
--- spec/kovarex_pair_model_spec.lua checks the generated pair against.
+-- spec/layout/uranium/kovarex_pair_model_spec.lua checks the generated pair against.
 --
 --     local pair = model.read_pair(entities, {machine = "centrifuge", inserters = {["inserter"] = {swing = 71.4, hand = 1}}})
 --     local result = model.run(pair, {minutes = 60, seed = {upper = 80, lower = 80}})

@@ -666,7 +666,7 @@ describe("rows", function()
     -- The sweeps above would pass vacuously if the tracer were not told about the belts that come in and the lanes of the
     -- furnaces. This builds the circuit of iron plates and cables, turns the ore feeder of the copper mixer straight on
     -- instead of into it, and checks that the tracer, set up as in the sweeps, then reports a problem. (The rules of the
-    -- tracer themselves, such as an underground belt with no exit, are tested in spec/belt_tracer_spec.lua.)
+    -- tracer themselves, such as an underground belt with no exit, are tested in spec/tooling/belt_tracer_spec.lua.)
     it("is set up so that the tracer reports a band whose ore feeder does not turn into its mixer", function()
       local root = assemblers("circuit-assembler", 1, 2, 1, {
         furnaces("iron-furnace", 1),

@@ -87,7 +87,7 @@
 -- machines by underground belts (scripts/layout/split_belts.lua, with the picture). A column that eats that product and nothing else can
 -- take both belts (`Shape.input_from_below`): under the braid the outer belt turns east and then north, the inner one goes round it
 -- a row lower, and they run north up the west side of the next column (`Builder:add_transfer`), woven as the two input belts of a
--- column built wide are, mirrored from top to bottom (the picture is in `spec/layout/builder_belts_split_spec.lua`).
+-- column built wide are, mirrored from top to bottom (the picture is in `spec/layout/builder/belts/split_spec.lua`).
 --
 -- A machine that takes a fluid (an assembling machine 2 making concrete from water) has its fluid connection in the middle of
 -- the side it faces, so the machines face west and the pipe comes in at the middle row of the input side, which leaves the top
@@ -98,7 +98,7 @@
 -- pipe that opens east in the middle row; the input belt; the tunnel column, with the end that opens west and the poles that power
 -- the inserters, two tiles away; and the trunk. With two woven belts the trunk of belt b, beside the inner column, is between the
 -- belt and the tunnel column and the poles stand in the inner column (see scripts/layout/weave.lua). The pictures are in
--- `spec/layout/builder_machines_fluid_spec.lua`. With one belt, `scripts/layout/input_side.lua` draws the pipes, the inserters and the poles of
+-- `spec/layout/builder/machines_fluid_spec.lua`. With one belt, `scripts/layout/input_side.lua` draws the pipes, the inserters and the poles of
 -- that side, the code that draws the west side of the chemical plants that take an item too (the connection is data there: the middle row here).
 --
 -- A column of furnaces that has to make more than one lane of plates is built wide (the planner decides, see
@@ -128,7 +128,7 @@
 --
 -- Machines of 3 x 3 that burn no fuel (the electric furnace) are mostly built wide with the output belt alone: the belt of ore stays the
 -- one belt it was, with the ore on both lanes, one inserter on each side of a machine, poles on both sides, and the belt winds in twos as above
--- (`Shape.output_paired` without `second_input_belt`; the picture is in `spec/layout/builder_belts_paired_spec.lua`). Four of them (F),
+-- (`Shape.output_paired` without `second_input_belt`; the picture is in `spec/layout/builder/belts/paired_spec.lua`). Four of them (F),
 -- the first machine's output inserter in its top row and the second's in its bottom row, so that the second's and the third's are in
 -- adjacent rows, which is where the belt has a seam:
 --
@@ -147,7 +147,7 @@
 -- for each belt, in its top two rows or its bottom two (`Builder:plain_input_top`), and the free tile of its input side holds a pole. The
 -- weave's four rows beside machines of three work because those two rows always fall in its rows 0 and 1 (an entrance of belt a, then
 -- belt b) or 2 and 3 (belt b, then an exit of belt a). Four furnaces from column -1 (the pictures are in
--- `spec/layout/builder_belts_wide_fuelless_spec.lua`):
+-- `spec/layout/builder/belts/wide_fuelless_spec.lua`):
 --
 --        .  .  .  .  .  .  .  v  .      row -1
 --        v  (  }  F  F  F  }  >  v      row 0: the first furnace takes belt a, whose entrance this is

@@ -16,7 +16,7 @@
 --   row 0     S  S  .  .  .  .  ^  .  .  n      the splitter, and an inserter that faces the machine under it
 --
 -- Every column of a gap is free in the patterns of the weave: the tiles of the trunks of b and c and of belt a stand in other rows or other columns, which
--- `spec/weave_gap_spec.lua` checks for every pattern and every number of machines.
+-- `spec/layout/weave/gap_spec.lua` checks for every pattern and every number of machines.
 
 local weave_gap = {}
 

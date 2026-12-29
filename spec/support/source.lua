@@ -1,5 +1,5 @@
 -- spec/support/source.lua
--- Reads the Lua files of scripts/ and its folders as text, for the specs that check how the code is written (spec/conventions_spec.lua).
+-- Reads the Lua files of scripts/ and its folders as text, for the specs that check how the code is written (spec/tooling/conventions_spec.lua).
 -- Test tooling only; the game never loads it.
 
 ---@diagnostic disable-next-line: unresolved-require  -- busted's own library (luafilesystem), installed with LuaRocks, not in this repo

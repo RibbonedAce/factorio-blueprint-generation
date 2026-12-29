@@ -1,6 +1,6 @@
 # Consistency
 
-How the code and the tests are written, so that a new piece looks like the old ones. The rules are what a read-through of `scripts/` and `spec/` on 2026-11-18 found done two ways and made one. `spec/conventions_spec.lua` checks the ones a script can; review keeps the rest.
+How the code and the tests are written, so that a new piece looks like the old ones. The rules are what a read-through of `scripts/` and `spec/` on 2026-11-18 found done two ways and made one. `spec/tooling/conventions_spec.lua` checks the ones a script can; review keeps the rest.
 
 ## Rules for the code (scripts/)
 
@@ -24,7 +24,7 @@ How the code and the tests are written, so that a new piece looks like the old o
 
 ## Rules for the tests (spec/)
 
-- **Files.** A spec stands under `spec/` at the path of the module it tests (`spec/generator/kinds/belts_spec.lua` for `scripts/generator/kinds/belts.lua`). A module with many tests has several specs, each named `<module>_<part>_spec.lua`.
+- **Files.** A spec stands under `spec/` at the path of the module it tests (`spec/layout/plants/fluid_plant_spec.lua` for `scripts/layout/plants/fluid_plant.lua`). A module with many tests has several specs, each named `<module>_<part>_spec.lua`; a spec that tests several modules at once stands in the folder they share, and the specs of the helpers in `spec/support/` and of these conventions are in `spec/tooling/`.
 - Helpers that two or more specs need are in `spec/support/builders.lua`: `entities_named`, `count_named`, `numbered`, `belt_rows`, `belt_directions`, `merged`, `closest_pair`, `with_replaced`. A helper that makes a fake game hands on every option it is given (`builders.merged(base, options)`), so no option is quietly dropped.
 - Entity numbers: `assert.has_consecutive_numbers(entities)`.
 - A loop never holds an assertion: it makes named tests, or the cases that fail are put in a list of problems that is compared with `{}`.

@@ -71,7 +71,7 @@ describe("generator", function()
   end)
 
   describe("a recipe that makes several things", function()
-    -- Each product of advanced oil processing has a blueprint of its own (see spec/generator/kinds/cracking_spec.lua).
+    -- Each product of advanced oil processing has a blueprint of its own (see spec/layout/oil/cracking_spec.lua).
     local function game()
       return oil_game.the_cracking_game()
     end
